@@ -100,6 +100,24 @@ fn flat(p: Vec3) -> Vec2 {
     Vec2::new(p.x, p.z)
 }
 
+/// The tightest bend of `line` (radius, units), read as [`check`] reads
+/// it: across [`MEASURE`] units round each of its points, flat. Infinite
+/// for a straight line.
+pub fn tightest_bend(line: &[Vec3]) -> f32 {
+    let along = distances(line);
+    (0..line.len())
+        .filter_map(|i| {
+            let (back, ahead) = (
+                reach_back(&along, i, MEASURE / 2.0),
+                reach_ahead(&along, i, MEASURE / 2.0),
+            );
+            (back < i && i < ahead)
+                .then(|| radius(flat(line[back]), flat(line[i]), flat(line[ahead])))
+                .flatten()
+        })
+        .fold(f32::INFINITY, f32::min)
+}
+
 /// Every stretch of `line` that breaks `limits` or meets `roads` wrongly,
 /// in order along it.
 pub fn check(line: &[Vec3], limits: &ShapeLimits, roads: &[OtherRoad]) -> Vec<ShapeProblem> {

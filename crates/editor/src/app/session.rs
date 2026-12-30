@@ -546,6 +546,8 @@ impl EditorApp {
         self.recover_team_session();
         // Work an editor that stopped without saving left behind.
         self.autorecover_opened();
+        // What Play's character is made of, read before Play is pressed.
+        self.warm_up_play();
     }
     /// Puts `world` in place of the world being edited, with nothing
     /// selected and a new undo history (its steps belong to the old world).
@@ -570,6 +572,7 @@ impl EditorApp {
         self.stale_light_probes = None;
         self.explorer = Explorer::new(&self.world);
         self.forget_terrain_work();
+        self.forget_ground_work();
         if let Some(project) = &mut self.project {
             project.saved_terrains = terrain::terrain_revisions(&self.world);
         }
@@ -704,6 +707,9 @@ impl EditorApp {
                 }
             ));
         }
+        // A character with no ground under it would fall with nothing to
+        // say why (`nothing_under.rs`).
+        self.warn_of_characters_over_nothing();
         self.start_session(None);
         // Play in a window of its own, if the Play menu says so.
         self.open_game_window();

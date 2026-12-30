@@ -104,6 +104,7 @@ mod weather;
 mod wet_scenery;
 mod wind;
 mod wires;
+mod wrinkles;
 
 /// The default settings as these tests drew them before High and Ultra
 /// picked TAA (2026-12-06): MSAA 4×, so a frame compared with another
@@ -225,6 +226,7 @@ pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
         water_ripples: Vec::new(),
         water_wakes: Vec::new(),
         plant_touches: Vec::new(),
+        room_light: None,
         season: crate::Season::default(),
         camera: Camera {
             position: Vec3::ZERO,
@@ -1460,6 +1462,9 @@ fn stats_time_each_pass_the_frame_draws() {
     }))
     .unwrap();
     let mut renderer = TextureRenderer::new(&device, &queue, 64, 32);
+    // Times the cascades each frame: none kept for standing still
+    // (`keep_still_cascades`).
+    renderer.scene.keep_still_cascades = false;
     let draw = |renderer: &mut TextureRenderer, list: &DrawList| {
         for _ in 0..10 {
             renderer.render(list).unwrap();
@@ -1995,6 +2000,123 @@ fn terrain_chunks_show_the_layer_their_weights_pick() {
     );
     let [red, _, blue, _] = middle_pixel(&device, &queue, &ground([128, 127, 0, 0], 30));
     assert!(red > 40 && blue > 40, "half and half: {red}, {blue}");
+}
+
+/// Terrain and painted parts (`SurfacePaint`, a room's `PaintWalls`),
+/// which the terrain's pipeline draws, take the world's fog and the air's
+/// haze as open to the sky as the weather field says they are, as every
+/// other surface does (`haze_open`). Until 2026-12-30 they took the open
+/// air's whole: a room's painted walls glowed with the outdoor haze's
+/// light while its floor and furniture didn't (Paul's dressed kitchen at
+/// 1 pm: with the sun, lamps and sky switched off the sage walls still
+/// shone at 82 of 255, read as a pale mint), and auto exposure set itself
+/// by them, leaving the floor near black.
+#[test]
+fn a_painted_wall_in_a_sealed_room_takes_none_of_the_open_airs_fog() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let layers = Arc::new(crate::TerrainLayers {
+        id: 7,
+        key: 7,
+        layers: vec![crate::TerrainLayer {
+            color: [1.0, 0.0, 0.0],
+            ..terrain::tests::layer()
+        }],
+        view: crate::TerrainView::Shaded,
+        height_range: [0.0, 1.0],
+        grid_origin: [-10.0, -10.0],
+        grid_cell: [1.0, 1.0],
+        on_mesh: false,
+        aging: Vec::new(),
+        shore: None,
+    });
+    // Ground's square stood up to face the camera, 80 units off.
+    let wall = DrawItem {
+        lod_bias: 1.0,
+        shape: Shape::Mesh(Arc::new(Ground)),
+        transform: Mat4::from_translation(Vec3::new(0.0, 0.0, -80.0))
+            * Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2),
+        material: Material {
+            terrain: Some(crate::TerrainSurface {
+                layers,
+                weights: [
+                    Arc::new(Weights(70, [255, 0, 0, 0])),
+                    Arc::new(Weights(71, [0; 4])),
+                ],
+                ground: None,
+            }),
+            ..Material::default()
+        },
+        uv_tile: 0.0,
+        casts_shadow: true,
+        id: 0,
+        cull_distance: 0.0,
+        skin: None,
+        sway: None,
+        decal_role: Default::default(),
+        weather: Default::default(),
+    };
+    // Every cell of the field under a roof 200 units up that lets none of
+    // the sky in.
+    let sealed = || {
+        let size = 64u32;
+        Arc::new(crate::WeatherField {
+            origin: [-128.0, -128.0],
+            cell_size: 4.0,
+            size,
+            cells: vec![[200.0, 0.0, 0.0, 0.0]; (size * size) as usize],
+            prints: None,
+            far: None,
+            shelter: None,
+        })
+    };
+    let grey_fog = crate::Fog {
+        color: Some([0.8; 3]),
+        density: 0.04,
+        height: 100.0,
+        falloff: 50.0,
+        ..crate::Fog::default()
+    };
+    let list_with = |fog: crate::Fog, roofed: bool| {
+        let mut list = list_of(vec![wall.clone()]);
+        list.sun.direction = Vec3::new(0.0, 1.0, -0.3);
+        list.sky = Sky {
+            top_color: [0.35, 0.5, 0.8],
+            horizon_color: [0.7, 0.75, 0.85],
+            ground_color: [0.1; 3],
+            environment_intensity: 0.5,
+            image: None,
+            ..Sky::default()
+        };
+        list.fog = fog;
+        list.weather_field = roofed.then(sealed);
+        list
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+    let mut seen = |list: &DrawList| {
+        for _ in 0..3 {
+            renderer.render(list).unwrap();
+        }
+        let pixels = renderer.read_pixels();
+        let pixel: [u8; 4] = pixels[(32 * 64 + 32) * 4..][..4].try_into().unwrap();
+        pixel.map(u32::from)
+    };
+    let clear = seen(&list_with(crate::Fog::default(), true));
+    let foggy = seen(&list_with(grey_fog, false));
+    let inside = seen(&list_with(grey_fog, true));
+    eprintln!("the wall clear {clear:?}, in the open fog {foggy:?}, sealed in it {inside:?}");
+    assert!(
+        foggy[1] > clear[1] + 30,
+        "the open air's fog hides the wall: {foggy:?} against {clear:?}"
+    );
+    for channel in 0..3 {
+        assert!(
+            inside[channel].abs_diff(clear[channel]) <= 4,
+            "the open air's fog on a painted wall in a sealed room: {inside:?} against {clear:?}"
+        );
+    }
 }
 
 /// A texture of `size` × `size` pixels, each the colour `color(x, y)` gives.

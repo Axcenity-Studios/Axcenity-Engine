@@ -29,8 +29,15 @@ pub mod bare_paths;
 #[cfg(test)]
 mod bare_paths_tests;
 mod bend;
+pub mod hill_steps;
+pub mod path_edging;
+#[cfg(test)]
+mod path_edging_tests;
+#[cfg(test)]
+mod hill_steps_tests;
 mod breakable;
 pub mod cliff_face;
+pub mod cliff_stone;
 #[cfg(test)]
 mod breakable_tests;
 pub mod building;
@@ -100,6 +107,8 @@ mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_porch_tests;
 #[cfg(test)]
+mod floor_plan_stoop_tests;
+#[cfg(test)]
 mod floor_plan_drawn_roof_tests;
 #[cfg(test)]
 mod floor_plan_railing_style_tests;
@@ -139,6 +148,8 @@ mod floor_plan_trim_tests;
 mod floor_plan_vent_tests;
 #[cfg(test)]
 mod floor_plan_wall_sides_tests;
+#[cfg(test)]
+mod floor_plan_wear_tests;
 #[cfg(test)]
 mod floor_plan_window_tests;
 mod footprint;
@@ -314,7 +325,18 @@ pub struct Generators {
     /// Each SplineScatter's pieces with how they were placed
     /// (`scatter::Placed`), as last made.
     scatter_spots: HashMap<InstanceId, Vec<(InstanceId, scatter::Placed)>>,
+    /// What generators made before they made it again, or before they
+    /// went, newest last ([`EARLIER_KEPT`] at most): an undo or a redo
+    /// brings back pieces drawn with these models, so they're kept in
+    /// `Assets` (let go, they drew as plain grey boxes till made again,
+    /// Paul 2026-12-30), and a generator whose inputs and pieces are
+    /// again as one of them left them takes it back, not made again.
+    earlier: std::collections::VecDeque<(InstanceId, Made)>,
 }
+
+/// How many [`Generators::earlier`] results are kept: a few undo steps
+/// in a town, each of which makes half a dozen roads again.
+const EARLIER_KEPT: usize = 48;
 
 struct Made {
     /// Of the spline and settings it was made from.
@@ -377,7 +399,7 @@ impl Generators {
             .collect();
         for id in gone {
             if let Some(made) = self.made.remove(&id) {
-                forget(assets, &made.models);
+                self.let_go(assets, id, made);
             }
             self.doors.forget(id);
             self.signals.forget(id);
@@ -431,6 +453,8 @@ impl Generators {
                     if matches!(class, ClassName::PlanFixture | ClassName::PlanCeilingLight) {
                         dusk.hash(&mut hasher);
                     }
+                    // Its wear comes and goes with what weathers it.
+                    wear_shares(world, id).hash_into(&mut hasher);
                     // What broke of it in Play isn't made again.
                     world
                         .get(id)
@@ -563,12 +587,31 @@ impl Generators {
                 self.road_jobs.forget(id);
                 continue;
             }
+            // Back as it was a step or two ago (an undo, a redo): what it
+            // made then, with its pieces, is taken back.
+            if takes_back(class)
+                && let Some(k) = self.earlier.iter().rposition(|(was, made)| {
+                    *was == id
+                        && made.signature == signature
+                        && children.as_ref() == Some(&made.results)
+                })
+                && let Some((_, back)) = self.earlier.remove(k)
+            {
+                if let Some(now) = self.made.insert(id, back) {
+                    self.let_go(assets, id, now);
+                }
+                self.road_jobs.forget(id);
+                if class == ClassName::TerrainPath {
+                    strung = None;
+                }
+                continue;
+            }
             // A road made on its own thread: its old pieces stay till then.
             if class == ClassName::TerrainPath && self.road_jobs.on {
                 match self.road_jobs.poll(world, id, signature, self.waiting) {
                     road_jobs::Poll::Laid(done, results) => {
                         if let Some(made) = self.made.remove(&id) {
-                            forget(assets, &made.models);
+                            self.let_go(assets, id, made);
                         }
                         problems.extend(done.problem);
                         strung = None;
@@ -605,7 +648,7 @@ impl Generators {
                 let _ = world.destroy(child);
             }
             if let Some(made) = self.made.remove(&id) {
-                forget(assets, &made.models);
+                self.let_go(assets, id, made);
             }
             let entry = plan.map(|plan| plan_entry(&mut plans, world, &grounds, plan));
             let (results, models, problem) =
@@ -840,8 +883,42 @@ impl Drop for Generators {
             for made in self.made.values() {
                 forget(assets, &made.models);
             }
+            for (_, made) in &self.earlier {
+                forget(assets, &made.models);
+            }
         }
     }
+}
+
+impl Generators {
+    /// `made`, what `id` made before it was made again or went, kept in
+    /// [`Self::earlier`]; the oldest kept past [`EARLIER_KEPT`] is let go.
+    fn let_go(&mut self, assets: &Assets, id: InstanceId, made: Made) {
+        self.earlier.push_back((id, made));
+        while self.earlier.len() > EARLIER_KEPT {
+            if let Some((_, oldest)) = self.earlier.pop_front() {
+                forget(assets, &oldest.models);
+            }
+        }
+    }
+}
+
+/// Whether a generator of `class` can take back what it made before
+/// (`Generators::earlier`): all it keeps is its pieces and their models.
+/// Lamps that change, moving trains, buses and ferries, and signs that
+/// count down keep more of their own, so they're made again.
+fn takes_back(class: ClassName) -> bool {
+    !matches!(
+        class,
+        ClassName::Train
+            | ClassName::TransitLine
+            | ClassName::TrafficSignal
+            | ClassName::PedestrianSignal
+            | ClassName::WorkZoneDevice
+            | ClassName::Ferry
+            | ClassName::PlanFixture
+            | ClassName::PlanCeilingLight
+    )
 }
 
 fn forget(assets: &Assets, models: &[String]) {
@@ -1177,6 +1254,9 @@ fn make_plan_item(
     // A painted wood fence's paint peels to wood.
     let mut painted_wood = false;
     let mut lights = Vec::new();
+    // What weathers it, and the stains it picks up.
+    let shares = wear_shares(world, item);
+    let mut stains = Vec::new();
     let blocks = (|| {
         let mut plan = floor_plan::Plan::of(world, floor_plan::plan_of(world, item)?)?;
         let (_, shared, grade) = entry?;
@@ -1320,6 +1400,10 @@ fn make_plan_item(
             }
             _ => return None,
         };
+        stains = in_world_stains(
+            &plan,
+            floor_plan::wear_stains(&plan, layout, item, &blocks, shares),
+        );
         Some((
             plan.place(blocks),
             plan.settings.can_collide,
@@ -1410,6 +1494,15 @@ fn make_plan_item(
     if painted_wood {
         under_paint_wood(world, &results);
     }
+    // A meter box's and an air conditioner's painted casings are sheet
+    // steel: their paint holds and rusts a little at the foot, where
+    // peeling flakes would look like camouflage.
+    if world
+        .get(item)
+        .is_some_and(|i| i.class() == ClassName::PlanFixture)
+    {
+        under_paint_steel(world, &results);
+    }
     if ramped {
         for &id in &results {
             let name = world.get(id).map(|part| part.name().to_owned());
@@ -1426,10 +1519,10 @@ fn make_plan_item(
     // so a door's casing filled its doorway and nobody could walk through.
     // The frame and the wall either side do the colliding.
     for &id in &results {
-        if world
-            .get(id)
-            .is_some_and(|part| matches!(part.name(), "Relief" | "Casing"))
-        {
+        if world.get(id).is_some_and(|part| {
+            matches!(part.name(), "Relief" | "Casing")
+                || floor_plan::DRESSING_PARTS.contains(&part.name())
+        }) {
             let _ = world.set_property(id, "CanCollide", Value::Bool(false));
         }
     }
@@ -1463,6 +1556,7 @@ fn make_plan_item(
     }
     let mut results = results;
     results.extend(add_door_lights(world, item, lights));
+    results.extend(add_stains(world, assets, item, stains));
     (results, models, problem)
 }
 
@@ -1499,12 +1593,19 @@ fn swept_models(
         // A finish's relief is drawn near only: simplifying it first would
         // be thrown away.
         let relief = block.name == "Relief";
-        match swept_model(&swept, !relief) {
+        let dressing = floor_plan::DRESSING_PARTS.contains(&block.name);
+        match swept_model(&swept, !relief && !dressing) {
             Ok(mut model) => {
                 if relief {
                     drawn_near_only(&mut model);
                     model.drawn_within =
                         floor_plan::relief_drawn_within(swept.variant.as_deref());
+                }
+                // A window's curtains and blinds: in folds near, one flat
+                // piece from about 25 m, nothing past 120 m.
+                if dressing {
+                    dress_far(&mut model, &swept.body);
+                    model.drawn_within = floor_plan::DRESSING_DRAWN;
                 }
                 let id = format!(
                     ":runtime/swept{}.glb",
@@ -1578,6 +1679,26 @@ pub(crate) fn under_paint_wood(world: &mut World, parts: &[InstanceId]) {
     }
 }
 
+/// Marks the painted pieces of `parts` (those of Plastic or SmoothPlastic,
+/// and its swept models: a fixture's casing and guards, not its concrete
+/// pad, glass or bare metal) as painted steel (`weathering::UNDER_PAINT`).
+fn under_paint_steel(world: &mut World, parts: &[InstanceId]) {
+    use axcenity_core::Material;
+    use axcenity_core::weathering::{UNDER_PAINT, Underlayer};
+    for &id in parts {
+        let painted = world.get(id).is_some_and(|part| {
+            match part.property("Material").and_then(Value::as_material) {
+                Some(material) => matches!(material, Material::Plastic | Material::SmoothPlastic),
+                None => part.class() == ClassName::MeshPart,
+            }
+        });
+        if painted {
+            let steel = Value::String(Underlayer::Steel.name().into());
+            let _ = world.set_attribute(id, UNDER_PAINT, Some(steel));
+        }
+    }
+}
+
 pub(crate) fn add_built_blocks(
     world: &mut World,
     assets: &Assets,
@@ -1639,6 +1760,95 @@ fn in_world(plan: &floor_plan::Plan, lights: Vec<floor_plan::DoorLight>) -> Vec<
                 plan.to_world(Vec2::new(t.x, t.z), t.y) - plan.to_world(Vec2::ZERO, 0.0)
             }),
             ..light
+        })
+        .collect()
+}
+
+/// How weathered `item` (a floor plan's) is for its stains: the
+/// governing Weathering's grime, rust and damp at its Age (rust and damp
+/// grown by Lighting's Climate when it follows it). None without one.
+fn wear_shares(world: &World, item: InstanceId) -> floor_plan::WearShares {
+    use axcenity_core::weathering::{
+        ClimateGrowth, Weathering, governing, onset, world_climate_growth,
+    };
+    let Some(weathering) = governing(world, item)
+        .and_then(|id| world.get(id))
+        .map(Weathering::read)
+    else {
+        return floor_plan::WearShares::default();
+    };
+    if !weathering.enabled {
+        return floor_plan::WearShares::default();
+    }
+    let climate = if weathering.follows_climate {
+        world_climate_growth(world)
+    } else {
+        ClimateGrowth::NONE
+    };
+    let [_, damp, rust, _, grime] = onset(weathering.age);
+    let share = |amount: f64| amount.clamp(0.0, 1.0) as f32;
+    floor_plan::WearShares {
+        grime: share(weathering.grime * grime),
+        rust: share(weathering.rust * rust * climate.rust),
+        damp: share(weathering.damp * damp * climate.damp),
+    }
+}
+
+/// `stains` on `plan`, in the world.
+fn in_world_stains(
+    plan: &floor_plan::Plan,
+    stains: Vec<floor_plan::Stain>,
+) -> Vec<floor_plan::Stain> {
+    stains
+        .into_iter()
+        .map(|stain| {
+            let facing = plan.to_world(stain.facing, 0.0) - plan.to_world(Vec2::ZERO, 0.0);
+            floor_plan::Stain {
+                middle: plan.to_world(Vec2::new(stain.middle.x, stain.middle.z), stain.middle.y),
+                facing: Vec2::new(facing.x, facing.z),
+                ..stain
+            }
+        })
+        .collect()
+}
+
+/// `stains` as projected decals in `item`, named Wear, their pictures
+/// made in `assets` the first time (in memory, never files).
+fn add_stains(
+    world: &mut World,
+    assets: &Assets,
+    item: InstanceId,
+    stains: Vec<floor_plan::Stain>,
+) -> Vec<InstanceId> {
+    stains
+        .into_iter()
+        .filter_map(|stain| {
+            let texture = floor_plan::stain_texture(stain.kind, stain.picture);
+            if !assets.has_texture(&texture) {
+                let (w, h, pixels) = floor_plan::stain_picture(stain.kind, stain.picture);
+                assets.put_texture(&texture, axcenity_assets::Image::new(w, h, pixels));
+            }
+            // Its picture faces out of the surface it's on, upright.
+            let yaw = (-stain.facing.x).atan2(-stain.facing.y).to_degrees();
+            add_instance(
+                world,
+                item,
+                ClassName::ProjectedDecal,
+                "Wear",
+                vec![
+                    ("Texture", Value::String(texture)),
+                    ("Position", Value::Vector3(vector3(stain.middle))),
+                    ("Orientation", Value::Vector3(Vector3::new(0.0, yaw, 0.0))),
+                    ("Size", Value::Vector3(vector3(stain.size))),
+                    (
+                        "Transparency",
+                        Value::Number(f64::from(1.0 - stain.strength)),
+                    ),
+                    // Only on what faces about the way its wall does.
+                    ("FadeAngle", Value::Number(50.0)),
+                    ("Roughness", Value::Number(0.85)),
+                ],
+            )
         })
         .collect()
 }
@@ -1822,10 +2032,23 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
     Ok(model)
 }
 
+/// A window dressing sheet's simpler copies: itself while it's more than
+/// a twentieth of the screen high, then [`floor_plan::flat_sheet`].
+fn dress_far(model: &mut axcenity_assets::Model, body: &axcenity_mesh_edit::profile::Body) {
+    let Some(flat) = floor_plan::flat_sheet(body) else {
+        return;
+    };
+    let (center, size) = (model.center, model.size);
+    let full = &mut model.primitives[0];
+    let near = || fitted_copy(body, &center, &size, &full.material);
+    let far = fitted_copy(&flat, &center, &size, &full.material);
+    full.lods = vec![near(), near(), far];
+}
+
 /// One triangle with no area in `primitive`'s material: nothing drawn,
 /// though every mesh path still has a mesh. A small primitive (a haze's
 /// sheet) keeps its corners, so it's sized as the sheet is.
-fn nothing(primitive: &axcenity_assets::Primitive) -> axcenity_assets::Primitive {
+pub(crate) fn nothing(primitive: &axcenity_assets::Primitive) -> axcenity_assets::Primitive {
     let (positions, normals, uvs) = if (3..=8).contains(&primitive.positions.len()) {
         (
             primitive.positions.clone(),

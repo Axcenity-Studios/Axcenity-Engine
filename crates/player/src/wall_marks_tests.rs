@@ -25,7 +25,12 @@ fn ray_gpu() -> Option<(axcenity_render::wgpu::Device, axcenity_render::wgpu::Qu
     pollster::block_on(adapter.request_device(&descriptor)).ok()
 }
 
-fn wall(world: &mut World, plan: InstanceId, from: (f32, f32), to: (f32, f32)) -> InstanceId {
+pub(super) fn wall(
+    world: &mut World,
+    plan: InstanceId,
+    from: (f32, f32),
+    to: (f32, f32),
+) -> InstanceId {
     let id = world.create(ClassName::PlanWall).unwrap();
     world
         .set_property(id, "Start", Value::Vector2(Vector2::new(from.0, from.1)))
@@ -37,7 +42,7 @@ fn wall(world: &mut World, plan: InstanceId, from: (f32, f32), to: (f32, f32)) -
     id
 }
 
-fn block(world: &mut World, size: Vector3, at: Vector3, color: [f32; 3]) {
+pub(super) fn block(world: &mut World, size: Vector3, at: Vector3, color: [f32; 3]) {
     let part = world.create(ClassName::Part).unwrap();
     world.set_parent(part, Some(world.workspace())).unwrap();
     for (name, value) in [
@@ -59,7 +64,7 @@ fn block(world: &mut World, size: Vector3, at: Vector3, color: [f32; 3]) {
 /// makes its swept trims (a door's casing, mouldings) into models in the
 /// assets it's built with, so drawn or cast against another set they were
 /// plain boxes, and a door's casing stood over its doorway.
-fn test_assets() -> Assets {
+pub(super) fn test_assets() -> Assets {
     static ASSETS: std::sync::OnceLock<Assets> = std::sync::OnceLock::new();
     ASSETS
         .get_or_init(|| Assets::new(std::env::temp_dir()))
@@ -69,13 +74,13 @@ fn test_assets() -> Assets {
 /// Makes what `world`'s floor plans make, into [`test_assets`]. The
 /// generators are kept for the rest of the run: dropped, they take the
 /// models they made (the swept trims) back out of the assets.
-fn generate(world: &mut World) {
+pub(super) fn generate(world: &mut World) {
     let mut generators = axcenity_procedural::Generators::default();
     generators.update(world, &test_assets());
     std::mem::forget(generators);
 }
 
-fn template_world() -> World {
+pub(super) fn template_world() -> World {
     let parent = std::env::temp_dir().join(format!("axcenity-marks-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&parent);
     std::fs::create_dir_all(&parent).unwrap();
@@ -483,7 +488,7 @@ fn lit_pixels(world: &World, camera: &FlyCamera, gi: RayTracedGlobalIllumination
 
 /// How many weather updates fill a room's weather field before a test draws
 /// it ([`lit_pixels_with_walls`], [`filled_field`]).
-const WEATHER_FILLED: usize = 1200;
+pub(super) const WEATHER_FILLED: usize = 1200;
 
 /// `lit_pixels`, with the plain walls' Plastic (roughness 0.5) drawn at
 /// `wall_roughness` when given, and with `leaves` the bright green parts
@@ -564,6 +569,8 @@ fn lit_pixels_with(
         }
         particles.add_weather(&mut list);
         particles.update_against(world, 1.0 / 60.0, surfaces);
+        // The light bounced round rooms, as the player draws it.
+        particles.draw(&mut list, world, &assets);
         renderer.render(&list).unwrap();
     }
     renderer
@@ -801,6 +808,12 @@ fn a_leaf_in_a_closed_room_is_as_dark_as_the_room() {
 /// `closed_room` with an open window 4 wide and 6 high, 1 over the floor,
 /// in its front wall.
 fn room_with_an_opening() -> World {
+    room_with_a_window(1.0, 6.0)
+}
+
+/// [`closed_room`] with an unglazed window 4 wide in its front wall (-Z),
+/// `sill` over the floor and `height` tall.
+fn room_with_a_window(sill: f64, height: f64) -> World {
     let mut world = closed_room();
     let front = world
         .descendants(world.workspace())
@@ -825,8 +838,8 @@ fn room_with_an_opening() -> World {
         ),
         ("Offset", Value::Number(5.0)),
         ("Width", Value::Number(4.0)),
-        ("Height", Value::Number(6.0)),
-        ("Sill", Value::Number(1.0)),
+        ("Height", Value::Number(height)),
+        ("Sill", Value::Number(sill)),
         ("Glazed", Value::Bool(false)),
     ] {
         world.set_property(opening, name, value).unwrap();
@@ -1128,11 +1141,15 @@ fn a_closed_attic_is_dark_with_ray_traced_gi_on_and_off() {
 
 /// A room with two windows is lit by what comes in through them, and with
 /// ray traced GI off it's no brighter than with it on: GI adds the light
-/// that comes in a window and bounces round the room, and nothing stands
-/// in for it (Paul's ablation audit, 2026-12-24: with GI off it was
-/// brighter everywhere, a flat 15% of the sky under any roof). Runs out of
-/// memory in the cloud container's software renderer (about 14 GB); run
-/// it on a desktop GPU.
+/// that comes in a window and bounces round the room, and with it off only
+/// the room's bounce (`Lighting.RoomBounce`, matched to GI's) stands in
+/// for it (Paul's ablation audit, 2026-12-24: with GI off it was brighter
+/// everywhere, a flat 15% of the sky under any roof). Both are drawn at one
+/// exposure: a test's clock doesn't move, so auto exposure keeps its first
+/// metering, and with GI on that's before its probes are traced, when the
+/// room's bounce fills in for them (2026-12-30: the GI picture was drawn
+/// half a stop darker for it). Runs out of memory in some cloud
+/// containers' software renderer; run it on a desktop GPU if so.
 #[test]
 fn a_two_window_room_is_no_brighter_with_ray_traced_gi_off() {
     if super::tests::test_gpu().is_none() {
@@ -1140,6 +1157,13 @@ fn a_two_window_room_is_no_brighter_with_ray_traced_gi_off() {
         return;
     }
     let (mut world, camera) = house(true);
+    let lighting = world.lighting();
+    world
+        .set_property(lighting, "AutoExposure", Value::Bool(false))
+        .unwrap();
+    world
+        .set_property(lighting, "Exposure", Value::Number(12.0))
+        .unwrap();
     generate(&mut world);
     let off = lit_pixels(&world, &camera, RayTracedGlobalIllumination::Off);
     let on = lit_pixels(&world, &camera, RayTracedGlobalIllumination::High);
@@ -1740,4 +1764,159 @@ fn a_foggy_street_seen_from_inside_a_room() {
         "the street is foggy and the room clear: walls {fog_walls:?} against {clear_walls:?}, \
          opening {fog_opening:?} against {clear_opening:?}"
     );
+}
+
+/// The light bounced round the room in `world` (`DrawList::room_light`)
+/// once its weather field is filled, the camera inside, as the player
+/// draws it; each cell's sky, sun and lamps' share is printed in rows.
+pub(super) fn filled_room_light(world: &World) -> axcenity_render::RoomLight {
+    let assets = test_assets();
+    let camera = FlyCamera::looking_at(Vec3::new(0.0, 5.0, -3.0), Vec3::new(0.0, 1.0, 3.5));
+    let mut particles = Particles::new();
+    let surfaces = &mut |skip, paths: &[(Vector3, Vector3)]| {
+        axcenity_physics::surface_hits(world, &assets, skip, paths)
+            .into_iter()
+            .map(|hit| {
+                hit.map(|hit| axcenity_scene::SurfaceHit {
+                    position: hit.position,
+                    normal: hit.normal,
+                    plant: hit.plant,
+                    crown: !hit.can_collide,
+                    part: Some(hit.instance),
+                })
+            })
+            .collect()
+    };
+    let mut light = None;
+    for frame in 0..WEATHER_FILLED {
+        let mut list = axcenity_scene::build_draw_list(world, &assets, camera.to_render_camera());
+        list.time = frame as f32 / 60.0;
+        particles.add_weather(&mut list);
+        particles.update_against(world, 1.0 / 60.0, surfaces);
+        particles.draw(&mut list, world, &assets);
+        light = list.room_light.clone();
+    }
+    let light = light.expect("the rooms' light");
+    for (name, k) in [("sky", 0), ("sun", 1), ("lamps", 2)] {
+        for z in -6..=6 {
+            let row: Vec<String> = (-7..=7)
+                .map(|x| {
+                    format!(
+                        "{:5.1}",
+                        room_light_at(&light, x as f32 + 0.5, z as f32 + 0.5)[k] * 100.0
+                    )
+                })
+                .collect();
+            eprintln!("{name} % z {z:3}: {}", row.join(""));
+        }
+    }
+    light
+}
+
+/// What the room over `(x, z)` takes of the sky's, the sun's and the
+/// lamps' light (each the mean of its RGB), 0 in no room.
+fn room_light_at(light: &axcenity_render::RoomLight, x: f32, z: f32) -> [f32; 3] {
+    let gx = (x - light.origin[0]).floor() as usize;
+    let gz = (z - light.origin[1]).floor() as usize;
+    let index = 3 * (gz * light.size as usize + gx);
+    let mean = |entry: [f32; 4]| (entry[0] + entry[1] + entry[2]) / 3.0;
+    [
+        mean(light.cells[index]),
+        mean(light.cells[index + 1]),
+        mean(light.cells[index + 2]),
+    ]
+}
+
+/// Daylight through a room's window bounces round it (`Lighting.RoomBounce`):
+/// its floor takes some of the sky's light all over, more by the window
+/// than at the back, and the sun's where it comes in; outside the room,
+/// none (Paul's dark rooms, 2026-12-29: with ray traced GI off a white
+/// room with a window read 12 of 255 inside, where about 60 is right).
+#[test]
+fn a_rooms_daylight_bounces_round_it() {
+    let world = room_with_an_opening();
+    let light = filled_room_light(&world);
+    let by_window = room_light_at(&light, 0.5, -2.5);
+    let back = room_light_at(&light, 0.5, 2.5);
+    let outside = room_light_at(&light, 0.5, -6.5);
+    eprintln!("by the window {by_window:?}, at the back {back:?}, outside {outside:?}");
+    assert!(back[0] > 0.01, "the back takes none of the sky's: {back:?}");
+    assert!(
+        by_window[0] > back[0],
+        "{by_window:?} by the window against {back:?}"
+    );
+    assert_eq!(outside, [0.0; 3], "outside the room: {outside:?}");
+}
+
+/// A window over a desk lights the room as one with nothing under it
+/// does: the desk under the sill is what the cells along the wall find
+/// over their floor, and until 2026-12-30 a room's sides were looked
+/// across only up to that, so the window over it was never seen (a
+/// furnished house's office found 3 units of its windows' 27, and its
+/// floor, its furniture and a grey cube in it took no bounce).
+#[test]
+fn a_window_over_a_desk_lights_the_room() {
+    let plain = filled_room_light(&room_with_a_window(3.0, 4.0));
+    let mut world = room_with_a_window(3.0, 4.0);
+    // A desk along the wall, its top just under the sill (the floor stands
+    // a unit over the ground), two units deep.
+    block(
+        &mut world,
+        Vector3::new(4.0, 0.3, 2.0),
+        Vector3::new(0.0, 3.85, -2.5),
+        [0.5, 0.4, 0.3],
+    );
+    let desk = filled_room_light(&world);
+    for (x, z) in [(0.5, 0.5), (0.5, 2.5), (-3.5, 1.5)] {
+        let (with, without) = (room_light_at(&desk, x, z), room_light_at(&plain, x, z));
+        eprintln!("({x}, {z}): with the desk {with:?}, without {without:?}");
+        assert!(
+            without[0] > 0.004,
+            "the plain room takes no sky at ({x}, {z}): {without:?}"
+        );
+        assert!(
+            with[0] > 0.6 * without[0],
+            "the desk hides the window from ({x}, {z}): {with:?} against {without:?}"
+        );
+    }
+}
+
+/// A closed room's bounce is none: no light comes in.
+#[test]
+fn a_closed_rooms_bounce_is_none() {
+    let light = filled_room_light(&closed_room());
+    for z in -4..=3 {
+        for x in -5..=4 {
+            let at = room_light_at(&light, x as f32 + 0.5, z as f32 + 0.5);
+            assert_eq!(at, [0.0; 3], "the floor at ({x}, {z}) takes {at:?}");
+        }
+    }
+}
+
+/// A lamp in a closed room lights it round, by its walls' bounce, and
+/// nothing outside it.
+#[test]
+fn a_lamps_light_bounces_round_its_room() {
+    let mut world = closed_room();
+    let holder = world.create(ClassName::Part).unwrap();
+    world.set_parent(holder, Some(world.workspace())).unwrap();
+    for (name, value) in [
+        ("Size", Value::Vector3(Vector3::new(0.5, 0.5, 0.5))),
+        ("Position", Value::Vector3(Vector3::new(0.0, 6.0, 0.0))),
+        ("Anchored", Value::Bool(true)),
+        ("CanCollide", Value::Bool(false)),
+        ("Transparency", Value::Number(1.0)),
+    ] {
+        world.set_property(holder, name, value).unwrap();
+    }
+    let lamp = world.create(ClassName::PointLight).unwrap();
+    world.set_parent(lamp, Some(holder)).unwrap();
+    let light = filled_room_light(&world);
+    let middle = room_light_at(&light, 0.5, 0.5);
+    let corner = room_light_at(&light, -4.5, 2.5);
+    let outside = room_light_at(&light, 0.5, -6.5);
+    eprintln!("the lamp's bounce: middle {middle:?}, corner {corner:?}, outside {outside:?}");
+    assert!(middle[2] > 0.0 && corner[2] > 0.0, "{middle:?}, {corner:?}");
+    assert_eq!(middle[0], 0.0, "daylight in a closed room: {middle:?}");
+    assert_eq!(outside, [0.0; 3], "outside the room: {outside:?}");
 }

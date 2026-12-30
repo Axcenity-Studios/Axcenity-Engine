@@ -130,7 +130,7 @@ heavy project, with and without `AXCENITY_FRAME_CALLBACKS=on`
 
 The release as published on crates.io (`.cargo_vcs_info.json` names its
 upstream commit; its `examples` folder, which the build doesn't use, left
-out), with two changes:
+out), with three changes:
 
 - `src/dx12/disk_shader_cache.rs` (new) and `src/dx12/device.rs`
   `load_shader`: DXC's compiled shaders are kept on disk between launches.
@@ -152,6 +152,16 @@ out), with two changes:
   (`RUST_LOG=wgpu_hal::vulkan=debug`). A phone's driver stalled for 16 s in
   one and lost the device, and wgpu names pipelines only by ID; with these
   the stalling one and the slow ones show (2026-12-22).
+- `src/vulkan/device.rs` `keep_shader_debug_info`: the WGSL source's lines
+  go into SPIR-V only when `AXCENITY_SHADER_DEBUG_INFO=1` asks. wgpu asks
+  for them whenever `InstanceFlags::DEBUG` is set, as every debug build
+  sets it, and naga's SPIR-V writer finds each statement's line by counting
+  line breaks from the source's start (`naga::Span::location`), so a
+  shader's build grows with the square of its length. Opening a forest
+  project in a debug editor spent about 20 s of the CPU there and took 89 s
+  instead of 70 (cloud, lavapipe, cold driver cache, 2026-12-30). The lines
+  only help a shader debugger such as RenderDoc step through the WGSL; debug
+  labels and validation stay as wgpu sets them.
 
 ### Upgrading wgpu
 

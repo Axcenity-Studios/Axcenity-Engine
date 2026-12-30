@@ -79,6 +79,8 @@ mod grid;
 pub mod guide_tool;
 mod headset;
 mod input;
+#[cfg(test)]
+pub(crate) use input::line_train_model;
 pub mod lane_lines;
 mod legend;
 mod light_handles;
@@ -317,6 +319,9 @@ pub struct ViewportOutput {
     /// With a transit line's Add stops on: a stop clicked, or adding
     /// stopped (`line_tool.rs`).
     pub line_tool: Option<line_tool::LineToolAction>,
+    /// A Station's platforms dragged: move it along a track
+    /// (`app/transit_station_card.rs`).
+    pub station_drag: Option<InstanceId>,
     /// A Spline's curve or point clicked, or a point dragged or added.
     pub spline: Option<SplineAction>,
     /// With a road selected: one of its painted lines picked, or a picked
@@ -435,6 +440,21 @@ pub enum SplineAction {
     Straighten(bool),
     /// The segment bar's Break segment: the selected stretches are taken
     /// out, a road splitting into two there.
+    Break,
+    /// "Join these two tracks" at the gap between the selected railway's
+    /// end and another's ([`ViewportScene::track_join`]).
+    JoinTracks,
+    /// A stretch's own button along the road: `act` on the stretches
+    /// picked, when `start`'s is one of them, else on `start`'s alone.
+    OnStretch { start: InstanceId, act: StretchAct },
+}
+
+/// What a button along the road does to its stretch.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum StretchAct {
+    /// Straight (true) or curved (false).
+    Straight(bool),
+    /// Taken out: Break here, or Remove at an open Spline's end.
     Break,
 }
 
@@ -657,6 +677,9 @@ pub struct ViewportScene<'a> {
     /// The Spline whose points are being edited: the one selected, or the
     /// one a selected SplinePoint is in.
     pub spline_editing: Option<InstanceId>,
+    /// Where the selected railway's end and another's lie close (the
+    /// gap's middle): a "Join these two tracks" button stands there.
+    pub track_join: Option<Vec3>,
     /// The selected road's painted lines, to pick and change one by one
     /// (`lane_lines.rs`).
     pub lane_lines: Option<lane_lines::LaneView<'a>>,
@@ -881,6 +904,16 @@ const FREE_POSE_SIZE: f32 = 1.0;
 /// for anything else, or one sitting on its part (it moves with its part).
 pub fn free_pose(world: &World, id: InstanceId) -> Option<Pose> {
     let instance = world.get(id)?;
+    // A Spline's point has only a place: the handles move it, and turn or
+    // spread several of them round their middle.
+    if instance.class() == ClassName::SplinePoint {
+        let at = instance.property("Position")?.as_vector3()?;
+        return Some(Pose {
+            position: Vec3::new(at.x, at.y, at.z),
+            rotation: Quat::IDENTITY,
+            size: Vec3::splat(FREE_POSE_SIZE),
+        });
+    }
     if !instance.class().can_stand_free() {
         return None;
     }
@@ -907,18 +940,32 @@ fn shows_editor_icons(tool: bool, game_camera: bool) -> bool {
 /// the line is selected the whole time it's made, so selecting it doesn't
 /// show them.
 fn light_icon_shown(world: &World, selection: &[InstanceId], id: InstanceId) -> bool {
-    let Some(maker) = axcenity_core::spline::generator_of(world, id) else {
+    let Some((maker, owner)) = transit_lamp_owner(world, id) else {
         return true;
     };
+    let class = world.get(maker).map(|m| m.class());
+    if owner == maker && class == Some(ClassName::TransitLine) {
+        // A line's lamp in no train of its own: only the lamp itself.
+        return selection.contains(&id);
+    }
+    selection
+        .iter()
+        .any(|&picked| picked == owner || picked == id || world.is_descendant_of(picked, owner))
+}
+
+/// What made the light `id`, and what it's part of, when it's a train's
+/// or a station's own lamp (made by a Train, TransitLine or Station): its
+/// train (the Model nearest above it, below what made it), else what made
+/// it. `None` for any other light.
+fn transit_lamp_owner(world: &World, id: InstanceId) -> Option<(InstanceId, InstanceId)> {
+    let maker = axcenity_core::spline::generator_of(world, id)?;
     let class = world.get(maker).map(|m| m.class());
     if !matches!(
         class,
         Some(ClassName::Train | ClassName::TransitLine | ClassName::Station)
     ) {
-        return true;
+        return None;
     }
-    // What the lamp is part of: its train (the Model nearest above it,
-    // below what made it), else what made it.
     let mut owner = maker;
     let mut at = world.get(id).and_then(|i| i.parent());
     while let Some(current) = at.filter(|&c| c != maker) {
@@ -931,13 +978,65 @@ fn light_icon_shown(world: &World, selection: &[InstanceId], id: InstanceId) -> 
         }
         at = world.get(current).and_then(|i| i.parent());
     }
-    if owner == maker && class == Some(ClassName::TransitLine) {
-        // A line's lamp in no train of its own: only the lamp itself.
-        return selection.contains(&id);
+    Some((maker, owner))
+}
+
+/// A selected train's lamps (or a station's) crowd into a row when it's
+/// seen from afar: sixteen icons along it hid the train (2026-12-30 walk).
+/// Until the camera is close enough for its icons to stand apart, each
+/// train shows one icon, the lamp nearest the middle of them; a lamp of
+/// it selected shows them all. Other lights are kept as they are.
+fn one_icon_per_far_train<T: Clone>(
+    world: &World,
+    selection: &[InstanceId],
+    icons: Vec<(T, InstanceId, egui::Pos2)>,
+) -> Vec<T> {
+    let mut groups: Vec<(InstanceId, Vec<usize>)> = Vec::new();
+    for (k, (_, id, _)) in icons.iter().enumerate() {
+        if let Some((_, owner)) = transit_lamp_owner(world, *id) {
+            match groups.iter_mut().find(|(o, _)| *o == owner) {
+                Some((_, members)) => members.push(k),
+                None => groups.push((owner, vec![k])),
+            }
+        }
     }
-    selection
-        .iter()
-        .any(|&picked| picked == owner || picked == id || world.is_descendant_of(picked, owner))
+    let mut dropped = vec![false; icons.len()];
+    for (_, members) in &groups {
+        if members.len() < 2 || members.iter().any(|&k| selection.contains(&icons[k].1)) {
+            continue;
+        }
+        let crowded = members.iter().enumerate().any(|(i, &a)| {
+            members[i + 1..]
+                .iter()
+                .any(|&b| icons[a].2.distance(icons[b].2) < LIGHT_ICON_RADIUS * 2.0)
+        });
+        if !crowded {
+            continue;
+        }
+        let middle = members
+            .iter()
+            .fold(egui::Vec2::ZERO, |sum, &k| sum + icons[k].2.to_vec2())
+            / members.len() as f32;
+        let middle = middle.to_pos2();
+        let kept = members
+            .iter()
+            .copied()
+            .min_by(|&a, &b| {
+                let da = icons[a].2.distance(middle);
+                let db = icons[b].2.distance(middle);
+                da.total_cmp(&db)
+            })
+            .unwrap_or(members[0]);
+        for &k in members {
+            dropped[k] = k != kept;
+        }
+    }
+    icons
+        .into_iter()
+        .zip(dropped)
+        .filter(|(_, dropped)| !dropped)
+        .map(|((icon, ..), _)| icon)
+        .collect()
 }
 
 /// Keeps a drag from resizing free-standing lights and emitters: they have
@@ -947,7 +1046,8 @@ pub fn drop_free_sizes(world: &World, parts: &mut PartValues) {
         if free_pose(world, *id).is_none() {
             return true;
         }
-        values.retain(|(name, _)| *name != "Size");
+        let point = world.get(*id).map(|i| i.class()) == Some(ClassName::SplinePoint);
+        values.retain(|(name, _)| *name != "Size" && !(point && *name == "Orientation"));
         !values.is_empty()
     });
 }
@@ -975,6 +1075,9 @@ fn gather(
             parts.push((id, pose));
             continue;
         }
+        // A road (TerrainPath) moves by its Spline's points, as the Spline
+        // does: its handles move, turn and spread the whole road.
+        let id = crate::splines::spline_of_road(world, id).unwrap_or(id);
         let inside = std::iter::once(id).chain(world.descendants(id));
         for part in inside {
             // What a generator made follows the generator (a building's
@@ -1041,6 +1144,10 @@ struct DragInput {
     in_use: bool,
     /// A part grabbed by its body this frame, to select.
     grabbed: Option<InstanceId>,
+    /// A Station's platforms grabbed this frame: it's moved along a track
+    /// as its card's Move does (`app/transit_station_card.rs`), not
+    /// carried off as a part.
+    station: Option<InstanceId>,
     edit: Option<DragEdit>,
     ui_edit: Option<UiDragEdit>,
     released: bool,
@@ -1230,6 +1337,9 @@ pub struct Viewport {
     /// dragged, as a ghost at its real height (`app/road_ghost.rs`): kept
     /// apart from [`Self::ghost`], which the other tools clear each frame.
     pub road_ghost: ghost::GhostCache,
+    /// The ghosts whose meshes were last sent to the GPU at once (their
+    /// keys), so a ghost made again is sent in the frame that shows it.
+    ghosts_sent: [Option<u64>; 2],
     /// The ray under the mouse while it's over the Scene view (last
     /// frame), for inserting where the mouse is (`spawn_spot_under_mouse`).
     pub pointer_ray: Option<axcenity_scene::Ray>,
@@ -1242,6 +1352,13 @@ pub struct Viewport {
     /// Drawings laid under floor plans to trace over, as the app last
     /// worked them out (`app/floor_plan_underlay.rs`).
     pub underlays: underlay::Shown,
+    /// Last frame's buttons along the Spline being edited, by the point
+    /// each stretch starts at, and the Move, Resize or Turn handles
+    /// shown: what a test presses.
+    pub(crate) stretch_buttons: Vec<(InstanceId, egui::Pos2)>,
+    /// Each of those buttons as drawn: its stretch, its icon and where.
+    pub(crate) stretch_button_rects: Vec<(InstanceId, &'static str, egui::Rect)>,
+    pub(crate) handle_shapes: Vec<gizmo::Shape>,
     /// The Sketch tools: the tool picked, its grid, what's being drawn.
     pub sketch: sketch::SketchInput,
     /// The Pull tool: the face under the mouse or being pulled, a typed
@@ -1464,10 +1581,14 @@ impl Viewport {
             plan: floor_plan::PlanInput::default(),
             ghost: ghost::GhostCache::default(),
             road_ghost: ghost::GhostCache::default(),
+            ghosts_sent: [None; 2],
             pointer_ray: None,
             inside_floor: None,
             light_placed: false,
             underlays: underlay::Shown::default(),
+            stretch_buttons: Vec::new(),
+            stretch_button_rects: Vec::new(),
+            handle_shapes: Vec::new(),
             sketch: sketch::SketchInput::default(),
             pull: pull::PullInput::default(),
             face_tool: face_tool::FaceToolInput::default(),
@@ -2017,6 +2138,7 @@ impl Viewport {
             clearances,
             section: section_cut,
             spline_editing,
+            track_join,
             lane_lines,
             floor_plan,
             sketch: sketch_editing,
@@ -2302,14 +2424,17 @@ impl Viewport {
         // just off screen can still shine into view. Only those standing
         // free (or keeping their own place on a part) have an icon: one
         // sitting on a part is picked and moved by its part.
-        let lights: Vec<(LightMarker, egui::Pos2)> = markers
+        let lights = markers
             .iter()
             .filter(|marker| marker.part.is_none() || marker.offset)
             .filter_map(|marker| {
                 let at = screen.point(marker.position)?;
-                rect.contains(at).then(|| (marker.clone(), at))
+                rect.contains(at)
+                    .then(|| ((marker.clone(), at), marker.id, at))
             })
-            .collect();
+            .collect::<Vec<_>>();
+        let lights: Vec<(LightMarker, egui::Pos2)> =
+            one_icon_per_far_train(world, selection, lights);
         // What of the view cube is under the mouse, while editing: a click
         // on it turns the camera instead of selecting what's behind it.
         let editing = play_camera.is_none() && tool.is_some();
@@ -2488,10 +2613,12 @@ impl Viewport {
                     && !handle_taken
                     && !box_taken =>
             {
+                // The road's points, and the selection's Move, Resize or
+                // Turn handles (as drawn last frame), come before its lines.
                 let road_handle = |pointer| {
                     view.spline.is_some_and(|spline| {
                         crate::splines::hit_point(&screen, world, spline, pointer).is_some()
-                    })
+                    }) || gizmo::hovered(&self.handle_shapes, pointer).is_some()
                 };
                 self.lane_lines
                     .input(ui, &response, &screen, view, road_handle, SELECTION_COLOR)
@@ -2546,6 +2673,7 @@ impl Viewport {
             &response,
             &screen,
             world,
+            assets,
             DragSelection {
                 selected,
                 selection,
@@ -2799,6 +2927,22 @@ impl Viewport {
         if self.opening {
             target.renderer.preload(&draw_list);
         }
+        // What an edit made again (a road's pieces, an undo) goes to the
+        // GPU in the frame that draws it, so what it replaces shows till
+        // then: left to the upload thread, a road made again showed only
+        // its curbs for a few frames, the grass where its sidewalks were.
+        let mut at_once = self.terrain.replaced_meshes().to_vec();
+        // And a ghost made again: left to the upload thread, a road's
+        // ghost blinked out for a few frames each time the mouse moved it
+        // (Paul 2026-12-30, "flickering and stuttering").
+        let ghosts = [self.ghost.key(), self.road_ghost.key()];
+        if ghosts != self.ghosts_sent {
+            self.ghosts_sent = ghosts;
+            for ghost in [self.ghost.ghost(), self.road_ghost.ghost()].into_iter().flatten() {
+                at_once.extend(ghost.mesh_keys());
+            }
+        }
+        target.renderer.upload_at_once(&at_once);
         if let Err(error) = target.renderer.render(&draw_list) {
             log::error!("could not render the viewport: {error:#}");
         }
@@ -2937,6 +3081,8 @@ impl Viewport {
                 spline_editing,
                 selection,
                 adding,
+                ui.input(|input| input.pointer.hover_pos())
+                    .filter(|at| rect.contains(*at)),
             );
             crate::splines::paint_segments(
                 &ui.painter_at(rect),
@@ -3221,17 +3367,46 @@ impl Viewport {
                 wind_dial::show(ui, rect, self.camera.forward(), now, cube)
             })
             .flatten();
-        // The selected stretches' bar: Curve, Straight, Break segment.
-        let segment_bar = (editing && spline_editing.is_some())
-            .then(|| segment_bar::show(ui, rect, &screen, world, &self.spline_segments))
-            .flatten();
+        // The buttons along the Spline being edited: each stretch's menu
+        // (add a point, Curve, Straight, Break), clear of its points, the
+        // height knob and the transform handles.
+        self.stretch_buttons.clear();
+        self.stretch_button_rects.clear();
+        self.handle_shapes.clone_from(&drag.shapes);
+        let segment_bar = spline_editing.filter(|_| editing).and_then(|spline| {
+            let knob: Vec<egui::Pos2> = self
+                .lift_handle
+                .iter()
+                .filter_map(|handle| road::lift_knob_at(&screen, handle.at))
+                .collect();
+            self.stretch_buttons =
+                segment_bar::buttons(rect, &screen, world, spline, &knob, &drag.shapes)
+                    .into_iter()
+                    .map(|button| (button.start, button.at))
+                    .collect();
+            segment_bar::show(
+                ui,
+                rect,
+                &screen,
+                world,
+                spline,
+                &self.spline_segments,
+                &knob,
+                &drag.shapes,
+                &mut self.stretch_button_rects,
+            )
+        });
+        // Two tracks close end to end: join them, right at the gap.
+        let join_button = track_join
+            .filter(|_| editing)
+            .and_then(|at| segment_bar::join_tracks_button(ui, rect, &screen, at));
         if let Some(area) = self.box_being_dragged(ui) {
             if let Some(preview) = &self.box_preview {
                 box_select::paint_preview(ui, rect, &screen, &occluders, eye, preview, selection);
             }
             box_select::paint(&ui.painter_at(rect), area);
         }
-        let drop = self.drop_target(ui, rect, &screen, world, &ui_scene);
+        let drop = self.drop_target(ui, rect, &screen, world, assets, &ui_scene);
         if let Some(target) = &drop
             && let Some(at) = screen.point(target.point)
         {
@@ -3397,7 +3572,8 @@ impl Viewport {
             road_tool: road_action,
             utility_line: utility_action,
             line_tool: line_action,
-            spline: spline.or(segment_bar),
+            station_drag: drag.station,
+            spline: spline.or(segment_bar).or(join_button),
             lane_line,
             plan,
             sketch,

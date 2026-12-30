@@ -131,6 +131,9 @@ pub struct DrawList {
     /// inside of; the camera sees a copy without the head). Empty, the
     /// default, leaves every item as it is; 0 is never in it.
     pub shadow_only: Vec<u64>,
+    /// The light bounced round the rooms round the camera, where the host
+    /// works it out (`Lighting.RoomBounce`). `None` adds none.
+    pub room_light: Option<RoomLight>,
 }
 
 /// The most planes a [`Section`] has: a box's six.
@@ -275,7 +278,19 @@ pub struct GridPlane {
     pub strength: f32,
     /// A place whose color the lines near it take on.
     pub tint: Option<GridTint>,
+    /// Places left without lines, each its smallest X and Z then its
+    /// largest: ground something else draws, such as a Terrain, which a
+    /// flat grid would float over or poke through. One with no area leaves
+    /// nothing out.
+    pub cuts: [[f32; 4]; GRID_CUTS],
+    /// Whether the lines are also drawn on the terrain in view, on its own
+    /// surface (each chunk's triangles, so they follow its height) and
+    /// hidden by whatever lies on it.
+    pub on_terrain: bool,
 }
+
+/// How many places a [`GridPlane`] can leave out.
+pub const GRID_CUTS: usize = 4;
 
 /// A place on a [`GridPlane`] whose color nearby lines take on: a selected
 /// or glowing part standing on it.
@@ -1875,6 +1890,44 @@ pub struct WindShelter {
     pub version: u64,
 }
 
+/// The daylight and lamplight bounced round the rooms round the camera
+/// (`Lighting.RoomBounce`): for each cell of a square of the world, what
+/// the walls, floor and ceiling of the room over it take of light that
+/// came in and was bounced on round it, as the share of the sky's light
+/// on open ground (`sky`) and of the sun's square to it (`sun`), and
+/// lamps' light as it is (`lamps`), each RGB. lighting.wgsl's
+/// `room_bounce` adds it where neither ray traced GI nor light probes
+/// light a surface, between the room's floor and ceiling only.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RoomLight {
+    /// World X and Z of cell `(0, 0)`'s corner; cells are 1 unit.
+    pub origin: [f32; 2],
+    /// Cells along X and Z.
+    pub size: u32,
+    /// Three entries a cell, row-major: the sky's share and the floor's
+    /// height, the sun's share and the ceiling's height, the lamps' light
+    /// and 0. A cell in no room has no light and its floor at
+    /// [`RoomLight::NO_ROOM`].
+    pub cells: Arc<Vec<[f32; 4]>>,
+    /// Which this is (one per host) and how many times it has changed:
+    /// the renderer writes it again only when either does.
+    pub key: u64,
+    pub version: u64,
+}
+
+impl RoomLight {
+    /// The floor of a cell in no room: nothing is over it.
+    pub const NO_ROOM: f32 = 1.0e9;
+
+    /// True when its dimensions are valid and its cells match them.
+    pub fn is_valid(&self) -> bool {
+        self.size > 0
+            && self.origin[0].is_finite()
+            && self.origin[1].is_finite()
+            && self.cells.len() == 3 * (self.size as usize) * (self.size as usize)
+    }
+}
+
 /// The far weather field (2026-12-06): the same cells as a
 /// [`WeatherField`]'s (roof height, canopy, the snow's bank and the
 /// ground's hollows) for a wider square round the camera at a coarser
@@ -2744,6 +2797,10 @@ pub struct Skin {
     /// One weight per blend shape target ([`MorphView::target`] indexes
     /// them), applied before the joints. Empty for none.
     morph_weights: Vec<f32>,
+    /// How strongly each of a face's wrinkle regions shows
+    /// ([`SkinShading::wrinkles`]), in 255ths, or `None` for a skin whose
+    /// model has no wrinkle map.
+    wrinkles: Option<[u8; WRINKLE_REGIONS]>,
 }
 
 impl Skin {
@@ -2759,6 +2816,7 @@ impl Skin {
             joints,
             normals,
             morph_weights: Vec::new(),
+            wrinkles: None,
         }
     }
 
@@ -2772,6 +2830,21 @@ impl Skin {
 
     pub fn morph_weights(&self) -> &[f32] {
         &self.morph_weights
+    }
+
+    /// Shows each of the face's wrinkle regions by `weights` (0 to 1, in
+    /// the order the wrinkle map's region index counts them,
+    /// [`SkinShading::wrinkles`]), or none with `None`. The weights ride
+    /// with the pose, not the material, so a face that moves every frame
+    /// keeps its one material.
+    pub fn set_wrinkles(&mut self, weights: Option<&[f32; WRINKLE_REGIONS]>) {
+        self.wrinkles = weights
+            .map(|weights| weights.map(|weight| (weight.clamp(0.0, 1.0) * 255.0).round() as u8));
+    }
+
+    /// The wrinkle regions' weights in 255ths ([`Skin::set_wrinkles`]).
+    pub fn wrinkles(&self) -> Option<&[u8; WRINKLE_REGIONS]> {
+        self.wrinkles.as_ref()
     }
 
     /// Changes this to another pose, reusing its buffers: `normals` are
@@ -3285,6 +3358,9 @@ pub struct Aging {
     pub seed: f32,
     /// Bare grey wood under the paint, not pale plaster.
     pub wood_under: bool,
+    /// Painted sheet steel under the paint: no flakes, rust kept to its
+    /// edges and foot (with `rust`'s share), even where it isn't metallic.
+    pub steel_under: bool,
     /// The way that wood's grain runs (world, either way along it), as
     /// long as half its piece is along it: paint on wood cracks along and
     /// across the grain into small flakes, each board losing its own share
@@ -3502,6 +3578,29 @@ pub struct SkinShading {
     /// ages (ADR-0048). It takes the occlusion map's place, so a skin with
     /// an occlusion map of its own draws its colour map alone.
     pub second_colour: Option<(Arc<dyn TextureSource>, f32)>,
+    /// A face's wrinkles (`docs/rendering/skin.md`, wrinkles): fine folds
+    /// that show as its expression moves the skin, each region by its
+    /// weight in the pose ([`Skin::set_wrinkles`]). `None` draws none.
+    pub wrinkles: Option<Wrinkles>,
+}
+
+/// How many wrinkle regions a face has: eight places (the forehead in
+/// three, between the brows, the nose, beside the nose, the eye's outer
+/// corner, under the eye), each on two sides.
+pub const WRINKLE_REGIONS: usize = 16;
+
+/// A face's wrinkle map ([`SkinShading::wrinkles`]), placed like the
+/// material's base colour map. Red and green hold each wrinkle's slope at
+/// full strength in tangent space (0.5 flat, 0 and 1 `slope` either way),
+/// blue which region a texel belongs to (`15 × (r + 1)` for region `r`, 0
+/// for none; the nearest texel's, never blended), and alpha how much of
+/// the light its crease takes at full strength. It takes the specular map's place,
+/// so a skin with a defined normal map draws no wrinkles.
+#[derive(Clone, Debug)]
+pub struct Wrinkles {
+    pub map: Arc<dyn TextureSource>,
+    /// The slope red and green 0 and 1 stand for.
+    pub slope: f32,
 }
 
 impl Default for SkinShading {
@@ -3512,6 +3611,7 @@ impl Default for SkinShading {
             normal_blend: 0.0,
             layers: None,
             second_colour: None,
+            wrinkles: None,
         }
     }
 }

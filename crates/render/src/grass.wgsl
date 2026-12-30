@@ -944,7 +944,6 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     let span = select(select(1.0, 2.2, kind == KIND_STALK), 0.45, kind == KIND_WEED) * height;
     out.item_middle = tuft.root + vec3<f32>(0.0, 0.5 * span, 0.0);
     out.item_half_size = vec3<f32>(spread, 0.5 * max(span, 0.05), spread);
-    out.hangs = 0.0;
     // Light down in the grass (`grass_cover_light`), by how far below the
     // grass's top this corner is: its share of the sun in `rise` (which
     // `fs_grass` dapples), and its share of the sky as foliage's x, the

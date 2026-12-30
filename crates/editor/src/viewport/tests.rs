@@ -517,11 +517,13 @@ fn drag_frame(
                     modes: Modes::default(),
                     edit_pivot: false,
                 };
+                let assets = Assets::new(env!("CARGO_MANIFEST_DIR"));
                 let drag = viewport.drag_input(
                     ui,
                     &response,
                     &screen,
                     world,
+                    &assets,
                     chosen,
                     Some(Tool::Select),
                     Snap::default(),
@@ -604,6 +606,37 @@ fn a_right_drag_never_grabs_a_part_even_when_the_left_button_seems_stuck_down() 
             "grabbed with the right button down"
         );
     }
+}
+
+/// The layout walk, 2026-12-29: in the "roads" sample a click on the road
+/// selected one of its pieces (the press grabbed it to carry it off), so
+/// Properties showed a MeshPart and the road's points couldn't be dragged.
+#[test]
+fn a_press_on_a_roads_piece_doesnt_grab_the_piece() {
+    use egui::PointerButton::Primary;
+    let (mut world, part, middle) = part_in_the_middle();
+    let spline = world.create(ClassName::Spline).unwrap();
+    world.set_parent(spline, Some(world.workspace())).unwrap();
+    let mesh = world.create(ClassName::SplineMesh).unwrap();
+    world.set_parent(mesh, Some(spline)).unwrap();
+    world.set_parent(part, Some(mesh)).unwrap();
+    let ctx = egui::Context::default();
+    let mut viewport = Viewport::new();
+    let moved = |dx: f32| egui::Event::PointerMoved(middle + egui::vec2(dx, 0.0));
+    drag_frame(&ctx, &mut viewport, &world, vec![moved(0.0)], true);
+    drag_frame(
+        &ctx,
+        &mut viewport,
+        &world,
+        vec![button(Primary, middle, true)],
+        true,
+    );
+    for dx in [20.0, 60.0] {
+        let (drag, _) = drag_frame(&ctx, &mut viewport, &world, vec![moved(dx)], true);
+        assert_eq!(drag.grabbed, None, "the piece was grabbed");
+    }
+    assert!(viewport.drag.is_none());
+    assert_eq!(crate::splines::drawn_of(&world, part), spline);
 }
 
 /// A plain left-drag still grabs the part under the mouse, and Escape
@@ -736,6 +769,46 @@ fn a_train_lines_own_lamps_show_their_icons_only_when_the_line_is_selected() {
         "a part of the train"
     );
     assert!(light_icon_shown(&world, &[], own));
+}
+
+/// A selected train seen from afar: its lamps' icons crowd into a row
+/// that hides it, so one stands for them all, until the camera comes
+/// close enough for them to stand apart, or one of them is picked.
+#[test]
+fn a_far_trains_lamps_show_one_icon_until_they_stand_apart() {
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let line = world.create(ClassName::TransitLine).unwrap();
+    world.set_parent(line, Some(workspace)).unwrap();
+    let train = world.create(ClassName::Model).unwrap();
+    world.set_parent(train, Some(line)).unwrap();
+    let lamps: Vec<InstanceId> = (0..5)
+        .map(|_| {
+            let lamp = world.create(ClassName::PointLight).unwrap();
+            world.set_parent(lamp, Some(train)).unwrap();
+            lamp
+        })
+        .collect();
+    let own = world.create(ClassName::PointLight).unwrap();
+    world.set_parent(own, Some(workspace)).unwrap();
+    let row = |spacing: f32| -> Vec<(InstanceId, InstanceId, egui::Pos2)> {
+        lamps
+            .iter()
+            .enumerate()
+            .map(|(k, &lamp)| (lamp, lamp, egui::pos2(100.0 + k as f32 * spacing, 50.0)))
+            .chain([(own, own, egui::pos2(110.0, 50.0))])
+            .collect()
+    };
+    let far = one_icon_per_far_train(&world, &[train], row(8.0));
+    assert_eq!(
+        far,
+        vec![lamps[2], own],
+        "the middle lamp, and a light of its own"
+    );
+    let near = one_icon_per_far_train(&world, &[train], row(60.0));
+    assert_eq!(near.len(), 6, "close up, each lamp");
+    let picked = one_icon_per_far_train(&world, &[lamps[0]], row(8.0));
+    assert_eq!(picked.len(), 6, "a lamp picked shows them all");
 }
 
 /// One frame of the viewport's camera and box selection over a 1280×720

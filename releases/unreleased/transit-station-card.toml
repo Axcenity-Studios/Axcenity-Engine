@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "A picked station or bus has its own card"
+details = "A click on a station's platforms (anywhere no train stands) picks the station, and a card at the top of Properties now names it (rename it there), lists the lines that stop there with how long their trains wait, and has Move: a ghost of the station follows the pointer along any track, blue where it fits and orange where it doesn't, and a click puts it there with the lines' stops in one undo step. A bus line's bus gets the train's card in a bus's words: which line, its next stop, the line's top speed under All buses on the line, Ride it and Remove from the line."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

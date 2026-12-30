@@ -105,6 +105,42 @@ A cover map leaves an inner garment out only where the outer one's cloth is over
 
 Tests: `avatar` `an_item_in_a_slot_hidden_by_another_is_worn_but_not_drawn`, `the_human_bases_underwear_goes_under_its_clothes`; `player` `the_human_bases_underwear_is_not_drawn_under_an_outfit`.
 
+## Amended on 2026-12-29: a sunk corner stops short of the body
+
+The navy shirt, lengthened to tuck into the light jeans and laid close to the skin below their waistband (`hem_length.py` `SNUG`), showed the skin in a sliver at the front of the jeans: the covered corners of its triangles at the cover's edge, sunk the whole 15 mm of decision 4, went deeper than the shirt stood off the body, so the triangles left at the edge dived into the body, and through the gap between the waistband and the body one saw the skin past them. Before it was laid close, the same shirt lay outside the waistband (10 to 20 mm off the skin against the jeans' 5 to 6 mm) and was cut off in ragged drips over it.
+
+- A covered corner now sinks 15 mm or down to 2 mm off the body, whichever is less (`hidden.rs` `SINK_CLEAR`): how far it is off the body is the distance to the body's nearest corner at rest, in the files' own spaces (`SkinNear`, which `Model::with_skin_from` uses too). A loose garment sinks as before; one close to the skin sinks only to the skin.
+- The cover map is unchanged: what is left out, and where, is as decision 4 says.
+
+Drawn with the cloth running, the navy shirt over the light jeans on the slim, average and heavy men, walking, running and crouching: the skin at the front fell from 1,983 to 452 pixels over all of them (1,546 to 72 walking), and the shirt seen through the back of the waistband from 203 to 75. The tucked T-shirt, whose hem stands 11 to 19 mm off the skin, is drawn as it was.
+
+Tests: `assets` `a_covered_corner_sinks_no_deeper_than_its_place_allows`.
+
+## Amended on 2026-12-30: a tucked-in top wears a shape of its own
+
+The tucked T-shirt stood 7 to 19 mm off the skin where it goes into the trousers, outside the light jeans' waistband, and was cut off in ragged drips over the back of it as the navy shirt had been. Laid as close in its file, worn over underwear alone (no bottom, so nothing tucked) it let the briefs through it. A top's close fit inside a waistband is wanted only while it is tucked in.
+
+- A top may have a `Tucked_In` blend shape (`assets` `TUCKED_IN_SHAPE`; the tucked T-shirt's is made by `tucked_in.py`). `avatar` turns it on at full weight for a part with `tucked_into` covers, as it turns `Shrink_Under` on for one with `under` covers (ADR-0046).
+- Hidden whole under a bottom, a garment's covered corners are read with that shape on (`Model::without_covered`'s `worn`), so they sink from where it is drawn to 2 mm off the body, not past it.
+- The cover maps, and what is left out, are as before.
+
+Tests: `assets` `a_covered_corner_sinks_no_deeper_than_its_place_allows` (with the shape), `avatar` `resolving` (tucked in, the tee wears the shape; hung over the skirt, not).
+
+Later the same day: how far a corner stands off the body is now read off the plane of the body's nearest corner, along that corner's normal (`SkinNear::standoff`), not as the distance to that corner. The body's corners lie about a centimetre apart round the waist, so a point 4 mm off the skin could be 6 mm or more from every corner, and sunk by that it went into the body: over the light jeans a speck of skin showed by the middle belt loop of the tucked T-shirt, walking too. Drawn again (both tucked shirts, both jeans for the T-shirt, the light jeans for the navy shirt, three builds, walking, running and crouching): the T-shirt's skin showing at the front 671 to 563 pixels and at the back 338 to 224 (main's were 570 and 240), the shirt over the back of the waistband 251 to 302; the navy shirt's skin at the front 452 to 293, over the back of the waistband 75 to 60.
+
+## Amended on 2026-12-30 (later): every top and bottom hides skin
+
+`wardrobe.py` paints a cover's red only from the body corners a MakeHuman clothes file deletes, and four files delete none: the fisherman sweater, the polo, the tucked T-shirt and the wool trousers. The whole body was drawn under them, and wherever their cloth came near the skin (a bent elbow, the chest, the front of an armpit) the skin showed through it in specks.
+
+- `skin_cover.py` (plain Python, run after `wardrobe.py` and before `refine_covers.py`) gives those four a red: a body triangle is hidden when each of its corners lies under the green and at least 5 cm from the green's edge measured along the skin, and its middle pixel is green. MakeHuman's own shirts and jeans hide skin from 3.5 to 5.6 cm in from that edge, so a cuff riding up a raised arm, a hem lifted by bending forward or a collar pulled open shows no skin missing under it.
+- A small patch the green leaves out inside it (up to 500 places, the front of an armpit) is not an edge. Small spots stay drawn (`KEEP`, 2 to 3.5 cm across): round the armpit's hollow and front, inside the elbow and at the polo's back collar, where the fit gate's poses took the skin out from under the cloth, and at the back of the collar, where raised arms lift the shoulders. A few more stay drawn for one garment each (`KEEP_IN`), where drawn with the cloth running, hiding the skin let one see into the garment past it: the polo's front opening and the back of its armpit, an opening in the sweater's knit at the chest, the tucked T-shirt's shoulder with the arm raised, and the front of the hip in the wool trousers, where the skin rides up out of the waistband in a run.
+- The red is never lit where the green isn't, so what is worn under a garment is hidden wherever the skin is.
+- `avatar`'s `the_human_bases_underwear_goes_under_its_clothes` now fails for a top or a bottom whose cover hides no skin.
+
+Measured: the fit gate finds no hole under the four (it found up to 52 corners round the armpits, inside the elbow, at the polo's back collar and the trousers' crotch before the spots were kept), and their records fell (the sweater's deepest corner in the stride 23.87 to 6.67 mm; the skin seen through the tucked T-shirt 24.66 to 11.31 mm in the T-pose and none at rest). Drawn with the cloth running on the slim, average and heavy men and the average woman, running, with the arms up and bent forward (48 cases, 16 views, four frames each), the skin seen through the four fell from 2,555 pixels to 1,619, and to 650 with the cloth's squeeze smoothing kept off the drawn skin (PR 2085): the sweater 777 to 40, the tucked T-shirt 968 to 94, the polo 758 to 511, the wool trousers 52 to 5. No case shows more than on main. Where hidden skin left a gap one could see through, 18 pixels are left over the 48 cases (220 before the per-garment spots). Left: with the arms up the polo still shows skin at the back of the armpit, inside the margin by the sleeve's opening, where hiding it would open a gap: that is the sleeve's fit.
+
+Tests: `avatar` `the_human_bases_underwear_goes_under_its_clothes` (a top or a bottom hides skin; red only where green), `player` `fit_gate_tests`, `skin_cover.py --check`.
+
 ## Open (for Paul)
 
 - ~~Whether tucked-in tops are wanted.~~ Decided above: tops that lie on the body are.

@@ -47,6 +47,54 @@ fn railing_style_value(style: axcenity_procedural::floor_plan::RailingStyle) -> 
 /// floor level with the ground would flicker with it.
 pub(crate) const GROUND_LIFT: f32 = 0.25;
 
+/// Units a new floor plan's floors stand above the ground (56 cm), on a
+/// foundation that shows a band of concrete under the walls, as a house's
+/// does: its outside doors step down to the ground by a stoop
+/// ([`new_door_entry`]). (Saved plans keep their own height.)
+pub(super) const NEW_FLOOR_UP: f32 = 1.6;
+
+/// The architectural material a new floor plan's trims are made of.
+pub(super) const NEW_TRIM: &str = "painted_satin_wood";
+
+/// A new floor plan's TrimColor: white paint, for what's painted in it
+/// rather than drawn from [`NEW_TRIM`].
+pub(super) const NEW_TRIM_COLOR: Color3 = Color3::new(0.95, 0.95, 0.94);
+
+/// What a door placed in `wall` has outside if the wall is an outside
+/// wall: a stoop down to the ground and a lantern on the side it opens
+/// from (none in a wall inside the house).
+pub(super) fn new_door_entry(world: &World, wall: InstanceId) -> Vec<(&'static str, Value)> {
+    if !axcenity_procedural::floor_plan::is_outside_wall(world, wall) {
+        return Vec::new();
+    }
+    vec![
+        ("Stoop", Value::Bool(true)),
+        (
+            "PorchLight",
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: "PlanPorchLight".to_owned(),
+                item: "Lantern".to_owned(),
+            }),
+        ),
+    ]
+}
+
+/// What a window placed in `wall` has inside if the wall is an outside
+/// wall: curtains, a blind or neither, each window its own (`Mixed`), so
+/// a new house's windows look lived in from the street.
+pub(super) fn new_window_dressing(world: &World, wall: InstanceId) -> Vec<(&'static str, Value)> {
+    if !axcenity_procedural::floor_plan::is_outside_wall(world, wall) {
+        return Vec::new();
+    }
+    vec![(
+        "Dressing",
+        Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "PlanWindowDressing".to_owned(),
+            item: "Mixed".to_owned(),
+        }),
+    )]
+}
+
 impl EditorApp {
     /// The FloorPlan the selection edits, outside Play.
     pub(super) fn floor_plan_editing(&self) -> Option<InstanceId> {
@@ -144,22 +192,31 @@ impl EditorApp {
     }
 
     /// Insert > Floor Plan: an empty plan on what the view looks at, its
-    /// floors lifted a step off the ground ([`GROUND_LIFT`]) so the ground
-    /// doesn't flicker through them, selected, with the Wall tool picked so
-    /// the first click starts a wall.
+    /// floors [`NEW_FLOOR_UP`] over the ground on its Foundation, selected,
+    /// with the Wall tool picked so the first click starts a wall. Its
+    /// trims, inside and out, are
+    /// white painted wood ([`NEW_TRIM`], added to the project): left to
+    /// the class's built-in Wood, white paint showed its grain like marble.
+    /// With no project open they keep the class's.
     pub(super) fn insert_floor_plan(&mut self) {
         let spot = self.viewport.spawn_spot(&self.world);
         let at = Vector3::new(
             tidy(self.snap.units(spot.point.x)),
-            tidy(spot.point.y + GROUND_LIFT),
+            tidy(spot.point.y + NEW_FLOOR_UP),
             tidy(self.snap.units(spot.point.z)),
         );
-        self.insert_named(
-            Insertable::FloorPlan,
-            None,
-            "Floor Plan",
-            vec![("Position", Value::Vector3(at))],
-        );
+        let mut properties = vec![
+            ("Position", Value::Vector3(at)),
+            ("Foundation", Value::Bool(true)),
+        ];
+        if let Some(file) = super::architectural_materials::entry(NEW_TRIM)
+            .and_then(|entry| self.install_architectural_material(entry))
+        {
+            properties.push(("TrimMaterialVariant", Value::String(file)));
+            // The fascia and the rest painted in TrimColor match it.
+            properties.push(("TrimColor", Value::Color3(NEW_TRIM_COLOR)));
+        }
+        self.insert_named(Insertable::FloorPlan, None, "Floor Plan", properties);
         self.viewport.plan.stop();
         self.viewport.plan.tool = PlanTool::Wall;
     }
@@ -941,6 +998,22 @@ impl EditorApp {
         let looks = self.new_looks.properties(preset);
         properties.retain(|(key, _)| looks.iter().all(|(set, _)| set != key));
         properties.extend(looks);
+        // A door outdoors steps down to the ground, with a lantern by it.
+        if kind == OpeningKind::Door && !preset.operation.rises() {
+            for (key, value) in new_door_entry(&self.world, wall) {
+                if properties.iter().all(|(set, _)| *set != key) {
+                    properties.push((key, value));
+                }
+            }
+        }
+        // A window outdoors has curtains or a blind in some, as lived in.
+        if kind == OpeningKind::Window {
+            for (key, value) in new_window_dressing(&self.world, wall) {
+                if properties.iter().all(|(set, _)| *set != key) {
+                    properties.push((key, value));
+                }
+            }
+        }
         // Your own preset, when one is picked for the tool.
         let kind_of = super::plan_presets::SavedKind::of_opening(kind);
         properties.extend(self.plan_presets.for_new(kind_of));
@@ -1287,6 +1360,21 @@ impl EditorApp {
                 }
             }
         }
+        // Wear stains' pictures are made in memory too: they're written
+        // into the project, and the baked stains drawn from those files.
+        let stains = runtime_stains(&self.world, plan);
+        if !stains.is_empty() {
+            let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
+                self.output.warning(
+                    "Open or save a project first: the wear stains' pictures are saved in it.",
+                );
+                return;
+            };
+            if let Err(problem) = save_stain_pictures(&folder, &stains) {
+                self.output.warning(problem);
+                return;
+            }
+        }
         // So do the pieces of what can break (a breakable plan's glass,
         // doors and railings), cut in memory.
         let pieces = super::bake_breakable::pieces_in_memory(&self.world, plan);
@@ -1305,6 +1393,10 @@ impl EditorApp {
             }
         }
         super::bake_breakable::own_groups(&mut self.world, plan);
+        for (id, texture) in &stains {
+            let file = Value::String(stain_file(texture));
+            let _ = self.world.set_property(*id, "Texture", file);
+        }
         if let Some(file) = &trims_file {
             for (i, (id, _)) in trims.iter().enumerate() {
                 let mesh = Value::String(format!("{file}#Piece{}", i + 1));
@@ -1571,6 +1663,73 @@ fn runtime_trims(world: &World, plan: InstanceId) -> Vec<(InstanceId, String)> {
         }
     }
     out
+}
+
+/// Every wear stain (a ProjectedDecal) `plan`'s items (and the levels
+/// above's) made with a picture made in memory, and that picture.
+fn runtime_stains(world: &World, plan: InstanceId) -> Vec<(InstanceId, String)> {
+    let Some(instance) = world.get(plan) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for &item in instance.children() {
+        let Some(child) = world.get(item) else {
+            continue;
+        };
+        if child.class() == ClassName::FloorPlan {
+            out.extend(runtime_stains(world, item));
+            continue;
+        }
+        for &id in child.children() {
+            if let Some(decal) = world.get(id)
+                && decal.class() == ClassName::ProjectedDecal
+                && let Some(Value::String(texture)) = decal.property("Texture")
+                && texture.starts_with(":runtime/wear/")
+            {
+                out.push((id, texture.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// Where a baked wear stain's picture `texture` (`:runtime/wear/<name>`)
+/// is kept in the project.
+fn stain_file(texture: &str) -> String {
+    let name = texture.rsplit('/').next().unwrap_or(texture);
+    format!("assets/decals/wear/{name}")
+}
+
+/// Writes each of `stains`' pictures into the project's `folder` (made
+/// again from its kind and number, as the floor plan made it); one
+/// already there is kept.
+fn save_stain_pictures(
+    folder: &std::path::Path,
+    stains: &[(InstanceId, String)],
+) -> Result<(), String> {
+    use axcenity_procedural::floor_plan::{
+        STAIN_PICTURES, StainKind, stain_picture, stain_texture,
+    };
+    for kind in StainKind::ALL {
+        for index in 0..STAIN_PICTURES {
+            let texture = stain_texture(kind, index);
+            if !stains.iter().any(|(_, t)| *t == texture) {
+                continue;
+            }
+            let path = folder.join(stain_file(&texture));
+            if path.is_file() {
+                continue;
+            }
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            let (w, h, pixels) = stain_picture(kind, index);
+            let picture =
+                image::RgbaImage::from_raw(w, h, pixels).ok_or("a wear picture's size")?;
+            picture.save(&path).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
 }
 
 fn made_count(world: &World, plan: InstanceId) -> usize {

@@ -276,11 +276,13 @@ enum StepKind {
         properties: Vec<PropertyEdit>,
     },
     /// A Terrain's landscape, and its fields changed at the same time
-    /// (a new `Size` with a generated landscape).
+    /// (a new `Size` with a generated landscape), and Instances inserted
+    /// with it (the scatter rules the first lake plants its banks with).
     Terrain {
         id: InstanceId,
         change: TerrainChange,
         fields: Vec<Change>,
+        moves: Vec<Move>,
     },
     /// The string table before and after. `key` is the cell being typed
     /// in; later edits to the same cell merge into the step.
@@ -412,8 +414,14 @@ impl StepKind {
                     + moves_bytes(moves)
                     + properties_bytes(properties)
             }
-            StepKind::Terrain { change, fields, .. } => {
+            StepKind::Terrain {
+                change,
+                fields,
+                moves,
+                ..
+            } => {
                 changes_bytes(fields)
+                    + moves_bytes(moves)
                     + match change {
                         TerrainChange::Stroke(edit) => edit
                             .before
@@ -449,7 +457,8 @@ impl StepKind {
         let moves: &[Move] = match self {
             StepKind::Tree(moves)
             | StepKind::Files { moves, .. }
-            | StepKind::Blobs { moves, .. } => moves,
+            | StepKind::Blobs { moves, .. }
+            | StepKind::Terrain { moves, .. } => moves,
             StepKind::Edits(edits) => &edits.moves,
             _ => &[],
         };
@@ -498,8 +507,10 @@ pub struct Changed {
 /// Instance out of the tree, and with the step gone nothing can bring it
 /// back, so it's destroyed.
 fn forget(world: &mut World, step: Step) {
-    if let StepKind::Tree(moves) | StepKind::Files { moves, .. } | StepKind::Blobs { moves, .. } =
-        step.kind
+    if let StepKind::Tree(moves)
+    | StepKind::Files { moves, .. }
+    | StepKind::Blobs { moves, .. }
+    | StepKind::Terrain { moves, .. } = step.kind
     {
         for made in moves.iter().filter(|step| step.before.is_none()) {
             let _ = world.destroy(made.id);
@@ -944,8 +955,37 @@ impl History {
         before: Snapshot,
         after: Snapshot,
     ) {
+        self.record_terrain_and_tree(world, id, label, change, before, after, Vec::new());
+    }
+
+    /// [`History::record_terrain`], with Instances inserted, deleted or
+    /// moved in the same step (already done to `world`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_terrain_and_tree(
+        &mut self,
+        world: &mut World,
+        id: InstanceId,
+        label: String,
+        change: TerrainChange,
+        before: Snapshot,
+        after: Snapshot,
+        moves: Vec<Move>,
+    ) {
         let fields = differences(before, after);
-        self.push(world, label, StepKind::Terrain { id, change, fields });
+        let moves = moves
+            .into_iter()
+            .filter(|step| step.before != step.after)
+            .collect();
+        self.push(
+            world,
+            label,
+            StepKind::Terrain {
+                id,
+                change,
+                fields,
+                moves,
+            },
+        );
         self.open = None;
     }
 
@@ -1313,6 +1353,12 @@ impl History {
         self.last_number
     }
 
+    /// The number of the step the next undo (or redo) steps, if any.
+    pub fn step_number(&self, redo: bool) -> Option<u64> {
+        let steps = if redo { &self.redo } else { &self.undo };
+        steps.last().map(|step| step.number)
+    }
+
     /// Puts the last step's "before" values back. Returns `None` if there
     /// was nothing to undo, or the files to change back, each from its
     /// `before` to its `after`.
@@ -1391,7 +1437,15 @@ impl History {
                     })
                     .collect();
             }
-            StepKind::Terrain { id, change, fields } => {
+            StepKind::Terrain {
+                id,
+                change,
+                fields,
+                moves,
+            } => {
+                for step in moves.iter().rev() {
+                    skipped += put_back(world, shared, step.id, step.before, step.after);
+                }
                 skipped += restore(
                     world,
                     shared,
@@ -1512,7 +1566,12 @@ impl History {
                 }
                 redone = texts.clone();
             }
-            StepKind::Terrain { id, change, fields } => {
+            StepKind::Terrain {
+                id,
+                change,
+                fields,
+                moves,
+            } => {
                 skipped += restore(
                     world,
                     shared,
@@ -1524,6 +1583,9 @@ impl History {
                         TerrainChange::Stroke(edit) => edit.redo(data),
                         TerrainChange::Replace { after, .. } => data.replace_with(after),
                     }
+                }
+                for step in moves.iter() {
+                    skipped += put_back(world, shared, step.id, step.after, step.before);
                 }
             }
             StepKind::Blobs {

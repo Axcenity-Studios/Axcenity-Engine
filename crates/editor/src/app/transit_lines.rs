@@ -8,7 +8,6 @@
 //! what keeps it from running is said beside the stop it's about.
 
 use axcenity_core::{Color3, EnumItem};
-use axcenity_procedural::rail::station::TooClose;
 use axcenity_procedural::transit::{self, LineRoute, LineSettings, Mode};
 use axcenity_render::glam::Vec3;
 use eframe::egui::{self, Color32};
@@ -43,7 +42,7 @@ pub(in crate::app) struct TransitLines {
     /// What the Scene view draws for the edited line.
     pub view: Option<LineView>,
     /// The world revision, line and Add stops `view` was made for.
-    view_for: Option<(u64, InstanceId, bool)>,
+    pub(in crate::app) view_for: Option<(u64, InstanceId, bool)>,
     /// The world revision and track spot the Scene view's station ghost
     /// was worked out for.
     pub(in crate::app) ghost_for: Option<(u64, [i32; 3])>,
@@ -59,8 +58,22 @@ pub(in crate::app) struct TransitLines {
     /// Play to watch it run was pressed: the game's first frame moves
     /// the shared clock so a train comes in soon (`play_to_watch`).
     pub watching: bool,
+    /// Ride it was pressed on a train's card: where the game's character
+    /// is put once it stands (`transit_train_card.rs` `follow_ride`).
+    pub ride_at: Option<Vec3>,
+    /// The train whose card is showing: (its line, which train, the
+    /// Model). The line makes its trains afresh when its cars or speed
+    /// change, so `keep_train_picked` picks the new one.
+    pub train_picked: Option<(InstanceId, usize, InstanceId)>,
+    /// The Station whose card's Move was pressed: the Scene view's
+    /// clicks put it on a track (`transit_station_card.rs`).
+    pub moving_station: Option<InstanceId>,
     /// The panel's More options are open.
     pub more_options: bool,
+    /// The step the Console (and so the status bar's message) last said,
+    /// for which line: a new step says what to do in it, so the bar never
+    /// keeps the drawing tool's words once drawing is done (2026-12-30).
+    pub said_step: Option<(InstanceId, super::transit_steps::Said)>,
     /// The ferry route the panel is on instead of a line
     /// (`transit_ferry.rs`).
     pub ferry: super::transit_ferry::FerryRoute,
@@ -141,6 +154,16 @@ fn problem_lines(ui: &mut egui::Ui, problems: &[transit::Problem]) {
     }
 }
 
+/// How many cars a new line's trains have: a 6-car metro, a 4-car train
+/// (a bus is one).
+pub(in crate::app) fn new_line_cars(mode: Mode) -> usize {
+    match mode {
+        Mode::Metro => 6,
+        Mode::Train => 4,
+        Mode::Bus => 1,
+    }
+}
+
 /// Every TransitLine in the world.
 pub(in crate::app) fn lines(world: &World) -> Vec<InstanceId> {
     world.all_below(world.workspace(), |class| class == ClassName::TransitLine)
@@ -165,18 +188,42 @@ impl EditorApp {
                 _ => None,
             }
         });
-        picked.or_else(|| {
-            self.transit.current.filter(|&l| {
-                is_line(l)
-                    && (self.layout.is_open(crate::layout::Pane::Lines)
-                        || self.transit.in_properties)
+        let shown = self.layout.is_open(crate::layout::Pane::Lines) || self.transit.in_properties;
+        picked
+            .or_else(|| self.transit.current.filter(|&l| is_line(l) && shown))
+            .or_else(|| {
+                // The Trains or Metro page with nothing picked: the first
+                // train line, so its card (and a join offer) is there.
+                if !shown || !self.rail_page_browsing() {
+                    return None;
+                }
+                lines(&self.world).into_iter().find(|&line| {
+                    LineSettings::of(&self.world, line).is_some_and(|s| s.mode != Mode::Bus)
+                })
             })
-        })
+    }
+
+    /// Whether the ribbon shows its Trains or Metro page with nothing
+    /// selected, in a world that has a line or a railway. The Transit
+    /// panel shows then, with the first train line's card: a newcomer who
+    /// opens Transport > Trains finds the line there, and the card's offer
+    /// to join two tracks that end close together, without picking
+    /// anything first (2026-12-30 walk: Paul's two tracks end to end).
+    pub(in crate::app) fn rail_page_browsing(&self) -> bool {
+        use crate::ribbon_tabs::{ActiveTab, BuiltInTab};
+        self.selected.is_none()
+            && matches!(
+                self.ribbon_tabs.active(),
+                ActiveTab::BuiltIn(BuiltInTab::Trains | BuiltInTab::Metro)
+            )
+            && (!lines(&self.world).is_empty() || !transit::railways(&self.world).is_empty())
     }
 
     /// Whether the Transit panel is in use: a line or one of its stops
     /// selected, or one of its steps going (drawing track, adding stops,
-    /// a ferry route). Then its rows are at the top of Properties.
+    /// a ferry route), or the Trains or Metro page browsed with nothing
+    /// selected ([`Self::rail_page_browsing`]). Then its rows are at the
+    /// top of Properties.
     pub(in crate::app) fn transit_in_use(&self) -> bool {
         let selected = self
             .selected
@@ -188,7 +235,11 @@ impl EditorApp {
                             .and_then(|p| self.world.get(p))
                             .is_some_and(|p| p.class() == ClassName::TransitLine))
             });
-        selected || self.transit.adding || self.transit.drawing_track || self.transit.ferry.on
+        selected
+            || self.transit.adding
+            || self.transit.drawing_track
+            || self.transit.ferry.on
+            || self.rail_page_browsing()
     }
 
     /// Shows the Transit panel: at the top of Properties while it's in
@@ -219,6 +270,10 @@ impl EditorApp {
     /// What the Scene view draws for the edited line this frame (nothing
     /// with no line selected, or in Play).
     pub(in crate::app) fn refresh_transit_view(&mut self) {
+        if self.transit.moving_station.is_some() {
+            // A station being moved has the view (`follow_station_move`).
+            return;
+        }
         if self.playing() {
             self.transit.view = None;
             self.transit.adding = false;
@@ -301,6 +356,30 @@ impl EditorApp {
                 .iter()
                 .map(|leg| leg.line.iter().map(|p| p.as_vec3()).collect())
                 .collect();
+            // Where trains cross to the other track to turn back, drawn as
+            // such (the line jumping tracks read as a mistake).
+            view.crossovers = route
+                .legs
+                .iter()
+                .flat_map(|leg| {
+                    leg.crossovers.iter().map(move |&(from, to)| {
+                        let at = |along| {
+                            transit::route::point_at(&leg.line, &leg.alongs, along).as_vec3()
+                        };
+                        let mut points = vec![at(from)];
+                        points.extend(
+                            leg.line
+                                .iter()
+                                .zip(&leg.alongs)
+                                .filter(|(_, a)| (from..to).contains(*a))
+                                .map(|(p, _)| p.as_vec3()),
+                        );
+                        points.push(at(to));
+                        points
+                    })
+                })
+                .filter(|points: &Vec<Vec3>| points.len() >= 2)
+                .collect();
         } else if found
             .problems
             .iter()
@@ -360,11 +439,12 @@ impl EditorApp {
             .find(|(n, ..)| !taken.iter().any(|t| t == n))
             .unwrap_or(NEW_LINES[count % NEW_LINES.len()]);
         let route_number = (40 + 2 * count).to_string();
-        let (badge, every, cars, speed, stop_time) = match mode {
-            Mode::Metro => (letter.to_owned(), 4.0, 6.0, 90.0, 20.0),
-            Mode::Train => (letter.to_owned(), 20.0, 4.0, 120.0, 40.0),
-            Mode::Bus => (route_number.clone(), 10.0, 1.0, 50.0, 15.0),
+        let (badge, every, speed, stop_time) = match mode {
+            Mode::Metro => (letter.to_owned(), 4.0, 90.0, 20.0),
+            Mode::Train => (letter.to_owned(), 20.0, 120.0, 40.0),
+            Mode::Bus => (route_number.clone(), 10.0, 50.0, 15.0),
         };
+        let cars = new_line_cars(mode) as f64;
         let line_name = match mode {
             Mode::Bus => format!("Route {route_number}"),
             _ => name.to_owned(),
@@ -461,18 +541,28 @@ impl EditorApp {
         // view's ghost already says).
         let mut station = None;
         let mut new_station = None;
+        // The world before the line's trains were fitted for this click,
+        // so the fit and the station are one undo step.
+        let mut fitted = None;
         if settings.mode.on_rails() {
-            let mut click =
-                transit::station_click(&self.world, at.as_dvec3(), self.line_platform());
-            // A track too short for the line's trains takes shorter ones
-            // (the ghost said so), then the station.
-            if let Some(transit::StationClick::Blocked {
-                why: TooClose::TooShort { cars, .. },
-                ..
-            }) = click
-                && cars > 0
+            let (mut click, fewer) = match self.planned_station_click(at.as_dvec3()) {
+                Some((click, fewer)) => (Some(click), fewer),
+                None => (None, None),
+            };
+            // Fewer cars first (the ghost said so): the line's first
+            // station on a short track, a track too short for its trains,
+            // or a station too near another; then the station.
+            if let Some(cars) = fewer
+                && let Some(edits) = self.trains_edits(cars, None)
             {
-                self.use_trains(cars, None);
+                fitted = Some((self.world.clone(), cars));
+                for (id, edits) in edits {
+                    for edit in edits {
+                        if let Err(err) = super::edits::set(&mut self.world, id, edit) {
+                            self.output.error(format!("Could not change that: {err:#}"));
+                        }
+                    }
+                }
                 click = transit::station_click(&self.world, at.as_dvec3(), self.line_platform());
             }
             match click {
@@ -491,13 +581,25 @@ impl EditorApp {
                 // Never silently: the click says why, as the ghost does.
                 Some(transit::StationClick::Blocked { why, .. }) => {
                     let words = super::transit_steps::refusal_words(why, self.line_platform());
-                    self.toasts.warning(words);
+                    self.toasts.refused(words);
+                    if let Some((before, _)) = fitted {
+                        self.world = before;
+                    }
                     return None;
                 }
-                None => {}
+                // Open ground: no track near enough to put a station on.
+                None => {
+                    self.toasts.refused(tr("Click on a track to add a station"));
+                    return None;
+                }
             }
         }
-        let id = make(&mut self.world, here, &format!("Stop{number}"))?;
+        let Some(id) = make(&mut self.world, here, &format!("Stop{number}")) else {
+            if let Some((before, _)) = fitted {
+                self.world = before;
+            }
+            return None;
+        };
         if let Some(station) = station {
             let _ = self
                 .world
@@ -547,7 +649,27 @@ impl EditorApp {
         } else {
             tr("Add stop")
         };
-        if !self.put_all(places, label.to_owned()) {
+        if let Some((before, cars)) = fitted {
+            // The fit and the station: one step, and it says so.
+            for (stop, place) in places {
+                if let Err(err) = crate::history::put(&mut self.world, stop, place) {
+                    self.output.error(format!("Could not do that: {err}"));
+                }
+            }
+            self.history.seal();
+            self.history
+                .record_world(&mut self.world, label.to_owned(), before);
+            self.history.seal();
+            self.toasts.success(if cars == 1 {
+                tr("Trains on this line are now 1 car long, so the stations fit").to_owned()
+            } else {
+                tr_args(
+                    "Trains on this line are now {cars} cars, so the stations fit",
+                    &[("cars", &cars)],
+                )
+            });
+            self.generate_frame();
+        } else if !self.put_all(places, label.to_owned()) {
             return None;
         }
         self.selected = Some(line);
@@ -657,6 +779,10 @@ impl EditorApp {
     }
 
     pub(in crate::app) fn line_tool_action(&mut self, action: LineToolAction) {
+        if self.transit.moving_station.is_some() {
+            self.station_move_action(action);
+            return;
+        }
         match action {
             LineToolAction::AddStop(at) => {
                 self.add_transit_stop(at);

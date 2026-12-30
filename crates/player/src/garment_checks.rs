@@ -883,12 +883,102 @@ const ROUND_GLASSES_KNOWN: [(&str, f32); 2] = [
     ("human-masculine-cast-asymmetry", 0.0025),
 ];
 
+/// Bodies our longer cuts are known to go into, and how far at most
+/// (metres): see the test below. MakeHuman's own long cut goes into every
+/// body, up to 41 mm (the heavy muscular man's), its ponytail 2.5 to 2.8 mm.
+const LONG_CUTS_KNOWN: [(&str, &str, f32); 16] = [
+    (
+        "human-blend-body-heavy-muscular",
+        "axcenity/hair-long01-soft-hairline",
+        0.011,
+    ),
+    (
+        "human-blend-body-heavy-muscular",
+        "axcenity/hair-long01-wavy",
+        0.012,
+    ),
+    (
+        "human-blend-body-heavy-muscular",
+        "axcenity/hair-long01-wavy-shoulder",
+        0.011,
+    ),
+    (
+        "human-feminine-body-heavy-muscular",
+        "axcenity/hair-long01-soft-hairline",
+        0.0095,
+    ),
+    (
+        "human-feminine-body-heavy-muscular",
+        "axcenity/hair-long01-wavy",
+        0.0095,
+    ),
+    (
+        "human-feminine-body-heavy-muscular",
+        "axcenity/hair-long01-wavy-shoulder",
+        0.0095,
+    ),
+    (
+        "human-masculine-body-heavy-muscular",
+        "axcenity/hair-long01-soft-hairline",
+        0.016,
+    ),
+    (
+        "human-masculine-body-heavy-muscular",
+        "axcenity/hair-long01-wavy",
+        0.017,
+    ),
+    (
+        "human-masculine-body-heavy-muscular",
+        "axcenity/hair-long01-wavy-shoulder",
+        0.016,
+    ),
+    // The wavy cuts' bigger waves (18 mm) touch the heavy soft bodies by
+    // a corner each, about a millimetre.
+    (
+        "human-feminine-body-heavy-soft",
+        "axcenity/hair-long01-wavy",
+        0.0012,
+    ),
+    (
+        "human-masculine-body-heavy-soft",
+        "axcenity/hair-long01-wavy",
+        0.0015,
+    ),
+    (
+        "human-masculine-body-heavy-soft",
+        "axcenity/hair-long01-wavy-shoulder",
+        0.0015,
+    ),
+    (
+        "human-blend-body-tallest",
+        "axcenity/hair-ponytail01-bun",
+        0.0014,
+    ),
+    (
+        "human-feminine-body-tallest",
+        "axcenity/hair-ponytail01-bun",
+        0.0019,
+    ),
+    (
+        "human-masculine-body-slight",
+        "axcenity/hair-ponytail01-bun",
+        0.0056,
+    ),
+    (
+        "human-masculine-body-tallest",
+        "axcenity/hair-ponytail01-bun",
+        0.0011,
+    ),
+];
+
 /// The pieces made for the site's avatar maker (the buzz cut, the short
-/// cut combed back and the thin round metal glasses) fit every benchmark
-/// body at rest, not only the gate's three of each body type: no hair
-/// corner inside the head, and the glasses on the nose and over the ears.
+/// cut combed back, the four longer cuts and the thin round metal glasses)
+/// fit every benchmark body at rest, not only the gate's three of each body
+/// type: no hair corner inside the head, and the glasses on the nose and
+/// over the ears, but for the known few (`LONG_CUTS_KNOWN`,
+/// `ROUND_GLASSES_KNOWN`), held to what they go in by now.
 #[test]
-fn the_buzz_the_combed_back_cut_and_the_round_glasses_fit_every_body() {
+fn the_avatar_makers_hairstyles_and_round_glasses_fit_every_body() {
     let stage = Stage::new("fit-new-pieces", &repository_library()).expect("the stage");
     let bodies = benchmarks("human-");
     assert!(bodies.len() >= 20, "{} bodies", bodies.len());
@@ -897,6 +987,10 @@ fn the_buzz_the_combed_back_cut_and_the_round_glasses_fit_every_body() {
         for hair in [
             "axcenity/hair-short01-buzz",
             "axcenity/hair-short04-swept-back",
+            "axcenity/hair-long01-soft-hairline",
+            "axcenity/hair-long01-wavy",
+            "axcenity/hair-long01-wavy-shoulder",
+            "axcenity/hair-ponytail01-bun",
         ] {
             let mut worn_by = description.clone();
             worn_by.items.retain(|item| !item.id.contains("/hair-"));
@@ -914,7 +1008,13 @@ fn the_buzz_the_combed_back_cut_and_the_round_glasses_fit_every_body() {
                 description.name
             );
             let (inside, deepest) = hair_in_head(&body, &strands);
-            if inside > 0 {
+            // The three long cuts on the heavy muscular bodies (their necks
+            // and shoulders swell further out than the cut's copies of the
+            // body's shapes reach) and the bun on four bodies.
+            let known = LONG_CUTS_KNOWN.iter().any(|(body, cut, most)| {
+                *body == description.name && *cut == hair && deepest <= *most
+            });
+            if inside > 0 && !known {
                 failing.push(format!(
                     "{} in {hair}: {inside} corners inside the head, {:.2} mm",
                     description.name,
@@ -948,6 +1048,122 @@ fn the_buzz_the_combed_back_cut_and_the_round_glasses_fit_every_body() {
     }
     assert!(failing.is_empty(), "{failing:#?}");
 }
+
+/// The bobs' ends rest on the shoulders of every benchmark body
+/// (`hair_ends.py`): on a heavier, more muscular or slighter body the neck
+/// and the tops of the shoulders move, and the ends move with them as one
+/// sheet rather than kinking out into a ruffle. Each such body is held
+/// against its family's default body: neighbouring hair corners move alike
+/// (`bend_between`, at most each cut's bend in `BOBS`), and no more of the
+/// cut goes into the head than by now (MakeHuman's bob01 and bob02 tuck
+/// their inner edges into the neck on every body, the default too). Before
+/// `hair_ends.py` the blunt bob bent up to 10.9 on the heavy soft body.
+#[test]
+fn the_bobs_rest_on_every_bodys_shoulders() {
+    let stage = Stage::new("fit-bobs", &repository_library()).expect("the stage");
+    let bodies: Vec<Description> = benchmarks("human-")
+        .into_iter()
+        .filter(|d| d.name.contains("-body-"))
+        .collect();
+    assert!(bodies.len() >= 30, "{} bodies", bodies.len());
+    // The bodies whose build differs from their default's: hair_ends.py
+    // spreads the build's shapes (age and height are other shapes).
+    let built = |name: &str| {
+        ["-heavy", "-muscular", "-slight", "-slim"]
+            .iter()
+            .any(|kind| name.contains(kind))
+    };
+    let hair_on = |description: &Description, hair: &str| {
+        let mut worn_by = description.clone();
+        worn_by.items.retain(|item| !item.id.contains("/hair-"));
+        worn_by.items.push(WornItem::new(hair));
+        let (body, worn_now) = worn(&stage.assets, &worn_by, Stance::Rest);
+        let strands: Vec<Posed> = worn_now
+            .into_iter()
+            .filter(|g| g.name.starts_with("Hair"))
+            .collect();
+        assert!(
+            !strands.is_empty(),
+            "{} in {hair}: no hair worn",
+            description.name
+        );
+        (body, strands)
+    };
+    let mut failing = Vec::new();
+    for (hair, most_bend, most_in) in BOBS {
+        let mut defaults = HashMap::new();
+        for description in bodies.iter().filter(|d| d.name.ends_with("-body-default")) {
+            let family = description
+                .name
+                .trim_end_matches("-body-default")
+                .to_owned();
+            defaults.insert(family, hair_on(description, hair).1);
+        }
+        for description in bodies.iter().filter(|d| built(&d.name)) {
+            let (body, strands) = hair_on(description, hair);
+            let family = &description.name[..description.name.find("-body-").unwrap()];
+            let bend = bend_between(&defaults[family], &strands);
+            let (inside, deepest) = hair_in_head(&body, &strands);
+            eprintln!(
+                "{} in {hair}: bend {bend:.3}, {inside} corners in the head, {:.2} mm",
+                description.name,
+                deepest * 1000.0
+            );
+            if bend > most_bend {
+                failing.push(format!("{} in {hair}: bends {bend:.3}", description.name));
+            }
+            if deepest > most_in {
+                failing.push(format!(
+                    "{} in {hair}: {inside} corners in the head, {:.2} mm",
+                    description.name,
+                    deepest * 1000.0
+                ));
+            }
+        }
+    }
+    assert!(failing.is_empty(), "{failing:#?}");
+}
+
+/// How far a hairstyle worn on another body bends against its copy on the
+/// default body: the most any two corners joined by an edge move apart
+/// (or together) over the edge's length. A cut that moves as one sheet
+/// bends little; ends that follow the shoulders while the hair above them
+/// stays put bend a lot.
+fn bend_between(default: &[Posed], other: &[Posed]) -> f32 {
+    let mut most = 0.0f32;
+    for (a, b) in default.iter().zip(other) {
+        assert_eq!(a.positions.len(), b.positions.len(), "{}", a.name);
+        let moved = |i: u32| b.positions[i as usize] - a.positions[i as usize];
+        for t in &a.triangles {
+            for (i, j) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+                let length = a.positions[i as usize].distance(a.positions[j as usize]);
+                if length < BOB_EDGE {
+                    continue;
+                }
+                most = most.max((moved(i) - moved(j)).length() / length);
+            }
+        }
+    }
+    most
+}
+
+/// Edges shorter than this (metres) are left out of the bend: a tiny edge
+/// turns a fraction of a millimetre into a big ratio.
+const BOB_EDGE: f32 = 0.002;
+
+/// The eight bobs `hair_ends.py` rests on the shoulders: the most each
+/// bends between bodies (`bend_between`; before, 3.1 to 10.9 but for
+/// bob02's 2.2), and how far at most (metres) it goes into the head.
+const BOBS: [(&str, f32, f32); 8] = [
+    ("makehuman/hair-bob01", 2.3, 0.0345),
+    ("makehuman/hair-bob02", 2.55, 0.0605),
+    ("makehuman/hair-bob-blunt", 1.1, 0.0071),
+    ("makehuman/hair-bob-blunt-bangs", 1.35, 0.0035),
+    ("makehuman/hair-bob-curled-under", 1.3, 0.005),
+    ("makehuman/hair-bob-curled-under-bangs", 1.4, 0.0009),
+    ("makehuman/hair-bob-inverted", 1.05, 0.0065),
+    ("makehuman/hair-bob-inverted-bangs", 1.1, 0.0182),
+];
 
 /// The checks catch what they are for: a garment corner moved 1 cm for
 /// one frame is a pop; corners made at one place moved apart are a tear;

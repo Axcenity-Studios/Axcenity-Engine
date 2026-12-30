@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::terrain::water_looks::looks::{default_water_look, pond_look, water_look};
 
 /// A terrain 256 units square falling 1 in 20 along +X, with the River
 /// tool picked.
@@ -99,9 +100,26 @@ fn clicks_then_a_double_click_dig_a_river_shown_first_and_undone_as_one_step() {
     let dug = ground_point(&app, terrain, 30.0, -5.0).y;
     assert!(dug < before - 2.0, "the bed is dug in: {before} -> {dug}");
     assert_eq!(app.history.undo_label(), Some("Dig River"));
+    // Its water took a pond's look, as the look was the default.
+    assert_eq!(water_look(&app, terrain), pond_look());
+    // And its banks were planted (`water_edge`), in the same step.
+    let rules = |app: &EditorApp| {
+        app.world
+            .descendants(terrain)
+            .into_iter()
+            .filter(|&id| app.world.get(id).unwrap().class() == ClassName::ScatterRule)
+            .count()
+    };
+    assert_eq!(rules(&app), 3);
     app.undo();
+    assert_eq!(rules(&app), 0);
     assert_eq!(water_cells(&app, terrain), 0);
     assert!((ground_point(&app, terrain, 30.0, -5.0).y - before).abs() < 1e-3);
+    assert_eq!(
+        water_look(&app, terrain),
+        default_water_look(),
+        "undone with it"
+    );
     std::fs::remove_dir_all(folder).unwrap();
 }
 
@@ -125,13 +143,13 @@ fn into_the_terrains_flood_it_spreads_and_its_edge_takes_a_sand_layer() {
     app.terrain.river.points.push(start);
     let made = app.river_on(terrain, Some(end));
     assert_eq!(made.flood, Some(level));
-    // No layer is named for sand yet, so Automatic paints nothing.
+    // No layer is named for sand yet, and the Bank Mud lays itself along
+    // the water by its rule, so Automatic paints nothing.
     assert_eq!(made.edge, None);
     let layers = axcenity_terrain::materials::layers(&app.world, terrain);
-    let last = *layers.last().expect("a new terrain has layers");
-    app.world.set_name(last, "River Sand").unwrap();
+    app.world.set_name(layers[1], "River Sand").unwrap();
     let made = app.river_on(terrain, Some(end));
-    assert_eq!(made.edge, Some(layers.len() - 1));
+    assert_eq!(made.edge, Some(1));
     std::fs::remove_dir_all(folder).unwrap();
 }
 

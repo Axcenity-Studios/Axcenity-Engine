@@ -45,6 +45,7 @@ pub fn built_in_mesh(shape: &Shape) -> Option<MeshData> {
 }
 pub use axcenity_render_types::{Camera, Projection, View, clusters, heat_ramp};
 pub use decal::{Decal, DecalRole, DecalSurface, decal_quad};
+pub use draw_list::GRID_CUTS;
 pub use draw_list::ShoreField;
 pub use draw_list::terrain_ground_texel;
 pub use draw_list::{
@@ -68,9 +69,10 @@ pub use draw_list::{
 pub use draw_list::{MAX_PLANT_TOUCHES, PlantTouch, TOUCH_REACH};
 pub use draw_list::{MAX_SECTION_PLANES, Section, SectionPlane};
 pub use draw_list::{MouthShade, NO_ANCHOR, is_strands, without_strands};
+pub use draw_list::{WRINKLE_REGIONS, Wrinkles};
 pub use draw_list::{
     WEATHER_PRINT_CELLS_PER_STUD, WEATHER_PRINT_LEVELS, WEATHER_PRINT_MOST, WEATHER_PRINT_SIZE,
-    WeatherFar, WeatherPrintCells, WeatherPrints, WeatherSurface, WindShelter,
+    RoomLight, WeatherFar, WeatherPrintCells, WeatherPrints, WeatherSurface, WindShelter,
 };
 pub use fonts::{
     BUILT_IN_FONTS, BuiltInFont, UiFont, font_families, web_streamed_files as streamed_font_files,

@@ -267,6 +267,15 @@ every set: CC0 1.0 Universal
 - Sand 02 by Charlotte Baglioni (https://polyhaven.com/a/sand_02):
   beach_sand_color.jpg, beach_sand_height_rough_ao.jpg,
   beach_sand_normal.jpg.
+- Gravel Floor 02 by Jenelle van Heerden, Dimitrios Savva
+  (https://polyhaven.com/a/gravel_floor_02): path_gravel_color.jpg,
+  path_gravel_height_rough_ao.jpg, path_gravel_normal.jpg.
+- Dirt Floor by eye-candy.xyz (https://polyhaven.com/a/dirt_floor):
+  packed_earth_color.jpg, packed_earth_height_rough_ao.jpg,
+  packed_earth_normal.jpg.
+- Wood Chip Path by Dimitrios Savva
+  (https://polyhaven.com/a/wood_chip_path): bark_mulch_color.jpg,
+  bark_mulch_height_rough_ao.jpg, bark_mulch_normal.jpg.
 
 Built-in part material textures
 -------------------------------
@@ -338,6 +347,10 @@ Licence of every source: CC0 1.0 Universal
   (https://polyhaven.com/a/grass_medium_02).
 - Fern.glb: drawn by bake.py, no third-party source.
 - FernSmall.glb: drawn by bake.py, no third-party source.
+- FountainGrass.glb: drawn by bake.py, no third-party source.
+- Hosta.glb: drawn by bake.py, no third-party source.
+- HostaVariegated.glb: drawn by bake.py, no third-party source.
+- Lavender.glb: drawn by bake.py, no third-party source.
 - LeafLitter.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
 - LeafLitterWide.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
 - MeadowGrass.glb: drawn by bake.py, no third-party source.
@@ -858,13 +871,30 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
   made for the engine by hair_variants.py from MakeHuman's afro01 hairstyle,
   by The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
   CC0 1.0.
+- Long, lower hairline (axcenity/hair-long01-soft-hairline,
+  hair/long01_soft_hairline/): made for the engine by hair_variants.py from
+  MakeHuman's long01 hairstyle, by The MakeHuman team (Data Collection AB,
+  Joel Palmius, Jonas Hauquier). CC0 1.0.
+- Long and wavy (axcenity/hair-long01-wavy, hair/long01_wavy/): made for the
+  engine by hair_variants.py from MakeHuman's long01 hairstyle, by The
+  MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
+  CC0 1.0.
+- Wavy, to the shoulders (axcenity/hair-long01-wavy-shoulder,
+  hair/long01_wavy_shoulder/): made for the engine by hair_variants.py from
+  MakeHuman's long01 hairstyle, by The MakeHuman team (Data Collection AB,
+  Joel Palmius, Jonas Hauquier). CC0 1.0.
+- Bun (axcenity/hair-ponytail01-bun, hair/ponytail01_bun/): made for the
+  engine by hair_variants.py from MakeHuman's ponytail01 hairstyle, by The
+  MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
+  CC0 1.0.
 - Short at the sides, bald on top (axcenity/hair-short01-bald-top,
   hair/short01_bald_top/): made for the engine by hair_variants.py from
   MakeHuman's short01 hairstyle, by The MakeHuman team (Data Collection AB,
   Joel Palmius, Jonas Hauquier). CC0 1.0.
 - Buzz cut (axcenity/hair-short01-buzz, hair/short01_buzz/): made for the
   engine by hair_variants.py from MakeHuman's short01 hairstyle, by The
-  MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0.
+  MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
+  CC0 1.0.
 - Short, thin on top (axcenity/hair-short02-thin-top,
   hair/short02_thin_top/): made for the engine by hair_variants.py from
   MakeHuman's short02 hairstyle, by The MakeHuman team (Data Collection AB,
@@ -1114,7 +1144,7 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
   wardrobe/turtleneck_halter/): by MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1642.
 
-(2 CC BY 3.0; 76 CC0 1.0. A CC BY item may be shipped in a game as long as
+(2 CC BY 3.0; 83 CC0 1.0. A CC BY item may be shipped in a game as long as
 its credit goes with it: a game that wears one should credit its author as
 above.)
 

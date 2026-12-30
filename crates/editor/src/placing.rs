@@ -21,10 +21,12 @@
 //! on, it won't go where it would be inside a solid part; it waits at the
 //! last place it fit (see `snapping.rs`).
 
+use axcenity_assets::Assets;
 use axcenity_core::{InstanceId, Value, Vector3, World};
 use axcenity_render::glam::Vec3;
 use axcenity_scene::Ray;
 
+use crate::app::back_to_wall;
 use crate::gizmo::{Pose, Snap};
 use crate::snapping::points::{self, DragReport, Freedom, Sites};
 use crate::snapping::{self, Obb, Obstacle, edges};
@@ -51,6 +53,9 @@ pub struct PlaceDrag {
     pub reach: f32,
     /// Where it last fit, with Collisions on.
     last_free: Option<Vec3>,
+    /// The `obstacles` that aren't walls, which a snap mustn't nudge it
+    /// into (walls have their own, as drawn); found on the first move.
+    neighbours: Option<Vec<Obstacle>>,
     /// The Attachments it can click to.
     pub sites: Box<Sites>,
     /// How far it has come and what it can click to, for drawing.
@@ -74,6 +79,7 @@ impl PlaceDrag {
             obstacles: Vec::new(),
             reach: 0.0,
             last_free: None,
+            neighbours: None,
             sites: Box::default(),
             report: None,
             group: Vec::new(),
@@ -82,11 +88,18 @@ impl PlaceDrag {
 
     /// The part's new Position for the mouse pointing along `ray`, or `None`
     /// if there's no surface under the mouse (the part then stays put).
-    pub fn update(&mut self, world: &World, ray: Ray, snap: &Snap) -> Option<Value> {
-        // Skip the part itself, so it looks for what's behind it.
+    pub fn update(
+        &mut self,
+        world: &World,
+        assets: &Assets,
+        ray: Ray,
+        snap: &Snap,
+    ) -> Option<Value> {
+        // Skip the part itself, so it looks for what's behind it. Surfaces
+        // count as they're drawn: a MeshPart by its model, not its box.
         let mut skip = self.skip.clone();
         skip.push(self.part);
-        let hit = axcenity_scene::pick_hit_skipping(world, ray, &skip)?;
+        let hit = axcenity_scene::pick_drawn(world, assets, ray, |id, _| !skip.contains(&id))?;
         let normal = hit.normal;
         // Only the sideways part of the grab offset: across the surface,
         // not off it.
@@ -155,6 +168,33 @@ impl PlaceDrag {
                 guides.clear();
             }
         }
+        // Across a floor, near a wall it goes back against it, from
+        // further than the faces above line up, and never into a wall.
+        if snap.surfaces
+            && normal.y > 0.5
+            && let Some(moved) = self.against_a_wall(world, assets, position)
+        {
+            position = moved;
+            link = None;
+        }
+        // Nor did the grid or a line-up nudge it into a neighbour the mouse
+        // had it clear of: it sits flush against it instead.
+        if snap.surfaces && normal.y > 0.5 {
+            let (free_boxes, to_boxes) = (self.boxes_at(free, pose), self.boxes_at(position, pose));
+            let obstacles = &self.obstacles;
+            let neighbours = self.neighbours.get_or_insert_with(|| {
+                obstacles
+                    .iter()
+                    .filter(|other| !back_to_wall::is_a_wall(world, other.id))
+                    .copied()
+                    .collect()
+            });
+            let back = snapping::out_of_neighbours(&free_boxes, &to_boxes, neighbours);
+            if back != Vec3::ZERO {
+                position += back;
+                link = None;
+            }
+        }
         if snap.collisions {
             let from = self.boxes_at(self.start, pose);
             let to = self.boxes_at(position, pose);
@@ -174,6 +214,20 @@ impl PlaceDrag {
         Some(Value::Vector3(Vector3::new(
             position.x, position.y, position.z,
         )))
+    }
+
+    /// Where the part goes, put at `position`, for what's dragged to sit
+    /// back against a wall within [`back_to_wall::DRAG_REACH`] and out of
+    /// every wall (`app/back_to_wall.rs`); `None` with none near.
+    fn against_a_wall(&self, world: &World, assets: &Assets, position: Vec3) -> Option<Vec3> {
+        let now = world.get(self.part)?.property("Position")?.as_vector3()?;
+        let mut ids = vec![self.part];
+        ids.extend(&self.skip);
+        let mut body = back_to_wall::Body::of(world, &ids)?;
+        body.shift(position - Vec3::new(now.x, now.y, now.z));
+        let before = body.origin;
+        back_to_wall::snap_to_wall(world, assets, &mut body, back_to_wall::DRAG_REACH)
+            .then(|| position + body.origin - before)
     }
 
     /// The one box around everything being dragged with the part at
@@ -236,6 +290,11 @@ mod tests {
     use axcenity_core::ClassName;
 
     use super::*;
+
+    /// Assets with no models in them: these tests' parts are all Parts.
+    fn no_models() -> Assets {
+        Assets::new(env!("CARGO_MANIFEST_DIR"))
+    }
 
     fn vector(v: Vec3) -> Value {
         Value::Vector3(Vector3::new(v.x, v.y, v.z))
@@ -317,7 +376,7 @@ mod tests {
             .unwrap();
         // Near where the block's corner meets the post's corner at (8, 8).
         let (x, z) = (8.0 - size.x / 2.0 + 0.2, 8.0 - size.z / 2.0 - 0.1);
-        let value = drag.update(&world, straight_down(x, z), &snap);
+        let value = drag.update(&world, &no_models(), straight_down(x, z), &snap);
         let at = value.unwrap().as_vector3().unwrap();
         assert!((at.x - (8.0 - size.x / 2.0)).abs() < 0.001, "x {}", at.x);
         assert!((at.z - (8.0 - size.z / 2.0)).abs() < 0.001, "z {}", at.z);
@@ -344,11 +403,39 @@ mod tests {
     }
 
     #[test]
+    fn the_grid_never_nudges_a_dragged_part_into_the_neighbour_it_was_let_go_beside() {
+        let (mut world, block) = scene();
+        // A bed whose side is at x -8.75, well away from the wall.
+        part(
+            &mut world,
+            Vec3::new(-10.75, 1.0, 0.0),
+            Vec3::new(4.0, 2.0, 6.0),
+        );
+        let mut drag = PlaceDrag::start(&world, block, Vec3::new(0.0, 1.0, 0.0)).unwrap();
+        drag.obstacles = snapping::obstacles(&world, &[block]);
+        let snap = Snap {
+            move_on: true,
+            surfaces: true,
+            ..NO_SNAP
+        };
+        // Let go with its side 0.15 off the bed's: the grid's -7 would put
+        // it 0.25 in, so it sits flush instead.
+        let position = drag.update(&world, &no_models(), straight_down(-6.6, 0.0), &snap);
+        assert_at(position, Vec3::new(-6.75, 0.5, 0.0));
+        // Clear of it on the grid, the grid holds.
+        let position = drag.update(&world, &no_models(), straight_down(-5.8, 0.0), &snap);
+        assert_at(position, Vec3::new(-6.0, 0.5, 0.0));
+        // On top of the bed it stands on it, off the grid's nudge too.
+        let position = drag.update(&world, &no_models(), straight_down(-10.6, 0.3), &snap);
+        assert_at(position, Vec3::new(-11.0, 2.5, 0.0));
+    }
+
+    #[test]
     fn dragging_over_the_floor_rests_the_part_on_top_of_it() {
         let (world, block) = scene();
         // Grabbed in the middle of its top.
         let mut drag = PlaceDrag::start(&world, block, Vec3::new(0.0, 1.0, 0.0)).unwrap();
-        let position = drag.update(&world, straight_down(-6.3, 4.2), &NO_SNAP);
+        let position = drag.update(&world, &no_models(), straight_down(-6.3, 4.2), &NO_SNAP);
         assert_at(position, Vec3::new(-6.3, 0.5, 4.2));
     }
 
@@ -357,7 +444,7 @@ mod tests {
         let (world, block) = scene();
         // Grabbed near its right end, 1.5 units right of its center.
         let mut drag = PlaceDrag::start(&world, block, Vec3::new(1.5, 1.0, 0.0)).unwrap();
-        let position = drag.update(&world, straight_down(5.0, 0.0), &NO_SNAP);
+        let position = drag.update(&world, &no_models(), straight_down(5.0, 0.0), &NO_SNAP);
         assert_at(position, Vec3::new(3.5, 0.5, 0.0));
     }
 
@@ -366,7 +453,7 @@ mod tests {
         let (world, block) = scene();
         let mut drag = PlaceDrag::start(&world, block, Vec3::new(0.0, 1.0, 0.0)).unwrap();
         // On top of the 10-unit wall.
-        let position = drag.update(&world, straight_down(10.0, 3.0), &NO_SNAP);
+        let position = drag.update(&world, &no_models(), straight_down(10.0, 3.0), &NO_SNAP);
         assert_at(position, Vec3::new(10.0, 10.5, 3.0));
         // Pointing at the wall's side from the left: the block's right end
         // touches the wall (at x = 9), 2 units from its center. It was
@@ -376,7 +463,7 @@ mod tests {
             origin: Vec3::new(-20.0, 4.0, 1.0),
             direction: Vec3::X,
         };
-        let position = drag.update(&world, at_wall, &NO_SNAP);
+        let position = drag.update(&world, &no_models(), at_wall, &NO_SNAP);
         assert_at(position, Vec3::new(7.0, 3.5, 1.0));
     }
 
@@ -388,7 +475,7 @@ mod tests {
             origin: Vec3::new(0.0, 5.0, 0.0),
             direction: Vec3::Y,
         };
-        assert_eq!(drag.update(&world, up, &NO_SNAP), None);
+        assert_eq!(drag.update(&world, &no_models(), up, &NO_SNAP), None);
     }
 
     #[test]
@@ -396,20 +483,25 @@ mod tests {
         let (world, block) = scene();
         let mut drag = PlaceDrag::start(&world, block, Vec3::new(0.0, 1.0, 0.0)).unwrap();
         // Across the floor: X and Z snap, the height comes from the floor.
-        let position = drag.update(&world, straight_down(-6.3, 4.2), &Snap::default());
+        let position = drag.update(
+            &world,
+            &no_models(),
+            straight_down(-6.3, 4.2),
+            &Snap::default(),
+        );
         assert_at(position, Vec3::new(-6.0, 0.5, 4.0));
         let half = Snap {
             move_step: 0.5,
             ..Snap::default()
         };
-        let position = drag.update(&world, straight_down(-6.3, 4.2), &half);
+        let position = drag.update(&world, &no_models(), straight_down(-6.3, 4.2), &half);
         assert_at(position, Vec3::new(-6.5, 0.5, 4.0));
         // Against the wall: Y and Z snap, X comes from the wall.
         let at_wall = Ray {
             origin: Vec3::new(-20.0, 4.3, 1.4),
             direction: Vec3::X,
         };
-        let position = drag.update(&world, at_wall, &Snap::default());
+        let position = drag.update(&world, &no_models(), at_wall, &Snap::default());
         assert_at(position, Vec3::new(7.0, 4.0, 1.0));
     }
 
@@ -421,7 +513,7 @@ mod tests {
             .set_property(block, "Orientation", vector(Vec3::new(0.0, 0.0, 90.0)))
             .unwrap();
         let mut drag = PlaceDrag::start(&world, block, Vec3::new(0.0, 2.5, 0.0)).unwrap();
-        let position = drag.update(&world, straight_down(-3.0, -3.0), &NO_SNAP);
+        let position = drag.update(&world, &no_models(), straight_down(-3.0, -3.0), &NO_SNAP);
         assert_at(position, Vec3::new(-3.0, 2.0, -3.0));
     }
 
@@ -442,10 +534,10 @@ mod tests {
             ..NO_SNAP
         };
         // Its right face (8.7) is 0.3 from the wall's (9): pulled flush.
-        let position = drag.update(&world, straight_down(6.7, 0.2), &surfaces);
+        let position = drag.update(&world, &no_models(), straight_down(6.7, 0.2), &surfaces);
         assert_at(position, Vec3::new(7.0, 0.5, 0.2));
         // Further off, it follows the mouse.
-        let position = drag.update(&world, straight_down(5.0, 0.2), &surfaces);
+        let position = drag.update(&world, &no_models(), straight_down(5.0, 0.2), &surfaces);
         assert_at(position, Vec3::new(5.0, 0.5, 0.2));
     }
 
@@ -466,7 +558,7 @@ mod tests {
             ..NO_SNAP
         };
         // Its left face (2.3) is 0.2 from the shelf's (2.5): lined up.
-        let position = drag.update(&world, straight_down(4.3, 3.2), &edges);
+        let position = drag.update(&world, &no_models(), straight_down(4.3, 3.2), &edges);
         assert_at(position, Vec3::new(4.5, 0.5, 3.2));
         let guides = &drag.report.as_ref().unwrap().guides;
         assert_eq!(guides.len(), 1);
@@ -477,7 +569,7 @@ mod tests {
             move_on: true,
             ..edges
         };
-        let position = drag.update(&world, straight_down(4.3, 3.2), &grid);
+        let position = drag.update(&world, &no_models(), straight_down(4.3, 3.2), &grid);
         assert_at(position, Vec3::new(4.5, 0.5, 3.0));
         assert!(
             (guides_of(&drag)[0][0].z - 3.0).abs() < 1e-4,
@@ -486,6 +578,7 @@ mod tests {
         // Edges off: the grid alone.
         let position = drag.update(
             &world,
+            &no_models(),
             straight_down(4.3, 3.2),
             &Snap {
                 edges: false,
@@ -516,7 +609,7 @@ mod tests {
         // Alone, the grabbed part sits on the floor and the block under it
         // would go into it.
         let mut drag = start_drag(&world);
-        let position = drag.update(&world, straight_down(-3.0, 3.0), &NO_SNAP);
+        let position = drag.update(&world, &no_models(), straight_down(-3.0, 3.0), &NO_SNAP);
         assert_at(position, Vec3::new(-3.0, 0.5, 3.0));
         // As a group, the block sits on the floor and the top stays on it.
         let mut drag = start_drag(&world);
@@ -524,7 +617,7 @@ mod tests {
             .iter()
             .map(|&id| Obb::of(Pose::of(world.get(id).unwrap()).unwrap()))
             .collect();
-        let position = drag.update(&world, straight_down(-3.0, 3.0), &NO_SNAP);
+        let position = drag.update(&world, &no_models(), straight_down(-3.0, 3.0), &NO_SNAP);
         assert_at(position, Vec3::new(-3.0, 1.5, 3.0));
     }
 
@@ -537,13 +630,13 @@ mod tests {
             collisions: true,
             ..NO_SNAP
         };
-        let position = drag.update(&world, straight_down(5.0, 0.0), &collisions);
+        let position = drag.update(&world, &no_models(), straight_down(5.0, 0.0), &collisions);
         assert_at(position, Vec3::new(5.0, 0.5, 0.0));
         // At 8 it would reach x = 10, into the wall (9 to 11).
-        let position = drag.update(&world, straight_down(8.0, 0.0), &collisions);
+        let position = drag.update(&world, &no_models(), straight_down(8.0, 0.0), &collisions);
         assert_at(position, Vec3::new(5.0, 0.5, 0.0));
         // Resting on the floor never counts as going into it.
-        let position = drag.update(&world, straight_down(-3.0, 2.0), &collisions);
+        let position = drag.update(&world, &no_models(), straight_down(-3.0, 2.0), &collisions);
         assert_at(position, Vec3::new(-3.0, 0.5, 2.0));
     }
 }

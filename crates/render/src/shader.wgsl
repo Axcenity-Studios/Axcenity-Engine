@@ -228,6 +228,27 @@ fn posed_position(at: u32) -> vec3<f32> {
         posed_corners[word + 2u]));
 }
 
+// The last word of the corner before a posed face's own that holds its
+// wrinkle weights. Must match `WRINKLE_MARK` in renderer/posing.rs.
+const WRINKLE_MARK: u32 = 0x57524b4cu;
+
+// A posed face's wrinkle weights (skin.wgsl's `skin_wrinkle`): sixteen
+// bytes, region 0 in the first word's lowest, in the corner just before
+// its own (renderer/posing.rs `wrinkle_header`). All 0 for an item at
+// rest, one whose material has no wrinkle map, or one posed without them.
+fn item_wrinkles(skin: vec2<u32>) -> vec4<u32> {
+    if at_rest(skin) || skin.x == 0u || maps.shading.x != SHADING_SKIN
+        || maps.specular.x <= 0.0 {
+        return vec4<u32>(0u);
+    }
+    let word = (skin.x - 1u) * POSED_WORDS;
+    if posed_corners[word + 4u] != WRINKLE_MARK {
+        return vec4<u32>(0u);
+    }
+    return vec4<u32>(posed_corners[word], posed_corners[word + 1u], posed_corners[word + 2u],
+        posed_corners[word + 3u]);
+}
+
 struct Posed {
     position: vec3<f32>,
     normal: vec3<f32>,
@@ -336,7 +357,16 @@ fn item_role(code: f32) -> f32 {
 // An item's `WeatherSurface` (lighting.wgsl's `WEATHER_INTERIOR` and
 // `WEATHER_EXTERIOR`, else 0), from the same.
 fn item_weather(code: f32) -> f32 {
-    return floor(floor(code) / 4.0);
+    let quarters = floor(floor(code) / 4.0);
+    return quarters - 16.0 * floor(quarters / 16.0);
+}
+
+// Added to `VertexOut::role` for something that hangs (`item_hangs`).
+const HANGING: f32 = 64.0;
+
+// Whether `VertexOut::role` says its item hangs.
+fn item_hangs(code: f32) -> bool {
+    return code >= HANGING;
 }
 // The prepass normal's w on a cut-out's pixel (1 on others, 0.5 on a
 // character's). Must match `PREPASS_CUT_OUT` in ray_shadows.wgsl and
@@ -378,7 +408,11 @@ struct VertexOut {
     @location(6) tangent: vec4<f32>,
     @location(7) @interpolate(flat) fade: f32,
     // Its decal role (`ROLE_CHARACTER`, `ROLE_DECAL`, else 0) plus four
-    // times its weather code (`item_role`, `item_weather`).
+    // times its weather code (`item_role`, `item_weather`), plus
+    // `HANGING` for something that hangs (`Sway::hanging`: drapes,
+    // washing), which lets light through as cloth does, not as a leaf
+    // (`item_hangs`). (One value: with the pixel's facing, a GPU passes
+    // at most 16 from vertex to pixel.)
     @location(8) @interpolate(flat) role: f32,
     // The middle of the item and half its size, for leaves (`leaf_canopy`).
     @location(9) @interpolate(flat) item_middle: vec3<f32>,
@@ -386,9 +420,9 @@ struct VertexOut {
     // How far the snow lying on the item lifted this point, in units
     // (lighting.wgsl's `snow_cap`): above 0 it's the slab of snow itself.
     @location(11) rise: f32,
-    // 1 for something that hangs (`Sway::hanging`: drapes, washing), which
-    // lets light through as cloth does, not as a leaf.
-    @location(12) @interpolate(flat) hangs: f32,
+    // A face's wrinkle weights (`item_wrinkles`), sixteen bytes; all 0 for
+    // anything without them.
+    @location(12) @interpolate(flat) wrinkle: vec4<u32>,
     // A plant's baked data (`corner_foliage`): how open it is to the sky,
     // and its shade mask (below 0 for an item without the data); and where
     // water gathers on a road (zw, `corner_lows`: how low, how worn; below
@@ -428,6 +462,7 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     world_position = vec4<f32>(wire.xyz, 1.0);
 
     var out: VertexOut;
+    out.wrinkle = item_wrinkles(instance.skin);
     // Painted Interior or Exterior, the item takes the weather so
     // (lighting.wgsl's `weather_sample_as`), snow slab included.
     item_weather_code = item_weather(instance.sway.w);
@@ -437,7 +472,7 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     // (leaves take snow by their crown, `lit_leaf`), on what sways or is
     // posed, or on a decal.
     let moves = instance.sway.z > 0.0 || fract(instance.sway.w) > 0.0;
-    out.hangs = select(0.0, 1.0, instance.sway.y < 0.0 && moves);
+    let hangs = instance.sway.y < 0.0 && moves;
     out.rise = 0.0;
     out.slab = vec3<f32>(0.0);
     if frame.weather.y > 0.0 && frame.weather.z > 0.0 && instance.base_color.a >= 1.0
@@ -526,7 +561,7 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     out.base_color = instance.base_color;
     out.emissive = instance.emissive_fade.xyz;
     out.fade = wire_faded(instance.emissive_fade.w, wire.w);
-    out.role = floor(instance.sway.w);
+    out.role = floor(instance.sway.w) + select(0.0, HANGING, hangs);
     out.item_middle = instance.model_3.xyz;
     out.item_half_size = 0.5 * vec3<f32>(length(instance.model_0.xyz),
         length(instance.model_1.xyz), length(instance.model_2.xyz));
@@ -722,9 +757,10 @@ fn vs_shadow(
 struct ShadowCutOut {
     @builtin(position) clip_position: vec4<f32>,
     @location(0) uv: vec2<f32>,
-    // The item's own opacity, its cutoff, and how much of its shadow it
-    // casts (1 all of it; less near the end of its shadow's reach).
-    @location(1) @interpolate(flat) cut: vec3<f32>,
+    // The item's own opacity, its cutoff, how much of its shadow it casts
+    // (1 all of it; less near the end of its shadow's reach), and 1 when a
+    // plant's simpler copy casts its leaves fuller (lighting.rs `cast_by`).
+    @location(1) @interpolate(flat) cut: vec4<f32>,
     // A hair strand's coverage (`strand_spread`), or below 0 for any
     // other caster.
     @location(2) strand: f32,
@@ -759,7 +795,7 @@ fn vs_shadow_cut_out(
     out.clip_position = select(shadow_cascade * vec4<f32>(world, 1.0), FALLEN,
         fallen_leaf(foliage.w));
     out.uv = mat2x2<f32>(maps.uv_matrix.xy, maps.uv_matrix.zw) * uv + maps.uv_offset.xy;
-    out.cut = vec3<f32>(base_color.a, surface.z, emissive_fade.w);
+    out.cut = vec4<f32>(base_color.a, surface.z, emissive_fade.w, emissive_fade.x);
     out.strand = -1.0;
     if is_strand_corner(tangent.w) {
         // A hair strand, spread over the shadow map's texels as over the
@@ -801,14 +837,27 @@ fn isotropic_sample(texture: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
 // fringe into a partial shadow, not a hard slab edge.
 @fragment
 fn fs_shadow_cut_out(in: ShadowCutOut) {
-    let texel = isotropic_sample(base_color_texture, in.uv);
-    let opacity_texel = isotropic_sample(opacity_texture, in.uv);
-    let opacity = in.cut.x * mix(texel.a, map_value(opacity_texel, maps.opacity, maps.invert.w),
-        maps.settings.w);
+    var texel = isotropic_sample(base_color_texture, in.uv);
+    var opacity_texel = isotropic_sample(opacity_texture, in.uv);
     // A leaf casts the share it covers at the level its shadow map reads
     // (`leaf_cutoff`), as it's drawn.
     _ = cut_out_blur(in.uv);
     var threshold = select(in.cut.y, leaf_cutoff(in.cut.y), is_leaf_cut_out());
+    if in.cut.w > 0.0 && is_leaf_cut_out() && in.cut.y > 0.0 {
+        // Cast by a plant's simpler copy: each leaf's outline blurred to the
+        // level `FULLER_TEXELS` across and cut lower, so its fewer layers of
+        // cards shade as much as its own mesh's many (lighting.rs `cast_by`).
+        let size = vec2<f32>(select(textureDimensions(base_color_texture),
+            textureDimensions(opacity_texture), maps.settings.w > 0.5)) * exp2(maps.levels.x);
+        let level = max(cut_level, log2(max(size.x, 1.0) / FULLER_TEXELS));
+        texel = textureSampleLevel(base_color_texture, cut_out_sampler, in.uv,
+            max(level - maps.levels.x, 0.0));
+        opacity_texel = textureSampleLevel(opacity_texture, cut_out_sampler, in.uv,
+            max(level - maps.levels.x, 0.0));
+        threshold = clamp(FULLER_CUT * in.cut.y / leaf_coverage(level), 0.002, 0.998);
+    }
+    let opacity = in.cut.x * mix(texel.a, map_value(opacity_texel, maps.opacity, maps.invert.w),
+        maps.settings.w);
     if maps.shading.x == SHADING_HAIR {
         threshold = clamp(in.cut.y + HAIR_HASH_BAND * (pixel_noise(in.clip_position.xy) - 0.5),
             0.002, 0.998);
@@ -825,6 +874,15 @@ fn fs_shadow_cut_out(in: ShadowCutOut) {
         discard;
     }
 }
+
+// How many texels across a leaf atlas is read at when a plant's simpler
+// copy casts its leaves fuller (`fs_shadow_cut_out`): a 2048 atlas's
+// seventh level, where each leaf has blurred into its spray's outline. And
+// the share of the cutoff it's cut at there. Between them a maple's first
+// copy shades 89% of its outline under the sun, as its own mesh shades 88%
+// (83% at 64 texels and a quarter of the cutoff; PR 1935, 2026-12-29).
+const FULLER_TEXELS: f32 = 32.0;
+const FULLER_CUT: f32 = 0.15;
 
 // How much the normal map's mipmap spread the pixel's normals (1 over the
 // spread's von Mises-Fisher sharpness), set by `surface_normal`.
@@ -962,9 +1020,11 @@ fn surface_normal(n: vec3<f32>, tangent: vec4<f32>, uv: vec2<f32>) -> vec3<f32> 
         let length = clamp(length(texel * 2.0 - 1.0), 0.001, 1.0);
         normal_spread = (1.0 - length * length) / max(3.0 * length - length * length * length, 0.001);
     }
-    // Skin's defined normal map, when it has a share (skin.wgsl).
+    // Skin's defined normal map, when it has a share, or its wrinkles
+    // (skin.wgsl).
     let defined = skin_defined_texel(uv);
-    return mapped_normal(n, tangent, texel, defined);
+    let wrinkle = skin_wrinkle(uv, skin_wrinkle_texel(uv));
+    return mapped_normal(n, tangent, texel, defined, wrinkle.xy);
 }
 
 // A normal map's texel as a direction in its tangent space; `bc5` if it
@@ -980,9 +1040,10 @@ fn unpacked_normal(texel: vec3<f32>, bc5: bool) -> vec3<f32> {
 
 // `surface_normal` from the normal map's `texel` (and, on skin with a
 // share of it, the defined normal map's `defined`, blended in tangent
-// space by `Maps::shading`'s y).
-fn mapped_normal(n: vec3<f32>, tangent: vec4<f32>, texel: vec3<f32>, defined: vec3<f32>)
-    -> vec3<f32> {
+// space by `Maps::shading`'s y), tilted by `wrinkle`, a face's wrinkles'
+// slope in the same tangent space (skin.wgsl's `skin_wrinkle`).
+fn mapped_normal(n: vec3<f32>, tangent: vec4<f32>, texel: vec3<f32>, defined: vec3<f32>,
+    wrinkle: vec2<f32>) -> vec3<f32> {
     // The tangent, made perpendicular to the normal.
     let along = tangent.xyz - n * dot(n, tangent.xyz);
     if maps.settings.x == 0.0 || dot(along, along) < 1e-12 {
@@ -995,6 +1056,12 @@ fn mapped_normal(n: vec3<f32>, tangent: vec4<f32>, texel: vec3<f32>, defined: ve
         // Written so a share of 1 gives the defined map's value exactly.
         let share = maps.shading.y;
         tipped = tipped * (1.0 - share) + unpacked_normal(defined, maps.shading.w != 0.0) * share;
+    }
+    // The wrinkles' slope added to the map's (as a height's gradients
+    // add). Only where they show, so a face without them is drawn exactly
+    // as before.
+    if any(wrinkle != vec2<f32>(0.0)) {
+        tipped = vec3<f32>(tipped.xy / max(tipped.z, WRINKLE_FLATTEST) + wrinkle, 1.0);
     }
     tipped = vec3<f32>(tipped.x, tipped.y * maps.settings.y, tipped.z);
     tipped = vec3<f32>(tipped.xy * maps.settings.x, max(tipped.z, 0.0));
@@ -1121,6 +1188,10 @@ fn standard_surface(input: SurfaceInput) -> Surface {
                 emissive_texel.b * maps.toon.z);
         }
     }
+    // A face's wrinkles darken their creases, over any makeup.
+    if maps.shading.x == SHADING_SKIN && maps.specular.x > 0.0 && maps.shading.y <= 0.0 {
+        out.base_color *= skin_crease_shade(skin_wrinkle(uv, skin_wrinkle_texel(uv)).z);
+    }
     return out;
 }
 
@@ -1155,6 +1226,7 @@ fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface 
     // (`weather_sample_as`).
     item_weather_code = item_weather(in.role);
     item_is_character = item_role(in.role) == ROLE_CHARACTER;
+    face_wrinkles = in.wrinkle;
     vary_at(in.uv);
     var input: SurfaceInput;
     input.uv = in.uv;
@@ -1447,7 +1519,7 @@ fn fs_probe_flat() -> @location(0) vec4<f32> {
 fn fs_probe_carried(in: VertexOut) -> @location(0) vec4<f32> {
     let sum = in.world_position + in.normal + in.base_color.rgb + in.emissive + in.surface
         + in.tangent.xyz + in.item_middle + in.item_half_size
-        + vec3<f32>(in.uv, in.fade) + vec3<f32>(in.role, in.rise, in.hangs);
+        + vec3<f32>(in.uv, in.fade) + vec3<f32>(in.role, in.rise, f32(in.wrinkle.x));
     return vec4<f32>(fract(sum * 0.01), in.base_color.a + in.tangent.w);
 }
 
@@ -1613,13 +1685,6 @@ fn fs_depth_coverage(in: VertexOut) -> @location(0) vec4<f32> {
 // texels already read, and (for skin) its `footprint`.
 // `data_texel` is the metalness map's texel, which on hair is the card
 // atlas's data (and `specular_texel` its flow).
-// How much of a mouth's darkening the sun's and lamps' light takes beside
-// the micro-shadowing of what comes in at a slant: a lamp shining straight
-// into an open mouth still lights the teeth it reaches. (At 0.5 a studio's
-// light from beside the camera left a wide smile's side teeth nearly as
-// bright as the front ones, and 0.7 its tongue pink.)
-const MOUTH_DIRECT: f32 = 0.85;
-
 // How much light reaches a point inside a mouth (a mouth-shaded material,
 // `maps.mouth`; 1 for everything else): all of it at the front, down to
 // `maps.mouth.w` deep inside, by how deep it lies (`item_vertex` carries
@@ -1685,8 +1750,10 @@ fn lit_pixel(
     let baked = select(1.0, clamp(in.foliage.x, 0.0, 1.0), foliage);
     let mouth = mouth_light(in.rise);
     let occlusion = mapped * screen * baked * mouth;
-    // Non-metals reflect about 4% of light, or as their specular map says.
-    let dielectric = mix(vec3<f32>(0.04), 0.08 * specular_texel.rgb, maps.specular.x);
+    // Non-metals reflect about 4% of light, or as their specular map says
+    // (a standard material's: skin's `specular.x` is its wrinkles').
+    let dielectric = mix(vec3<f32>(0.04), 0.08 * specular_texel.rgb,
+        select(0.0, maps.specular.x, maps.shading.x == SHADING_STANDARD));
 
     let geometric = normalize(in.normal) * facing;
     var color: vec3<f32>;
@@ -1720,7 +1787,7 @@ fn lit_pixel(
         color = cloth_surface(in, facing, geometric, shaded, metalness, roughness, occlusion,
             dielectric, solid);
     // KIND foliage
-    } else if maps.shading.y > 0.0 && (in.hangs > 0.5 || maps.shading.w > 1.5)
+    } else if maps.shading.y > 0.0 && (item_hangs(in.role) || maps.shading.w > 1.5)
         && maps.shading.z < 0.5 {
         color = lit_thin_cloth(in, shaded, geometric, metalness, roughness, occlusion, dielectric,
             solid, maps.shading.y, maps.shading.w > 2.5);
@@ -1746,11 +1813,15 @@ fn lit_pixel(
             // Its own relief shades slanting sunlight in its cracks.
             micro_open = mapped;
         }
-        // Deep in a mouth, the lips and cheeks shade the sun and lamps too:
-        // what comes in at a slant (`micro_shadow`), and a share of the rest.
+        // Deep in a mouth, the lips and cheeks shade the sun and lamps as
+        // they do the sky: evenly, whichever way the light comes in. (With
+        // the sun taking 85 % of the darkening and micro-shadowing on top,
+        // the back teeth in a laugh kept a fifth of the sun where their
+        // ambient light kept a sixteenth, falling off as the square across
+        // their slopes: each cusp read lit or black, speckled grey lumps
+        // beside the even front teeth, 2026-12-30.)
         if mouth < 1.0 {
-            micro_open = min(micro_open, mouth);
-            direct_open = mix(1.0, mouth, MOUTH_DIRECT);
+            direct_open = mouth;
         }
         // Its clear coat, if any (`clear_coat_uniform`).
         clear_coat = maps.toon.xw;
@@ -1838,6 +1909,11 @@ const LEAF_SCREEN_OCCLUSION: f32 = 0.5;
 // a brighter, yellower green.
 const THROUGH_LEAF_TINT: vec3<f32> = vec3<f32>(1.0, 1.12, 0.35);
 
+// How many layers of leaves a line right through a crown crosses: the sun
+// reaching a leaf part way through it has passed that share of them, each
+// passing `LEAF_PASS_ON` of it.
+const CROWN_LEAF_LAYERS: f32 = 1.5;
+
 // How far a leaf's light is turned from its own card toward the outside of
 // its plant. Foliage is a volume: it's lit by where in the crown it is far
 // more than by which way one card happens to face.
@@ -1912,6 +1988,11 @@ const LEAF_HUE_VARIATION: f32 = 0.18;
 // do. Only plants taller than `LEAF_GROUND_HEIGHTS` (grass and ferns have
 // variation of their own).
 const LEAF_PLANT_TONE: f32 = 0.16;
+// How much yellower a tree's sunlit clusters are, and bluer its shaded
+// ones deep in the crown, as a share of `LEAF_HUE_VARIATION` either way,
+// on top of the spray's own: sun leaves and shade leaves (a crown read one
+// even green, 2026-12-29 review). Only plants with their own foliage data.
+const LEAF_SUN_HUE: f32 = 0.6;
 const LEAF_PLANT_HUE: f32 = 0.1;
 
 // How much of the time from green to turned a cluster waits for its turn
@@ -2024,6 +2105,35 @@ fn leaf_canopy(world_position: vec3<f32>, middle: vec3<f32>, half_size: vec3<f32
     return canopy;
 }
 
+// The sunlight reaching a leaf at `world_position` through its crown's
+// other leaves (the item's box taken as a ball): what lights the crown's
+// sunward side, where a line toward the sun leaves it, less a layer's
+// `LEAF_PASS_ON` for each of the `CROWN_LEAF_LAYERS` it crosses on the way.
+// The shadow maps see a leaf behind the sunward layer as in shade, so
+// before 2026-12-29 a crown seen against the sun was near black-green, where
+// a real one glows yellow-green at its edges and between its layers. A crown
+// in a building's shadow is dark at its sunward side too, so stays dark.
+fn crown_sun_through(world_position: vec3<f32>, middle: vec3<f32>, half_size: vec3<f32>,
+    pixel: vec2<f32>) -> f32 {
+    let toward = frame.sun_direction.xyz;
+    let safe = max(half_size, vec3<f32>(0.001));
+    let p = (world_position - middle) / safe;
+    let d = toward / safe;
+    let a = dot(d, d);
+    let b = dot(p, d);
+    let reach = b * b - a * (dot(p, p) - 1.0);
+    if reach <= 0.0 || a < 1e-8 {
+        return 0.0;
+    }
+    let root = sqrt(reach);
+    // How far toward the sun to the crown's edge, and right across it.
+    let out = max((root - b) / a, 0.0);
+    let across = 2.0 * root / a;
+    let layers = CROWN_LEAF_LAYERS * clamp(out / max(across, 1e-4), 0.0, 1.0);
+    let edge = soft_sun_visibility(world_position + toward * out, toward, pixel);
+    return edge * pow(LEAF_PASS_ON, layers);
+}
+
 // A leaf's own brightness and hue: every card faces its own way, so the way
 // it faces tells them apart without any data of its own, and where it is
 // shifts whole sprays of them together, or its cluster's shade (`mask`, 0
@@ -2039,7 +2149,8 @@ fn leaf_tone(unflipped_normal: vec3<f32>, world_position: vec3<f32>, base_color:
     let spray = select(sin(dot(world_position, vec3<f32>(1.13, 0.71, 1.37))), 2.0 * mask - 1.0,
         mask >= 0.0);
     let tone = 0.65 * sin(dot(n, vec3<f32>(41.3, 67.1, 29.7))) + 0.35 * spray;
-    let hue = 0.65 * sin(dot(n, vec3<f32>(23.9, 13.7, 57.1))) + 0.35 * spray;
+    let sun_hue = select(0.0, LEAF_SUN_HUE * (2.0 * mask - 1.0), mask >= 0.0);
+    let hue = 0.65 * sin(dot(n, vec3<f32>(23.9, 13.7, 57.1))) + 0.35 * spray + sun_hue;
     // Olive one way, blue-green the other.
     let tint = vec3<f32>(1.0 + LEAF_HUE_VARIATION * hue + plant_hue, 1.0,
         1.0 - LEAF_HUE_VARIATION * hue - plant_hue);
@@ -2149,7 +2260,7 @@ fn lit_leaf(
     // lies by how each leaf faces. Until 2026-12-14 ivy took it by its box as
     // a bush's crown does, and the ivy on the side of Paul's snowy pickup was
     // flat white cut-outs of leaves.
-    let clings = glossy_leaf || in.hangs > 0.5;
+    let clings = glossy_leaf || item_hangs(in.role);
     let crowned = select(1.0, 0.0, clings);
     var lie = normalize(mix(shaded.normal, canopy.normal, LEAF_SNOW_CROWN * crowned)
         + vec3<f32>(0.0, LEAF_SNOW_LIFT * canopy.openness * crowned, 0.0));
@@ -2190,9 +2301,14 @@ fn lit_leaf(
     canopy_mirror_shade = CANOPY_MIRROR_SHADE;
     // What passes through isn't also reflected, and nothing passes snow.
     let through = amount * (1.0 - weather.snow);
+    // Low plants (grass, a ground cover) take their light through by their
+    // own cover (`sun_through_cover`), not a crown's.
+    let crown_sun = crown_sun_through(in.world_position, in.item_middle, in.item_half_size,
+        in.clip_position.xy) * (1.0 - low);
     return reflected_light * (1.0 - LEAF_REFLECTION_LOSS * through)
         + through_thin(in.world_position, geometric, shaded.normal, far, in.clip_position.xy,
-            weather.base_color, THROUGH_LEAF_TINT, occlusion, open, through, frame.leaves);
+            weather.base_color, THROUGH_LEAF_TINT, occlusion, open, through, crown_sun,
+            frame.leaves);
 }
 
 // Thin cloth that hangs (a drape, washing on a line), or a material file's
@@ -2233,7 +2349,7 @@ fn lit_thin_cloth(
     return reflected_light * kept
         + through_thin(in.world_position, geometric, shaded.normal, -shaded.normal,
             in.clip_position.xy, weather.base_color, vec3<f32>(1.0), occlusion, 1.0, through,
-            vec4<f32>(0.0));
+            0.0, vec4<f32>(0.0));
     // PHONE END
 }
 
@@ -2248,7 +2364,9 @@ fn lit_thin_cloth(
 // evenly, as cloth's is (and leaves' before RP8). Occlusion counts by half: what's close in front of a leaf doesn't
 // block what reaches it from behind. What passes is at most what the
 // surface doesn't reflect (`LEAF_REFLECTION_LOSS`), so a pale leaf with a
-// strong tint can't give back more than reaches it.
+// strong tint can't give back more than reaches it. `crown_sun` is the sun
+// reaching it through other leaves (`crown_sun_through`; 0 for cloth): it
+// gets the more of that and what the shadow maps let by.
 fn through_thin(
     world_position: vec3<f32>,
     geometric: vec3<f32>,
@@ -2260,9 +2378,10 @@ fn through_thin(
     occlusion: f32,
     open: f32,
     amount: f32,
+    crown_sun: f32,
     light: vec4<f32>,
 ) -> vec3<f32> {
-    let sun_visible = soft_sun_visibility(world_position, -geometric, pixel)
+    let sun_visible = max(soft_sun_visibility(world_position, -geometric, pixel), crown_sun)
         * cloud_shadow(frame.clouds, world_position, frame.sun_direction.xyz)
         * sun_through_cover;
     let wrap = light.z;

@@ -326,6 +326,9 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Opening"),
                 &[
                     ("Kind", tr_key("Kind")),
+                    // How players open it, first: the game jobs walk's
+                    // beginner looked for "opens when I walk up" here.
+                    ("Opens", tr_key("Opens")),
                     ("Width", tr_key("Width")),
                     ("Height", tr_key("Height")),
                     ("Sill", tr_key("Above floor")),
@@ -371,6 +374,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Doorbell", tr_key("Doorbell")),
                     ("HouseNumber", tr_key("House number")),
                     ("Mailbox", tr_key("Mailbox")),
+                    ("Stoop", tr_key("Stoop")),
                     ("FixtureColor", tr_key("Fixture color")),
                 ],
             ),
@@ -390,6 +394,8 @@ pub const LAYOUTS: &[Layout] = &[
                 &[
                     ("WindowType", tr_key("Window type")),
                     ("Stool", tr_key("Inside sill and apron")),
+                    ("Dressing", tr_key("Curtains or blind")),
+                    ("DressingColor", tr_key("Curtain color")),
                     ("Shutters", tr_key("Shutter model")),
                     ("ShutterColor", tr_key("Shutter color")),
                 ],
@@ -729,6 +735,7 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Balcony"),
                 &[
                     ("Kind", tr_key("Kind")),
+                    ("Brackets", tr_key("Brackets")),
                     ("Width", tr_key("Width along the wall")),
                     ("Depth", tr_key("Out from the wall")),
                 ],

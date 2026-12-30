@@ -42,7 +42,7 @@ use std::sync::OnceLock;
 use axcenity_assets::Assets;
 use axcenity_core::csg::{in_union, out_of_world};
 use axcenity_core::{ClassName, Instance, InstanceId, World, tool};
-use axcenity_render::{DecalRole, DrawItem, ItemChunk};
+use axcenity_render::{DecalRole, DrawItem, ItemChunk, Shape};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::draw_list::{InstanceFrame, OtherDrawn, add_instance};
@@ -80,6 +80,10 @@ pub(crate) struct DrawCache {
     rebuilt: usize,
     /// Still parts' groups, while the host asks for them.
     groups: Option<still_groups::StillGroups>,
+    /// The meshes (with their levels of detail) of the items the last
+    /// frame made again because something was edited, see
+    /// [`replaced_meshes`](Self::replaced_meshes).
+    replaced: Vec<u64>,
 }
 
 /// What every kept item depends on.
@@ -207,6 +211,7 @@ impl DrawCache {
             entries: Vec::new(),
             rebuilt: 0,
             groups: None,
+            replaced: Vec::new(),
         }
     }
 
@@ -240,6 +245,20 @@ impl DrawCache {
             .map_or(0, still_groups::StillGroups::members)
     }
 
+    /// The meshes (with their levels of detail) of the items the last
+    /// frame made again because something was edited: an Instance's
+    /// properties or children, new Instances, or an undo or redo that
+    /// swapped the World. Not those made again because the assets changed
+    /// (a file finished loading) or of a host's first frame. A host whose
+    /// renderer uploads in the background hands these to
+    /// `Renderer::upload_at_once`: a road made again replaces its pieces
+    /// with new ones whose meshes the GPU hasn't seen, and left to the
+    /// background they showed nothing for a few frames (the grass showed
+    /// through where the sidewalks had been, 2026-12-30).
+    pub(crate) fn replaced_meshes(&self) -> &[u64] {
+        &self.replaced
+    }
+
     #[cfg(test)]
     pub(crate) fn rebuilt_last_frame(&self) -> usize {
         self.rebuilt
@@ -271,6 +290,9 @@ impl DrawCache {
             streamed: axcenity_platform::streamed::generation(),
         };
         let same_key = self.key.as_ref().is_some_and(|kept| kept.matches(&key));
+        // A host's first frame makes everything, for no edit.
+        let drawn_before = self.key.is_some();
+        self.replaced.clear();
         let another_world = self.key.as_ref().is_none_or(|kept| kept.world != key.world);
         if (another_world || !same_key)
             && let Some(groups) = &mut self.groups
@@ -308,6 +330,7 @@ impl DrawCache {
         let mut model_use_changed = false;
         items.reserve(self.entries.len());
         let groups = &mut self.groups;
+        let replaced = &mut self.replaced;
         for entry in &mut self.entries {
             // A grouped part's items are in its group's chunk.
             if entry.group.is_some() {
@@ -367,6 +390,10 @@ impl DrawCache {
             }
             let current = entry.is_current(world, instance, epoch);
             if !current {
+                // New (or another World's), or changed itself: not only
+                // made again with everything else for the assets.
+                let edited =
+                    drawn_before && (entry.epoch == 0 || entry.revision != instance.revision());
                 let before = entry
                     .items
                     .first()
@@ -399,6 +426,9 @@ impl DrawCache {
                     .first()
                     .and_then(|item| mesh_address(&item.shape));
                 model_use_changed |= before != after;
+                if edited {
+                    replaced.extend(entry.items.iter().flat_map(meshes_of));
+                }
             }
             if let Some(groups) = groups.as_mut() {
                 entry.still = if current {
@@ -485,6 +515,16 @@ impl DrawCache {
             self.entries.push(entry);
         }
     }
+}
+
+/// The keys of the mesh `item` draws and of its levels of detail.
+fn meshes_of(item: &DrawItem) -> Vec<u64> {
+    let Shape::Mesh(source) = &item.shape else {
+        return Vec::new();
+    };
+    std::iter::once(source.key())
+        .chain((1..=source.lod_count()).filter_map(|level| Some(source.lod(level)?.key())))
+        .collect()
 }
 
 #[cfg(test)]

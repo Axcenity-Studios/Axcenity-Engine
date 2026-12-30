@@ -167,6 +167,7 @@ pub fn build_draw_list_posed(
         water_wakes: Vec::new(),
         // And what pushes plants aside (`Particles::draw`).
         plant_touches: Vec::new(),
+        room_light: None,
         season: crate::season::season_of(world),
         wind: crate::particles::global_wind(world),
         camera,
@@ -805,6 +806,10 @@ fn mesh_part_draw_items(
     let (model, pieces) = match meshes.models.get(assets, mesh_id) {
         ModelLookup::Ready(model, pieces) => (model, pieces),
         ModelLookup::Loading => return,
+        // A model made in memory that's been let go (what made it made it
+        // again) comes back made again: nothing shows meanwhile, never a
+        // box where a road or a building was.
+        ModelLookup::Failed if mesh_id.starts_with(":runtime/") => return,
         ModelLookup::Failed => {
             items.push(DrawItem {
                 lod_bias: 1.0,
@@ -844,7 +849,7 @@ fn mesh_part_draw_items(
     // it, is drawn leaning toward them.
     let skin = posed
         .filter(|posed| posed.model_key == model.key())
-        .map(|posed| meshes.skins.get(id, posed))
+        .map(|posed| meshes.skins.get(id, posed, model))
         .or_else(|| meshes.skins.rest(model));
     // A character's material values (attributes named `Mat_…`).
     let has_values = instance

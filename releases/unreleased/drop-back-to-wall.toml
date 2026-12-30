@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "A piece dropped near a wall turns its back to it and sits flush, and , and . turn the selection"
+details = "A model, prefab or prop dropped from the Assets panel on a floor near a wall turns so its back faces the wall and moves back against it (against a room's baseboard where it has one); dropped on a wall it hangs there with its back to it, never down into the floor. It is always pushed out of any wall beside it, so it never ends up inside one. A piece dropped in the open keeps the way it was made. A model made facing another way can say so with a FrontTurn attribute. The , and . keys now turn the selection 15° too (not only a Place panel piece), keeping it against the wall it is against; both are in Shortcuts."
+features = ["editor.asset-browser", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

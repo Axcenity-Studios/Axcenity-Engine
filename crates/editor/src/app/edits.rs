@@ -328,6 +328,14 @@ impl EditorApp {
                 self.flatten_terrain_along(id);
                 return;
             }
+            Edit::JoinTracks => {
+                if let Some(join) = super::roads::railway_of(&self.world, id)
+                    .and_then(|path| super::roads::track_join_for(&self.world, path))
+                {
+                    self.join_track_pair(join);
+                }
+                return;
+            }
             Edit::ApplyTerrainPath => {
                 self.apply_terrain_path(id);
                 return;
@@ -1735,12 +1743,25 @@ impl EditorApp {
             self.change_in_play(id, edits);
             return;
         }
+        // A road's setting or point: its ground follows once it settles,
+        // in the same step (`app/road_changes.rs`).
+        let road = if matches!(key, Field::Property(_)) {
+            self.road_edit_start(&[id], &label)
+        } else {
+            self.finish_road_edit();
+            None
+        };
         let before = history::snapshot(&self.world, id);
         for edit in edits {
             if let Err(err) = set(&mut self.world, id, edit) {
                 // Can't happen from the panel or the gizmos, which only make valid values.
                 self.output.error(format!("Could not change that: {err:#}"));
             }
+        }
+        if let Some(road) = road
+            && self.road_edit_made(road, &label)
+        {
+            return;
         }
         let after = history::snapshot(&self.world, id);
         self.history
@@ -1778,6 +1799,13 @@ impl EditorApp {
             }
             return;
         }
+        let ids: Vec<InstanceId> = edits.iter().map(|(id, _)| *id).collect();
+        let road = if matches!(key, Field::Property(_)) {
+            self.road_edit_start(&ids, &label)
+        } else {
+            self.finish_road_edit();
+            None
+        };
         let mut changed = Vec::new();
         for (id, edits) in edits {
             let before = history::snapshot(&self.world, id);
@@ -1788,6 +1816,11 @@ impl EditorApp {
             }
             let after = history::snapshot(&self.world, id);
             changed.push(history::Changed { id, before, after });
+        }
+        if let Some(road) = road
+            && self.road_edit_made(road, &label)
+        {
+            return;
         }
         self.history
             .record_many(&mut self.world, key, label, changed);
@@ -1816,6 +1849,8 @@ impl EditorApp {
 
     /// Ctrl+Z (`undo`) or Ctrl+Y. False when nothing changed.
     fn step_history(&mut self, undo: bool) -> bool {
+        // Road changes still settling are a step of their own first.
+        self.finish_road_edit();
         // Undo or redo while a Physics Drop runs ends the drop instead.
         if self.physics_drop.active() {
             self.discard_physics_drop();
@@ -1829,6 +1864,17 @@ impl EditorApp {
         if self.team_refuses_world_swap(!undo) {
             return false;
         }
+        // Ground a let go road left that's still being put back: a step
+        // swapping the whole world stops it (the world it goes to says what
+        // ground it needs, `road_ground::Owed`); any other waits for it.
+        let swaps = self.history.swaps_world(!undo);
+        let number = self.history.step_number(!undo);
+        let pending = if swaps {
+            self.cancel_ground()
+        } else {
+            self.finish_ground(true);
+            None
+        };
         let restored = if undo {
             self.history.undo(&mut self.world)
         } else {
@@ -1837,6 +1883,12 @@ impl EditorApp {
         let stepped = restored.is_some();
         if let Some(restored) = restored {
             self.apply_restored(restored);
+        }
+        if stepped
+            && swaps
+            && let Some(number) = number
+        {
+            self.ground_after_step(undo, number, pending);
         }
         self.forget_selection_outside_tree();
         // A spline put back makes its road or scatter again at once.
@@ -2100,6 +2152,14 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
                 set(world, id, Edit::Property(name, value))?;
             }
         }
+        // Set here too for edits made many at once (`change_many`): a
+        // line's FittedCars was dropped, so the panel took the length it
+        // fitted for one picked by hand (2026-12-30).
+        Edit::Attribute(name, value) => {
+            if instance.attribute(&name) != value.as_ref() {
+                world.set_attribute(id, &name, value)?;
+            }
+        }
         // Turned into a property edit, or done, by `apply`.
         Edit::Adjust { .. }
         | Edit::WeatherPreset(_)
@@ -2138,6 +2198,7 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::BakeAsMeshes
         | Edit::BakeProbes
         | Edit::FlattenTerrainAlong
+        | Edit::JoinTracks
         | Edit::ApplyTerrainPath
         | Edit::RouteTerrainPath
         | Edit::TerrainPathPreset(_)
@@ -2146,7 +2207,6 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::OpenInTreeStudio
         | Edit::PreviewSound(_)
         | Edit::Keep(..)
-        | Edit::Attribute(..)
         | Edit::AddTag(_)
         | Edit::RemoveTag(_)
         | Edit::Reset(_) => {}

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "The car ferry gets its masts, lights and a proper hull"
+details = "The ferry's dark hull now stands out against its white casings, with a coloured band, rubbing strakes, plate seams, hull windows and doors. The openings in its casings go right through, so you see the car deck behind them. It has masts with rigging at both ends, radar and antennas on the wheelhouse roof, life rafts, ring buoys, navigation lights and floodlights that light its decks at dusk. The finest pieces are drawn only up close."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

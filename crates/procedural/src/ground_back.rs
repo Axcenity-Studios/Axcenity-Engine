@@ -25,6 +25,7 @@ use glam::{Vec2, Vec3};
 
 use crate::elevation::nearest_on;
 use crate::paths::{PathSettings, rect_around, solid_ground_y};
+use crate::plan_index::{self, LineBlocks};
 
 /// How far past what Apply changed the land either side is read, in units.
 const BANK_GAP: f32 = 1.0;
@@ -208,13 +209,34 @@ pub fn lay_back(
     path: &PathSettings,
     kept: &dyn Fn(Vec2) -> bool,
 ) -> LaidBack {
+    lay_back_within(data, placement, line, kept, reach(path))
+}
+
+/// [`lay_back`] out to `reach` from `line`: a raised road's sloped sides
+/// reach farther than its strip and falloff ([`paths::laid_reach`]).
+///
+/// [`paths::laid_reach`]: crate::paths::laid_reach
+pub fn lay_back_within(
+    data: &mut TerrainData,
+    placement: &Placement,
+    line: &[Vec3],
+    kept: &dyn Fn(Vec2) -> bool,
+    reach: f32,
+) -> LaidBack {
     let mut back = LaidBack::default();
     if line.is_empty() || data.kept_ground().is_empty() {
         return back;
     }
-    let reach = reach(path);
     let (size_x, _) = data.size();
-    let near = |at: Vec2| nearest_on(line, at).is_some_and(|(away, ..)| away <= reach);
+    // Most kept samples are other roads': passed over from the line's
+    // blocks' boxes, not measured (a whole town's, measured against every
+    // segment, took a second of a let go).
+    let blocks = LineBlocks::new(line);
+    let near = |at: Vec2| {
+        // (A box at `reach` exactly could still hold a point at `reach`.)
+        !blocks.all_farther_than(at, reach + 1e-3)
+            && plan_index::nearest_on(line, &blocks, at).is_some_and(|(away, ..)| away <= reach)
+    };
     let mut put = Vec::new();
     for (&index, sample) in &data.kept_ground().samples {
         let index = index as usize;
@@ -305,6 +327,45 @@ fn rect_of(indices: &HashSet<usize>, size_x: usize) -> Option<SampleRect> {
 /// laid again over it.
 pub fn lays_ground_at(line: &[Vec3], path: &PathSettings, at: Vec2) -> bool {
     path.flatten && nearest_on(line, at).is_some_and(|(away, ..)| away <= path.level_span())
+}
+
+/// [`lays_ground_at`], for a line in `blocks` ([`LineBlocks::new`]):
+/// what's far from every block is told without measuring.
+pub fn lays_ground_at_in(
+    line: &[Vec3],
+    blocks: &LineBlocks,
+    path: &PathSettings,
+    at: Vec2,
+) -> bool {
+    let span = path.level_span();
+    path.flatten
+        && !blocks.all_farther_than(at, span + 1e-3)
+        && plan_index::nearest_on(line, blocks, at).is_some_and(|(away, ..)| away <= span)
+}
+
+/// The ground under each point of `line` as it was before the roads laid
+/// on it (kept, where a road changed it), in world height: for
+/// [`paths::laid_reach`](crate::paths::laid_reach) once the road is laid.
+pub fn ground_before(data: &TerrainData, placement: &Placement, line: &[Vec3]) -> Vec<Option<f32>> {
+    let (size_x, size_z) = data.size();
+    let kept = &data.kept_ground().samples;
+    line.iter()
+        .map(|p| {
+            let grid = placement.to_grid(data, p.x, p.z);
+            let inside = grid.x >= 0.0
+                && grid.y >= 0.0
+                && grid.x <= (size_x - 1) as f32
+                && grid.y <= (size_z - 1) as f32;
+            if !inside {
+                return None;
+            }
+            let index = grid.y.round() as usize * size_x + grid.x.round() as usize;
+            let height = kept
+                .get(&(index as u32))
+                .map_or(data.heights()[index], |sample| sample.before.height);
+            Some(placement.world_y(height))
+        })
+        .collect()
 }
 
 /// How far from `line` `path`'s Apply changes anything (its strip,
@@ -532,5 +593,27 @@ mod tests {
         assert!(kept_by_other > 0);
         // And is still kept, for when that road goes too.
         assert!(!data.kept_ground().samples.is_empty());
+    }
+
+    #[test]
+    fn lays_ground_at_tells_the_same_from_a_lines_blocks() {
+        let (_, placement, path) = slope();
+        // A bending line, so some blocks' boxes are near and some far.
+        let line: Vec<Vec3> = across(&placement)
+            .into_iter()
+            .map(|p| Vec3::new((p.z * 0.08).sin() * 20.0, p.y, p.z))
+            .collect();
+        let blocks = LineBlocks::new(&line);
+        let span = path.level_span();
+        let mut near = 0;
+        for x in -60..=60 {
+            for z in -60..=60 {
+                let at = Vec2::new(x as f32 * 0.5, z as f32);
+                let plain = lays_ground_at(&line, &path, at);
+                assert_eq!(lays_ground_at_in(&line, &blocks, &path, at), plain, "{at}");
+                near += usize::from(plain);
+            }
+        }
+        assert!(near > 100 && span > 0.0, "some of it is near");
     }
 }

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Sun shadows aren't drawn again while nothing moves"
+details = "The sun's shadow maps are kept from the frame before while the camera, the sun and everything casting a shadow stay where they are, with no wind swaying the plants. In the editor with the camera at rest this saves the whole cost of drawing them: on a large forest at Ultra, 2560 x 1440, the GPU frame went from about 34.5 to 24.5 ms. It does not help yet while a character or the wind moves something in every cascade."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

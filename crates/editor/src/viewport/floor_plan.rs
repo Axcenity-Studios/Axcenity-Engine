@@ -5296,7 +5296,12 @@ mod tests {
             panic!("{made:?}");
         };
         assert_eq!((*wall, *offset), (front, 5.0));
-        add_window(&mut world, plan, front, 2.5);
+        let first = add_window(&mut world, plan, front, 2.5);
+        // As wide as the tool's, so only its middle lines up.
+        let width = input.preset(OpeningKind::Window).width;
+        world
+            .set_property(first, "Width", Value::Number(width.into()))
+            .unwrap();
         // On the back wall, near in line with the front window.
         let made = click(&ctx, &mut input, &world, plan, (3.0, 6.0));
         let [PlanAction::AddOpening { wall, offset, .. }] = made.as_slice() else {

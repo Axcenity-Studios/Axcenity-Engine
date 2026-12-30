@@ -296,6 +296,12 @@ pub(super) struct FrameUniform {
     /// without `Sky::world_ground` or the maps; lighting.wgsl's
     /// `sky_diffuse`), then unused.
     pub(super) ground_bounce: [f32; 4],
+    /// The light bounced round the rooms round the camera
+    /// (`DrawList::room_light`), kept in the weather field's buffer after
+    /// the shelter from the wind: its first entry (0 while there is none),
+    /// its side in cells, and world X and Z of its cell (0, 0)
+    /// (lighting.wgsl's `room_bounce`).
+    pub(super) room_light: [f32; 4],
 }
 
 /// One weather box. Must match `WeatherBox` in lighting.wgsl.
@@ -808,8 +814,8 @@ pub(super) struct MapsUniform {
     /// moss, damp, rust and peeling paint.
     pub(super) aging: [f32; 4],
     /// Then grime's share, the ground's height (below -1e8: the item's own
-    /// bottom), how high damp rises, and 1 for bare wood under the paint
-    /// plus the seed's fraction.
+    /// bottom), how high damp rises, and what's under the paint (0
+    /// plaster, 1 bare wood, 2 painted steel) plus the seed's fraction.
     pub(super) aging_place: [f32; 4],
     /// The levels the cut-out's alpha texture left out
     /// (`texture_need.rs`; set by `create_material`), a wire's radius
@@ -1502,6 +1508,11 @@ pub(super) struct ScenePipeline {
     pub(super) cut_out_cascades: usize,
     /// Each sun cascade as last drawn, while the shadow map still holds it.
     pub(super) cascades_drawn: [Option<DrawnCascade>; SHADOW_CASCADES],
+    /// Whether a sun cascade with nothing in it changed or moving keeps
+    /// its layer (`lamp_shadows::sun_cascade_print`): on unless
+    /// `AXCENITY_NO_SUN_SHADOW_KEEP` asks otherwise. Tests that count what
+    /// the cascades draw frame by frame turn it off.
+    pub(super) keep_still_cascades: bool,
     /// How many shadow casters the last frame planned, whose far cascades
     /// take turns when it's many (see `ScenePipeline::schedule_cascades`).
     pub(super) casters_planned: usize,
@@ -1830,6 +1841,9 @@ pub(super) struct ScenePipeline {
     /// Which shelter from the wind (key and version) is in the weather
     /// field buffer, and from which entry.
     pub(super) wind_shelter_uploaded: Option<(u64, u64, usize)>,
+    /// Which room light (`RoomLight::key`, `version`) is in the weather
+    /// field's buffer, and from which entry.
+    pub(super) room_light_uploaded: Option<(u64, u64, usize)>,
     /// How many bytes of print map have been written to `weather_field`
     /// since the renderer was made (tests read it).
     pub(super) weather_print_bytes: u64,
@@ -1863,6 +1877,9 @@ pub(super) struct ScenePipeline {
     pub(super) freed_for_budget: u64,
     /// While streaming: the thread that uploads what comes into range.
     pub(super) uploader: Option<super::uploads::Uploader>,
+    /// Meshes the next frame uploads itself all the same
+    /// (`Renderer::upload_at_once`).
+    pub(super) at_once: rustc_hash::FxHashSet<u64>,
     /// Snow skirts made on a worker while frames are shown
     /// (`one_frame_ahead`; `snow_caps.rs`).
     pub(super) skirts: super::snow_caps::Skirts,
@@ -1918,6 +1935,7 @@ pub(super) struct FrameCounts {
     /// were kept from an earlier frame (renderer/lamp_shadows.rs).
     pub(super) lamp_shadow_draws: u32,
     pub(super) lamp_views_kept: u32,
+    pub(super) sun_cascades_kept: u32,
 }
 
 /// Turned UI text: glyphon only draws text upright, so each turned text is

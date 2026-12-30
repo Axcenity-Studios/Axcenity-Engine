@@ -239,8 +239,14 @@ fn an_armed_piece_has_a_ghost_under_the_mouse_and_a_click_places_it_there() {
     app.place_armed_piece(&ctx);
     assert_eq!(fixtures(&app).len(), 1);
 
-    // , and . turn it a step at a time.
-    app.placing.as_mut().unwrap().turn += TURN_STEP;
+    // , and . turn it a step at a time, not the selection.
+    let selected = app.selection.clone();
+    crate::app::tests::press(&mut app, egui::Modifiers::NONE, egui::Key::Period);
+    assert_eq!(app.placing.as_ref().unwrap().turn, TURN_STEP);
+    crate::app::tests::press(&mut app, egui::Modifiers::NONE, egui::Key::Comma);
+    crate::app::tests::press(&mut app, egui::Modifiers::NONE, egui::Key::Period);
+    assert_eq!(app.placing.as_ref().unwrap().turn, TURN_STEP);
+    assert_eq!(app.selection, selected);
     point_at(&mut app, Vec3::new(30.0, 0.0, 20.0));
     app.update_place_ghost();
     let turned = app.placing.as_ref().unwrap().at.clone().unwrap();
@@ -958,10 +964,14 @@ fn a_plants_tile_stands_a_tree_of_its_species_where_clicked() {
             .iter()
             .map(|(section, _)| section.as_str())
             .collect::<Vec<_>>(),
-        ["Trees", "Shrubs", "Palms and desert"]
+        ["Trees", "Shrubs", "Palms and desert", "Garden plants"]
     );
     let listed: usize = shown.iter().map(|(_, items)| items.len()).sum();
-    assert_eq!(listed, Preset::ALL.len(), "every species once");
+    assert_eq!(
+        listed,
+        Preset::ALL.len() + super::super::place_plants::GARDEN_PLANTS.len(),
+        "every species once, and the garden plants"
+    );
     assert_eq!(
         super::super::place_plants::species_of("tree:Oak"),
         Some(Preset::Oak)
@@ -1003,11 +1013,73 @@ fn a_plants_tile_stands_a_tree_of_its_species_where_clicked() {
 }
 
 #[test]
+fn a_garden_plants_tile_stands_the_plant_where_clicked() {
+    let folder = super::super::tests::copy_of_example("touched", "place-panel-garden");
+    let foot = Vec3::new(-8.0, 0.0, 14.0);
+    let mut app = with_floor_pointing_at(EditorApp::new(Some(&folder)), foot);
+    let ctx = egui::Context::default();
+    app.arm_piece("garden:Lavender");
+    app.update_place_ghost();
+    let ghost = app
+        .viewport
+        .ghost
+        .ghost()
+        .expect("the plant under the mouse");
+    assert!(!ghost.pieces.is_empty());
+    app.place_armed_piece(&ctx);
+    assert_eq!(app.history.undo_label(), Some("Insert Lavender"));
+    let [plant] = app.selection[..] else {
+        panic!("the new plant is selected");
+    };
+    let get = |name| app.world.get(plant).unwrap().property(name).cloned();
+    assert_eq!(
+        get("MeshId"),
+        Some(Value::String("assets/plants/Lavender.glb".into()))
+    );
+    assert!(
+        folder.join("assets/plants/Lavender.glb").exists(),
+        "its model written into the project"
+    );
+    let (Some(Value::Vector3(at)), Some(Value::Vector3(size))) = (get("Position"), get("Size"))
+    else {
+        panic!("placed");
+    };
+    // About its real size (0.55 m wide, 0.55 m high with its spikes), its
+    // middle over the foot, its foot on the floor.
+    assert!(
+        size.x > 1.2 && size.x < 2.6 && size.y > 1.2 && size.y < 2.0,
+        "{size:?}"
+    );
+    assert!(
+        (at.x - foot.x).abs() < 0.3 && (at.z - foot.z).abs() < 0.3,
+        "{at:?}"
+    );
+    assert!(
+        (at.y - size.y / 2.0).abs() < 0.15,
+        "standing on the floor: {at:?}"
+    );
+}
+
+#[test]
+fn every_garden_plant_reads_at_about_its_real_size() {
+    for plant in &super::super::place_plants::GARDEN_PLANTS {
+        let model = super::super::place_plants::garden_plant_model(plant.id).expect(plant.id);
+        let [x, y, z] = model.size;
+        // Bed perennials: between 0.3 and 1.4 m across and up to 1 m high.
+        for side in [x, z] {
+            assert!((0.85..4.0).contains(&side), "{}: {side} across", plant.id);
+        }
+        assert!((1.0..2.9).contains(&y), "{}: {y} high", plant.id);
+        assert!(!model.primitives.is_empty(), "{}: drawn", plant.id);
+    }
+}
+
+#[test]
 fn the_side_list_lists_sections_only_for_a_group_of_more_than_one() {
     assert!(Category::Vehicles.listed_sections().is_empty());
     assert_eq!(
         Category::Plants.listed_sections(),
-        ["Trees", "Shrubs", "Palms and desert"]
+        ["Trees", "Shrubs", "Palms and desert", "Garden plants"]
     );
     assert_eq!(Category::Debris.listed_sections(), ["Rocks", "Wood"]);
 }

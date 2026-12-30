@@ -3,8 +3,8 @@
 //! alive and not as a mannequin holding a pose.
 //!
 //! Each FaceControls works it out with its blinks and gaze
-//! ([`crate::face_play::FaceMotion`]) from its **Liveliness** (0, the
-//! default, is none of it; 1 is all of it), which also varies the blinks
+//! ([`crate::face_play::FaceMotion`]) from its **Liveliness** (0 is none
+//! of it, 0.5 the default, 1 all of it), which also varies the blinks
 //! (some longer, some short of shut, short waits likelier) and moves the
 //! face by itself: the mouth's corners and the lids never quite still, now
 //! and then the lips pressing together. Three shares of it (each 0 to 1,

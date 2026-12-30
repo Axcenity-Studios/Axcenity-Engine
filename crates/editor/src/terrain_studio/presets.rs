@@ -27,6 +27,12 @@ pub enum Rule {
     HeightBelow(f64),
     /// Patches everywhere, broken up by noise.
     Patches(f64),
+    /// On slopes steeper than `slope` degrees, kept `from_water` units
+    /// back from the terrain's water (so grass reaches down to a bank).
+    SlopeAway { slope: f64, from_water: f64 },
+    /// Within about `within` units of the terrain's water, its edge
+    /// ragged with noise: a lake's or a river's bank.
+    Bank { within: f64 },
 }
 
 /// A layer's wet shore: the TerrainLayer's `ShoreWetness` and
@@ -90,7 +96,7 @@ pub const GROUND_TEXTURES_FOLDER: &str = "assets/terrain/textures";
 /// `<name>_normal.jpg` and `<name>_height_rough_ao.jpg` (height in red,
 /// roughness in green, occlusion in blue).
 #[cfg_attr(not(test), allow(dead_code))]
-pub const GROUND_TEXTURES: [&str; 13] = [
+pub const GROUND_TEXTURES: [&str; 16] = [
     "grass",
     "dirt",
     "rock",
@@ -104,6 +110,9 @@ pub const GROUND_TEXTURES: [&str; 13] = [
     "dune_sand",
     "forest_moss",
     "beach_sand",
+    "path_gravel",
+    "packed_earth",
+    "bark_mulch",
 ];
 
 /// The files of the built-in ground textures `name`, relative to the
@@ -228,6 +237,52 @@ pub const GRAVEL: LayerPreset = LayerPreset {
     ripples: None,
 };
 
+/// A park path's gravel: grey-buff angular stones 5 to 20 mm across (Poly
+/// Haven's Gravel Floor 02, 2 m a copy, so `tile` keeps the stones their
+/// real size). Painted only, by a footpath: the Gravel layer's Gravel
+/// Ground 01 reads as warm sand on a path, its stones too small to see
+/// (the edging sheet, 2026-12-30).
+pub const PATH_GRAVEL: LayerPreset = LayerPreset {
+    name: "Path Gravel",
+    color: [0.59, 0.57, 0.53],
+    roughness: 0.9,
+    tile: 2.0 / 0.35,
+    triplanar: false,
+    rule: Rule::None,
+    textures: Some("path_gravel"),
+    shore: None,
+    tint: WHITE,
+    ripples: None,
+};
+/// A trodden earth path: firm mid-brown soil with grit and bits of straw
+/// (Dirt Floor, 2.07 m a copy). Painted only.
+pub const PACKED_EARTH: LayerPreset = LayerPreset {
+    name: "Packed Earth",
+    color: [0.46, 0.42, 0.37],
+    roughness: 0.95,
+    tile: 2.07 / 0.35,
+    triplanar: false,
+    rule: Rule::None,
+    textures: Some("packed_earth"),
+    shore: None,
+    tint: WHITE,
+    ripples: None,
+};
+/// A woodland path's bark mulch: dark brown wood chips (Wood Chip Path,
+/// 2.1 m a copy). Painted only.
+pub const BARK_MULCH: LayerPreset = LayerPreset {
+    name: "Bark Mulch",
+    color: [0.31, 0.25, 0.2],
+    roughness: 0.95,
+    tile: 2.1 / 0.35,
+    triplanar: false,
+    rule: Rule::None,
+    textures: Some("bark_mulch"),
+    shore: None,
+    tint: WHITE,
+    ripples: None,
+};
+
 /// A beach's wet edge: dark sand a unit up from the water, faintly
 /// tinted under it.
 pub const BEACH_SHORE: WetShore = WetShore {
@@ -267,17 +322,93 @@ pub const SHINGLE: LayerPreset = LayerPreset {
     ripples: None,
 };
 
+/// A bank's soil: wet at the water, silty under it. Wet 0.8 units up, so
+/// a darker strip shows along the water from across a lake (at 0.3 the
+/// bank read as one smooth brown band down to a clean waterline,
+/// 2026-12-30); it only reads darker since the wet film keeps to the
+/// waterline (terrain.wgsl `terrain_shore`).
+pub const BANK_SHORE: WetShore = WetShore {
+    wetness: 0.8,
+    submerged: [0.78, 0.8, 0.66],
+};
+/// The soil along a lake's or a river's bank: brown earth, wet and darker
+/// at the water's edge, in a ragged band from the waterline out to about
+/// twice `within` units, that grass reaches down to in places. It's the
+/// last layer of the grassy landscapes, so it covers the grass, dirt and
+/// rock under it, and only near water: a terrain with none never shows it.
+/// Paint wins over it, as over any rule. The dirt texture, a little darker
+/// and redder: the mud texture's grey read as a dark ring of slate on the
+/// first try (2026-12-30).
+/// Bank Mud's tint over the dirt texture: little blue, so under the sky's
+/// blue light it reads a dull brown. Warmer tints with more blue (0.86,
+/// 0.8, 0.72, then 0.95, 0.78, 0.58) read mauve or purple-grey from above,
+/// and a wetter band (0.6 up) darker and greyer still (2026-12-30 review);
+/// 0.9 red read a touch too red from standing height.
+pub const BANK_TINT: [f32; 3] = [0.84, 0.82, 0.52];
+pub const BANK_MUD: LayerPreset = LayerPreset {
+    name: "Bank Mud",
+    color: [0.36, 0.28, 0.2],
+    roughness: 0.95,
+    tile: 5.0,
+    triplanar: false,
+    rule: Rule::Bank { within: 2.5 },
+    textures: Some("dirt"),
+    shore: Some(BANK_SHORE),
+    tint: BANK_TINT,
+    ripples: None,
+};
+
+/// Units the grassy landscapes' dirt and rock keep back from the water.
+pub const BANK_CLEAR: f64 = 5.0;
+
+/// The built-in layer a path paints by `name` (its `Layer`): Gravel, Dirt,
+/// Path Gravel, Packed Earth or Bark Mulch.
+pub fn path_layer(name: &str) -> Option<LayerPreset> {
+    [GRAVEL, DIRT, PATH_GRAVEL, PACKED_EARTH, BARK_MULCH]
+        .into_iter()
+        .find(|preset| preset.name.eq_ignore_ascii_case(name.trim()))
+}
+
 /// Every built-in layer, for the Add layer menu.
-pub const ALL: [LayerPreset; 9] = [
-    GRASS, DIRT, ROCK, SAND, SNOW, MUD, GRAVEL, BEACH_SAND, SHINGLE,
+pub const ALL: [LayerPreset; 12] = [
+    GRASS,
+    DIRT,
+    ROCK,
+    SAND,
+    SNOW,
+    MUD,
+    GRAVEL,
+    BEACH_SAND,
+    SHINGLE,
+    PATH_GRAVEL,
+    PACKED_EARTH,
+    BARK_MULCH,
 ];
 
 /// The layers a landscape preset starts with, bottom first.
 pub fn layers_for(preset: Preset) -> Vec<LayerPreset> {
     match preset {
-        Preset::RollingHills | Preset::Custom | Preset::Flatlands => {
-            vec![GRASS, DIRT, ROCK]
-        }
+        // Dirt and rock keep back from the water, so grass reaches down to
+        // the bank's mud (until 2026-12-30 a lake's dug sides, steeper than
+        // either's slope, ringed it in even grey stone).
+        Preset::RollingHills | Preset::Custom | Preset::Flatlands => vec![
+            GRASS,
+            LayerPreset {
+                rule: Rule::SlopeAway {
+                    slope: 24.0,
+                    from_water: BANK_CLEAR,
+                },
+                ..DIRT
+            },
+            LayerPreset {
+                rule: Rule::SlopeAway {
+                    slope: 34.0,
+                    from_water: BANK_CLEAR,
+                },
+                ..ROCK
+            },
+            BANK_MUD,
+        ],
         Preset::MountainRange | Preset::AlpineValley => vec![GRASS, ROCK, SNOW],
         Preset::SnowyMountains => vec![
             GRASS,
@@ -416,6 +547,22 @@ impl LayerPreset {
             Rule::HeightBelow(top) => rule(&[
                 ("MaxHeight", (top * height).round()),
                 ("HeightFade", (height * 0.03).max(2.0).round()),
+            ]),
+            Rule::SlopeAway { slope, from_water } => rule(&[
+                ("MinSlope", slope),
+                ("SlopeFade", 6.0),
+                ("MinWaterDistance", from_water),
+                ("WaterDistanceFade", 3.0),
+            ]),
+            // Its edge wanders from the water's edge to about twice
+            // `within` out, in bumps a few units across, and a second
+            // noise four times as large leaves about a third of the shore
+            // bare and widens it elsewhere (`materials::SHORE_STRETCHES`).
+            Rule::Bank { within } => rule(&[
+                ("MaxWaterDistance", within),
+                ("WaterDistanceFade", 1.5),
+                ("RuleNoise", 0.8),
+                ("NoiseScale", 7.0),
             ]),
             Rule::Patches(strength) => rule(&[
                 ("RuleStrength", strength),

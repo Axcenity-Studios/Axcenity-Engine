@@ -12,7 +12,10 @@
 //!   along a run that reaches [`BRIDGE_RISE`](crate::elevation::BRIDGE_RISE)
 //!   somewhere and is [`SHORTEST_SPAN`](crate::elevation::SHORTEST_SPAN)
 //!   long, which Apply leaves alone: the deck and what holds it up, with an
-//!   abutment at each end where the ramp's fill stops;
+//!   abutment at each end where the ramp's fill stops (a boardwalk's
+//!   span is far lower and shorter,
+//!   [`Clearance::BOARDWALK`](crate::elevation::Clearance), and stands on
+//!   timber piles);
 //! - a **bore**, where a tunnel is more than
 //!   [`TUNNEL_COVER`](crate::elevation::TUNNEL_COVER) under it: the
 //!   lining, with a portal at each end where the cutting leading in stops;
@@ -29,7 +32,7 @@ mod bridges;
 mod causeway;
 mod culverts;
 mod gabions;
-mod shapes;
+pub(crate) mod shapes;
 mod tunnels;
 
 pub use causeway::{RIPRAP_BEDDING_MATERIAL, RIPRAP_STONE_MATERIAL, RIPRAP_STONE_TONES};
@@ -40,7 +43,7 @@ use axcenity_core::{ClassName, Instance, InstanceId, TerrainData, Value, World};
 use axcenity_terrain::Placement;
 use glam::{DVec2, DVec3, Vec3};
 
-use crate::elevation::{BRIDGE_CLEAR, Held, TUNNEL_COVER};
+use crate::elevation::{Clearance, Held, TUNNEL_COVER};
 use crate::paths::{PathSettings, SURFACE_RISE};
 use crate::road_props::PropSettings;
 use crate::roads::{Copied, Piece};
@@ -85,16 +88,24 @@ pub enum BridgeKind {
     /// by cross frames), on hammerhead piers about 25 m apart: highway
     /// overpasses and interchanges.
     SteelGirder,
+    /// A timber trestle: bents of two round timber piles about 2.4 m
+    /// apart, a cap beam across each, a rim board along each side and
+    /// cross bracing on tall bents, as a boardwalk over a marsh or a
+    /// footbridge over a stream stands on. A boardwalk's (a `Planks`
+    /// path's) `Girder` bridges are built as this too, and so are its
+    /// spans too low for any other.
+    Pilings,
 }
 
 impl BridgeKind {
-    pub const ALL: [BridgeKind; 6] = [
+    pub const ALL: [BridgeKind; 7] = [
         BridgeKind::Girder,
         BridgeKind::SteelGirder,
         BridgeKind::Arch,
         BridgeKind::Truss,
         BridgeKind::Suspension,
         BridgeKind::Viaduct,
+        BridgeKind::Pilings,
     ];
 
     /// Its `Enum.TerrainPathBridge` item's name.
@@ -106,6 +117,7 @@ impl BridgeKind {
             BridgeKind::Suspension => "Suspension",
             BridgeKind::Viaduct => "Viaduct",
             BridgeKind::SteelGirder => "SteelGirder",
+            BridgeKind::Pilings => "Pilings",
         }
     }
 }
@@ -214,6 +226,7 @@ impl StructureSettings {
                 "Suspension" => BridgeKind::Suspension,
                 "Viaduct" => BridgeKind::Viaduct,
                 "SteelGirder" => BridgeKind::SteelGirder,
+                "Pilings" => BridgeKind::Pilings,
                 _ => BridgeKind::Girder,
             },
             tunnel: match item("Tunnel") {
@@ -258,7 +271,7 @@ pub(crate) struct Stretch {
 /// What each of `line`'s points needs under it, given what holds it up
 /// (`held`, one for each point; empty for all on the ground) and the
 /// ground's height at world (X, Z) (`None` off any terrain).
-fn part_of(held: Held, p: DVec3, ground: Option<f64>) -> Option<Part> {
+fn part_of(held: Held, p: DVec3, ground: Option<f64>, clearance: Clearance) -> Option<Part> {
     if held.on_ground() || held.on_part {
         // On the ground, or lying on a block's top.
         return None;
@@ -266,7 +279,7 @@ fn part_of(held: Held, p: DVec3, ground: Option<f64>) -> Option<Part> {
     match (held.elevation, ground) {
         (Elevation::Bridge, None) => Some(Part::Span),
         (Elevation::Tunnel, None) => Some(Part::Bore),
-        (Elevation::Bridge, Some(g)) if p.y - g > f64::from(BRIDGE_CLEAR) => Some(Part::Span),
+        (Elevation::Bridge, Some(g)) if p.y - g > f64::from(clearance.clear) => Some(Part::Span),
         (Elevation::Tunnel, Some(g)) if g - p.y > f64::from(TUNNEL_COVER) => Some(Part::Bore),
         // Raised earth, or ground Apply has already filled up to the road
         // (not a cutting, where the ground stands over the road).
@@ -280,6 +293,7 @@ pub(crate) fn stretches(
     line: &[DVec3],
     held: &[Held],
     ground: &impl Fn(DVec2) -> Option<f64>,
+    clearance: Clearance,
 ) -> Vec<Stretch> {
     if held.iter().all(Held::on_ground) {
         return Vec::new();
@@ -290,7 +304,7 @@ pub(crate) fn stretches(
         .enumerate()
         .map(|(i, &p)| {
             let held = held.get(i).copied().unwrap_or_default();
-            part_of(held, p, under[i])
+            part_of(held, p, under[i], clearance)
         })
         .collect();
     // Only a run high and long enough is a span, as Apply leaves it
@@ -303,6 +317,7 @@ pub(crate) fn stretches(
             .map(|g| g.map(|g| g as f32))
             .collect::<Vec<_>>(),
         &bridged,
+        clearance,
     );
     for (i, part) in parts.iter_mut().enumerate() {
         if bridged[i] && !kept[i] {
@@ -371,10 +386,11 @@ pub(crate) fn prop_gaps(
     line: &[DVec3],
     held: &[Held],
     ground: &impl Fn(DVec2) -> Option<f64>,
+    clearance: Clearance,
 ) -> (Gaps, Gaps) {
     let frames = shapes::frames(line);
     let (mut walls, mut lights) = (Vec::new(), Vec::new());
-    for stretch in stretches(line, held, ground) {
+    for stretch in stretches(line, held, ground, clearance) {
         let gap = (
             frames[stretch.from].along - PART_MARGIN,
             frames[stretch.to].along + PART_MARGIN,
@@ -422,7 +438,7 @@ pub(crate) fn pieces(
     // for what stands beside the road.
     let span = f64::from(path.span());
     let shelf = props.map_or([span; 2], |props| crate::road_props::shelf_of(path, props));
-    for stretch in stretches(line, held, ground) {
+    for stretch in stretches(line, held, ground, Clearance::of(path)) {
         let run = &frames[stretch.from..=stretch.to];
         match stretch.part {
             Part::Span => {
@@ -557,7 +573,7 @@ pub(crate) fn hole_portals(
         let ground = |at: DVec2| {
             crate::paths::solid_ground_y(placement, data, at.x as f32, at.y as f32).map(f64::from)
         };
-        stretches(&line, held, &ground)
+        stretches(&line, held, &ground, Clearance::of(path))
             .into_iter()
             .filter(|s| s.part == Part::Bore)
             .collect()
@@ -585,7 +601,7 @@ pub(crate) fn add_lights(
     }
     let frames = shapes::frames(line);
     let mut lights = Vec::new();
-    for stretch in stretches(line, held, ground) {
+    for stretch in stretches(line, held, ground, Clearance::of(path)) {
         if stretch.part == Part::Bore {
             lights.extend(tunnels::lights(
                 path,

@@ -27,7 +27,8 @@ pub struct RiverTool {
 /// What a river's edge is painted with.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum RiverEdge {
-    /// The terrain's first layer named for sand, gravel, mud or shingle.
+    /// The terrain's first layer named for sand, gravel, mud or shingle
+    /// that doesn't lay itself along the water already (Bank Mud).
     #[default]
     Automatic,
     /// Nothing: the ground stays as it is painted.
@@ -54,6 +55,15 @@ fn layer_names(world: &World, terrain: InstanceId) -> impl Iterator<Item = (usiz
         .enumerate()
 }
 
+/// Whether `terrain`'s layer in `slot` covers by its rule only near water.
+fn keeps_to_water(world: &World, terrain: InstanceId, slot: usize) -> bool {
+    axcenity_terrain::materials::layers(world, terrain)
+        .get(slot)
+        .and_then(|&layer| world.get(layer))
+        .and_then(axcenity_terrain::materials::LayerRule::of)
+        .is_some_and(|rule| rule.max_water < axcenity_terrain::materials::NO_LIMIT)
+}
+
 impl RiverEdge {
     /// The slot of the layer scattered in spots of stones along the edge
     /// (`edge`, the edge's own slot): with the edge picked automatically,
@@ -77,9 +87,13 @@ impl RiverEdge {
         match self {
             RiverEdge::Nothing => None,
             RiverEdge::Layer(wanted) => names.find(|(_, name)| name == wanted),
-            RiverEdge::Automatic => names.find(|(_, name)| {
+            // A layer that already lays itself along the water (a bank's
+            // mud) is left to its rule: painting it too would give the
+            // river an even band of it.
+            RiverEdge::Automatic => names.find(|(slot, name)| {
                 let name = name.to_lowercase();
                 EDGE_WORDS.iter().any(|word| name.contains(word))
+                    && !keeps_to_water(world, terrain, *slot)
             }),
         }
     }
@@ -183,6 +197,7 @@ impl TerrainStudio {
                     .response
                     .on_hover_text(&takes);
                 ui.end_row();
+                TerrainStudio::plant_banks_row(ui, world, terrain, &mut self.plant_banks);
             });
             let next = match river.points.len() {
                 0 => tr("Click where the river starts."),

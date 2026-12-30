@@ -13,6 +13,7 @@ use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use glam::{DQuat, DVec3, Vec3};
 
 use super::End;
+use super::outside::DETAILS_DRAWN_WITHIN;
 use super::run::{Ferries, Rig, Route, Shape, Timing, place};
 use crate::street_kit::{Fixture, m};
 use crate::{NEXT_MODEL, Outcome, add_result, rotation_from_orientation, vector3};
@@ -65,11 +66,25 @@ pub const DOCK_REACH: f64 = 30.0 / 0.35;
 /// Where a ferry lies docked at the FerrySlip `slip`: its middle (level
 /// with the slip's hinge; the water decides its height) and its turn,
 /// the same as the slip's, so its -X end is under the apron.
-fn berth(world: &World, slip: InstanceId) -> Option<(DVec3, Vec3)> {
+pub fn berth(world: &World, slip: InstanceId) -> Option<(DVec3, Vec3)> {
     let (hinge, orientation) = placement(world, slip)?;
     let out =
         super::slip::RAMP_LENGTH + super::slip::APRON - APRON_ON_DECK + super::FERRY_LENGTH / 2.0;
     Some((hinge + turn(orientation) * DVec3::X * m(out), orientation))
+}
+
+/// Where a person stands to watch a ferry at the FerrySlip `slip`: on
+/// the quay a little behind the ramp's hinge and beside it, at eye
+/// height (1.7 m), and what they look at, the middle of the ship lying
+/// in the berth, a few metres up. Units. Play to watch it sail starts
+/// the Scene view's camera there, as a train line's Play does on its
+/// platform.
+pub fn quay_view(world: &World, slip: InstanceId) -> Option<(DVec3, DVec3)> {
+    let (hinge, orientation) = placement(world, slip)?;
+    let (ship, _) = berth(world, slip)?;
+    let along = turn(orientation);
+    let eye = hinge + along * DVec3::new(m(-6.0), 0.0, m(7.0)) + DVec3::Y * m(1.7);
+    Some((eye, ship + DVec3::Y * m(3.0)))
 }
 
 /// How much of the slip's apron lies on a docked ferry's car deck,
@@ -88,6 +103,28 @@ fn nearest_berth(world: &World, position: DVec3) -> Option<(InstanceId, DVec3, V
         .filter(|(away, ..)| *away <= DOCK_REACH)
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, slip, at, turn)| (slip, at, turn))
+}
+
+/// The berth of the FerrySlip nearest `near` that no Ferry lies at yet:
+/// that slip, where a Ferry put there lies (units) and its Orientation.
+/// What Insert ▸ Ferry puts a new ferry in, so it docks at once.
+pub fn free_berth(world: &World, near: DVec3) -> Option<(InstanceId, DVec3, Vec3)> {
+    let taken: Vec<InstanceId> = world
+        .all_below(world.workspace(), |class| class == ClassName::Ferry)
+        .into_iter()
+        .filter_map(|ferry| docked_at(world, ferry))
+        .collect();
+    let flat = |p: DVec3| p.with_y(0.0);
+    world
+        .all_below(world.workspace(), |class| class == ClassName::FerrySlip)
+        .into_iter()
+        .filter(|slip| !taken.contains(slip))
+        .filter_map(|slip| berth(world, slip).map(|(at, turn)| (slip, at, turn)))
+        .min_by(|a, b| {
+            flat(a.1)
+                .distance(flat(near))
+                .total_cmp(&flat(b.1).distance(flat(near)))
+        })
 }
 
 /// The FerrySlip the Ferry `ferry` lies at: one whose berth is within
@@ -144,7 +181,20 @@ pub(crate) fn make_ferry(
         let ferry = super::docked_ferry([docked.is_some(), false]);
         // Its own origin is its keel's middle.
         let keel = DVec3::new(at.x, water(world, at) - m(super::FERRY_DRAUGHT), at.z);
-        let (parts, models, _) = put(world, assets, id, "Ferry", ferry, keel, orientation);
+        let (mut parts, mut models, _) = put(world, assets, id, "Ferry", ferry, keel, orientation);
+        // Its seams and the like, drawn only near.
+        if let Some((part, shape, model)) = model_part(
+            world,
+            assets,
+            id,
+            "FerryDetails",
+            super::ferry_details(),
+            DETAILS_DRAWN_WITHIN,
+        ) {
+            super::run::put(world, (part, shape), keel, turn(orientation));
+            parts.push(part);
+            models.push(model);
+        }
         let problem = blocked.map(|problem| {
             format!(
                 "This ferry can't sail to its Destination. {}",
@@ -162,22 +212,29 @@ pub(crate) fn make_ferry(
         [water(world, at), water(world, b_at)],
     );
     let mut made = (Vec::new(), Vec::new(), None);
-    let mut part = |world: &mut World, name: &str, fixture: Fixture| {
-        let (part, shape, model) = model_part(world, assets, id, name, fixture)?;
+    let mut part = |world: &mut World, name: &str, fixture: Fixture, within: f32| {
+        let (part, shape, model) = model_part(world, assets, id, name, fixture, within)?;
         made.0.push(part);
         made.1.push(model);
         Some((part, shape))
     };
-    let hull = part(world, "Ferry", super::ferry_with([End::Apart; 2]));
+    let hull = part(world, "Ferry", super::ferry_with([End::Apart; 2]), 0.0);
+    let details = part(
+        world,
+        "FerryDetails",
+        super::ferry_details(),
+        DETAILS_DRAWN_WITHIN,
+    );
     let ramps = [
-        part(world, "FerryRamp1", super::ferry_ramp()),
-        part(world, "FerryRamp2", super::ferry_ramp()),
+        part(world, "FerryRamp1", super::ferry_ramp(), 0.0),
+        part(world, "FerryRamp2", super::ferry_ramp(), 0.0),
     ];
     if let (Some(hull), [Some(r1), Some(r2)]) = (hull, ramps) {
         super::sounds::keep(assets);
         let speakers = super::sounds::Speakers::on(world, hull.0, [r1.0, r2.0]);
         let rig = Rig {
             hull,
+            details,
             ramps: [r1, r2],
             route,
             docks: [docked.is_some(), true],
@@ -221,7 +278,7 @@ fn put(
     origin: DVec3,
     orientation: Vec3,
 ) -> Outcome {
-    let Some((part, shape, model)) = model_part(world, assets, id, name, fixture) else {
+    let Some((part, shape, model)) = model_part(world, assets, id, name, fixture, 0.0) else {
         return (Vec::new(), Vec::new(), None);
     };
     super::run::put(world, (part, shape), origin, turn(orientation));
@@ -229,15 +286,19 @@ fn put(
 }
 
 /// `fixture` as one MeshPart named `name` in `id` (put anywhere), with
-/// its model's shape and the model's name.
+/// its model's shape and the model's name; drawn only `drawn_within`
+/// units of the camera (0: at any distance).
 fn model_part(
     world: &mut World,
     assets: &Assets,
     id: InstanceId,
     name: &str,
     fixture: Fixture,
+    drawn_within: f32,
 ) -> Option<(InstanceId, Shape, String)> {
-    let model = fixture.model()?;
+    let mut model = fixture.model()?;
+    model.drawn_within = drawn_within;
+    let center = DVec3::from(model.center.map(f64::from));
     let shape = Shape {
         center: Vec3::from(model.center),
     };
@@ -255,9 +316,20 @@ fn model_part(
             ("Anchored", Value::Bool(true)),
             ("MeshId", Value::String(model_id.clone())),
             ("Size", Value::Vector3(vector3(size))),
-            ("CanCollide", Value::Bool(true)),
+            // Details drawn only near (seams) are never in anyone's way.
+            ("CanCollide", Value::Bool(drawn_within == 0.0)),
+            ("CastShadow", Value::Bool(drawn_within == 0.0)),
         ],
     )?;
+    // Its lights, carried with it; none casts a shadow.
+    for light in &fixture.lights {
+        let (class, mut properties) =
+            crate::road_props::light_properties(light, |at| at - center, |toward| toward);
+        properties.push(("SitsOnPart", Value::Bool(false)));
+        properties.push(("Shadows", Value::Bool(false)));
+        properties.push(("ConeSoftness", Value::Number(1.0)));
+        let _ = crate::add_instance(world, part, class, "FerryLight", properties);
+    }
     Some((part, shape, model_id))
 }
 
