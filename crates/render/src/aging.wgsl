@@ -25,8 +25,12 @@
 //   settled in cracks and under shelter;
 // - moss last, on what faces up in the rain, near the ground and in
 //   cracks, with pale lichen at its thin edges.
-// The weather field's shelter (`weather_field_sample`) says what the rain
-// reaches when the field is bound; without it everything is out in it.
+// The weather field's shelter (`weather_exposure_at`, in any weather) says
+// what the weather reaches when the field is bound; without it everything
+// is out in it. What it can't reach at all (a room's walls, floor and
+// trim) takes only the Weathering's `Indoors` share of each layer
+// (`aging_place.z`'s whole 64ths, in 16ths), so a room doesn't peel like
+// the outside but can still be aged on purpose.
 
 const MOSS_DARK: vec3<f32> = vec3<f32>(0.03, 0.05, 0.016);
 const MOSS_LIGHT: vec3<f32> = vec3<f32>(0.1, 0.14, 0.035);
@@ -55,6 +59,19 @@ const PEEL_REACH: f32 = 8.0;
 // How high above the ground painted steel rusts at its foot, in units
 // (about 50 cm).
 const STEEL_FOOT: f32 = 1.4;
+// `aging_place.z` holds how high damp rises (0 to 50) plus this times the
+// Weathering's `Indoors` share in 16ths (renderer/lighting.rs
+// `aging_values`).
+const AGING_INDOORS_PACK: f32 = 64.0;
+const AGING_INDOORS_STEPS: f32 = 16.0;
+// How far out from a face the field is read for what the weather reaches
+// (as the sky's `SKY_OPEN_OUT`): a wall's outside face reads the open air
+// beside it and its inside face the room.
+const AGING_OUT: f32 = 1.0;
+// What the field's exposure must be for the weather's whole share, from
+// the least that counts as out in it: a room's sky through its windows
+// stays under the first; a porch's or a carport's open sides reach it.
+const AGING_REACHED: vec2<f32> = vec2<f32>(0.05, 0.35);
 
 struct Aged {
     base_color: vec3<f32>,
@@ -410,7 +427,7 @@ fn peeled_wood(
 // `maps.aging_place`, `renderer/lighting.rs` `aging_uniform`), for a pass
 // whose surface isn't one material's: painted layers, each by its own.
 fn aged_by(
-    shares: vec4<f32>,
+    given: vec4<f32>,
     place: vec4<f32>,
     world_position: vec3<f32>,
     geometric: vec3<f32>,
@@ -436,8 +453,24 @@ fn aged_by(
     let height = world_position.y - ground;
     let up = geometric.y;
     let wall = 1.0 - abs(up);
-    // Out in the rain (1) or under a roof (0).
-    let open = clamp(weather_field_sample(world_position, false).x, 0.0, 1.0);
+    // Out in the weather (1) or under a roof (0), in any weather (the rain
+    // falling now says nothing of the years): the field just outside the
+    // face, so a wall's two faces each read their own side.
+    var open = 1.0;
+    if weather_field_on() {
+        // A roofed cell's sky as seen facing the face's way (a porch's
+        // open sides count), as `sky_open_seen` reads it.
+        weather_sky_facing = geometric;
+        open = clamp(weather_exposure_at(world_position + geometric * AGING_OUT), 0.0, 1.0);
+        weather_sky_facing = vec3<f32>(0.0, 1.0, 0.0);
+    }
+    // Where the weather can't reach, only the Weathering's `Indoors` share.
+    let indoors_code = floor(place.z / AGING_INDOORS_PACK);
+    let damp_height = place.z - AGING_INDOORS_PACK * indoors_code;
+    let indoors = clamp(indoors_code / AGING_INDOORS_STEPS, 0.0, 1.0);
+    let weathered = mix(indoors, 1.0, smoothstep(AGING_REACHED.x, AGING_REACHED.y, open));
+    let shares = given * weathered;
+    let grime_share = place.x * weathered;
     let low_spot = select(0.35, saturate(cavity), cavity >= 0.0);
     // Patches a few units across, and finer ones a unit or so across.
     let broad = aging_fbm(p * 0.35);
@@ -505,7 +538,7 @@ fn aged_by(
 
     // Damp rising from the ground, wettest at the foot, its top wandering.
     if shares.y > 0.0 && metal < 1.0 {
-        let reach = max(place.z * (0.6 + 0.8 * broad), 0.01);
+        let reach = max(damp_height * (0.6 + 0.8 * broad), 0.01);
         let rising = 1.0 - smoothstep(0.35 * reach, reach, height);
         let damp = shares.y * rising * (1.0 - metal) * (0.6 + 0.4 * detail);
         out.base_color = out.base_color * mix(1.0, DAMP_DARKENING, damp);
@@ -524,7 +557,7 @@ fn aged_by(
         let splash = (1.0 - smoothstep(0.0, SPLASH_HEIGHT * (0.6 + 0.8 * detail), height)) * wall
             * open;
         let settled = 0.8 * low_spot + 0.35 * (1.0 - open) + 0.3 * max(up, 0.0);
-        let grime = clamp(place.x * (0.8 * streaks + 0.8 * splash + settled * (0.3 + 0.7 * broad)),
+        let grime = clamp(grime_share * (0.8 * streaks + 0.8 * splash + settled * (0.3 + 0.7 * broad)),
             0.0, 1.0) * 0.7;
         out.base_color = mix(out.base_color, out.base_color * GRIME_TINT, grime);
         out.roughness = mix(out.roughness, max(out.roughness, 0.7), 0.6 * grime);
@@ -535,7 +568,7 @@ fn aged_by(
     // rain, in tufts at a wall's foot and in its cracks.
     if shares.x > 0.0 {
         let top = smoothstep(0.35, 0.85, up) * (0.4 + 0.6 * open);
-        let low = (1.0 - smoothstep(0.0, 0.5 * place.z + 0.5, height)) * (0.4 + 0.6 * wall);
+        let low = (1.0 - smoothstep(0.0, 0.5 * damp_height + 0.5, height)) * (0.4 + 0.6 * wall);
         let likely = max(0.95 * top + 0.95 * low + 0.5 * low_spot - 0.2, 0.0) * (1.0 - 0.85 * metal);
         let noise = 0.55 * detail + 0.45 * broad;
         let moss = aging_layer(shares.x, likely, noise, 0.04);

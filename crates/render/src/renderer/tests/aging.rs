@@ -14,6 +14,17 @@ fn wall(
     metalness: f32,
     aging: Option<Aging>,
 ) -> Vec<u8> {
+    wall_under(renderer, color, metalness, aging, None)
+}
+
+/// [`wall`] with `field` as the weather field round it.
+fn wall_under(
+    renderer: &mut TextureRenderer,
+    color: [f32; 3],
+    metalness: f32,
+    aging: Option<Aging>,
+    field: Option<std::sync::Arc<crate::WeatherField>>,
+) -> Vec<u8> {
     let mut wall = item(Shape::Block, Vec3::new(0.0, 0.0, -5.0), 1.0);
     wall.transform = Mat4::from_scale_rotation_translation(
         Vec3::new(4.0, 3.0, 0.5),
@@ -35,6 +46,7 @@ fn wall(
         intensity: 2.0,
     };
     list.ambient.intensity = 0.4;
+    list.weather_field = field;
     renderer.render(&list).unwrap();
     renderer.read_pixels()
 }
@@ -128,6 +140,62 @@ fn a_weathering_greens_rusts_dirties_and_peels_a_wall_and_none_changes_nothing()
     let (before, after) = (bright_pixels(&painted, 90), bright_pixels(&peeling, 90));
     eprintln!("peel: {before} -> {after} pale pixels");
     assert!(after > before + 40, "the plaster under the paint shows");
+}
+
+/// A weather field round the wall whose every cell is under a roof 200
+/// units up that lets none of the sky in: a room's inside.
+fn shut_in() -> std::sync::Arc<crate::WeatherField> {
+    let size = 64u32;
+    std::sync::Arc::new(crate::WeatherField {
+        origin: [-128.0, -128.0],
+        cell_size: 4.0,
+        size,
+        cells: vec![[200.0, 0.0, 0.0, 0.0]; (size * size) as usize],
+        prints: None,
+        far: None,
+        shelter: None,
+    })
+}
+
+/// What the weather can't reach (the field says the wall is under a roof
+/// and shut in, as a room's walls are) takes only the Weathering's
+/// `Indoors` share: a wall in a room peels far less than one out in the
+/// weather, and with `Indoors` 1 as much. (Until 2026-12-30 a room's trim
+/// peeled as the outside did: the aging read the rain falling now, all
+/// out in it in dry weather.)
+#[test]
+fn a_wall_the_weather_cant_reach_ages_by_its_indoors_share() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let gpu = &mut TextureRenderer::new(&device, &queue, 64, 64);
+    let dark_paint = [0.08, 0.12, 0.2];
+    let peeling = |indoors: f32| {
+        only(|aging| {
+            aging.peel = 1.0;
+            aging.indoors = indoors;
+        })
+    };
+    let mut pale = |aging: Option<Aging>, field: Option<std::sync::Arc<crate::WeatherField>>| {
+        bright_pixels(&wall_under(gpu, dark_paint, 0.0, aging, field), 40)
+    };
+    let inside_new = pale(None, Some(shut_in()));
+    let inside = pale(peeling(0.2), Some(shut_in()));
+    let inside_on_purpose = pale(peeling(1.0), Some(shut_in()));
+    let outside_new = pale(None, None);
+    let outside = pale(peeling(0.2), None);
+    eprintln!(
+        "pale pixels: inside {inside_new} new, {inside} at 0.2, {inside_on_purpose} at 1; \
+         outside {outside_new} new, {outside} at 0.2"
+    );
+    // Out in the weather it peels whatever `Indoors` says.
+    assert!(outside > outside_new + 40, "outside peels");
+    // Inside, a fifth of the share: far fewer flakes than at the whole.
+    let some = inside.saturating_sub(inside_new);
+    let all = inside_on_purpose.saturating_sub(inside_new);
+    assert!(all > 40, "aged on purpose, the inside peels: {all}");
+    assert!(some * 4 < all, "a room peels far less: {some} of {all}");
 }
 
 /// How often the wall's peeled pixels (brighter than `level`) change to

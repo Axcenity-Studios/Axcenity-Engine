@@ -404,6 +404,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Weathering,
+        "Indoors",
+        "How much of each comes to what the weather can't reach, such as a room's walls, floor and trim, from 0 to 1 (0.2 by default). 1 ages the inside as much as the outside; the weather field says what's inside.",
+    ),
+    (
+        ClassName::Weathering,
         "FollowsClimate",
         "If true (the default), a Climate grows more moss, damp and rust in a wet, mild year and less in a dry or frozen one.",
     ),

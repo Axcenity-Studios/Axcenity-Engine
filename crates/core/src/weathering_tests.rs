@@ -22,6 +22,15 @@ fn a_weathering_reads_its_settings_and_keeps_shares_in_range() {
     assert_eq!(read.age, 1.0);
     assert_eq!(read.moss, 0.25);
     assert_eq!(read.damp, Weathering::default().damp);
+    // What comes indoors: a fifth by default, kept to 0 to 1.
+    assert_eq!(read.indoors, 0.2);
+    world
+        .set_property(weathering, "Indoors", Value::Number(-1.0))
+        .unwrap();
+    assert_eq!(
+        Weathering::read(world.get(weathering).unwrap()).indoors,
+        0.0
+    );
 }
 
 #[test]

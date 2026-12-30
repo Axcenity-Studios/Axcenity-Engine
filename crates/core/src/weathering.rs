@@ -23,6 +23,9 @@ pub struct Weathering {
     pub grime: f64,
     /// How high damp rises from the ground, in units.
     pub damp_height: f64,
+    /// The share of each that comes to what the weather can't reach (a
+    /// room's walls, floor and trim), 0 to 1.
+    pub indoors: f64,
     pub follows_climate: bool,
     pub seed: f64,
 }
@@ -38,6 +41,7 @@ impl Default for Weathering {
             peeling_paint: 0.5,
             grime: 0.6,
             damp_height: 3.0,
+            indoors: 0.2,
             follows_climate: true,
             seed: 0.0,
         }
@@ -68,6 +72,7 @@ impl Weathering {
             peeling_paint: share("PeelingPaint", base.peeling_paint),
             grime: share("Grime", base.grime),
             damp_height: number("DampHeight", base.damp_height).clamp(0.0, 50.0),
+            indoors: share("Indoors", base.indoors),
             follows_climate: flag("FollowsClimate", base.follows_climate),
             seed: number("Seed", base.seed),
         }
@@ -341,6 +346,9 @@ pub struct Aging {
     pub grime: f64,
     pub under: Underlayer,
     pub damp_height: f64,
+    /// The share of each where the weather can't reach (the renderer
+    /// reads where from the weather field).
+    pub indoors: f64,
     pub seed: f64,
 }
 
@@ -367,6 +375,7 @@ pub fn aging(weathering: &Weathering, takes: &Takes, climate: ClimateGrowth) -> 
         grime: grown(weathering.grime, grime, takes.grime, 1.0),
         under: takes.under,
         damp_height: weathering.damp_height,
+        indoors: weathering.indoors,
         seed: weathering.seed,
     };
     let any = [aging.moss, aging.damp, aging.rust, aging.peel, aging.grime]

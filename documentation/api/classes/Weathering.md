@@ -78,6 +78,14 @@ Weathering.DampHeight: number
 
 How high damp rises from the ground, in units (3 by default, up to 50). The ground is the bottom of what it's in; from Lighting, each part's own foot.
 
+#### Indoors
+
+```luau
+Weathering.Indoors: number
+```
+
+How much of each comes to what the weather can't reach, such as a room's walls, floor and trim, from 0 to 1 (0.2 by default). 1 ages the inside as much as the outside; the weather field says what's inside.
+
 #### FollowsClimate
 
 ```luau
