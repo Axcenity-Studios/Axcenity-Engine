@@ -449,6 +449,9 @@ pub enum SplineAction {
     FinishRoute,
     /// The route shown is built.
     BuildRoute,
+    /// The route shown too steep is shown again on the ground shaped to
+    /// fit it.
+    ShapeRouteGround,
     /// The route shown goes, unbuilt.
     CancelRoute,
     /// A stretch's own button along the road: `act` on the stretches
@@ -470,6 +473,19 @@ pub struct RouteView {
     /// A track's route bending tighter than its line's speed takes: the
     /// speed (km/h) trains slow to on it.
     pub slower: Option<f32>,
+    /// A route too steep: shaping the ground to fit, offered or shown,
+    /// with how deep it cuts and how high it banks; or why it can't help.
+    pub shape: Option<Result<RouteShape, String>>,
+}
+
+/// Shaping the ground to fit a route (`app/road_route_ground.rs`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RouteShape {
+    /// Shown on the ground shaped, not only offered.
+    pub shaped: bool,
+    /// The deepest cut and the highest bank, as lengths shown.
+    pub cut: String,
+    pub bank: String,
 }
 
 /// What a button along the road does to its stretch.
@@ -661,6 +677,9 @@ pub struct ViewportScene<'a> {
     pub terrain_brush: Option<TerrainBrush>,
     /// What the Terrain Studio's tool will make, before the click.
     pub terrain_ghost: Option<&'a TerrainGhost>,
+    /// Ground another tool would shape, shown with no brush on: a route's
+    /// earthwork while it's shaped to fit (`app/road_route_ground.rs`).
+    pub ground_ghost: Option<&'a TerrainGhost>,
     /// The Constraint tool, when it's on: the left button picks part
     /// surfaces instead of selecting or dragging. Holds the first surface
     /// once it's picked, to mark it.
@@ -2157,6 +2176,7 @@ impl Viewport {
             playing: game_playing,
             terrain_brush,
             terrain_ghost,
+            ground_ghost,
             constraint_pick,
             measure: measuring,
             light_place,
@@ -3315,6 +3335,9 @@ impl Viewport {
         if let Some(ghost) = terrain_ghost.filter(|_| brush.is_some()) {
             let at = ui.input(|input| input.pointer.latest_pos());
             overlays::paint_terrain_ghost(&ui.painter_at(rect), &screen, ghost, at);
+        }
+        if let Some(ghost) = ground_ghost {
+            overlays::paint_terrain_ghost(&ui.painter_at(rect), &screen, ghost, None);
         }
         // Handles only show with a tool, so not during Play, but the
         // outline always does.

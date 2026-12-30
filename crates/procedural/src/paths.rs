@@ -585,7 +585,7 @@ pub const SURFACE_RISE: f32 = 0.06;
 /// ground, so what Apply changes doesn't change the line: past the
 /// diagonal of an ordinary terrain's 2-unit cell, as the ground at a spot
 /// is read from its cell's corners.
-const GROUND_READ: f32 = 3.0;
+pub const GROUND_READ: f32 = 3.0;
 
 /// Units past a road's [`span`](PathSettings::span) Apply keeps the
 /// ground level (at the sidewalk's or the edge's height) before it falls

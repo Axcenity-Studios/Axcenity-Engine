@@ -40,7 +40,7 @@ pub(crate) use built_in::built_in_crown;
 mod coast_rocks;
 mod coasts;
 mod disk;
-mod grading;
+pub(in crate::app) mod grading;
 mod grass;
 pub(super) use grass::refresh_old_grass_presets;
 mod jobs;

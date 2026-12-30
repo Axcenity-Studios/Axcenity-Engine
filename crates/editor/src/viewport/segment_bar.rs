@@ -494,8 +494,46 @@ pub(super) fn route_buttons(
                             &[("speed", &format!("{speed:.0}"))],
                         ));
                     }
+                    // Too steep: shaping the ground to fit, with how far it
+                    // digs and builds up, or why it can't help.
+                    let mut offers_shaping = false;
+                    match &route.shape {
+                        Some(Ok(shape)) if shape.shaped => {
+                            ui.label(tr_args(
+                                "The ground is shaped to fit: it cuts up to {cut} deep and banks up to {bank} high.",
+                                &[("cut", &shape.cut), ("bank", &shape.bank)],
+                            ));
+                        }
+                        Some(Ok(shape)) => {
+                            ui.label(tr_args(
+                                "Shaping the ground would cut up to {cut} deep and bank up to {bank} high.",
+                                &[("cut", &shape.cut), ("bank", &shape.bank)],
+                            ));
+                            offers_shaping = true;
+                        }
+                        Some(Err(why)) => {
+                            ui.label(why);
+                        }
+                        None => {}
+                    }
                     ui.horizontal(|ui| {
-                        if ui
+                        if offers_shaping
+                            && ui
+                                .add(crate::widgets::button(
+                                    crate::widgets::Role::Primary,
+                                    None,
+                                    tr("Shape the ground to fit"),
+                                    &palette,
+                                ))
+                                .tip(tr(
+                                    "Cut and fill the ground along the route so it climbs no steeper than this kind of road allows. It's shown first, and built with the road in one undo step.",
+                                ))
+                                .clicked()
+                        {
+                            action = Some(SplineAction::ShapeRouteGround);
+                        }
+                        if !offers_shaping
+                            && ui
                             .add_enabled(
                                 outline.blocked.is_none(),
                                 // The main button, unless it can't be

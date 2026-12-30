@@ -1775,6 +1775,9 @@ impl EditorApp {
                                 .or_else(|| self.river_view.shown(&self.terrain))
                                 .or_else(|| self.mouth_view.shown(&self.terrain))
                                 .or_else(|| self.coast_view.shown(&self.terrain)),
+                            ground_ghost: crate::app::road_route::ground_ghost_of(
+                                &self.route_preview,
+                            ),
                             constraint_pick: self
                                 .constraint_tool
                                 .as_ref()
