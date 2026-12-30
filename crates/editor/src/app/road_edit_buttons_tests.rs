@@ -83,6 +83,11 @@ impl Drive {
     }
 
     pub(super) fn key(&mut self, key: egui::Key) {
+        self.key_with(key, egui::Modifiers::NONE);
+    }
+
+    /// `key` pressed with `modifiers` held.
+    pub(super) fn key_with(&mut self, key: egui::Key, modifiers: egui::Modifiers) {
         // So a text box doesn't take the key.
         self.recorder
             .ctx()
@@ -92,11 +97,23 @@ impl Drive {
             physical_key: None,
             pressed,
             repeat: false,
-            modifiers: egui::Modifiers::NONE,
+            modifiers,
         };
+        let held = modifiers != egui::Modifiers::NONE;
+        if held {
+            self.frame(vec![egui::Event::ModifiersChanged(modifiers)]);
+        }
         self.frame(vec![event(true)]);
         self.frame(vec![event(false)]);
+        if held {
+            self.frame(vec![egui::Event::ModifiersChanged(egui::Modifiers::NONE)]);
+        }
         self.idle(2);
+    }
+
+    /// The mouse moved to `at`.
+    pub(super) fn hover(&mut self, at: egui::Pos2) {
+        self.frame(vec![egui::Event::PointerMoved(at)]);
     }
 
     /// A left press at `from`, the mouse moved to `to` in a few steps, and
@@ -801,4 +818,103 @@ fn a_street_clicked_across_two_others_carries_on_through_both_as_one_road() {
         .map(|&path| axcenity_procedural::junctions::stop_lines(&app.world, path).len())
         .sum();
     assert!(stops >= 4, "{stops} stop lines");
+}
+
+/// The town block walk (2026-12-30): a Road raised over a street still
+/// snapped to it, so its click made a crossing, and nothing said which a
+/// click would make. Now the card says "A crossing on the level" and
+/// Ctrl+Page Up raises the next point to bridge over; raised, the street
+/// lets go and the card says "A bridge over the road".
+#[test]
+fn ctrl_page_up_over_a_street_lets_go_of_it_and_the_road_bridges_over() {
+    use crate::viewport::road::MeetLevel;
+    let Some(mut drive) = Drive::open("ctrl_page_up_over_a_street") else {
+        return;
+    };
+    let (terrain, street) = {
+        let mut app = drive.app.borrow_mut();
+        let terrain = ground(&mut app);
+        let line = [
+            Vec3::new(-190.0, ground_at(&app, terrain, -190.0, 0.0), 0.0),
+            Vec3::new(190.0, ground_at(&app, terrain, 190.0, 0.0), 0.0),
+        ];
+        let street = app.draw_road(PathPreset::Street, &line).expect("a street");
+        app.history.seal();
+        app.finish_roads();
+        app.select_from_viewport(None);
+        app.toggle_road_tool(PathPreset::Road);
+        app.viewport
+            .look_at(Vec3::new(0.0, 420.0, 160.0), Vec3::new(0.0, 0.0, 0.0));
+        (terrain, street)
+    };
+    drive.idle(3);
+    let spot = |drive: &Drive, x: f32, z: f32| {
+        drive.on_screen(Vec3::new(
+            x,
+            ground_at(&drive.app.borrow(), terrain, x, z),
+            z,
+        ))
+    };
+    // Corner to corner: room for a Road to climb 6.4 m and down again.
+    let start = spot(&drive, -185.0, -185.0);
+    drive.click(start);
+    let over = spot(&drive, 0.0, 0.0);
+    drive.hover(over);
+    drive.idle(2);
+    {
+        let app = drive.app.borrow();
+        let input = &app.viewport.road_tool;
+        assert!(input.snapped.is_some(), "on the street first");
+        let meeting = input.meeting.expect("the card says what the click makes");
+        assert_eq!(meeting.level, MeetLevel::Crossing);
+    }
+    drive.key_with(
+        egui::Key::PageUp,
+        egui::Modifiers::CTRL | egui::Modifiers::COMMAND,
+    );
+    drive.hover(over);
+    drive.idle(2);
+    {
+        let app = drive.app.borrow();
+        let input = &app.viewport.road_tool;
+        assert_eq!(input.snapped, None, "raised, the street lets go");
+        let meeting = input.meeting.expect("still over the street");
+        assert!(
+            matches!(meeting.level, MeetLevel::Over { .. }),
+            "{meeting:?}"
+        );
+        assert_eq!(input.blocked, None, "{:?}", input.blocked);
+    }
+    drive.click(over);
+    drive.key_with(
+        egui::Key::PageDown,
+        egui::Modifiers::CTRL | egui::Modifiers::COMMAND,
+    );
+    let end = spot(&drive, 185.0, 185.0);
+    drive.click(end);
+    drive.key(egui::Key::Enter);
+    let mut app = drive.app.borrow_mut();
+    app.finish_roads();
+    let paths: Vec<InstanceId> = app.world.all_of(ClassName::TerrainPath).collect();
+    assert_eq!(paths.len(), 2);
+    let bridge = *paths.iter().find(|&&path| path != street).unwrap();
+    let spline = app.world.get(bridge).unwrap().parent().unwrap();
+    let points: Vec<Vec3> = crate::splines::points(&app.world, spline)
+        .into_iter()
+        .map(|point| {
+            let v = app.world.get(point).unwrap().property("Position").unwrap();
+            let v = v.as_vector3().unwrap();
+            Vec3::new(v.x, v.y, v.z)
+        })
+        .collect();
+    assert_eq!(points.len(), 3, "{points:?}");
+    let ground_mid = ground_at(&app, terrain, 0.0, 0.0);
+    assert!(
+        points[1].y - ground_mid >= axcenity_procedural::road_shape::PASS_OVER,
+        "{points:?}"
+    );
+    // A bridge, not a crossing: no stop lines on either.
+    for path in [street, bridge] {
+        assert!(axcenity_procedural::junctions::stop_lines(&app.world, path).is_empty());
+    }
 }

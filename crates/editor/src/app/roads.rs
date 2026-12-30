@@ -1256,6 +1256,7 @@ impl EditorApp {
         match action {
             RoadAction::Raise(steps) => self.road_draw.raise_by(steps),
             RoadAction::RaiseTo(units) => self.road_draw.raise_to(units),
+            RoadAction::RaiseAtLeast(units) => self.road_draw.raise_at_least(units),
             RoadAction::Stop => {
                 self.road_tool = None;
                 self.stop_laying();

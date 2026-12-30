@@ -409,6 +409,9 @@ pub enum RoadAction {
     /// The next point's height dragged (press and drag up or down): raise
     /// it to about this many units over what's under it.
     RaiseTo(f64),
+    /// Ctrl+Page Up over a road: raise the next point at least this many
+    /// units over what's under it, so the leg bridges over the road.
+    RaiseAtLeast(f64),
     /// Alt+click with nothing drawn: draw like the road here (shared
     /// rule 17).
     Pick(Vec3),
@@ -499,6 +502,9 @@ pub struct RoadToolInput {
     pub blocked: Option<Blocked>,
     /// What `hover` snapped to, if anything.
     pub snapped: Option<Snapped>,
+    /// How the leg to `hover` meets the road it crosses nearest `hover`
+    /// (or ends on, its middle): on the level or over or under it.
+    pub meeting: Option<RoadMeeting>,
     /// The end, point, middle or junction the mouse caught, held while it
     /// stays near ([`HOLD`]), so it doesn't flick to another beside it.
     caught: Option<(Vec3, Snapped)>,
@@ -623,23 +629,28 @@ impl RoadToolInput {
         // What it caught, while it stays near.
         let near =
             |spot: Vec3, within: f32| Vec2::new(spot.x - at.x, spot.z - at.z).length() <= within;
+        // Raised or lowered, only a road at about the next point's height
+        // catches it: one well over or under is passed over or under. Any
+        // step off the ground lets go of a road on it (nearer the raised
+        // height than the ground), so Page Up over a street starts a
+        // bridge over it: in the town block walk (2026-12-30) the caught
+        // street held on through the raise and the click joined it.
+        let raise = drawing.raise.unwrap_or(0.0);
+        let at_its_height = |point: Vec3| {
+            raise == 0.0
+                || (point.y - (at.y + raise)).abs()
+                    <= axcenity_procedural::elevation::MEET_HEIGHT.min(raise.abs() * 0.5)
+        };
         if let Some((spot, kind)) = self.caught
             && near(spot, reach * HOLD)
+            && at_its_height(spot)
         {
             return (spot, Some(kind));
         }
         self.caught = None;
-        // Raised or lowered, only a road at about the next point's height
-        // catches it: one well over or under is passed over or under.
-        let raise = drawing.raise.unwrap_or(0.0);
         if let Some((point, kind)) =
-            road_draw::snap_to_roads_within(at, drawing.roads, drawing.snaps, reach).filter(
-                |(point, _)| {
-                    raise == 0.0
-                        || (point.y - (at.y + raise)).abs()
-                            <= axcenity_procedural::elevation::MEET_HEIGHT
-                },
-            )
+            road_draw::snap_to_roads_within(at, drawing.roads, drawing.snaps, reach)
+                .filter(|&(point, _)| at_its_height(point))
         {
             if kind != Snapped::Road {
                 self.caught = Some((point, kind));
@@ -901,6 +912,17 @@ impl RoadToolInput {
             }
             self.why_not(world, hover, &drawing)
         });
+        // Under the next point: what's there, the ground or a road's deck.
+        let base = match placed {
+            Some((at, Some(kind))) if kind.joins() => at.y,
+            _ => self.hover.map_or(0.0, |hover| hover.y - raise),
+        };
+        self.meeting = match (self.points.last(), self.hover) {
+            (Some(&last), Some(hover)) if self.snapped != Some(Snapped::End) => {
+                meeting(last, hover, base, drawing.roads)
+            }
+            _ => None,
+        };
         // A length (and an angle) typed for the next leg, as the floor
         // plan's walls take one: only once a road is started, and only
         // from a digit, so the camera's keys still fly.
@@ -912,6 +934,20 @@ impl RoadToolInput {
         // Page Up and Page Down raise and lower the next point, five steps
         // with Shift.
         if drawing.raise.is_some() {
+            // Ctrl+Page Up: high enough to bridge over the road the leg
+            // meets; Ctrl+Page Down: back on the ground.
+            let (over, down) = ui.input_mut(|input| {
+                (
+                    input.consume_key(egui::Modifiers::COMMAND, egui::Key::PageUp),
+                    input.consume_key(egui::Modifiers::COMMAND, egui::Key::PageDown),
+                )
+            });
+            if over && let Some(meeting) = self.meeting {
+                return Some(RoadAction::RaiseAtLeast(f64::from(meeting.bridge)));
+            }
+            if down {
+                return Some(RoadAction::RaiseTo(0.0));
+            }
             let steps = ui.input_mut(|input| {
                 let mut steps = 0.0;
                 for (key, way) in [(egui::Key::PageUp, 1.0), (egui::Key::PageDown, -1.0)] {
@@ -1172,6 +1208,114 @@ fn ends_drawing(kind: Snapped, track: bool) -> bool {
 
 /// Where `ray` first meets a part or the ground (`true`), or the plane at
 /// height 0 (`false`).
+/// How a leg meets a road it crosses, said on its card before the click
+/// (the town block walk, 2026-12-30: nothing said whether a click over a
+/// street would make a crossing or a bridge, and it made a crossing).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RoadMeeting {
+    pub level: MeetLevel,
+    /// Units the next point must be raised over what's under it for the
+    /// leg to clear the road (`road_shape::PASS_OVER`): Ctrl+Page Up.
+    pub bridge: f32,
+}
+
+/// On the level (a crossing), over or under (by `clear` units between
+/// the two lines), or between (too close: the shape check says so).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MeetLevel {
+    Crossing,
+    Over { clear: f32 },
+    Under { clear: f32 },
+    TooClose,
+}
+
+impl RoadMeeting {
+    /// The card's line: what a click makes, and for a crossing or one
+    /// too close, how to bridge over instead.
+    pub fn text(self) -> String {
+        use axcenity_locale::{tr, tr_args};
+        let raise = tr("Ctrl+Page Up raises it to bridge over");
+        match self.level {
+            MeetLevel::Crossing => format!("{}\n{raise}", tr("A crossing on the level")),
+            MeetLevel::Over { clear } => tr_args(
+                "A bridge over the road, {clear} clear",
+                &[("clear", &tenths(f64::from(clear)))],
+            ),
+            MeetLevel::Under { clear } => tr_args(
+                "Passes under the road, {clear} clear",
+                &[("clear", &tenths(f64::from(clear)))],
+            ),
+            MeetLevel::TooClose => raise.to_owned(),
+        }
+    }
+}
+
+/// Units more than `road_shape::PASS_OVER` Ctrl+Page Up raises to, so
+/// rounding doesn't leave it a hair too close.
+const BRIDGE_MARGIN: f32 = 0.05;
+
+/// How the leg from `last` to `hover` (with `base`, what's under
+/// `hover`) meets the road it crosses nearest `hover`, ends on included.
+fn meeting(last: Vec3, hover: Vec3, base: f32, roads: &[NearbyRoad]) -> Option<RoadMeeting> {
+    use axcenity_procedural::{elevation::MEET_HEIGHT, road_shape::PASS_OVER};
+    let flat = |p: Vec3| Vec2::new(p.x, p.z);
+    let (a, b) = (flat(last), flat(hover));
+    // (t along the leg, the road's height there)
+    let mut nearest: Option<(f32, f32)> = None;
+    let mut keep = |t: f32, y: f32| {
+        if nearest.is_none_or(|(had, _)| t > had) {
+            nearest = Some((t, y));
+        }
+    };
+    for road in roads {
+        let mut line: Vec<Vec3> = road.line.clone();
+        if road.closed && let Some(&first) = road.line.first() {
+            line.push(first);
+        }
+        for pair in line.windows(2) {
+            let (c, d) = (flat(pair[0]), flat(pair[1]));
+            // Ends on it: the next point is on the road.
+            let along = (d - c).length_squared();
+            if along > 1e-6 {
+                let s = ((b - c).dot(d - c) / along).clamp(0.0, 1.0);
+                if (c + (d - c) * s).distance(b) <= road.half {
+                    keep(1.0, pair[0].y + (pair[1].y - pair[0].y) * s);
+                    continue;
+                }
+            }
+            let (r, q) = (b - a, d - c);
+            let cross = r.perp_dot(q);
+            if cross.abs() < 1e-6 {
+                continue;
+            }
+            let t = (c - a).perp_dot(q) / cross;
+            let s = (c - a).perp_dot(r) / cross;
+            if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&s) && t > 1e-3 {
+                keep(t, pair[0].y + (pair[1].y - pair[0].y) * s);
+            }
+        }
+    }
+    let (t, road_y) = nearest?;
+    let leg_y = last.y + (hover.y - last.y) * t;
+    let apart = leg_y - road_y;
+    let level = if apart.abs() <= MEET_HEIGHT {
+        MeetLevel::Crossing
+    } else if apart >= PASS_OVER {
+        MeetLevel::Over { clear: apart }
+    } else if apart <= -PASS_OVER {
+        MeetLevel::Under { clear: -apart }
+    } else {
+        MeetLevel::TooClose
+    };
+    // The next point's height that puts the leg PASS_OVER over the road
+    // at `t`, over what's under it.
+    let to = last.y + (road_y + PASS_OVER + BRIDGE_MARGIN - last.y) / t;
+    Some(RoadMeeting {
+        level,
+        bridge: (to - base).max(0.0),
+    })
+}
+
 fn surface_point(world: &World, ray: axcenity_scene::Ray) -> Option<(Vec3, bool)> {
     if let Some(hit) = axcenity_scene::pick_hit(world, ray, None) {
         return Some((ray.at(hit.distance), true));
@@ -1870,6 +2014,10 @@ pub fn card_text(input: &RoadToolInput, last: Vec3, hover: Vec3) -> String {
         text.push('\n');
         text.push_str(&blocked.text());
     }
+    if let Some(meeting) = input.meeting {
+        text.push('\n');
+        text.push_str(&meeting.text());
+    }
     text
 }
 
@@ -2182,15 +2330,70 @@ mod tests {
             raise: Some(2.0),
         };
         let at = Vec3::new(0.5, 0.0, 0.5);
-        // A little up: it still joins the road.
+        // A step up off a road on the ground: it lets go, to pass over it
+        // (the town block walk, 2026-12-30).
         let (_, kind) = RoadToolInput::default().place(&world, at, false, 15.0, 2.0, &drawing);
+        assert_eq!(kind, None);
+        // Raised to a raised road's height: it joins that.
+        let raised = [NearbyRoad {
+            line: roads[0].line.iter().map(|p| *p + Vec3::Y * 2.0).collect(),
+            targets: vec![(Vec3::new(0.0, 2.0, 0.0), Snapped::Point)],
+            ..roads[0].clone()
+        }];
+        let on_raised = RoadDrawing {
+            roads: &raised,
+            ..drawing
+        };
+        let (_, kind) = RoadToolInput::default().place(&world, at, false, 15.0, 2.0, &on_raised);
         assert_eq!(kind, Some(Snapped::Point));
+        // Caught on the ground first, a step up still lets go.
+        let mut input = RoadToolInput::default();
+        drawing.raise = Some(0.0);
+        assert_eq!(input.place(&world, at, false, 15.0, 2.0, &drawing).1, Some(Snapped::Point));
+        drawing.raise = Some(2.0);
+        assert_eq!(input.place(&world, at, false, 15.0, 2.0, &drawing).1, None);
         // Well over it: it passes over.
         drawing.raise = Some(20.0);
         let (spot, kind) = RoadToolInput::default().place(&world, at, false, 15.0, 2.0, &drawing);
         assert_eq!(kind, None);
         assert_eq!((spot.x, spot.z), (at.x, at.z));
         assert_eq!(raise_text(0.0), "On the ground");
+    }
+
+    /// The town block walk (2026-12-30): nothing said whether a click
+    /// over a street made a crossing or a bridge. The card says which, and
+    /// how high Ctrl+Page Up raises the next point to bridge over.
+    #[test]
+    fn a_leg_says_whether_it_crosses_a_road_on_the_level_or_bridges_over_it() {
+        use axcenity_procedural::road_shape::PASS_OVER;
+        let roads = [NearbyRoad {
+            line: vec![Vec3::new(-50.0, 0.0, 0.0), Vec3::new(50.0, 0.0, 0.0)],
+            half: 4.0,
+            closed: false,
+            targets: Vec::new(),
+        }];
+        let last = Vec3::new(0.0, 0.0, -30.0);
+        let meets = |hover: Vec3, base: f32| meeting(last, hover, base, &roads).unwrap();
+        // Across it on the ground: a crossing, the bridge twice the
+        // clearance up at the far end, as the road is halfway.
+        let across = meets(Vec3::new(0.0, 0.0, 30.0), 0.0);
+        assert_eq!(across.level, MeetLevel::Crossing);
+        assert!((across.bridge - 2.0 * (PASS_OVER + BRIDGE_MARGIN)).abs() < 1e-3);
+        assert!(across.text().contains("Ctrl+Page Up"), "{}", across.text());
+        // Ending on it: the clearance itself.
+        let on = meets(Vec3::new(1.0, 0.0, 0.0), 0.0);
+        assert_eq!(on.level, MeetLevel::Crossing);
+        assert!((on.bridge - (PASS_OVER + BRIDGE_MARGIN)).abs() < 1e-3);
+        // Raised that high: a bridge, already as high as it needs.
+        let over = meets(Vec3::new(1.0, on.bridge, 0.0), 0.0);
+        assert!(matches!(over.level, MeetLevel::Over { clear } if clear > PASS_OVER));
+        assert!((over.bridge - on.bridge).abs() < 1e-3);
+        assert!(over.text().starts_with("A bridge over the road"), "{}", over.text());
+        // Half way up: too close, and how to fix it.
+        let between = meets(Vec3::new(1.0, PASS_OVER / 2.0, 0.0), 0.0);
+        assert_eq!(between.level, MeetLevel::TooClose);
+        // Away from it: nothing to say.
+        assert_eq!(meeting(last, Vec3::new(30.0, 0.0, -20.0), 0.0, &roads), None);
     }
 
     /// The turn at the end of the last leg towards `next`, in degrees (left
