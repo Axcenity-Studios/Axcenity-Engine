@@ -49,7 +49,7 @@ const SIDE_GLASS: (f64, f64) = (10.25, 12.6);
 /// top of the wing (the side's rows, 3 higher) to its tip, swept well
 /// back along it so the nose's corner reads round, not square.
 const HEADLAMP_INNER: f64 = 1.4;
-const HEADLAMP_FOOT: (f64, f64) = (6.0, 7.0);
+const HEADLAMP_FOOT: (f64, f64) = (5.5, 6.5);
 const HEADLAMP_TIP: f64 = -1.62;
 /// The bonnet's shut line on the nose, a cell under its front edge.
 const BONNET_LINE: f64 = 9.875;
@@ -63,6 +63,10 @@ const GRILLE_HALF: f64 = 1.25;
 const GRILLE_FOOT_HALF: f64 = 0.8;
 const GRILLE_ROWS: (f64, f64) = (2.25, 9.5);
 const GRILLE_FRAME: (f64, f64) = (0.125, 0.25);
+/// How far out the nose's columns are moved to follow the grille's side:
+/// its frame moves with it, so it stays thin, and the columns from there
+/// out to this one spread over the bumper.
+const GRILLE_BEND_END: f64 = 1.75;
 /// The thin intake under it, and the dark splitter along the bumper's
 /// lower edge.
 const INTAKE_HALF: f64 = 1.75;
@@ -71,9 +75,9 @@ const SPLITTER: f64 = 0.75;
 /// The fog lamps' pockets at the bumper's outer corners (columns, rows),
 /// in a scoop of the bumper round them, a crease running from each up and
 /// out toward the wheel (from and to, column and row).
-const FOG: ((f64, f64), (f64, f64)) = ((2.0, 2.7), (0.875, 2.75));
+const FOG: ((f64, f64), (f64, f64)) = ((2.0, 2.6), (0.875, 3.625));
 const FOG_SCOOP: f64 = 0.012;
-const CREASE: ((f64, f64), (f64, f64)) = ((1.95, 3.25), (2.95, 4.5));
+const CREASE: ((f64, f64), (f64, f64)) = ((2.05, 3.875), (2.95, 5.0));
 const CREASE_HEIGHT: f64 = 0.004;
 const CREASE_WIDTH: f64 = 0.008;
 /// The front plate's row: on the grille's lower part.
@@ -279,8 +283,11 @@ fn bend_for_lamps(ends: &Ends, s: &mut Surfaces) {
             |k| k * rows + j,
             columns,
             0.25,
-            &[(GRILLE_HALF, grille_half(v))],
-            HEADLAMP_INNER - 0.05,
+            &[
+                (GRILLE_HALF, grille_half(v)),
+                (GRILLE_HALF + GRILLE_FRAME.0, grille_half(v) + GRILLE_FRAME.0),
+            ],
+            GRILLE_BEND_END,
         );
     }
     // The nose: the headlamp's foot rising toward the corner.
@@ -586,7 +593,7 @@ fn lamp_back(r: Option<Region>) -> Option<Region> {
     match r?.look {
         // Dark inside, round the projector's bright bowl: a pale housing
         // read as a white lamp.
-        Look::HeadLens => Some(Region::sunk(Look::GlossBlack, 30, 0.07)),
+        Look::HeadLens => Some(Region::sunk(Look::BrushedSteel, 30, 0.07)),
         Look::TailLens => Some(Region::sunk(Look::TailHousing, 32, 0.05)),
         _ => None,
     }
@@ -699,7 +706,7 @@ fn fittings(ends: &Ends, s: &Surfaces) -> Mesh {
             p - n * 0.03
         })
         .collect();
-    mesh.add(Look::RunningLamp, beam(&guide, &|_| 0.008, 0.01, DVec3::Z));
+    mesh.add(Look::RunningLamp, beam(&guide, &|_| 0.012, 0.012, DVec3::Z));
     // A mesh across the grille, well back in it (bars across and up,
     // the upright ones following its narrowing sides), and slats across
     // the intake.
@@ -740,6 +747,27 @@ fn fittings(ends: &Ends, s: &Surfaces) -> Mesh {
     let ((fu0, fu1), (fv0, fv1)) = FOG;
     let (p, n) = front_at(s, (fu0 + fu1) / 2.0 / OUTER, (fv0 + fv1) / 2.0);
     mesh.extend(trim::projector(p - n * 0.03, n, 0.7, 0.03));
+    // Bars across the pocket below and above its lamp, and a light strip
+    // up its outer side.
+    for k in [0.12, 0.24, 0.76, 0.88] {
+        let v = fv0 + (fv1 - fv0) * k;
+        let points: Vec<DVec3> = (0..=6)
+            .map(|m| {
+                let u = fu0 + 0.06 + (fu1 - fu0 - 0.12) * m as f64 / 6.0;
+                let (p, n) = front_at(s, u / OUTER, v);
+                p - n * 0.025
+            })
+            .collect();
+        mesh.add(Look::BlackPlastic, beam(&points, &|_| 0.004, 0.012, DVec3::Z));
+    }
+    let strip: Vec<DVec3> = (0..=8)
+        .map(|m| {
+            let v = fv0 + 0.3 + (fv1 - fv0 - 0.6) * m as f64 / 8.0;
+            let (p, n) = front_at(s, (fu1 - 0.07) / OUTER, v);
+            p - n * 0.02
+        })
+        .collect();
+    mesh.add(Look::RunningLamp, beam(&strip, &|_| 0.007, 0.007, DVec3::Z));
     mesh.add(Look::TailGlow, tail_lamp_strip(ends, s));
     mesh.extend(mirrors::housing_on(side_at(s, -0.9, 10.45)));
     mesh
