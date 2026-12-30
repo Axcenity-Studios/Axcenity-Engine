@@ -846,6 +846,14 @@ FaceControls.Smile_Corner_Right: number
 
 Brings the upper lip's edge down to meet the lower lip at the right corner of an open smile, 0 to 1, so the opening ends in a point; Laughing drives it fully.
 
+#### Lips_Up
+
+```luau
+FaceControls.Lips_Up: number
+```
+
+Raises both lips together over the teeth, 2.5 mm at 1, so a talking mouth shows its upper teeth and hides its lower ones; speech drives it fully while a line plays.
+
 ### Functions
 
 #### SetExpression
