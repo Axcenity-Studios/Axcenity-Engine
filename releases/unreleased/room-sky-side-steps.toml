@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Room walls no longer step from light to dark beside a door"
+details = "Each patch of a room kept the sky's light toward each side in only 8 levels, whose first steps were 2% and then 8%, so a wall in light near those levels showed a band a quarter as bright beside a door. Those levels are now as fine as the floor's (16), and open ground keeps its snow prints exactly as before."
+features = ["renderer.sky"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

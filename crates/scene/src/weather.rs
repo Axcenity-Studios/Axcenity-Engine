@@ -2031,7 +2031,7 @@ impl WeatherState {
             && grid.origin == origin
         {
             for (cell, &sky) in cells.iter_mut().zip(&grid.roof_drift.sky_codes()) {
-                cell[2] += SKY_STEP * f32::from(sky);
+                cell[2] += SKY_STEP * sky as f32;
             }
         }
 
@@ -4579,7 +4579,7 @@ mod tests {
             let gx = (x - field.origin[0]).floor() as usize;
             let gz = (z - field.origin[1]).floor() as usize;
             (((field.cells[gz * field.size as usize + gx][2] / SKY_STEP).floor()
-                % f32::from(roof_drift::SKY_CODES))
+                % roof_drift::SKY_CODES as f32)
                 / roof_drift::SKY_LEVELS)
                 .powi(2)
         };
@@ -4680,7 +4680,7 @@ mod tests {
     /// 2026-12-28 every 3 units from the mouth: the floor 0.36, 0.28, 0.28,
     /// 0.22, 0.07, 0.04 ... 0.018 (0.36 ... 0.04 before the rays went on
     /// over the roof), the west side 1.0 for 12 units, then 0.33, then 0.18
-    /// (the same before; its 7 levels step).
+    /// (the same before; its 7 levels step; with 15, 0.11 to 0.16 far in).
     #[test]
     fn a_tunnel_open_at_one_end_takes_the_sky_in_from_it_evenly() {
         let field = filled_over(&tunnel(true), Vec3::new(-97.0, 5.0, 0.0));
@@ -4695,10 +4695,16 @@ mod tests {
         let (mouth, inside) = (along[0], along[along.len() - 1]);
         assert!(mouth.0 > 0.3 && mouth.1 > 0.9, "at the mouth: {mouth:?}");
         assert!(inside.0 > 0.0 && inside.1 > 0.1, "40 units in: {inside:?}");
+        // Never brighter going in by more than one of the codes' steps (a
+        // fifteenth, on the square root): each cell's rays are turned its
+        // own way, so far in, where only a ray or two still finds the
+        // mouth, one cell can see a step more than the cell before it
+        // (0.111 then 0.16, 40 units in; the 7 coarser steps hid it).
+        let step = 1.0 / roof_drift::SIDE_LEVELS + 1e-4;
         for pair in along.windows(2) {
             let ((up, side), (next_up, next_side)) = (pair[0], pair[1]);
             assert!(
-                next_up <= up && next_side <= side,
+                next_up.sqrt() <= up.sqrt() + step && next_side.sqrt() <= side.sqrt() + step,
                 "brighter going in: {pair:?}"
             );
         }
@@ -4780,9 +4786,13 @@ mod tests {
         let code = (field.cells[gz * field.size as usize + gx][2] / SKY_STEP).floor() as u32;
         let up = ((code % 16) as f32 / roof_drift::SKY_LEVELS).powi(2);
         let sides = code / 16;
+        if code % 16 == 15 {
+            // The whole sky on the floor: on every side too (`packed_sky`).
+            return (up, [1.0; 4]);
+        }
         (
             up,
-            [0, 1, 2, 3].map(|side| roof_drift::side_share(((sides >> (3 * side)) & 7) as u8)),
+            [0, 1, 2, 3].map(|side| roof_drift::side_share(((sides >> (4 * side)) & 15) as u8)),
         )
     }
 
@@ -5064,7 +5074,7 @@ mod tests {
             let gx = (x - field.origin[0]).floor() as usize;
             let gz = (z - field.origin[1]).floor() as usize;
             (((field.cells[gz * field.size as usize + gx][2] / SKY_STEP).floor()
-                % f32::from(roof_drift::SKY_CODES))
+                % roof_drift::SKY_CODES as f32)
                 / roof_drift::SKY_LEVELS)
                 .powi(2)
         };
