@@ -1142,7 +1142,18 @@ fn a_chimney_click_stands_one_through_the_roof_or_against_a_wall() {
     assert_eq!(app.selected, Some(chimney));
     let inside = names(&app, chimney);
     assert!(inside.iter().any(|n| n == "ChimneyStack"), "{inside:?}");
-    assert!(inside.iter().any(|n| n == "ChimneyPot"), "{inside:?}");
+    // A new one is a plain colonial stack, about 1.0 by 0.8 m: its crown
+    // and flue, no corbels flaring under the crown and no pots.
+    assert!(inside.iter().any(|n| n == "ChimneyFlue"), "{inside:?}");
+    assert!(
+        !inside
+            .iter()
+            .any(|n| n == "ChimneyPot" || n == "ChimneyCorbel"),
+        "{inside:?}"
+    );
+    let size = |name| app.world.get(chimney).unwrap().property(name).cloned();
+    assert_eq!(size("Width"), Some(Value::Number(2.85)));
+    assert_eq!(size("Depth"), Some(Value::Number(2.3)));
     assert!(!inside.iter().any(|n| n == "ChimneyBase"), "{inside:?}");
     // Dragged outside a wall: it stands against it from the ground.
     app.plan_action(PlanAction::SetStairPoints(vec![(
