@@ -75,6 +75,7 @@ mod vents;
 mod wall_caps;
 mod wall_fixtures;
 mod wall_sides;
+mod wear;
 pub use balconies::{
     Balcony, BalconyBrackets, BalconyKind, BalconyMisfit, balcony_blocks, balcony_misfit,
     place_balcony,
@@ -146,6 +147,10 @@ pub use wall_sides::{
 };
 #[cfg(test)]
 pub(crate) use wall_sides::Units as WallUnits;
+pub use wear::{
+    PICTURES as STAIN_PICTURES, Shares as WearShares, Stain, StainKind, stain_picture,
+    stain_texture, wear_stains,
+};
 
 /// Wall ends (and an end on another wall) closer than this, in units,
 /// are one corner.

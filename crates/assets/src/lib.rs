@@ -511,6 +511,12 @@ impl Assets {
         )
     }
 
+    /// Whether the texture at `path` is held already (read, or put by
+    /// [`put_texture`](Self::put_texture)), without reading it.
+    pub fn has_texture(&self, path: &str) -> bool {
+        self.lock().textures.get(path).is_some_and(Option::is_some)
+    }
+
     /// Uses `image` as the texture at `path` from now on, without reading
     /// a file: for a picture the engine brings that the project doesn't
     /// have (the built-in game menu's mark).
