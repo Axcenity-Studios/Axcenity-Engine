@@ -79,6 +79,8 @@ mod grid;
 pub mod guide_tool;
 mod headset;
 mod input;
+#[cfg(test)]
+pub(crate) use input::line_train_model;
 pub mod lane_lines;
 mod legend;
 mod light_handles;

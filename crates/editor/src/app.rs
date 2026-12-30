@@ -259,6 +259,7 @@ mod transit_land;
 mod transit_lines;
 mod transit_pill;
 mod transit_steps;
+mod transit_train_card;
 mod transit_voices;
 mod vehicles;
 mod wall_finishes;
@@ -3705,6 +3706,8 @@ mod transit_pill_tests;
 mod transit_land_tests;
 #[cfg(test)]
 mod transit_extend_tests;
+#[cfg(test)]
+mod transit_train_card_tests;
 #[cfg(test)]
 mod transit_ferry_tests;
 #[cfg(test)]

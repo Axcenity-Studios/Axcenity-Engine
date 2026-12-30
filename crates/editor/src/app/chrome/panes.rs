@@ -122,6 +122,11 @@ impl EditorApp {
         if editing {
             self.selected_walls_finish(ui);
         }
+        // A line's train selected: its card, over the Model's own groups
+        // (`app/transit_train_card.rs`).
+        if editing {
+            self.train_card(ui);
+        }
         // A junction clicked in the Scene view: its intersection card
         // (`app/intersections.rs`), in place of "Nothing selected".
         let junction = editing.then(|| self.shown_junction()).flatten();
@@ -1479,6 +1484,8 @@ impl EditorApp {
         }
         self.refresh_utility_line();
         self.follow_transit_steps();
+        self.follow_ride();
+        self.keep_train_picked();
         self.refresh_transit_view();
         self.follow_ferry_route();
         self.follow_station_ghost();
