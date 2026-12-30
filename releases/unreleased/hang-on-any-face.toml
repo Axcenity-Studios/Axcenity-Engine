@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Pictures and towels hang on any upright face they're dropped on"
+details = "A thin piece, such as a picture, a towel or a clock, dropped on an upright face that isn't a wall now hangs there with its back to the face, the way it does on a wall. That covers a chimney breast or an oven door. Before, it landed beside the face without turning. Thicker pieces dropped on such a face are still only put beside it."
+features = ["editor.asset-browser", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

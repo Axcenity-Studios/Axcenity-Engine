@@ -133,6 +133,9 @@ pub enum Edit {
     /// Flattens the Terrain under the selected Spline (or the one the
     /// selection is in), road-wide (Phase 74).
     FlattenTerrainAlong,
+    /// Joins the selected railway into one track with another whose end
+    /// lies close to one of its own (`app/roads.rs` `track_join_for`).
+    JoinTracks,
     /// Flattens and paints the terrain under the selected TerrainPath
     /// (procedural worlds PW4).
     ApplyTerrainPath,

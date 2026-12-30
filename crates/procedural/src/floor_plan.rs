@@ -39,6 +39,7 @@ mod cladding;
 mod door_details;
 mod fixture_shapes;
 mod drawn_roofs;
+mod dressing;
 mod fences;
 mod finish;
 mod foundation;
@@ -66,6 +67,7 @@ mod shutters;
 mod skylights;
 mod stair_styles;
 mod stairs;
+mod stoops;
 mod structure;
 mod styles;
 mod sweeps;
@@ -89,6 +91,10 @@ pub use door_details::{DoorDetails, DoorLight, Doorbell, PorchLight, door_lights
 pub use drawn_roofs::{
     DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, Reach as RoofReach, can_be_end, drawn_outline,
     drawn_preview, gable_points, gable_points_text, outline_text, roof_ends, roof_reach,
+};
+pub(crate) use dressing::flat_sheet;
+pub use dressing::{
+    CURTAIN_CLOTH, DRESSING_COLOR, DRESSING_DRAWN, DRESSING_PARTS, Dressing, WindowDressing,
 };
 pub use fences::{
     Fence, FenceLook, Gate as FenceGate, Opening as FenceOpening, Slope as FenceSlope,
@@ -295,7 +301,10 @@ impl GlassKind {
     /// milky plastic.
     pub fn look(self) -> (Material, Color3, f32) {
         match self {
-            GlassKind::Clear => (Material::Glass, Color3::new(0.62, 0.76, 0.86), 0.6),
+            // Nearly colourless, as window glass is (a little green at its
+            // edge): what's behind it and the sky it reflects show, not a
+            // blue sheet.
+            GlassKind::Clear => (Material::Glass, Color3::new(0.74, 0.8, 0.79), 0.75),
             GlassKind::Tinted => (Material::Glass, Color3::new(0.12, 0.15, 0.17), 0.0),
             GlassKind::Frosted => (Material::SmoothPlastic, Color3::new(0.9, 0.92, 0.94), 0.35),
         }
@@ -333,8 +342,9 @@ impl OpeningKind {
         }
     }
 
-    /// A new one's `Width`, `Height` and `Sill`, in units: its kind's
-    /// first preset ([`PRESETS`]).
+    /// A bare one's `Width`, `Height` and `Sill`, in units, as the class
+    /// has them: a door's and an opening's first preset ([`PRESETS`]), a
+    /// window's the plain Single (the Window tool places Double Hung).
     pub fn defaults(self) -> (f32, f32, f32) {
         match self {
             OpeningKind::Door => (2.95, 6.0, 0.0),
@@ -485,6 +495,9 @@ pub struct Opening {
     pub sill_style: openings::surrounds::Sill,
     /// What hangs over it outside: an awning or a canopy (`Canopy`).
     pub canopy: Canopy,
+    /// What hangs inside a window: curtains, a blind, either or neither
+    /// (`Dressing`, `DressingColor`).
+    pub dressing: WindowDressing,
     /// How a door's leaves are made when they aren't glazed
     /// (`DoorStyle`).
     pub door_style: DoorStyle,
@@ -755,6 +768,18 @@ pub fn plan_of(world: &World, id: InstanceId) -> Option<InstanceId> {
     (world.get(parent)?.class() == ClassName::FloorPlan).then_some(parent)
 }
 
+/// Whether the PlanWall `wall` is one of its plan's outside walls (along
+/// the outline round its rooms), so a door in it opens outdoors.
+pub fn is_outside_wall(world: &World, wall: InstanceId) -> bool {
+    let Some(plan) = plan_of(world, wall).and_then(|id| Plan::of(world, id)) else {
+        return false;
+    };
+    let Some(index) = plan.wall_index(wall) else {
+        return false;
+    };
+    foundation::is_outside(&plan, &Layout::of(&plan), index)
+}
+
 impl Plan {
     /// The FloorPlan `plan`, or `None` if it isn't one.
     pub fn of(world: &World, plan: InstanceId) -> Option<Plan> {
@@ -933,6 +958,7 @@ impl Plan {
                     head_style: openings::surrounds::Head::of(item.property("HeadStyle")),
                     sill_style: openings::surrounds::Sill::of(item.property("SillStyle")),
                     canopy: Canopy::of(item),
+                    dressing: WindowDressing::of(item),
                     door_style: DoorStyle::of(item.property("DoorStyle")),
                     grille: Grille::of(item.property("Grille")),
                     stained: StainedPattern::of(item.property("StainedPattern")),

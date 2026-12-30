@@ -885,7 +885,7 @@ fn run_on(
 /// in behind the face) to `far` out of it, from `bottom` to `top` up,
 /// cut round the holes in it that reach into that height; `round_trim`
 /// cuts it round a door's casing too (the casing's reach past the hole's
-/// sides), for a skin standing prouder than the casing's foot. `ends`
+/// sides and head), for a skin standing prouder than the casing's foot. `ends`
 /// says how it ends at the face's corners (`skin_ends`).
 pub(super) fn skin(
     face: &Face,
@@ -1065,7 +1065,8 @@ pub(super) fn skin(
     for (k, &(from, to, sill, head, reach)) in face.holes.iter().enumerate() {
         let wider = if round_trim { reach } else { 0.0 };
         let (from, to) = (from - wider - SHORT, to + wider + SHORT);
-        let (sill, head) = (sill - SHORT, head + SHORT);
+        // A door's casing runs over its head too.
+        let (sill, head) = (sill - SHORT, head + wider + SHORT);
         // The hole, and the bands its head and sill take: the skin is
         // left out of each, column by column between their sides.
         let mut cut = vec![(from, to, sill, head)];
@@ -1351,12 +1352,21 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
             if let Some(layer) = &cladding {
                 let depth = layer.thickness.min(wall.thickness / 2.0);
                 let ends = skin_ends(plan, layout, &all, k, PROUD, &cladding_cover);
+                // Siding's courses, boards and battens stand prouder than
+                // a door casing's foot: they stop at the casing's sides
+                // and head, which stands out past them
+                // (`openings::casing_proud`), as siding butts into a
+                // casing, not over it. (Brick and stone go round a door
+                // with their own heads.)
+                let relief_round_trim = finished
+                    .and_then(|side| side.finish.relief())
+                    .is_some_and(|relief| relief.butts_casings());
                 let mut pieces = skin(
                     face,
                     "Cladding",
                     (above, skin_top),
                     (-depth, PROUD),
-                    false,
+                    relief_round_trim,
                     ends,
                     &outside_look(layer),
                 );

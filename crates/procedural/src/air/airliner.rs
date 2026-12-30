@@ -274,33 +274,44 @@ fn fuselage_point(z: f64, angle: f64) -> DVec3 {
 /// daylight comes in through their glass.
 fn fuselage(door_open: bool) -> Body {
     use super::airliner_door::{opening, rows_within, sheet_on_rows, skin_angles};
-    use super::window_holes::{banded, holed_sheet, inside, rim, rows_round, skin_holes};
+    use super::window_holes::{
+        Zone, cockpit_fill, cockpit_hole, eased, holed_sheet, inside, rim, rows_round, skin_holes,
+        with_rows_at,
+    };
     let tau = std::f64::consts::TAU;
     let holes = skin_holes();
+    let cockpit = [cockpit_hole(-1.0), cockpit_hole(1.0)];
     let rows = rows_round(&fuselage_rows(), &holes);
+    let rows = with_rows_at(&rows, &[cockpit[0].z0, cockpit[0].z1]);
     let edge = super::airliner_skin::angle_at;
-    let (first, last) = holes
-        .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), h| {
-            (a.min(h.z0), b.max(h.z1))
-        });
-    // Round the section, two columns on each side moved onto the
-    // windows' top and bottom, eased back to even half a metre beyond them.
-    let columns = |z: f64| -> Vec<f64> {
-        let even: Vec<f64> = (0..=48).map(|k| tau * k as f64 / 48.0).collect();
-        let (y0, y1) = holes.first().map_or((0.0, 0.0), |h| (h.y0, h.y1));
-        let z_at = z.clamp(first, last);
-        let bands = [
-            (edge(z_at, y0, 1.0), edge(z_at, y1, 1.0)),
-            (edge(z_at, y1, -1.0), edge(z_at, y0, -1.0)),
-        ];
-        let moved = banded(even.clone(), &bands);
-        let w = (1.0 - 2.0 * (first - z).max(z - last).max(0.0)).clamp(0.0, 1.0);
-        even.iter()
-            .zip(&moved)
-            .map(|(a, b)| a + (b - a) * w)
-            .collect()
+    let span = |holes: &[super::window_holes::Hole]| {
+        holes
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), h| {
+                (a.min(h.z0), b.max(h.z1))
+            })
     };
+    // Round the section, two columns on each side moved onto the
+    // windows' top and bottom, and onto the cockpit's band's, eased back
+    // to even half a metre beyond them.
+    let bands_between = |y0: f64, y1: f64| {
+        move |z: f64| {
+            vec![
+                (edge(z, y0, 1.0), edge(z, y1, 1.0)),
+                (edge(z, y1, -1.0), edge(z, y0, -1.0)),
+            ]
+        }
+    };
+    let (y0, y1) = holes.first().map_or((0.0, 0.0), |h| (h.y0, h.y1));
+    let cabin_bands = bands_between(y0, y1);
+    let cockpit_bands = bands_between(cockpit[0].y0, cockpit[0].y1);
+    let (first, last) = span(&holes);
+    let zones: [Zone; 2] = [
+        (cockpit[0].z0, cockpit[0].z1, &cockpit_bands),
+        (first, last, &cabin_bands),
+    ];
+    let even = |_: f64| -> Vec<f64> { (0..=48).map(|k| tau * k as f64 / 48.0).collect() };
+    let columns = |z: f64| eased(even, z, &zones);
     let (z0, z1) = if door_open { opening() } else { (TAIL, TAIL) };
     let mut body = Body::default();
     for (from, to, round_door) in [(NOSE, z0, false), (z0, z1, true), (z1, TAIL, false)] {
@@ -322,7 +333,7 @@ fn fuselage(door_open: bool) -> Body {
             shapes::add(
                 &mut body,
                 holed_sheet(&along, columns, fuselage_point, |z, a| {
-                    holes.iter().any(|h| inside(h, z, a, edge))
+                    holes.iter().chain(&cockpit).any(|h| inside(h, z, a, edge))
                 }),
             );
         }
@@ -332,6 +343,10 @@ fn fuselage(door_open: bool) -> Body {
             &mut body,
             rim(hole, columns, fuselage_point, |z, y| edge(z, y, hole.side)),
         );
+    }
+    // Round the cockpit's windows, the skin filled back in.
+    for side in [-1.0, 1.0] {
+        shapes::add(&mut body, cockpit_fill(side, fuselage_point, edge));
     }
     facing_out(body)
 }
@@ -580,6 +595,7 @@ pub(super) fn airliner_with(door_open: bool) -> Fixture {
     super::airliner_skin::wings(&mut parts);
     super::airliner_skin::lights(&mut parts);
     super::cabin_build::cabin_parts(&mut parts, door_open);
+    super::cockpit::cockpit_parts(&mut parts, door_open);
     if door_open {
         for (name, body, color) in [
             ("AirlinerDoorFrame", super::airliner_door::frame(), GREY),

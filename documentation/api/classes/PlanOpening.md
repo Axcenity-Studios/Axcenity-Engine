@@ -278,6 +278,14 @@ PlanOpening.FixtureColor: Color
 
 The paint of a door's porch lights, house number and mailbox. Near black by default.
 
+#### Stoop
+
+```luau
+PlanOpening.Stoop: boolean
+```
+
+If true, a door in an outside wall whose floor stands over the ground outside steps down onto a landing at its foot, 3.5 cm under its threshold, 1.05 m deep and 31 cm wider than its casing on each side, with steps of equal height (19 cm at most, 28 cm treads) down its front to the ground, all of it reaching down into the ground. It's the plinth's material, else the foundation's, else concrete. A door onto a porch's floor, within 5 cm of the ground or more than 1.75 m over it has none. False by default; doors placed with the Floor Plan tools have one.
+
 #### WindowType
 
 ```luau
@@ -301,6 +309,22 @@ PlanOpening.Stool: boolean
 ```
 
 If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.
+
+#### Dressing
+
+```luau
+PlanOpening.Dressing: any
+```
+
+What hangs inside a window (`PlanWindowDressing`), 5 to 8 cm behind the glass with a pale lining toward the street: None (the default), Curtains (one each side in soft folds, full height, a quarter to a third of the window each, sometimes nearly closed, on a thin rod), Blinds (a roller blind a quarter to three quarters of the way down) or Mixed (each window curtains, a thin sheer, a blind, curtains and a blind, or nothing). The cloth lets some light through. How far each window's are drawn and its cloth's shade differ a little from window to window, the same each time the house is made; far off each is one flat piece, not drawn past 120 m. Windows placed with the Floor Plan tools in an outside wall are Mixed.
+
+#### DressingColor
+
+```luau
+PlanOpening.DressingColor: Color
+```
+
+The cloth of a window's curtains or blind, each window a shade off it. A white linen by default.
 
 #### Shutters
 

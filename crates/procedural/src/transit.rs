@@ -349,6 +349,99 @@ pub fn station_click(world: &World, p: DVec3, long: f64) -> Option<StationClick>
     })
 }
 
+/// Where a Station moved to a click at `p` (units) goes: along the railway
+/// nearest within [`STOP_REACH`], as near the click as its platforms fit
+/// clear of the railway's ends, kept clear of every other station; or why
+/// it can't, with where its platforms would have gone. None when no
+/// railway is that near.
+pub fn station_move(world: &World, station: InstanceId, p: DVec3) -> Option<StationMove> {
+    use crate::rail::station::{
+        StationSettings, clear_of_the_ends, moved_footprint, point_along, railway_near,
+    };
+    let long = world.get(station).and_then(StationSettings::of)?.length;
+    let (railway, line, along) = railway_near(world, None, p)?;
+    if line.nearest(p).1 > STOP_REACH {
+        return None;
+    }
+    let blocked = |why| StationMove::Blocked {
+        why,
+        outline: crate::rail::station::refused_outline(world, railway, along, long),
+    };
+    let along = match clear_of_the_ends(world, railway, along, long) {
+        Ok(along) => along,
+        Err(why) => return Some(blocked(why)),
+    };
+    Some(match moved_footprint(world, station, railway, along) {
+        Ok(footprint) => StationMove::To {
+            railway,
+            at: point_along(world, railway, along).unwrap_or(p),
+            footprint,
+        },
+        Err(why) => blocked(why),
+    })
+}
+
+/// What [`station_move`] found.
+#[derive(Clone, Debug, PartialEq)]
+pub enum StationMove {
+    /// It fits there: on `railway`, its middle at `at` (units).
+    To {
+        railway: InstanceId,
+        at: DVec3,
+        footprint: crate::rail::station::Footprint,
+    },
+    /// It doesn't, why, and where its platforms would have gone.
+    Blocked {
+        why: crate::rail::station::TooClose,
+        outline: Vec<[DVec3; 4]>,
+    },
+}
+
+/// The railway nearest `p` (within [`STOP_REACH`]) and how long it is,
+/// metres seen from above: what a line's first station there fits.
+pub fn railway_metres_at(world: &World, p: DVec3) -> Option<(InstanceId, f64)> {
+    let (railway, line, _) = crate::rail::station::railway_near(world, None, p)?;
+    if line.nearest(p).1 > STOP_REACH {
+        return None;
+    }
+    let length = crate::rail::station::RailLine::of(world, railway)?.length();
+    Some((railway, length * 0.35))
+}
+
+/// The most cars, fewer than `cars`, whose new station fits at `p` when
+/// the stations `shortened` (the line's own) are shortened to the same
+/// platforms round their middles: what a click refused for being too near
+/// another station offers. None when no shorter train makes it fit.
+pub fn fewer_cars_fit(
+    world: &World,
+    p: DVec3,
+    cars: usize,
+    shortened: &[InstanceId],
+) -> Option<usize> {
+    use crate::rail::station::{STATION_GAP, clear_of_the_ends, platform_for, railway_near};
+    let (railway, line, along) = railway_near(world, None, p)?;
+    if line.nearest(p).1 > STOP_REACH {
+        return None;
+    }
+    let others = crate::rail::station::stations_on(world, railway);
+    (1..cars).rev().find(|&c| {
+        let long = platform_for(c);
+        let Ok(along) = clear_of_the_ends(world, railway, along, long) else {
+            return false;
+        };
+        let (from, to) = (along - long / 2.0, along + long / 2.0);
+        others.iter().all(|other| {
+            let (a, b) = if shortened.contains(&other.id) {
+                let middle = other.middle();
+                (middle - long / 2.0, middle + long / 2.0)
+            } else {
+                (other.from, other.to)
+            };
+            (a - to).max(from - b) >= STATION_GAP / 0.35
+        })
+    })
+}
+
 /// The route of the TransitLine `line`, its stops' names and places, and
 /// what's wrong with it, in words its maker reads.
 pub fn line_route(world: &World, line: InstanceId) -> LineRoute {

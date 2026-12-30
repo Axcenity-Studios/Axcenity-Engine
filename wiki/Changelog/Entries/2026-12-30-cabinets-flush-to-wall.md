@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **Fitted pieces go flush past the baseboard and butt up in a run** (`editor` `app/back_to_wall.rs`: `is_fitted`, `is_low_trim`, `butt_up`, `DOOR_LEAF`). Found in the kitchen walk: every base cabinet, the range and the fridge stood 5 cm proud on the baseboard, and the 1-unit grid left 7 to 17 cm gaps along the run. Pieces at least 1.4 units deep and 2 tall now pass a room's low trim to the wall face, then slide up to 0.6 units along the wall to the fitted neighbour (box to box) or the wall across a corner. A door's leaf parts are no longer walls: an open door had turned a sideboard to 30°. Of two walls about as near, a piece takes the one it turns least for. In the walk, the four base cabinets, the sink base and the dining sideboard now land within 1 cm of where they belong. The fridge, dropped at the exact middle of its corner, takes the side wall, because that's the smaller turn. `docs/editor/assets.md`.

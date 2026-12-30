@@ -568,6 +568,17 @@ fn a_let_go_road_point_returns_before_its_ground_is_back_which_comes_out_as_in_t
     app.finish_roads();
     assert!(app.ground_job.is_none());
     assert!(app.generators.roads_being_made().is_empty());
+    // Each point ends where it was dragged, on the ground. The last two
+    // were pressed before the ground of the drag before was in: read in
+    // the world as it was, the third took itself for a point a unit under
+    // the ground and stayed there (2026-12-30).
+    let spline = app.world.get(path).unwrap().parent().unwrap();
+    let y = land(&app, terrain, 70.0);
+    for point in crate::splines::points(&app.world, spline) {
+        let at = app.world.get(point).unwrap().property("Position");
+        let at = at.and_then(Value::as_vector3).unwrap();
+        assert!((at.y - y).abs() < 1e-3, "{at:?} on the ground at {y}");
+    }
     // As one drag of all three points laid in the frame.
     let (inline, inline_terrain) = moved_at_once(3);
     assert_eq!(heights(&app, terrain), heights(&inline, inline_terrain));
@@ -828,4 +839,26 @@ fn autorecover_waits_for_the_ground_being_put_back_and_opening_another_project_d
     app.replace_world(World::new());
     assert!(app.ground_job.is_none(), "dropped with its world");
     let _ = std::fs::remove_dir_all(&parent);
+}
+
+#[test]
+fn a_road_point_dragged_over_its_own_levelled_ground_reads_on_the_ground() {
+    // The layout walk's picture, 2026-12-30: a point of a road on the
+    // ground, dragged across its own strip, read "-0.38 under the ground".
+    let (mut app, terrain) = sloped_ground();
+    let (_, spline) = road_across(&mut app, terrain);
+    app.finish_roads();
+    let point = crate::splines::points(&app.world, spline)[1];
+    app.select_from_viewport(Some(point));
+    app.spline_action(SplineAction::Pick(point));
+    for x in [1.0, 2.0, 3.0] {
+        let y = land(&app, terrain, x);
+        app.spline_action(SplineAction::Move {
+            point,
+            to: Vec3::new(x, y - 0.3, 0.0),
+        });
+        let handle = app.road_lift_handle().expect("its height handle");
+        assert_eq!(handle.label, "On the ground", "at {x}");
+    }
+    app.spline_action(SplineAction::Moved(point));
 }

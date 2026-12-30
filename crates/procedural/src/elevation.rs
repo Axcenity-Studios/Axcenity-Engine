@@ -55,6 +55,54 @@ pub const BRIDGE_RISE: f32 = 6.0;
 /// The fewest units long (seen from above) a span is; shorter, the ground
 /// is filled up to the road instead (about 4 m).
 pub const SHORTEST_SPAN: f32 = 12.0;
+/// Units above the ground a boardwalk (a `Planks` path) on a `Bridge`
+/// point may be and still have the ground built up under it (about
+/// 20 cm): higher, it stands on timber piles over the ground left as it
+/// was, as one does over a marsh, however low.
+pub const PILE_CLEAR: f32 = 0.6;
+/// The fewest units long a boardwalk's stretch on piles is (about 2.4 m,
+/// one bay between two bents of piles).
+pub const SHORTEST_PILES: f32 = 7.0;
+
+/// How high over the ground, and over how long a stretch, a road on a
+/// `Bridge` point stands on a span with the ground left alone under it
+/// (shorter or lower, the ground is filled up to it): [`BRIDGE_CLEAR`],
+/// [`BRIDGE_RISE`] and [`SHORTEST_SPAN`] for a road, far less for a
+/// boardwalk on piles.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Clearance {
+    /// Units over the ground past which the ground is left alone.
+    pub clear: f32,
+    /// Units over the ground a span must reach somewhere.
+    pub rise: f32,
+    /// The fewest units long (seen from above) a span is.
+    pub shortest: f32,
+}
+
+impl Clearance {
+    /// A road's: a bridge's deck, girders and abutments need room.
+    pub const ROAD: Clearance = Clearance {
+        clear: BRIDGE_CLEAR,
+        rise: BRIDGE_RISE,
+        shortest: SHORTEST_SPAN,
+    };
+    /// A boardwalk's: timber piles stand under it however low.
+    pub const BOARDWALK: Clearance = Clearance {
+        clear: PILE_CLEAR,
+        rise: PILE_CLEAR,
+        shortest: SHORTEST_PILES,
+    };
+
+    /// `path`'s: a boardwalk's ([`Surface::Planks`](crate::paths::Surface)),
+    /// else a road's.
+    pub fn of(path: &crate::paths::PathSettings) -> Clearance {
+        if path.surface == crate::paths::Surface::Planks {
+            Clearance::BOARDWALK
+        } else {
+            Clearance::ROAD
+        }
+    }
+}
 /// Units under the ground a tunnel's road may be and still have the ground
 /// cut away over it: the cutting leading in. Deeper, the ground is left,
 /// and the tunnel's bore starts, with a portal where the cutting stops.
@@ -236,8 +284,8 @@ pub(crate) enum Shape {
 
 /// How Apply shapes the ground beside a point of a road held up by `held`,
 /// with the line at `y` and the ground under the line at `under` (if
-/// there's ground there).
-pub(crate) fn shape(held: Held, y: f32, under: Option<f32>) -> Shape {
+/// there's ground there), a span past `clearance`.
+pub(crate) fn shape(held: Held, y: f32, under: Option<f32>, clearance: Clearance) -> Shape {
     if held.on_part {
         // On a block: the terrain under it isn't the road's.
         return Shape::Left;
@@ -252,7 +300,7 @@ pub(crate) fn shape(held: Held, y: f32, under: Option<f32>) -> Shape {
         // An Automatic point read nothing to be over or under.
         Elevation::Ground | Elevation::Automatic => Shape::Ground,
         Elevation::Embankment => Shape::Skirted,
-        Elevation::Bridge if y - under > BRIDGE_CLEAR => Shape::Left,
+        Elevation::Bridge if y - under > clearance.clear => Shape::Left,
         Elevation::Tunnel if under - y > TUNNEL_COVER => Shape::Left,
         Elevation::Bridge | Elevation::Tunnel => Shape::Skirted,
     }
@@ -262,17 +310,22 @@ pub(crate) fn shape(held: Held, y: f32, under: Option<f32>) -> Shape {
 /// `held`, with the ground under the line at `under` (one each): as
 /// [`shape`], but a run of points left alone under a bridge stays so only
 /// if it's a span ([`spans`]); otherwise it's filled like a ramp.
-pub(crate) fn shapes(line: &[Vec3], held: &[Held], under: &[Option<f32>]) -> Vec<Shape> {
+pub(crate) fn shapes(
+    line: &[Vec3],
+    held: &[Held],
+    under: &[Option<f32>],
+    clearance: Clearance,
+) -> Vec<Shape> {
     let held_at = |i: usize| held.get(i).copied().unwrap_or_default();
     let mut shapes: Vec<Shape> = line
         .iter()
         .enumerate()
-        .map(|(i, p)| shape(held_at(i), p.y, under[i]))
+        .map(|(i, p)| shape(held_at(i), p.y, under[i], clearance))
         .collect();
     let bridged: Vec<bool> = (0..line.len())
         .map(|i| shapes[i] == Shape::Left && held_at(i).elevation == Elevation::Bridge)
         .collect();
-    let kept = spans(line, under, &bridged);
+    let kept = spans(line, under, &bridged, clearance);
     for (i, shape) in shapes.iter_mut().enumerate() {
         if bridged[i] && !kept[i] {
             *shape = Shape::Skirted;
@@ -282,10 +335,16 @@ pub(crate) fn shapes(line: &[Vec3], held: &[Held], under: &[Option<f32>]) -> Vec
 }
 
 /// Which of `line`'s points (the ground under each at `under`) that a
-/// bridge holds more than [`BRIDGE_CLEAR`] up (`bridged`) stand on a span:
-/// those in a run of such points that reaches [`BRIDGE_RISE`] up somewhere
-/// (or leaves the terrain) and is at least [`SHORTEST_SPAN`] long.
-pub(crate) fn spans(line: &[Vec3], under: &[Option<f32>], bridged: &[bool]) -> Vec<bool> {
+/// bridge holds more than `clearance` up (`bridged`) stand on a span:
+/// those in a run of such points that reaches its `rise` up somewhere
+/// (or leaves the terrain) and is at least its `shortest` long
+/// ([`BRIDGE_RISE`] and [`SHORTEST_SPAN`] for a road).
+pub(crate) fn spans(
+    line: &[Vec3],
+    under: &[Option<f32>],
+    bridged: &[bool],
+    clearance: Clearance,
+) -> Vec<bool> {
     let mut kept = vec![false; line.len()];
     let mut i = 0;
     while i < line.len() {
@@ -297,11 +356,11 @@ pub(crate) fn spans(line: &[Vec3], under: &[Option<f32>], bridged: &[bool]) -> V
         while i + 1 < line.len() && bridged[i + 1] {
             i += 1;
         }
-        let rises = (from..=i).any(|k| under[k].is_none_or(|g| line[k].y - g >= BRIDGE_RISE));
+        let rises = (from..=i).any(|k| under[k].is_none_or(|g| line[k].y - g >= clearance.rise));
         let long: f32 = (from..i)
             .map(|k| Vec2::new(line[k + 1].x - line[k].x, line[k + 1].z - line[k].z).length())
             .sum();
-        if rises && long >= SHORTEST_SPAN {
+        if rises && long >= clearance.shortest {
             kept[from..=i].fill(true);
         }
         i += 1;
@@ -383,11 +442,20 @@ mod tests {
         // A cutting: the ground above comes down to it.
         assert_eq!(skirt(0.0, 8.0, 10.0), 4.0);
         let bridge = Held::default().with(Elevation::Bridge, 1.0);
-        assert_eq!(shape(bridge, 20.0, Some(0.0)), Shape::Left);
-        assert_eq!(shape(bridge, 2.0, Some(0.0)), Shape::Skirted);
+        assert_eq!(shape(bridge, 20.0, Some(0.0), Clearance::ROAD), Shape::Left);
+        assert_eq!(
+            shape(bridge, 2.0, Some(0.0), Clearance::ROAD),
+            Shape::Skirted
+        );
         let tunnel = Held::default().with(Elevation::Tunnel, 1.0);
-        assert_eq!(shape(tunnel, -20.0, Some(0.0)), Shape::Left);
-        assert_eq!(shape(tunnel, -5.0, Some(0.0)), Shape::Skirted);
+        assert_eq!(
+            shape(tunnel, -20.0, Some(0.0), Clearance::ROAD),
+            Shape::Left
+        );
+        assert_eq!(
+            shape(tunnel, -5.0, Some(0.0), Clearance::ROAD),
+            Shape::Skirted
+        );
     }
 
     #[test]
@@ -402,21 +470,21 @@ mod tests {
         let rolling: Vec<Option<f32>> = (0..41)
             .map(|i| Some(-0.25 + 0.75 * (i as f32 / 3.0).cos()))
             .collect();
-        let shaped = shapes(&line, &held, &rolling);
+        let shaped = shapes(&line, &held, &rolling, Clearance::ROAD);
         assert!(shaped.iter().all(|&s| s == Shape::Skirted), "{shaped:?}");
         // A valley 10 down in the middle: one span, out to where the road
         // stands 3 over the ground, filled beyond.
         let valley: Vec<Option<f32>> = (0..41)
             .map(|i| Some(4.0 - 10.0 * (1.0 - ((i as f32 - 20.0).abs() / 10.0)).max(0.0)))
             .collect();
-        let shaped = shapes(&line, &held, &valley);
+        let shaped = shapes(&line, &held, &valley, Clearance::ROAD);
         let left: Vec<usize> = (0..41).filter(|&i| shaped[i] == Shape::Left).collect();
         assert_eq!(left, (14..=26).collect::<Vec<_>>());
         // A dip too short to span: filled.
         let dip: Vec<Option<f32>> = (0..41)
             .map(|i| Some(if (19..=21).contains(&i) { -4.0 } else { 3.0 }))
             .collect();
-        let shaped = shapes(&line, &held, &dip);
+        let shaped = shapes(&line, &held, &dip, Clearance::ROAD);
         assert!(shaped.iter().all(|&s| s == Shape::Skirted), "{shaped:?}");
     }
 

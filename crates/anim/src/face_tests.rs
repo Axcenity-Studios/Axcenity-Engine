@@ -669,6 +669,66 @@ fn gaze_turns_the_eyes_toward_a_position_and_ahead_when_it_goes_behind() {
 }
 
 #[test]
+fn a_laughing_face_keeps_looking_at_what_it_looks_at() {
+    // Laughing narrows the eyes (squint, lower lids, cheeks) but turns
+    // none of their looks, so in play the gaze still follows its target.
+    let (assets, mesh) = humanoid();
+    let model = assets.model_blocking(mesh).unwrap();
+    let rig = model.rig.clone().unwrap();
+    let eye = rig.bone("LeftEye").unwrap();
+    let mut world = World::new();
+    let part = mesh_part(&mut world, mesh);
+    let face = face_controls(&mut world, part, &[("IdleMotion", 0.0)]);
+    for (name, value) in [
+        ("BlinkEnabled", Value::Bool(false)),
+        ("GazeMode", Value::String("Position".into())),
+        ("GazeSmoothing", Value::Number(0.0)),
+        // To its left (+X) and ahead (+Z), at about eye height, within the
+        // 30° limit.
+        (
+            "GazePosition",
+            Value::Vector3(axcenity_core::Vector3::new(10.0, 0.0, 100.0)),
+        ),
+    ] {
+        world.set_property(face, name, value).unwrap();
+    }
+    let looks = |world: &mut World| {
+        let mut animators = Animators::new();
+        for _ in 0..30 {
+            animators.update(world, &assets, FRAME);
+        }
+        assert_eq!(animators.take_errors(), Vec::<String>::new());
+        eye_turn(&rig, eye, animators.poses().get(&part).unwrap())
+    };
+    let plain = looks(&mut world);
+    world
+        .face_mut(face)
+        .unwrap()
+        .expressions
+        .push(axcenity_core::face::ExpressionPlay {
+            name: "Laughing".into(),
+            intensity: 1.0,
+            target_intensity: 1.0,
+            presence: 1.0,
+            target_presence: 1.0,
+            transition: Some(0.0),
+            weight: 1.0,
+            priority: 0,
+            asymmetry: 0.0,
+            order: 0,
+        });
+    let laughing = looks(&mut world);
+    assert!(
+        (5.0..28.0).contains(&plain.angle_between(Quat::IDENTITY).to_degrees()),
+        "turned toward it, short of the limit: {plain:?}"
+    );
+    assert!(
+        laughing.angle_between(plain).to_degrees() < 1.0,
+        "the laugh turns the eyes as the plain face does: {laughing:?} {plain:?}"
+    );
+}
+
+#[test]
 fn expressions_overrides_and_blinks_reach_the_shapes() {
     let (assets, mesh) = humanoid();
     let mut world = World::new();
@@ -1390,4 +1450,190 @@ fn a_line_whose_mood_changes_moves_the_face_from_one_to_the_next() {
         "{inner_mid}"
     );
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// No closed mouth on either default body shows a lip from behind or a
+/// tooth through a lip, seen straight on and from three-quarters each
+/// side: the masculine Grief once pushed its lower lip up through the
+/// upper one, which drew pale bumps along the upper lip (2026-12-30).
+/// An orthographic depth buffer over the mouth, a ray every half
+/// millimetre: the nearest surface on a ray mustn't be one of the Body's
+/// faces turned away (its skin seen through its skin), nor a tooth with
+/// the lip's surface less than 2.5 mm behind it (a tooth inside the lip,
+/// poking out). The feminine body's teeth are fitted to it when it's
+/// drawn, so only its skin is checked here.
+#[test]
+fn no_closed_mouth_shows_skin_or_teeth_through_its_lips() {
+    use axcenity_assets::{ModelFormat, Pick, load_models};
+
+    struct Piece {
+        rest: Vec<Vec3>,
+        indices: Vec<u32>,
+        shapes: std::collections::HashMap<String, Vec<Vec3>>,
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let bytes = std::fs::read(root.join("assets/characters/human/HumanParts.glb")).unwrap();
+    let piece = |name: &str| -> Piece {
+        let picks = [Pick::Objects(vec![format!("AxcenityHuman/{name}")])];
+        let model = &load_models(&bytes, Path::new("."), ModelFormat::Gltf, &picks).unwrap()[0];
+        let (size, center) = (Vec3::from(model.size), Vec3::from(model.center));
+        let part = &model.primitives[0];
+        let rest: Vec<Vec3> = part
+            .positions
+            .iter()
+            .map(|p| Vec3::from(*p) * size + center)
+            .collect();
+        let mut shapes = std::collections::HashMap::new();
+        for (target, morph_target) in model.morph_targets.iter().enumerate() {
+            let mut moves = vec![Vec3::ZERO; rest.len()];
+            for morph in part.morphs.iter().filter(|m| m.target as usize == target) {
+                for (&corner, delta) in morph.corners.iter().zip(&morph.positions) {
+                    moves[corner as usize] = Vec3::from(*delta) * size;
+                }
+            }
+            shapes.insert(morph_target.name.clone(), moves);
+        }
+        Piece {
+            rest,
+            indices: part.indices.clone(),
+            shapes,
+        }
+    };
+    let (body, teeth) = (piece("Body"), piece("Teeth"));
+    let posed = |piece: &Piece, controls: &[(String, f32)]| -> Vec<Vec3> {
+        let mut points = piece.rest.clone();
+        for (name, value) in controls {
+            if let Some(moves) = piece.shapes.get(name) {
+                for (p, m) in points.iter_mut().zip(moves) {
+                    *p += *value * *m;
+                }
+            }
+        }
+        points
+    };
+    let mut faces: Vec<(String, Vec<(String, f32)>)> = vec![("Rest".to_owned(), Vec::new())];
+    let mut files: Vec<_> = std::fs::read_dir(root.join("crates/anim/faces/expressions"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    files.sort();
+    for file in files {
+        let preset: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        let controls: Vec<(String, f32)> = preset["controls"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(name, value)| (name.clone(), value.as_f64().unwrap() as f32))
+            .collect();
+        let value = |name: &str| {
+            controls
+                .iter()
+                .find(|(n, _)| n == name)
+                .map_or(0.0, |(_, v)| *v)
+        };
+        // Closed: the jaw shut and the lips not parted.
+        if value("Jaw_Open") > 0.05 || value("Mouth_Open") > 0.1 {
+            continue;
+        }
+        let name = file.file_name().unwrap().to_str().unwrap();
+        faces.push((name.split('.').next().unwrap().to_owned(), controls));
+    }
+    assert!(faces.len() > 25, "{} closed mouths", faces.len());
+    let looks = [0f32, 40.0, -40.0].map(|degrees| {
+        let r = degrees.to_radians();
+        Vec3::new(-r.sin(), 0.0, -r.cos())
+    });
+    let mut problems = Vec::new();
+    for (frame, body_name) in [(0.0, "masculine"), (1.0, "feminine")] {
+        for (face, controls) in &faces {
+            let mut controls = controls.clone();
+            controls.push(("Frame_Feminine".to_owned(), frame));
+            let skin = posed(&body, &controls);
+            // The lips' front, where the mouth is this face.
+            let front = body
+                .rest
+                .iter()
+                .zip(&skin)
+                .filter(|(r, _)| r.x.abs() < 0.004 && (1.55..1.58).contains(&r.y))
+                .map(|(_, p)| *p)
+                .max_by(|a, b| a.z.total_cmp(&b.z))
+                .unwrap();
+            let near =
+                |p: Vec3| p.x.abs() < 0.07 && (p.y - front.y).abs() < 0.06 && p.z > front.z - 0.06;
+            let teeth_posed = (frame == 0.0).then(|| posed(&teeth, &controls));
+            for (look, along) in ["front", "left", "right"].into_iter().zip(looks) {
+                let across = Vec3::Y.cross(along).normalize();
+                let up = along.cross(across);
+                // A depth buffer: half a millimetre a cell, 56 by 24 mm.
+                const CELL: f32 = 0.0005;
+                let (columns, rows) = (113usize, 49usize);
+                let corner = front - across * (56.0 * CELL) - up * (24.0 * CELL);
+                let mut nearest = vec![(f32::INFINITY, 0u8); columns * rows];
+                let mut skin_depth = vec![f32::INFINITY; columns * rows];
+                let mut draw = |points: &[Vec3], indices: &[u32], tooth: bool| {
+                    for t in indices.chunks(3) {
+                        let [a, b, c] = [0, 1, 2].map(|k| points[t[k] as usize]);
+                        if !near((a + b + c) / 3.0) {
+                            continue;
+                        }
+                        let away = (b - a).cross(c - a).dot(along) > 0.0;
+                        let flat = |p: Vec3| {
+                            ((p - corner).dot(across) / CELL, (p - corner).dot(up) / CELL)
+                        };
+                        let [(ax, ay), (bx, by), (cx, cy)] = [a, b, c].map(flat);
+                        let area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+                        if area.abs() < 1e-9 {
+                            continue;
+                        }
+                        let x0 = ax.min(bx).min(cx).ceil().max(0.0) as usize;
+                        let x1 = (ax.max(bx).max(cx).floor() as isize).min(columns as isize - 1);
+                        let y0 = ay.min(by).min(cy).ceil().max(0.0) as usize;
+                        let y1 = (ay.max(by).max(cy).floor() as isize).min(rows as isize - 1);
+                        if x1 < 0 || y1 < 0 {
+                            continue;
+                        }
+                        for y in y0..=y1 as usize {
+                            for x in x0..=x1 as usize {
+                                let (px, py) = (x as f32, y as f32);
+                                let wa = ((bx - px) * (cy - py) - (cx - px) * (by - py)) / area;
+                                let wb = ((cx - px) * (ay - py) - (ax - px) * (cy - py)) / area;
+                                let wc = 1.0 - wa - wb;
+                                if wa < 0.0 || wb < 0.0 || wc < 0.0 {
+                                    continue;
+                                }
+                                let depth = (wa * a + wb * b + wc * c).dot(along);
+                                let cell = y * columns + x;
+                                if !tooth {
+                                    skin_depth[cell] = skin_depth[cell].min(depth);
+                                }
+                                if depth < nearest[cell].0 {
+                                    nearest[cell] = (depth, u8::from(away) + 2 * u8::from(tooth));
+                                }
+                            }
+                        }
+                    }
+                };
+                draw(&skin, &body.indices, false);
+                if let Some(teeth_posed) = &teeth_posed {
+                    draw(teeth_posed, &teeth.indices, true);
+                }
+                let through = nearest
+                    .iter()
+                    .filter(|(depth, what)| depth.is_finite() && *what == 1)
+                    .count();
+                let poking = nearest
+                    .iter()
+                    .zip(&skin_depth)
+                    .filter(|((depth, what), skin)| *what >= 2 && **skin - *depth < 0.0025)
+                    .count();
+                if through + poking > 0 {
+                    problems.push(format!(
+                        "{face} ({body_name}, {look}): skin seen through skin on {through} rays, teeth through a lip on {poking}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

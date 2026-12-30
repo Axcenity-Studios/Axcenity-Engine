@@ -690,6 +690,7 @@ fn leg(
         alongs,
         stops,
         turns,
+        crossovers: Vec::new(),
     })
 }
 

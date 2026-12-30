@@ -97,10 +97,13 @@ fn the_built_in_presets_are_whole_valid_and_as_documented() {
             Some("Snow")
         );
     }
-    for night in ["Evening", "SnowNight"] {
-        let hour = preset(night).number(Lighting, "ClockTime").unwrap();
-        assert!((19.0..=20.0).contains(&hour), "{night} is at {hour}");
-    }
+    let hour = preset("SnowNight").number(Lighting, "ClockTime").unwrap();
+    assert!((19.0..=20.0).contains(&hour), "SnowNight is at {hour}");
+    // Evening's is a low sun before it sets, on the world's own day
+    // (`evening_is_a_low_sun_on_the_worlds_own_day`); its clock is that on a
+    // new world's default day.
+    let hour = preset("Evening").number(Lighting, "ClockTime").unwrap();
+    assert!((17.5..18.0).contains(&hour), "Evening is at {hour}");
 }
 
 #[test]
@@ -1070,4 +1073,60 @@ fn a_look_carries_its_sun_rays_and_a_valleys_mist() {
     let mut plain = world();
     apply_preset(&mut plain, &look, |_, _| false);
     assert!(EnvironmentTarget::Fog.find(&plain).is_none());
+}
+
+/// The built-in Evening is a low sun on the world's own day and at its own
+/// place, not a fixed clock: on a new world's default day (an equinox at
+/// about 14° north, sunset at 18:00) its fixed 19:12 put the sun 17° under
+/// the horizon, near night (the beginner job "Make it evening", 2026-12-30).
+#[test]
+fn evening_is_a_low_sun_on_the_worlds_own_day() {
+    let height = |world: &World| {
+        let lighting = world.get(world.lighting()).unwrap();
+        axcenity_core::sun::lighting_sun(lighting)[1]
+            .asin()
+            .to_degrees()
+    };
+    let evening = preset("Evening");
+    assert_eq!(evening.evening_sun, Some(EVENING_SUN));
+    let mut world = world();
+    apply_preset(&mut world, &evening, |_, _| false);
+    let clock = number(&world, Lighting, "ClockTime");
+    assert!((17.5..18.0).contains(&clock), "{clock}");
+    assert!(
+        (height(&world) - EVENING_SUN).abs() < 0.01,
+        "{}",
+        height(&world)
+    );
+    // Far north in June the sun sets late: evening is later.
+    let mut north = self::world();
+    let lighting = north.lighting();
+    north
+        .set_property(lighting, "GeographicLatitude", Value::Number(52.0))
+        .unwrap();
+    north
+        .set_property(lighting, "SunDeclination", Value::Number(23.4))
+        .unwrap();
+    apply_preset(&mut north, &evening, |_, _| false);
+    let late = number(&north, Lighting, "ClockTime");
+    assert!(late > 19.5, "{late}");
+    assert!(
+        (height(&north) - EVENING_SUN).abs() < 0.01,
+        "{}",
+        height(&north)
+    );
+    // A transition goes to the same time.
+    let mut eased = self::world();
+    let mut transition =
+        EnvironmentTransition::start(&eased, evening.clone(), 0.0, ClockTurn::default());
+    transition.step(&mut eased, 1.0);
+    assert!(near(number(&eased, Lighting, "ClockTime"), clock));
+    // A file keeps it, and a bad one says why.
+    let read = EnvironmentPreset::from_json(&evening.to_json()).unwrap();
+    assert_eq!(read, evening);
+    let bad = EnvironmentPreset {
+        evening_sun: Some(95.0),
+        ..evening
+    };
+    assert!(EnvironmentPreset::from_json(&bad.to_json()).is_err());
 }

@@ -9,6 +9,7 @@
 use axcenity_terrain::river::{self, BANK, River, RiverPlan};
 
 use super::grading::{length_label, volume_label};
+use super::water_looks;
 use super::*;
 use crate::terrain_studio::side_text;
 use crate::terrain_studio::{FillPreview, RiverTool, TerrainStudio};
@@ -247,15 +248,27 @@ impl EditorApp {
         else {
             return;
         };
-        let fields = history::snapshot(&self.world, terrain);
-        self.history.record_terrain(
+        let before = history::snapshot(&self.world, terrain);
+        // A river on a terrain whose water look is still the default takes
+        // a pond's, in the same undo step, as painted water does.
+        if water_looks::preset_if_default(&mut self.world, terrain, water_looks::INLAND) {
+            self.output.info(water_looks::INLAND_NOTE);
+        }
+        let planted = self.plant_banks(terrain);
+        let planting = !planted.is_empty();
+        let after = history::snapshot(&self.world, terrain);
+        self.history.record_terrain_and_tree(
             &mut self.world,
             terrain,
             "Dig River".to_owned(),
             TerrainChange::Stroke(edit),
-            fields.clone(),
-            fields,
+            before,
+            after,
+            planted,
         );
+        if planting {
+            self.generate_frame();
+        }
         self.output.info(format!(
             "River: {} long, falls {}, {} dug, {} built up.",
             length_label(made.length()),
