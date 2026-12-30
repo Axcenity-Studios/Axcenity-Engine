@@ -122,6 +122,12 @@ impl EditorApp {
         if editing {
             self.selected_walls_finish(ui);
         }
+        // A line's train selected, or a Station: its card, over its own
+        // groups (`app/transit_train_card.rs`, `transit_station_card.rs`).
+        if editing {
+            self.train_card(ui);
+            self.station_card(ui);
+        }
         // A junction clicked in the Scene view: its intersection card
         // (`app/intersections.rs`), in place of "Nothing selected".
         let junction = editing.then(|| self.shown_junction()).flatten();
@@ -1479,9 +1485,12 @@ impl EditorApp {
         }
         self.refresh_utility_line();
         self.follow_transit_steps();
+        self.follow_ride();
+        self.keep_train_picked();
         self.refresh_transit_view();
         self.follow_ferry_route();
         self.follow_station_ghost();
+        self.follow_station_move();
         self.update_sequence_preview();
         // The junction picked, outlined (`app/intersections.rs`).
         self.viewport.junction_outline = if self.playing() {
@@ -1606,6 +1615,8 @@ impl EditorApp {
             _ => None,
         };
         let spline_editing = self.spline_editing();
+        // Two tracks close end to end: "Join these two tracks" at the gap.
+        let track_join = self.track_join_offer().map(|join| join.middle());
         self.viewport.spline_segments = self.live_segments(spline_editing);
         // A ceiling light or wall fixture goes in the storey a house is
         // opened to (`app/inside_cutaway.rs`), else the plan selected.
@@ -1749,7 +1760,8 @@ impl EditorApp {
                             measure: self.measure_tool.as_ref().map(|tool| tool.view()),
                             light_place: (self.tool == Tool::Lighting).then_some(self.build.light),
                             piece_place: self.placing.as_ref().map(|placing| {
-                                super::super::place_browser::item(placing.piece)
+                                self.place
+                                    .item(placing.piece)
                                     .map_or(placing.piece, |item| item.name())
                             }),
                             pull: self.pull_tool.is_some(),
@@ -1773,6 +1785,7 @@ impl EditorApp {
                             clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             section: self.section,
                             spline_editing,
+                            track_join,
                             lane_lines: self.lane_lines.view(),
                             floor_plan,
                             sketch,

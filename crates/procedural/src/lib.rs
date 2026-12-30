@@ -29,8 +29,15 @@ pub mod bare_paths;
 #[cfg(test)]
 mod bare_paths_tests;
 mod bend;
+pub mod hill_steps;
+pub mod path_edging;
+#[cfg(test)]
+mod path_edging_tests;
+#[cfg(test)]
+mod hill_steps_tests;
 mod breakable;
 pub mod cliff_face;
+pub mod cliff_stone;
 #[cfg(test)]
 mod breakable_tests;
 pub mod building;
@@ -100,6 +107,8 @@ mod floor_plan_open_rooms_tests;
 mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_porch_tests;
+#[cfg(test)]
+mod floor_plan_stoop_tests;
 #[cfg(test)]
 mod floor_plan_drawn_roof_tests;
 #[cfg(test)]
@@ -1428,6 +1437,15 @@ fn make_plan_item(
     if painted_wood {
         under_paint_wood(world, &results);
     }
+    // A meter box's and an air conditioner's painted casings are sheet
+    // steel: their paint holds and rusts a little at the foot, where
+    // peeling flakes would look like camouflage.
+    if world
+        .get(item)
+        .is_some_and(|i| i.class() == ClassName::PlanFixture)
+    {
+        under_paint_steel(world, &results);
+    }
     if ramped {
         for &id in &results {
             let name = world.get(id).map(|part| part.name().to_owned());
@@ -1444,10 +1462,10 @@ fn make_plan_item(
     // so a door's casing filled its doorway and nobody could walk through.
     // The frame and the wall either side do the colliding.
     for &id in &results {
-        if world
-            .get(id)
-            .is_some_and(|part| matches!(part.name(), "Relief" | "Casing"))
-        {
+        if world.get(id).is_some_and(|part| {
+            matches!(part.name(), "Relief" | "Casing")
+                || floor_plan::DRESSING_PARTS.contains(&part.name())
+        }) {
             let _ = world.set_property(id, "CanCollide", Value::Bool(false));
         }
     }
@@ -1518,12 +1536,19 @@ fn swept_models(
         // A finish's relief is drawn near only: simplifying it first would
         // be thrown away.
         let relief = block.name == "Relief";
-        match swept_model(&swept, !relief) {
+        let dressing = floor_plan::DRESSING_PARTS.contains(&block.name);
+        match swept_model(&swept, !relief && !dressing) {
             Ok(mut model) => {
                 if relief {
                     drawn_near_only(&mut model);
                     model.drawn_within =
                         floor_plan::relief_drawn_within(swept.variant.as_deref());
+                }
+                // A window's curtains and blinds: in folds near, one flat
+                // piece from about 25 m, nothing past 120 m.
+                if dressing {
+                    dress_far(&mut model, &swept.body);
+                    model.drawn_within = floor_plan::DRESSING_DRAWN;
                 }
                 let id = format!(
                     ":runtime/swept{}.glb",
@@ -1594,6 +1619,26 @@ pub(crate) fn under_paint_wood(world: &mut World, parts: &[InstanceId]) {
     for &id in parts {
         let wood = Value::String(Underlayer::Wood.name().into());
         let _ = world.set_attribute(id, UNDER_PAINT, Some(wood));
+    }
+}
+
+/// Marks the painted pieces of `parts` (those of Plastic or SmoothPlastic,
+/// and its swept models: a fixture's casing and guards, not its concrete
+/// pad, glass or bare metal) as painted steel (`weathering::UNDER_PAINT`).
+fn under_paint_steel(world: &mut World, parts: &[InstanceId]) {
+    use axcenity_core::Material;
+    use axcenity_core::weathering::{UNDER_PAINT, Underlayer};
+    for &id in parts {
+        let painted = world.get(id).is_some_and(|part| {
+            match part.property("Material").and_then(Value::as_material) {
+                Some(material) => matches!(material, Material::Plastic | Material::SmoothPlastic),
+                None => part.class() == ClassName::MeshPart,
+            }
+        });
+        if painted {
+            let steel = Value::String(Underlayer::Steel.name().into());
+            let _ = world.set_attribute(id, UNDER_PAINT, Some(steel));
+        }
     }
 }
 
@@ -1930,10 +1975,23 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
     Ok(model)
 }
 
+/// A window dressing sheet's simpler copies: itself while it's more than
+/// a twentieth of the screen high, then [`floor_plan::flat_sheet`].
+fn dress_far(model: &mut axcenity_assets::Model, body: &axcenity_mesh_edit::profile::Body) {
+    let Some(flat) = floor_plan::flat_sheet(body) else {
+        return;
+    };
+    let (center, size) = (model.center, model.size);
+    let full = &mut model.primitives[0];
+    let near = || fitted_copy(body, &center, &size, &full.material);
+    let far = fitted_copy(&flat, &center, &size, &full.material);
+    full.lods = vec![near(), near(), far];
+}
+
 /// One triangle with no area in `primitive`'s material: nothing drawn,
 /// though every mesh path still has a mesh. A small primitive (a haze's
 /// sheet) keeps its corners, so it's sized as the sheet is.
-fn nothing(primitive: &axcenity_assets::Primitive) -> axcenity_assets::Primitive {
+pub(crate) fn nothing(primitive: &axcenity_assets::Primitive) -> axcenity_assets::Primitive {
     let (positions, normals, uvs) = if (3..=8).contains(&primitive.positions.len()) {
         (
             primitive.positions.clone(),

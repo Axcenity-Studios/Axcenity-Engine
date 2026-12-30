@@ -189,6 +189,9 @@ pub struct DoorDetails {
     pub mailbox: bool,
     /// The lights', number's and mailbox's paint.
     pub color: Color3,
+    /// A landing and steps down to the ground outside it
+    /// (`super::stoops`).
+    pub stoop: bool,
 }
 
 impl DoorDetails {
@@ -203,10 +206,12 @@ impl DoorDetails {
             number,
             mailbox: flag(item, "Mailbox", false),
             color: color(item, "FixtureColor", Color3::new(0.05, 0.05, 0.05)),
+            stoop: flag(item, "Stoop", false),
         }
     }
 
-    /// Whether there's nothing to put by the door.
+    /// Whether there's nothing to put by the door on its wall (a stoop
+    /// is on the ground).
     pub fn is_empty(&self) -> bool {
         self.light == PorchLight::None
             && self.bell == Doorbell::None

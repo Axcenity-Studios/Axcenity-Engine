@@ -715,6 +715,7 @@ fn light(
         head_style: super::openings::surrounds::Head::None,
         sill_style: super::openings::surrounds::Sill::None,
         canopy: Default::default(),
+        dressing: Default::default(),
         door_style: Default::default(),
         grille: Default::default(),
         stained: Default::default(),
@@ -730,6 +731,7 @@ fn light(
         light.leaf_variant = like.leaf_variant.clone();
         light.grille = like.grille;
         light.stained = like.stained;
+        light.dressing = like.dressing;
     }
     light
 }

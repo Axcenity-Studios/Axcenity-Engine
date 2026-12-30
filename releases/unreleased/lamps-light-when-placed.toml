@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Lamps light up when placed, pictures show pieces from the front, and dragged pieces snap back to the wall"
+details = "A lamp model (one with a material named Bulb) gets a warm light in its bulb as it is dropped or placed from the Place panel, so it glows without a trip to the Lighting menu. Asset and Place panel pictures now show each piece from its front three-quarter, the same front a drop turns away from the wall. A part dragged across a floor goes back against a wall from about 35 cm away, and never into it. The Place panel's Furniture group, when the project has none, says how to get pieces in, with buttons for it."
+features = ["editor.asset-browser", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

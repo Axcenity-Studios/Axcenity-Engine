@@ -36,7 +36,9 @@
 //! one of the default character's clips at a time, such as `Cheer@0.6`),
 //! `AXCENITY_CAPTURE_FACE` (what the face shows: face controls and
 //! expressions with their strengths, such as `Blink_Left:1,Jaw_Open:0.5`
-//! or `Happy:1`; blinking, gaze and idle motion are off with it),
+//! or `Happy:1`; blinking, gaze and idle motion are off with it, and
+//! the views of the head turn the eyes into their camera unless the face
+//! has a look of its own),
 //! `AXCENITY_CAPTURE_ONLY` (names containing this text),
 //! `AXCENITY_CAPTURE_SHEETS=only` (no single pictures) and
 //! `AXCENITY_CAPTURE_FULL_DETAIL=<part name>` (that part drawn at full
@@ -1179,6 +1181,81 @@ pub(crate) fn stage_world(
     Ok((world, animators))
 }
 
+/// Turns a face picture's eyes into its camera, as a portrait's look, and
+/// returns whether it set them. Only on the face the capture made
+/// (`AXCENITY_CAPTURE_FACE`: gaze is off with it, so the eyes would look
+/// straight ahead and, from three-quarter, past the camera), ahead again
+/// for the views that aren't of the head (`at_head`), and never when the
+/// face asks for a look of its own (an `Eye_Look_*` control, or an
+/// expression with one, as `Suspicious` has). From the head's view target
+/// to the camera, within the face profile's default limits (30° sideways,
+/// 25° up, 20° down), as the gaze in play turns them.
+fn eyes_to_camera(
+    world: &mut World,
+    assets: &Assets,
+    face: &[(&str, f64)],
+    camera: &Camera,
+    at_head: bool,
+) -> bool {
+    const LOOKS: [&str; 4] = [
+        "Eye_Look_Up",
+        "Eye_Look_Down",
+        "Eye_Look_Left",
+        "Eye_Look_Right",
+    ];
+    if face.is_empty() {
+        return false;
+    }
+    let expressions = assets.face_expressions();
+    let own_look = face.iter().any(|&(name, strength)| {
+        strength != 0.0
+            && (LOOKS.contains(&name)
+                || expressions
+                    .find(name)
+                    .map(|(_, expression)| expression)
+                    .or_else(|| axcenity_anim::built_in_expression(name))
+                    .is_some_and(|expression| {
+                        LOOKS
+                            .iter()
+                            .any(|look| expression.controls.get(*look).is_some_and(|v| *v != 0.0))
+                    }))
+    });
+    let controls = world
+        .all_below(world.workspace(), |class| class == ClassName::FaceControls)
+        .into_iter()
+        .find(|controls| {
+            world
+                .get(*controls)
+                .and_then(|c| c.property("ProceduralEnabled"))
+                .and_then(Value::as_bool)
+                == Some(false)
+        });
+    let Some(controls) = controls.filter(|_| !own_look) else {
+        return false;
+    };
+    let along = camera.position - camera.look_at;
+    // The stage's characters face -Z, their left at -X.
+    let (yaw, pitch) = if at_head {
+        (
+            (-along.x).atan2(-along.z).to_degrees(),
+            along.y.atan2(along.x.hypot(along.z)).to_degrees(),
+        )
+    } else {
+        (0.0, 0.0)
+    };
+    let share = |degrees: f32, limit: f32| f64::from((degrees / limit).clamp(0.0, 1.0));
+    let values = [
+        share(pitch, 25.0),
+        share(-pitch, 20.0),
+        share(yaw, 30.0),
+        share(-yaw, 30.0),
+    ];
+    for (look, value) in LOOKS.into_iter().zip(values) {
+        let _ = world.set_property(controls, look, Value::Number(value));
+    }
+    true
+}
+
 /// Writes `pose` on `body`'s skeleton as a clip in the stage's project
 /// (one constant key per turned bone, the rest of the skeleton left to its
 /// rest pose) and returns its path there. Named after its content, so
@@ -1328,9 +1405,17 @@ pub(crate) fn capture_in(
     lights: &[Lit],
     views: &[&View],
 ) -> Result<Vec<Shot>, String> {
-    let (mut world, animators) = stage_world(assets, description, settings.stance, settings.face)?;
+    let (mut world, mut animators) =
+        stage_world(assets, description, settings.stance, settings.face)?;
     draw_staged(
-        device, queue, assets, &mut world, &animators, settings, lights, views,
+        device,
+        queue,
+        assets,
+        &mut world,
+        &mut animators,
+        settings,
+        lights,
+        views,
     )
 }
 
@@ -1342,7 +1427,7 @@ pub(crate) fn draw_staged(
     queue: &wgpu::Queue,
     assets: &Assets,
     world: &mut World,
-    animators: &Animators,
+    animators: &mut Animators,
     settings: Settings,
     lights: &[Lit],
     views: &[&View],
@@ -1400,6 +1485,15 @@ pub(crate) fn draw_staged(
                 look_at: Vec3::from(view.target) + lift,
                 fov_y_degrees: view.fov,
             };
+            if eyes_to_camera(
+                world,
+                assets,
+                settings.face,
+                &camera,
+                view.target[1] > HEAD_VIEWS_ABOVE,
+            ) {
+                animators.update(world, assets, 0.0);
+            }
             let mut frame = |renderer: &mut TextureRenderer| -> Result<(), String> {
                 let mut list = axcenity_scene::build_draw_list_posed(
                     world,
@@ -1609,7 +1703,14 @@ pub(crate) fn capture_film(
             return Err(errors.join("; "));
         }
         columns.push(draw_staged(
-            device, queue, assets, &mut world, &animators, settings, lights, views,
+            device,
+            queue,
+            assets,
+            &mut world,
+            &mut animators,
+            settings,
+            lights,
+            views,
         )?);
     }
     // A row per light and view, each in the order of the times.
@@ -1712,7 +1813,14 @@ pub(crate) fn capture_machine(
         }
         while next_shot < film.shots && shot_at(next_shot) == step {
             columns.push(draw_staged(
-                device, queue, assets, &mut world, &animators, settings, lights, views,
+                device,
+                queue,
+                assets,
+                &mut world,
+                &mut animators,
+                settings,
+                lights,
+                views,
             )?);
             times.push(to);
             next_shot += 1;
@@ -2625,7 +2733,7 @@ fn an_explicit_bake_draws_the_same_pixels_as_the_live_character() {
         &queue,
         &stage.assets,
         &mut world,
-        &animators,
+        &mut animators,
         settings,
         &lights,
         &views,
@@ -2646,7 +2754,7 @@ fn an_explicit_bake_draws_the_same_pixels_as_the_live_character() {
         &queue,
         &stage.assets,
         &mut world,
-        &animators,
+        &mut animators,
         settings,
         &lights,
         &views,

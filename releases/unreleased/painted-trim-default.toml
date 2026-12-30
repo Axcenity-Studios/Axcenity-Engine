@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "New floor plans have white painted wood trim"
+details = "A floor plan you insert now has white painted wood door and window frames, sills, baseboards and crowns, inside and out, instead of wood grain tinted white, which looked like marble indoors. Houses you've already made keep their trim, and the Trim row in the Finishes step still changes it."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

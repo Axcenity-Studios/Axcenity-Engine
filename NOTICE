@@ -267,6 +267,15 @@ every set: CC0 1.0 Universal
 - Sand 02 by Charlotte Baglioni (https://polyhaven.com/a/sand_02):
   beach_sand_color.jpg, beach_sand_height_rough_ao.jpg,
   beach_sand_normal.jpg.
+- Gravel Floor 02 by Jenelle van Heerden, Dimitrios Savva
+  (https://polyhaven.com/a/gravel_floor_02): path_gravel_color.jpg,
+  path_gravel_height_rough_ao.jpg, path_gravel_normal.jpg.
+- Dirt Floor by eye-candy.xyz (https://polyhaven.com/a/dirt_floor):
+  packed_earth_color.jpg, packed_earth_height_rough_ao.jpg,
+  packed_earth_normal.jpg.
+- Wood Chip Path by Dimitrios Savva
+  (https://polyhaven.com/a/wood_chip_path): bark_mulch_color.jpg,
+  bark_mulch_height_rough_ao.jpg, bark_mulch_normal.jpg.
 
 Built-in part material textures
 -------------------------------

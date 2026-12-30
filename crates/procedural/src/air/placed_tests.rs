@@ -39,11 +39,75 @@ fn an_airliner_stands_on_its_wheels_at_its_position_its_nose_along_its_front() {
             Value::Vector3(Vector3::new(0.0, 90.0, 0.0)),
         )
         .unwrap();
-    let problems = Generators::default().update(&mut world, &assets);
+    // Kept to the end: it forgets the models it made when dropped.
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
     assert!(problems.is_empty(), "{problems:?}");
     let children = world.get(id).unwrap().children().to_vec();
-    assert_eq!(children.len(), 1, "one part");
-    let part = children[0];
+    let named = |name: &str| {
+        children
+            .iter()
+            .copied()
+            .filter(|&c| world.get(c).unwrap().name() == name)
+            .collect::<Vec<_>>()
+    };
+    // The airliner, and its seats: a part for each row's three either
+    // side of the aisle, copies of a model shared by the rows.
+    let airliner = named("Airliner");
+    assert_eq!(airliner.len(), 1, "one airliner part");
+    let seats = named("AirlinerSeats");
+    assert_eq!(seats.len(), 54, "27 rows, either side");
+    // The cockpit's furniture, a model of its own; it and the seats are
+    // drawn only near.
+    let cockpit = named("AirlinerCockpit");
+    assert_eq!(cockpit.len(), 1, "one cockpit part");
+    assert_eq!(children.len(), 56);
+    for &near in cockpit.iter().chain(&seats) {
+        let mesh = world
+            .get(near)
+            .unwrap()
+            .property("MeshId")
+            .and_then(Value::as_str)
+            .unwrap()
+            .to_owned();
+        let model = assets.model_blocking(&mesh).unwrap();
+        assert_eq!(
+            model.drawn_within,
+            super::placed::INSIDE_DRAWN_WITHIN,
+            "{mesh}"
+        );
+    }
+    let meshes: std::collections::BTreeSet<String> = seats
+        .iter()
+        .map(|&s| {
+            world
+                .get(s)
+                .unwrap()
+                .property("MeshId")
+                .and_then(Value::as_str)
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(
+        meshes.len(),
+        4,
+        "leaning and upright rows, left and right of the aisle"
+    );
+    let part = airliner[0];
+    // Each row stands on the cabin floor inside the body, which runs
+    // along X here.
+    let plane = vector(&world, part, "Position");
+    let floor = at.y + (super::cabin::FLOOR / 0.35) as f32;
+    for &row in &seats {
+        let p = vector(&world, row, "Position");
+        assert!(
+            (p.z - plane.z).abs() < (1.9 / 0.35) as f32
+                && (p.x - plane.x).abs() < (AIRLINER_LENGTH / 2.0 / 0.35) as f32,
+            "a row outside the body: {p:?}"
+        );
+        assert!(p.y > floor && p.y < floor + (1.2 / 0.35) as f32, "{p:?}");
+    }
     let middle = vector(&world, part, "Position");
     let size = vector(&world, part, "Size");
     // Its lowest point (its tyres, and the stairs' wheels) on its

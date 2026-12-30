@@ -99,6 +99,11 @@ pub enum Blocked {
     /// Past the edge of the ground: nothing under the point (no terrain
     /// or part), so the road would hang in the air there.
     NothingUnder,
+    /// A click nearer the last point than a leg can be (half the road's
+    /// width, `least` units): placing it would fold the road on itself.
+    /// Until 2026-12-30 such a click was dropped without a word, and from
+    /// far off two clicks along a road can land that close.
+    TooShort { least: f32 },
 }
 
 impl Blocked {
@@ -163,6 +168,10 @@ impl Blocked {
             Blocked::NothingUnder => {
                 axcenity_locale::tr("There's no ground under it").to_owned()
             }
+            Blocked::TooShort { least } => axcenity_locale::tr_args(
+                "It's too close to the last point: a leg needs at least {least}",
+                &[("least", &whole(f64::from(least)))],
+            ),
         }
     }
 }
@@ -386,6 +395,9 @@ pub enum RoadAction {
     Pick(Vec3),
     /// A click where the next point can't go: why, for the status line.
     Refused(Blocked),
+    /// Finished (Enter, or a double-click) with only one point placed:
+    /// no road yet, and the point stays for the next click.
+    OnePoint,
 }
 
 /// How the road is being drawn this frame: what its kind allows, the
@@ -410,6 +422,8 @@ pub struct RoadDrawing<'a> {
     /// there in place of "End".
     pub carry_on_ends: &'a [Vec3],
     pub carry_on_words: &'static str,
+    /// Railway is being laid: the words at the mouse say track, not road.
+    pub track: bool,
 }
 
 impl RoadDrawing<'_> {
@@ -425,7 +439,7 @@ impl RoadDrawing<'_> {
         if carries_on {
             self.carry_on_words
         } else {
-            kind.label()
+            kind.label(self.track)
         }
     }
 }
@@ -473,6 +487,12 @@ pub struct RoadToolInput {
     pub bend: Option<Vec3>,
     /// The mode the points so far were drawn in: changing it starts again.
     pub mode: DrawMode,
+    /// A track's end that drawing carries on from until the first click
+    /// (the Transit panel's Draw more track), and the way the track went
+    /// there. With the pointer behind it (a turn of more than a right
+    /// angle, which no track takes) the end is let go, so a click there
+    /// starts a new track beside it.
+    pub carry_on: Option<(Vec3, Vec3)>,
     /// Pressed and dragged up or down: the next point's height is being
     /// dragged, where it goes held still.
     lifting: Option<Lifting>,
@@ -492,6 +512,24 @@ impl RoadToolInput {
     /// Forgets the road being drawn.
     pub fn stop(&mut self) {
         *self = Self::default();
+    }
+
+    /// Until the first click, drawing starts at the end carried on from,
+    /// unless the pointer is behind it: then nowhere yet, so the click
+    /// starts a new track there.
+    pub fn follow_carry_on(&mut self) {
+        let Some((end, way)) = self.carry_on else {
+            return;
+        };
+        if self.points.len() > 1 || self.bend.is_some() {
+            self.carry_on = None;
+            return;
+        }
+        let behind = self.hover.is_some_and(|hover| {
+            let to = Vec3::new(hover.x - end.x, 0.0, hover.z - end.z);
+            to.length() > 0.5 && way.dot(to) < 0.0
+        });
+        self.points = if behind { Vec::new() } else { vec![end] };
     }
 
     /// Where the mouse puts the next point: on a road's end, point, middle
@@ -698,6 +736,7 @@ impl RoadToolInput {
             self.hover = Some(lift.foot + Vec3::Y * raise);
             self.snapped = None;
         }
+        self.follow_carry_on();
         let on_a_road = self.snapped.is_some_and(Snapped::joins);
         self.blocked = self.hover.and_then(|hover| {
             if nothing_under && !on_a_road && self.lifting.is_none() {
@@ -800,6 +839,7 @@ impl RoadToolInput {
         let had = self.points.len();
         if back && self.bend.take().is_none() {
             self.points.pop();
+            self.carry_on = None;
         }
         if let (Some(line), Some(&last)) = (typed, self.points.last()) {
             let toward = self
@@ -928,7 +968,18 @@ impl RoadToolInput {
                         // Refused, and the status line says why.
                         return Some(RoadAction::Refused(why));
                     }
+                    // Too near the last point to be a leg: said, not
+                    // dropped. A double-click's second click a little off
+                    // the point it placed finishes instead.
+                    if close && !again && !response.double_clicked() {
+                        return Some(RoadAction::Refused(Blocked::TooShort {
+                            least: drawing.limits.width * 0.5,
+                        }));
+                    }
                     if !again && !close {
+                        // The first point is placed: the end carried on
+                        // from (or not) is settled.
+                        self.carry_on = None;
                         match (self.mode, self.bend) {
                             (DrawMode::Curve, None) if !self.points.is_empty() => {
                                 self.bend = Some(at);
@@ -970,6 +1021,13 @@ impl RoadToolInput {
         }
         if finish && self.mode == DrawMode::Free {
             self.points.clear();
+        }
+        // Enter on one point made nothing and said nothing (2026-12-30).
+        if finish
+            && self.points.len() == 1
+            && matches!(self.mode, DrawMode::Line | DrawMode::Curve)
+        {
+            return Some(RoadAction::OnePoint);
         }
         None
     }
@@ -1135,7 +1193,11 @@ pub fn paint(
         let nothing_under = matches!(input.blocked, Some(Blocked::NothingUnder));
         let mut text = match input.snapped {
             Some(kind) if kind.joins() => drawing.snap_words(kind, input.hover).to_owned(),
-            Some(kind) => format!("{}\n{}", kind.label(), raise_text(f64::from(raise))),
+            Some(kind) => format!(
+                "{}\n{}",
+                kind.label(drawing.track),
+                raise_text(f64::from(raise))
+            ),
             None if nothing_under => Blocked::NothingUnder.text(),
             None => raise_text(f64::from(raise)),
         };
@@ -1622,6 +1684,7 @@ mod tests {
             lay_as_you_go: true,
             carry_on_ends: &[],
             carry_on_words: "",
+            track: false,
             raise: None,
         };
         let mut input = RoadToolInput::default();
@@ -1666,6 +1729,7 @@ mod tests {
             lay_as_you_go: true,
             carry_on_ends: &[],
             carry_on_words: "",
+            track: false,
             raise: Some(2.0),
         };
         let at = Vec3::new(0.5, 0.0, 0.5);
@@ -1886,6 +1950,14 @@ mod tests {
         assert_eq!(
             Blocked::NothingUnder.text(),
             "There's no ground under it"
+        );
+        let short = axcenity_editor_kit::lengths::showing(
+            axcenity_core::units::LengthUnit::Metres,
+            || Blocked::TooShort { least: 20.0 }.text(),
+        );
+        assert_eq!(
+            short,
+            "It's too close to the last point: a leg needs at least 7 m"
         );
     }
 

@@ -239,8 +239,14 @@ fn an_armed_piece_has_a_ghost_under_the_mouse_and_a_click_places_it_there() {
     app.place_armed_piece(&ctx);
     assert_eq!(fixtures(&app).len(), 1);
 
-    // , and . turn it a step at a time.
-    app.placing.as_mut().unwrap().turn += TURN_STEP;
+    // , and . turn it a step at a time, not the selection.
+    let selected = app.selection.clone();
+    crate::app::tests::press(&mut app, egui::Modifiers::NONE, egui::Key::Period);
+    assert_eq!(app.placing.as_ref().unwrap().turn, TURN_STEP);
+    crate::app::tests::press(&mut app, egui::Modifiers::NONE, egui::Key::Comma);
+    crate::app::tests::press(&mut app, egui::Modifiers::NONE, egui::Key::Period);
+    assert_eq!(app.placing.as_ref().unwrap().turn, TURN_STEP);
+    assert_eq!(app.selection, selected);
     point_at(&mut app, Vec3::new(30.0, 0.0, 20.0));
     app.update_place_ghost();
     let turned = app.placing.as_ref().unwrap().at.clone().unwrap();
