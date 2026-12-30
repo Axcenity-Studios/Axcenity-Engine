@@ -17,8 +17,8 @@
 //! The upper body takes it too: the chest tips forward a little as the
 //! hips go down past the clip's ([`TIP`], at most [`MOST_TIP`]), and the
 //! arms come down a little after the body ([`ARMS_LAG`]): they lift out
-//! from the sides as it drops and settle after ([`ARMS`], at most
-//! [`MOST_ARMS`]). Both turn on top of the pose, so the arms keep what
+//! from the sides as it drops and settle back after ([`ARMS`], at most
+//! [`MOST_ARMS`]), never in past where the clip has them. Both turn on top of the pose, so the arms keep what
 //! they do and a held item stays in the hand.
 //!
 //! [`crate::feet::plant`] runs it with `FootPlacement` on and moves the
@@ -225,7 +225,10 @@ impl Give {
                 Quat::from_axis_angle(in_file(left), tip),
             );
         }
-        let lift = (ARMS * (self.arms - self.moved) / leg).clamp(-MOST_ARMS, MOST_ARMS);
+        // Only ever out from where the clip has them: in past that, the
+        // hands would come against the thighs (on a broad body or in a
+        // thick coat sooner).
+        let lift = (ARMS * (self.arms - self.moved) / leg).clamp(0.0, MOST_ARMS);
         if lift.abs() > 1e-5 {
             for (arm, out) in upper.arms.iter().zip([1.0, -1.0]) {
                 if let Some(arm) = *arm {
