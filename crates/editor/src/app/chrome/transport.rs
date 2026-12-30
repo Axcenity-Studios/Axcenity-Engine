@@ -1,6 +1,6 @@
 //! The Transport mode's tabs (Paul 2026-12-29: "go to a tab and find the
 //! items pertaining to that transportation type"): Roads, Trains, Metro,
-//! Buses, Ferries and Vehicles, each one group of picture buttons with only
+//! Buses, Ferries, Planes and Vehicles, each one group of picture buttons with only
 //! that kind's tools. Drawing a road or railway goes through
 //! `toggle_road_tool` (the Roads panel's thread ends a road being laid
 //! there), lines through `insert_transit_line` (the Lines panel), and the
@@ -217,6 +217,22 @@ impl EditorApp {
                     .clicked()
                 {
                     clicks.ferry_route = true;
+                }
+            }
+            RibbonGroup::Planes => {
+                // Its name says it's parked, so nobody inserts one
+                // expecting to fly it.
+                let what = Insertable::Airliner;
+                let button =
+                    RibbonButton::new(crate::theme::insert_icon(what), tr("Parked airliner"))
+                        .picture(ribbon_pictures::draw_airliner);
+                if ui
+                    .add_enabled(can, button)
+                    .tip(insert_hint(what))
+                    .on_disabled_hover_text(not)
+                    .clicked()
+                {
+                    clicks.insert = Some(what);
                 }
             }
             RibbonGroup::Vehicles => {

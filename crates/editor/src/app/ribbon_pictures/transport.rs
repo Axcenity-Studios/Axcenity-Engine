@@ -443,3 +443,116 @@ pub(crate) fn draw_metro_station(painter: &Painter, rect: Rect) {
     scene.line(arc, Stroke::new(2.6, DARK));
     scene.paint(painter, rect);
 }
+
+/// Parked airliner: a twin jet on the apron, side on, its swept wings,
+/// fin and engines, a row of windows and a set of stairs at its door.
+pub(crate) fn draw_airliner(painter: &Painter, rect: Rect) {
+    let look = look(painter);
+    let mut scene = scene();
+    let apron = crate::theme::mix(BODY, Color32::BLACK, 0.45);
+    scene.face(
+        vec![
+            p(-2.5, 0.0, -1.5),
+            p(2.5, 0.0, -1.5),
+            p(2.5, 0.0, 1.5),
+            p(-2.5, 0.0, 1.5),
+        ],
+        p(0.0, -1.0, 0.0),
+        apron,
+    );
+    // The far wing, swept back (towards -x) from the body.
+    let wing = |scene: &mut Scene, side: f32| {
+        scene.face(
+            vec![
+                p(0.5, 0.42, side * 0.3),
+                p(-0.3, 0.42, side * 0.3),
+                p(-1.0, 0.5, side * 1.45),
+                p(-0.6, 0.5, side * 1.45),
+            ],
+            p(0.0, -1.0, side * 0.5),
+            BODY,
+        );
+    };
+    scene.layer = 0.5;
+    wing(&mut scene, -1.0);
+    scene.layer = 1.0;
+    // The body, its nose (+x) tapering and its tail rising.
+    scene.cuboid(p(-1.7, 0.35, -0.3), p(1.6, 0.95, 0.3), BODY);
+    scene.face(
+        vec![p(1.6, 0.35, 0.3), p(2.2, 0.5, 0.0), p(1.6, 0.95, 0.3)],
+        p(1.6, 0.65, 0.0),
+        BODY,
+    );
+    scene.face(
+        vec![p(1.6, 0.95, 0.3), p(2.2, 0.5, 0.0), p(1.6, 0.95, -0.3)],
+        p(1.6, 0.65, 0.0),
+        BODY,
+    );
+    scene.face(
+        vec![p(-1.7, 0.6, 0.3), p(-2.3, 0.9, 0.0), p(-1.7, 0.95, 0.3)],
+        p(-1.7, 0.75, 0.0),
+        BODY,
+    );
+    scene.layer = 1.5;
+    // The windscreen and a row of windows along its near side.
+    scene.face(
+        vec![
+            p(1.7, 0.75, 0.24),
+            p(1.95, 0.66, 0.14),
+            p(1.95, 0.72, 0.12),
+            p(1.7, 0.84, 0.22),
+        ],
+        p(1.6, 0.65, 0.0),
+        DARK,
+    );
+    scene.face(
+        vec![
+            p(-1.4, 0.72, 0.31),
+            p(1.3, 0.72, 0.31),
+            p(1.3, 0.8, 0.31),
+            p(-1.4, 0.8, 0.31),
+        ],
+        p(0.0, 0.65, 0.0),
+        GLASS,
+    );
+    // The fin.
+    scene.layer = 2.0;
+    scene.face(
+        vec![
+            p(-1.5, 0.95, 0.0),
+            p(-2.3, 0.95, 0.0),
+            p(-2.5, 1.9, 0.0),
+            p(-2.15, 1.9, 0.0),
+        ],
+        p(-1.9, 1.3, -1.0),
+        BODY,
+    );
+    // The near wing and its engine under it.
+    scene.layer = 2.5;
+    wing(&mut scene, 1.0);
+    scene.layer = 3.0;
+    scene.cuboid(p(0.05, 0.2, 0.62), p(0.75, 0.42, 0.86), STEEL);
+    // The stairs at the front door, in the accent.
+    scene.layer = 3.5;
+    scene.face(
+        vec![
+            p(1.05, 0.0, 0.35),
+            p(1.35, 0.0, 0.35),
+            p(1.35, 0.42, 0.35),
+            p(1.05, 0.42, 0.35),
+        ],
+        p(1.2, 0.2, 0.0),
+        look.accent,
+    );
+    scene.face(
+        vec![
+            p(1.05, 0.42, 0.35),
+            p(1.35, 0.42, 0.35),
+            p(1.35, 0.0, 1.0),
+            p(1.05, 0.0, 1.0),
+        ],
+        p(1.2, -1.0, 0.3),
+        look.accent,
+    );
+    scene.paint(painter, rect);
+}

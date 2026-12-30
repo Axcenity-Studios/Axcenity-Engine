@@ -93,8 +93,29 @@ pub(crate) fn controller_of_player(world: &World, player: InstanceId) -> Option<
     })
 }
 
+/// Whether the character `controller` drives fights for the computer (a
+/// Fighter in it `ControlledBy` "Computer"): an enemy, never the player's.
+pub(crate) fn computer_driven(world: &World, controller: InstanceId) -> bool {
+    let Some(holder) = world.get(controller).and_then(|c| c.parent()) else {
+        return false;
+    };
+    world.get(holder).is_some_and(|holder| {
+        holder.children().iter().any(|&child| {
+            world.get(child).is_some_and(|child| {
+                child.class() == ClassName::Fighter
+                    && matches!(
+                        child.property("ControlledBy"),
+                        Some(Value::EnumItem(item)) if item.item == "Computer"
+                    )
+            })
+        })
+    })
+}
+
 /// The controller of the first Player's `Character` (Phase 47), or else
-/// the first controller in the Workspace whose parent is a character.
+/// the first controller in the Workspace whose parent is a character and
+/// that isn't the computer's ([`computer_driven`]): an enemy placed before
+/// Play doesn't become the player's.
 pub(crate) fn active_id(world: &World) -> Option<InstanceId> {
     let drivers: Vec<InstanceId> = controllers(world)
         .into_iter()
@@ -117,7 +138,10 @@ pub(crate) fn active_id(world: &World) -> Option<InstanceId> {
             return driver;
         }
     }
-    drivers.first().copied()
+    drivers
+        .iter()
+        .copied()
+        .find(|&id| !computer_driven(world, id))
 }
 
 /// The Part and MeshPart descendants of the controller's parent, plus the

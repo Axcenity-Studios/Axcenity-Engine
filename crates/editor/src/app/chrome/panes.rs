@@ -1473,6 +1473,10 @@ impl EditorApp {
             }
             self.road_lines.refresh(&self.world, self.laying_road);
         }
+        if let Some(preset) = self.road_tool {
+            self.road_lines
+                .refresh_carry_on(&self.world, preset, self.laying_road);
+        }
         self.refresh_utility_line();
         self.follow_transit_steps();
         self.refresh_transit_view();
@@ -1490,6 +1494,10 @@ impl EditorApp {
         } else {
             self.junction_corner_handles()
         };
+        // Placing something inside: the building under the pointer cut
+        // open to its storey (`app/inside_cutaway.rs`).
+        self.inside_cutaway_keys(&ctx);
+        self.update_inside_cutaway();
         // What a Floor Plan tool's click would add, see-through.
         self.update_plan_ghost();
         // What a Scatter Single click would place, or Fill's outline.
@@ -1599,7 +1607,12 @@ impl EditorApp {
         };
         let spline_editing = self.spline_editing();
         self.viewport.spline_segments = self.live_segments(spline_editing);
-        let floor_plan = self.floor_plan_editing();
+        // A ceiling light or wall fixture goes in the storey a house is
+        // opened to (`app/inside_cutaway.rs`), else the plan selected.
+        let floor_plan = self
+            .inside_level()
+            .filter(|_| self.plan_tool_places_inside() && !self.playing())
+            .or(self.floor_plan_editing());
         let sketch = self.sketch_editing();
         let others = self.team_selections();
         let has_sequence = sequence.is_some();

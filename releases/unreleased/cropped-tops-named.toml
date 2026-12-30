@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "assets"
+title = "Crop tops are named as crop tops"
+details = "The camisole and the halter turtleneck are cut short and leave the midriff bare over any trousers. They are now called Cropped camisole and Cropped halter turtleneck in Character Studio, so it is clear what they look like before you pick them."
+features = []
+fixes = []
+introduces_issues = []
+prs = [2000]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

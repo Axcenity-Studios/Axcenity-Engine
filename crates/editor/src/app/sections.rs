@@ -96,6 +96,22 @@ impl EditorApp {
         if self.section.is_none() {
             return;
         }
+        // A house opened for placing inside: which floor, not the cut.
+        if self.inside_cut.is_some() {
+            let menu = super::tool_panel::ToolMenu {
+                pane: Pane::Section,
+                width: 220.0,
+                start: super::tool_panel::Start::BottomLeft,
+            };
+            self.tool_menu(
+                ctx,
+                viewport,
+                menu,
+                |_, ui| super::tool_panel::heading(ui, icons::STAIRS, tr("Floor")),
+                |app, ui| app.inside_floor_rows(ui),
+            );
+            return;
+        }
         let menu = super::tool_panel::ToolMenu {
             pane: Pane::Section,
             width: 360.0,

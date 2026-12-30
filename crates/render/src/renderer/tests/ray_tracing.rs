@@ -2003,6 +2003,61 @@ mod global_illumination {
         );
     }
 
+    /// Rays walking each BVH node's nearer child first (2026-12-29) find
+    /// what they found walking them in their stored order: the probes of a
+    /// yard full of blocks, so the BVH has many levels, hold the same light
+    /// after the same frames either way.
+    #[test]
+    fn traced_in_software_walking_the_nearer_box_first_finds_the_same_light() {
+        let Some((device, queue)) = test_device() else {
+            return skipped();
+        };
+        let mut list = yard(SUN_ON_WALL);
+        for index in 0..48 {
+            let (x, z) = (
+                (index % 8) as f32 * 2.4 - 8.4,
+                (index / 8) as f32 * 2.4 - 6.0,
+            );
+            let height = 0.5 + (index % 5) as f32 * 0.6;
+            list.items.push(block(
+                Vec3::new(x, height / 2.0, z),
+                Vec3::new(1.0, height, 1.0),
+                [0.2 + 0.1 * (index % 4) as f32, 0.4, 0.3],
+            ));
+        }
+        let world = with_volume(&list, vec![[[0.0; 3]; 4]; PROBES as usize]);
+        let held = |stored: bool| {
+            let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+            renderer.set_graphics(&traced(RayTracedGlobalIllumination::Medium));
+            renderer.render(&world).unwrap();
+            renderer
+                .scene
+                .soft_scene
+                .as_mut()
+                .expect("a software scene")
+                .stored_order = stored;
+            for _ in 0..47 {
+                renderer.render(&world).unwrap();
+            }
+            assert!(renderer.stats().gi.items >= 49, "{:?}", renderer.stats().gi);
+            probes_held(&renderer)
+        };
+        let (nearer, stored) = (held(false), held(true));
+        assert_eq!(nearer.len(), stored.len());
+        let most = nearer
+            .iter()
+            .zip(&stored)
+            .flat_map(|(a, b)| a.iter().zip(b).flat_map(|(a, b)| a.iter().zip(b)))
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        assert!(most < 1e-3, "the probes differ by up to {most}");
+        let brightest = nearer
+            .iter()
+            .map(|probe| probe[0][0])
+            .fold(0.0f32, f32::max);
+        assert!(brightest > 0.02, "lit at all: {brightest}");
+    }
+
     #[test]
     fn traced_in_software_a_mesh_is_traced_with_its_simplest_copy() {
         let Some((device, queue)) = test_device() else {
@@ -3229,6 +3284,8 @@ mod build_steps {
             flutter: 0.0,
         });
         list.wind = Vec3::new(30.0, 0.0, 0.0);
+        // Soft, so ray traced shadows smooth what they trace.
+        list.shadows.softness = 0.5;
         let frames = |split: bool| {
             let mut renderer = TextureRenderer::new(&device, &queue, 48, 48);
             renderer.set_graphics(&settings);
@@ -3281,5 +3338,24 @@ mod build_steps {
             steps.iter().sum::<Duration>() <= pass,
             "{steps:?} in {pass:?}"
         );
+
+        // Ray traced shadows' steps: soft shadows at half resolution (the
+        // default) are traced, filled and smoothed; no fog is drawn, so
+        // there's no air to trace.
+        assert_eq!(
+            whole_stats.ray_shadow_step_times,
+            [None; crate::RayShadowStep::COUNT]
+        );
+        let [rays, air, filling, smoothing] = stats.ray_shadow_step_times;
+        assert!(
+            rays.is_some() && air.is_none() && filling.is_some() && smoothing.is_some(),
+            "{:?}",
+            stats.ray_shadow_step_times
+        );
+        let pass = stats
+            .pass_time(FramePass::RayTracedShadows)
+            .expect("the pass is timed");
+        let steps: Duration = stats.ray_shadow_step_times.iter().flatten().sum();
+        assert!(steps <= pass, "{steps:?} in {pass:?}");
     }
 }

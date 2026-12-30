@@ -1060,7 +1060,9 @@ impl EditorApp {
     /// The ribbon's Plugins group: each running plugin's toolbars.
     pub(in crate::app) fn plugin_ribbon_groups(&mut self, ui: &mut egui::Ui) {
         let playing = self.playing();
-        ribbon::group(ui, tr("Plugins"), |ui| {
+        // Its caption isn't "Plugins", the button's name (coordinator
+        // 2026-12-29: a caption repeating a button reads as one).
+        ribbon::group(ui, tr("Add-ons"), |ui| {
             let button = RibbonButton::new(icons::PUZZLE_PIECE, tr("Plugins"))
                 .selected(self.layout.is_open(Pane::Plugins));
             if ui
