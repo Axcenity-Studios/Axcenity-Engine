@@ -31,8 +31,10 @@ use crate::widgets::Tip;
 /// How far beside its stretch's middle a plain Spline's bar sits, in
 /// points (a road's sits on its sidewalk instead).
 const BESIDE: f32 = 22.0;
-/// How wide and tall each button is, in points.
-pub(super) const SIZE: f32 = 22.0;
+/// How wide and tall each button is, in points, at any distance: no
+/// smaller than the 24 points a pointer target needs to be easy to hit
+/// (WCAG 2.2, target size).
+pub(super) const SIZE: f32 = 24.0;
 /// The bar's three buttons, side by side.
 const BAR: egui::Vec2 = egui::vec2(SIZE * 3.0 + 8.0, SIZE + 4.0);
 /// The shortest stretch on the screen, in points, that gets the whole bar,

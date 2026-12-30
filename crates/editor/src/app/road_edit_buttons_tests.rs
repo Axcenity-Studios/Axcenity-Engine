@@ -526,6 +526,54 @@ fn a_road_is_edited_by_its_points_the_buttons_along_it_and_move_resize_and_turn(
     handles_on_the_road(&mut drive, path, spline, &points);
     with_tool(&mut drive, &[path], Tool::Select, egui::Key::Num1);
     a_fresh_point_goes_where_it_is_pulled(&mut drive);
+    the_buttons_say_what_they_do_and_stay_big_from_afar(&mut drive);
+}
+
+/// The coordinator (2026-12-29): each button names what it does under the
+/// mouse, and stays big enough to hit with the camera far away.
+fn the_buttons_say_what_they_do_and_stay_big_from_afar(drive: &mut Drive) {
+    drive.idle(3);
+    let plus = bar_button(drive, 0, crate::theme::icons::PLUS_CIRCLE);
+    drive.frame(vec![egui::Event::PointerMoved(plus)]);
+    drive.idle(3);
+    assert!(
+        drive
+            .recorder
+            .texts()
+            .iter()
+            .any(|drawn| drawn.text.contains("Add a point here")),
+        "the plus names itself under the mouse: {:?}",
+        drive
+            .recorder
+            .texts()
+            .iter()
+            .map(|drawn| drawn.text.as_str())
+            .collect::<Vec<_>>()
+    );
+    drive.frame(vec![egui::Event::PointerMoved(egui::pos2(5.0, 5.0))]);
+    let sizes = |drive: &Drive| -> Vec<egui::Vec2> {
+        drive
+            .app
+            .borrow()
+            .viewport
+            .stretch_button_rects
+            .iter()
+            .map(|(_, _, rect)| rect.size())
+            .collect()
+    };
+    let near = sizes(drive);
+    {
+        let mut app = drive.app.borrow_mut();
+        let target = Vec3::new(0.0, 0.0, -70.0);
+        app.viewport
+            .look_at(target + Vec3::new(0.0, 420.0, 260.0), target);
+    }
+    drive.idle(3);
+    let far = sizes(drive);
+    assert!(!far.is_empty(), "the buttons still show from afar");
+    for size in near.iter().chain(&far) {
+        assert!(size.x >= 24.0 && size.y >= 24.0, "{size:?}");
+    }
 }
 
 /// The coordinator's check (2026-12-29): on an ordinary 100 m street, a
