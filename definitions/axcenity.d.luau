@@ -3079,6 +3079,8 @@ declare extern type MeshPart extends Instance with
 	Transparency: number
 	--- How much farther it keeps its model's finer levels of detail: 1 as measured, 2 keeps each level twice as far (a held weapon at full detail in third person), 0.5 drops to simpler ones at half the distance. Levels are picked by how big the part is on screen; this counts it that many times bigger. Only drawing changes.
 	DetailScale: number
+	--- How far from the camera, in units, it's still drawn, fading out over the last tenth; 0 (the default) draws it at any distance. For small things there are many of, such as grass tufts, so far ones cost nothing. Only drawing changes: past it the part still collides.
+	DrawDistance: number
 	--- If false, other parts pass through it. It still fires Touched.
 	CanCollide: boolean
 	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
