@@ -21,6 +21,10 @@ use axcenity_render::glam::{Vec2, Vec3};
 /// The kind of track step 1 draws: two tracks, so trains can pass.
 pub(in crate::app) const TRACK_KIND: PathPreset = PathPreset::DoubleTrack;
 
+/// Seconds after "Play to watch it run" that a train comes into the
+/// first stop.
+pub(in crate::app) const WATCH_ARRIVES: f64 = 5.0;
+
 /// The kind of road step 1 draws for a bus line: a town street, with
 /// pavements for its stops.
 pub(in crate::app) const ROAD_KIND: PathPreset = PathPreset::Street;
@@ -490,6 +494,73 @@ impl EditorApp {
         }
     }
 
+    /// Step 3's Play: first the Scene view's camera goes low beside the
+    /// line's first stop, on its platform, looking along the way the train
+    /// leaves, so the person sees it go (from above and far away they
+    /// didn't, 2026-12-29 walk). It's the ordinary camera: any camera key
+    /// moves it, and a game whose character holds the camera keeps its own.
+    pub(in crate::app) fn play_to_watch(&mut self) {
+        if let Some((eye, target)) = self.watch_spot() {
+            self.viewport.look_at(eye, target);
+        }
+        self.play();
+        // Nobody waits for the timetable: once the game runs (starting
+        // it can take seconds), its shared clock is moved so a train
+        // comes in soon (`follow_transit_steps`). Stop, and any other
+        // Play, put it back.
+        self.transit.watching = self.playing();
+    }
+
+    /// Seconds to move the shared clock by so the edited line's next
+    /// train comes into its first stop [`WATCH_ARRIVES`] seconds from
+    /// `now`.
+    pub(in crate::app) fn watch_shift(&mut self, now: f64) -> Option<f64> {
+        let settings = LineSettings::of(&self.world, self.edited_line()?)?;
+        let (_, found) = self.edited_route()?;
+        let route = found.route.as_ref()?;
+        let table = transit::timetable::LineTimetable::new(route, &settings)?;
+        let (leg, stop) = coming_in(route)?;
+        table.shift_to_arrive(leg, stop, now, WATCH_ARRIVES)
+    }
+
+    /// Where step 3's Play puts the camera, and what it looks at.
+    pub(in crate::app) fn watch_spot(&mut self) -> Option<(Vec3, Vec3)> {
+        let u = |metres: f64| metres / METRES;
+        let (_, found) = self.edited_route()?;
+        let leg = found.route.as_ref()?.legs.first()?.clone();
+        let stop = leg.stops.first()?.clone();
+        let on = found.stops.get(stop.stop).and_then(|s| s.on);
+        let end = *leg.alongs.last()?;
+        let at = transit::route::point_at(&leg.line, &leg.alongs, stop.along);
+        let ahead =
+            transit::route::point_at(&leg.line, &leg.alongs, (stop.along + u(5.0)).min(end));
+        let way = axcenity_render::glam::DVec3::new(ahead.x - at.x, 0.0, ahead.z - at.z)
+            .try_normalize()?;
+        let right = axcenity_render::glam::DVec3::new(-way.z, 0.0, way.x);
+        // On the platform's side (the doors that open there), a person's
+        // eye height over it, a little behind the train's middle. With
+        // platforms both sides, the one beside the train's own track: on
+        // its side away from the railway's middle.
+        let centre = on.and_then(|on| {
+            let rails = transit::railways(&self.world);
+            let (_, piece, _) = rails.get(on.railway)?;
+            let alongs = transit::route::alongs_of(&piece.line);
+            Some(transit::route::point_at(&piece.line, &alongs, on.along))
+        });
+        let outward = centre.map_or(0.0, |c| (at - c).dot(right));
+        let side = if stop.left_doors != stop.right_doors {
+            if stop.left_doors { -1.0 } else { 1.0 }
+        } else if outward.abs() > u(0.5) {
+            outward.signum()
+        } else {
+            1.0
+        };
+        let up = axcenity_render::glam::DVec3::Y;
+        let eye = at + right * side * u(4.5) + up * u(2.7) - way * u(20.0);
+        let target = at + way * u(40.0) + up * u(1.5);
+        Some((eye.as_vec3(), target.as_vec3()))
+    }
+
     /// Each frame: when drawing the track ends with a railway made, step 2
     /// starts by itself; Play once seen offers riding next.
     pub(in crate::app) fn follow_transit_steps(&mut self) {
@@ -497,8 +568,14 @@ impl EditorApp {
             if self.edited_line().is_some() {
                 self.transit.played = true;
             }
+            if std::mem::take(&mut self.transit.watching)
+                && let Some(shift) = self.watch_shift(axcenity_procedural::signal_clock())
+            {
+                axcenity_procedural::shift_signal_clock(shift);
+            }
             return;
         }
+        self.transit.watching = false;
         if self.transit.drawing_track && self.road_tool.is_none() {
             self.transit.drawing_track = false;
             let bus = self.edited_line_is_bus();
@@ -923,7 +1000,7 @@ impl EditorApp {
             }
         });
         if play {
-            self.play();
+            self.play_to_watch();
         }
     }
 
@@ -1017,6 +1094,20 @@ pub(in crate::app) fn service_words(settings: &LineSettings) -> String {
             "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and turning back at the ends.",
             &fill,
         )
+    }
+}
+
+/// Where in its round a line's train comes running into its first stop:
+/// a turn-back line's at the end of its last leg (it waits there, then
+/// leaves as the first leg's start), a loop's at its first leg's start.
+pub(in crate::app) fn coming_in(route: &transit::route::Route) -> Option<(usize, usize)> {
+    let first = route.legs.first()?.stops.first()?.stop;
+    let last = route.legs.len() - 1;
+    match route.legs[last].stops.last() {
+        Some(end) if !route.looped && last > 0 && end.stop == first => {
+            Some((last, route.legs[last].stops.len() - 1))
+        }
+        _ => Some((0, 0)),
     }
 }
 

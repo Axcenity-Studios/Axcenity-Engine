@@ -8,8 +8,14 @@ nose, end pieces out to the hinges and arms back over the ears with a
 slightly thicker tip, each a tube round a smooth path. It sits where
 MakeHuman's round pair (`roundglasses_leopard`, by Margaret Toigo, CC0)
 sits on the head, and follows the body and face sliders as that pair does:
-each corner takes the shapes, joints and weights of the nearest corner of
-that pair (glasses are stiff, and that pair is the same shape).
+each corner takes the joints and weights of the nearest corner of that
+pair (glasses are stiff, and that pair is the same shape), and its shapes
+too, then averaged with the wire's corners round it (`EVEN`): neighbouring
+corners of the thin wire take theirs from different corners of the thick
+leopard frame, inside and outside its rims, and without the average the
+shapes rippled by up to a millimetre from corner to corner, as thick as the
+wire, so the rims and arms zigzagged on the feminine frame (the avatar
+maker's sheets, 2026-12-29).
 
     python -I round_glasses.py [<wardrobe folder>]
 
@@ -58,6 +64,10 @@ ARM_PATH = [
     (0.0753, 1.6450, 0.0430), (0.0757, 1.6390, 0.0350), (0.0756, 1.6310, 0.0300),
 ]
 TIP_FROM = 6  # the arm's points from here on are its tip
+#: The shapes' moves are averaged over the wire's corners round each, with
+#: this falloff (metres, Gaussian), out to three times it: wide enough to
+#: span the leopard rim's thickness, small beside the arm's bend over the ear.
+EVEN = 0.002
 #: Polished steel, a little warm, as sRGB.
 COLOUR = (150, 146, 138)
 ROUGHNESS = 0.3
@@ -190,6 +200,16 @@ def thumbnail(corners, triangles, size=256):
     return picture
 
 
+def evening(corners, falloff=EVEN):
+    """The weights that average a move over the corners round each (Gaussian
+    `falloff`, out to three times it): `evening(c) @ delta`. A move the
+    whole pair shares, or a slow bend along an arm, stays as it was."""
+    gap = np.sqrt(((corners[:, None, :] - corners[None]) ** 2).sum(axis=2))
+    weight = np.exp(-((gap / falloff) ** 2))
+    weight[gap > 3 * falloff] = 0.0
+    return weight / weight.sum(axis=1, keepdims=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("folder", nargs="?", default=os.path.join(HERE, "wardrobe"))
@@ -213,8 +233,9 @@ def main():
         kind = values.dtype
         new[key] = writer.dense(values[near], kind, normalized=accessor.get("normalized", False))
     targets = []
+    even = evening(corners)
     for target in primitive["targets"]:
-        delta = read(model, target["POSITION"]).astype(np.float64)[near]
+        delta = even @ read(model, target["POSITION"]).astype(np.float64)[near]
         targets.append({"POSITION": writer.dense(delta, np.float32, bounds=True)})
     primitive["attributes"] = new
     primitive["targets"] = targets

@@ -130,9 +130,9 @@ fn pane(a: [f64; 3], b: [f64; 3], glass: &mut Body, frames: &mut Body) {
 }
 
 /// The lit map case at the shelter's -X end, its two faces outward and
-/// in: a steel cabinet with a glowing poster each side, a route map and
-/// a timetable printed on it.
-fn map_case(x: f64, parts: &mut Vec<Part>) {
+/// in: a steel cabinet with a glowing poster each side, `band` on its
+/// head, a route map and a timetable printed on it.
+fn map_case(x: f64, band: &str, parts: &mut Vec<Part>) {
     let (w, low, high, thick) = (1.25, 0.12, 2.08, 0.14);
     let z0 = DEPTH / 2.0 - POST / 2.0 - w;
     let z1 = DEPTH / 2.0 - POST / 2.0;
@@ -171,7 +171,7 @@ fn map_case(x: f64, parts: &mut Vec<Part>) {
                 false,
             ),
         );
-        // A transit-blue band across the head with the stop's name.
+        // A transit-blue band across the head with what stops here.
         shapes::add(
             &mut header,
             mbox([face, py1 - 0.22, pz0], [layer(1.0), py1, pz1], 0.0, false),
@@ -227,13 +227,13 @@ fn map_case(x: f64, parts: &mut Vec<Part>) {
         }
         // The name on the band, reading left to right from outside.
         let height = 0.12;
-        let length = text_length("BUS STOP") * height;
+        let length = text_length(band) * height;
         let right = DVec3::Z * -side;
         let start = (pz0 + pz1) / 2.0 + side * length / 2.0;
         shapes::add(
             &mut names,
             letters(
-                "BUS STOP",
+                band,
                 m(height),
                 DVec3::new(layer(1.0), py1 - 0.17, start) / 0.35,
                 right,
@@ -372,6 +372,16 @@ fn bench(z_back: f64, parts: &mut Vec<Part>) {
 /// a lit map case at the -X end, an arched glass roof on four ribs, and
 /// a bench inside.
 pub fn bus_shelter() -> Fixture {
+    shelter("BUS STOP")
+}
+
+/// The same shelter on a station's platform, its posters headed TRAINS.
+pub fn platform_shelter() -> Fixture {
+    shelter("TRAINS")
+}
+
+/// A shelter whose map case's posters are headed `band`.
+fn shelter(band: &str) -> Fixture {
     let mut parts = Vec::new();
     let mut frames = Body::default();
     let mut bolts = Body::default();
@@ -509,7 +519,7 @@ pub fn bus_shelter() -> Fixture {
         &mut parts,
         Part::new("ShelterGlass", glass, Material::Glass, GLASS).colliding(),
     );
-    map_case(-end, &mut parts);
+    map_case(-end, band, &mut parts);
     bench(back - 0.06, &mut parts);
     Fixture {
         parts,

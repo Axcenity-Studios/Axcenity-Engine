@@ -81,7 +81,7 @@ from refine import Writer, armature, read  # noqa: E402
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
 MARK = "axcenity_face_shapes"
-VERSION = 13
+VERSION = 15
 BODY = "Body"
 #: The face parts that carry the face's shapes (the teeth and the tongue
 #: ride the head and jaw bones).
@@ -419,9 +419,27 @@ JAW_DEPTH, JAW_FADE = 0.02, 0.01
 #: which squared off the top corners of the mouths that open round
 #: (Yawning, Screaming, Surprised, Shocked, Panting); a first version of
 #: this one took the jaw's drop off the lower lip's sides, which made it a
-#: V with straight sides.
+#: V with straight sides. Version 14 lifts the lower lip's edge more and
+#: further in (5 mm, from 5 mm, fading over 14 mm; it was 2 mm from 4 mm
+#: over 11 mm): in the engine's pictures the lower row's side teeth stood
+#: up in Laughing's and Excited's corners, where the photographs show the
+#: lower lip over them (the coordinator, 2026-12-29). Lifted more (6.5 to
+#: 8 mm) the lower lip turned into a V. Version 15 takes that lift back
+#: (it was the V: the lower lip rose in a straight line from its middle to
+#: the corners, 11, 41, 56, 71 and 87 % of the corner's rise at 25, 50, 62,
+#: 75 and 88 % of the way out) and lowers the lower lip's edge instead
+#: round `LEVEL_AT` of the way out (`LEVEL_DROP`, as wide as `LEVEL_WIDE`,
+#: none at the corner), the middle raised `LEVEL_MID`, over the lip and the
+#: skin `LEVEL_DEPTH` below the corner, fading over `LEVEL_FADE`: 1, 18,
+#: 31, 50 and 73 %, a wide U like the photograph's 4, 16, 30, 45 and 70
+#: (traced by hand). The side teeth that stood up in the corners are hidden
+#: by the open smiles' presets opening the jaw less and lowering the lower
+#: lip instead, as the photographs do (their lower teeth sit just under
+#: the upper ones); the coordinator, 2026-12-29.
 DROP, DROP_AT, DROP_REACH, DROP_CORNER, DROP_OUTSIDE = 0.003, 0.5, 0.012, 0.008, 0.012
 LIFT, LIFT_IN, LIFT_FROM, LIFT_REACH = 0.002, 0.004, 0.004, 0.011
+LEVEL_DROP, LEVEL_AT, LEVEL_WIDE, LEVEL_MID = 0.0025, 0.6, 0.25, 0.001
+LEVEL_DEPTH, LEVEL_FADE = 0.012, 0.008
 #: The whole upper lip and the skin over it to the nose lifted with the
 #: smile (Paul's Happy: the upper lip's top 3.4 mm up, measured on his
 #: sheet against his neutral), and how high above the corners it fades out.
@@ -995,9 +1013,29 @@ def sealed(body, moves, corner, held, reach):
 
 def smile_corner(body, corner):
     """`Smile_Corner_Left`: the upper lip's edge brought down to meet the
-    lower lip at the left corner (`corner_dropped`)."""
+    lower lip at the left corner (`corner_dropped`), and the lower lip's
+    edge made a wide U on that side (`lower_level`)."""
     left = smooth(0.5 + np.sign(corner[0]) * body.rest[:, 0] / 0.004)
-    return corner_dropped(body, corner) * left[:, None]
+    return (corner_dropped(body, corner) + lower_level(body, corner)) * left[:, None]
+
+
+def lower_level(body, corner):
+    """The lower lip's edge lowered round `LEVEL_AT` of the way out to the
+    corner and its middle raised `LEVEL_MID` (each side's shape carries the
+    middle's rise on its own side, so the two add to all of it there), so
+    it is level under the front teeth and curves up only toward the
+    corner: a U, not a V."""
+    rest = body.rest
+    share = np.clip(np.sign(corner[0]) * rest[:, 0] / abs(corner[0]), -0.2, 1.5)
+    lower = smooth((body.jaw - 0.2) / 0.3)
+    lower *= smooth(((corner[1] + 0.002) - rest[:, 1]) / 0.003)
+    lower *= 1.0 - smooth(((corner[1] - LEVEL_DEPTH) - rest[:, 1]) / LEVEL_FADE)
+    lower *= smooth((rest[:, 2] - (corner[2] - 0.012)) / 0.004)
+    drop = LEVEL_DROP * np.exp(-(((share - LEVEL_AT) / LEVEL_WIDE) ** 2)) * (1.0 - smooth((share - 0.92) / 0.08))
+    rise = LEVEL_MID * (1.0 - smooth(np.abs(share) / 0.4))
+    moves = np.zeros_like(rest)
+    moves[:, 1] = (rise - drop) * lower
+    return moves
 
 
 def corner_dropped(body, corner):

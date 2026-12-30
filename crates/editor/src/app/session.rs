@@ -556,6 +556,8 @@ impl EditorApp {
             self.stop_plugin(index);
         }
         self.world = world;
+        // A house opened for placing inside was the old world's.
+        self.close_inside_cut();
         // A Physics Drop's parts were the old world's.
         self.forget_physics_drop();
         // What edit mode applied and posed belongs to the old world (and,
@@ -656,8 +658,14 @@ impl EditorApp {
         if self.playing() || self.viewport.is_dragging() || self.project.is_none() {
             return;
         }
+        // Games run on the shared clock as it is; only "Play to watch it
+        // run" moves it, after this (`transit_steps.rs`).
+        axcenity_procedural::shift_signal_clock(0.0);
         // The game starts from the world as it was before the drop.
         self.discard_physics_drop();
+        self.cancel_fill_preview();
+        // And with a house opened for placing inside closed again.
+        self.close_inside_cut();
         // Play ▸ VR Headset: the headset is looked for first, and Play
         // starts in it when it answers (`headset_play.rs`). Run has no
         // player to wear one.
@@ -1076,6 +1084,8 @@ impl EditorApp {
     }
     pub(super) fn stop(&mut self) {
         self.tabs.paused = None;
+        // Edit mode's trains and boards keep the shared clock as it is.
+        axcenity_procedural::shift_signal_clock(0.0);
         // The built-in game menu's stylesheet was the game's only.
         if let Some(project) = &mut self.project {
             project

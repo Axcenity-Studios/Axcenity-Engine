@@ -354,6 +354,7 @@ impl ScenePipeline {
             cut_out_cascades: lighting::cut_out_cascades(),
             cascades_drawn: [None; SHADOW_CASCADES],
             casters_planned: 0,
+            far_cascades: FarCascadeCost::default(),
             eye: EyeTurn::Whole,
             eye_lamps: Vec::new(),
             eye_exposure: 1.0,
@@ -2859,6 +2860,7 @@ impl ScenePipeline {
                 (rays, prepass),
                 (&self.light_buffer, &self.tile_buffer),
                 uniform,
+                timer.filter(|timer| timer.splits_ray_steps()),
             );
             true
         } else {
@@ -3375,6 +3377,9 @@ impl ScenePipeline {
         counts.shadow_casters_drawn = shadow_casters_drawn;
         counts.cascade_casters = cascade_counts.map(|(casters, _, _)| casters);
         counts.cascade_triangles = cascade_counts.map(|(_, triangles, _)| triangles);
+        if self.eye != EyeTurn::Second {
+            self.far_cascades.drew(counts.cascade_triangles);
+        }
         counts.cascade_draws = cascade_counts.map(|(_, _, draws)| draws);
         counts.lamp_shadow_draws = lamp_shadow_draws;
         counts.lamp_views_kept = lamp_views_kept as u32;
@@ -3408,7 +3413,8 @@ impl ScenePipeline {
     }
 
     /// Which of the sun's cascades this frame draws. In a heavy scene (more
-    /// shadow casters than [`HEAVY_SHADOW_CASTERS`]) the two farthest take
+    /// shadow casters than [`HEAVY_SHADOW_CASTERS`], or far cascades that
+    /// cost a lot to draw, [`FarCascadeCost`]) the two farthest take
     /// turns, so each frame draws one: they hold most of its shadow
     /// triangles and cover what's far away, where one frame's lag doesn't
     /// show. With four cascades (Ultra) the farthest, which covers only
@@ -3429,7 +3435,13 @@ impl ScenePipeline {
         };
         let cascades = size.cascades as usize;
         let map_fits = self.shadow_map.as_ref().map(|map| map.size) == Some(size);
-        let heavy = self.casters_planned > HEAVY_SHADOW_CASTERS;
+        let measured = self
+            .gpu_timer
+            .as_ref()
+            .filter(|_| self.time_gpu)
+            .map_or([None; SHADOW_CASCADES], gpu_timer::GpuTimer::last_cascades);
+        let costly = self.far_cascades.update(measured, cascades);
+        let heavy = self.casters_planned > HEAVY_SHADOW_CASTERS || costly;
         // The nearest cascades that ray traced shadows make unneeded cover
         // nothing (`shadow_setup`) and aren't drawn.
         let under_rays = super::lighting::cascades_under_rays(list, &self.graphics, aspect);
@@ -4057,6 +4069,10 @@ impl ScenePipeline {
                 .as_ref()
                 .filter(|_| self.time_gpu)
                 .map_or([None; RayStep::COUNT], gpu_timer::GpuTimer::last_ray_steps),
+            ray_shadow_step_times: self.gpu_timer.as_ref().filter(|_| self.time_gpu).map_or(
+                [None; RayShadowStep::COUNT],
+                gpu_timer::GpuTimer::last_ray_shadow_steps,
+            ),
             ray_cpu_times: self
                 .ray_scene
                 .as_ref()
@@ -4115,6 +4131,24 @@ impl ScenePipeline {
                     }
                     stats
                 }),
+            gi: {
+                let mut gi = crate::GiStats::default();
+                if let Some(pass) = &self.ray_gi {
+                    pass.stats(&mut gi);
+                }
+                if let Some(soft) = &self.soft_scene {
+                    let scene = soft.stats;
+                    gi.items = scene.items;
+                    gi.meshes = scene.meshes;
+                    gi.triangles = scene.triangles;
+                    gi.meshes_waiting = scene.meshes_waiting;
+                    gi.terrain_items = scene.terrain_items;
+                    gi.terrain_triangles = scene.terrain_triangles;
+                    gi.scattered_items = scene.scattered_items;
+                    gi.scattered_triangles = scene.scattered_triangles;
+                }
+                gi
+            },
             posing: self.posing.stats(),
             texture_bytes: self.texture_bytes.total(),
             mesh_bytes: self.mesh_bytes.total(),

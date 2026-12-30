@@ -159,6 +159,9 @@ mod session;
 pub(crate) mod settings;
 mod shaping;
 mod status_bar;
+mod inside_cutaway;
+mod quick_house_menu;
+mod quick_houses;
 mod studios;
 mod style_pictures;
 mod update_scripts;
@@ -217,6 +220,7 @@ mod wall_fixtures;
 mod building_lamps;
 mod ceiling_lights;
 mod bay_windows;
+mod balconies;
 mod intersections;
 mod road_kinds;
 mod road_panel;
@@ -778,6 +782,8 @@ pub struct EditorApp {
     /// How the Scene view is cut open (Model > Measure > Section), if it
     /// is. Not saved: a project always opens whole.
     section: Option<crate::viewport::section::SectionCut>,
+    /// The cut placing something inside made ([`inside_cutaway`]).
+    inside_cut: Option<inside_cutaway::InsideCut>,
     /// The Quantities panel's tab, scope and takeoff (`app/quantities.rs`).
     quantities: quantities::QuantitiesPanel,
     /// The Variant being recorded in the Layers panel (`app/variants.rs`).
@@ -1760,6 +1766,7 @@ impl EditorApp {
             lane_lines: lane_lines::LanePicker::default(),
             clearances: None,
             section: None,
+            inside_cut: None,
             quantities: Default::default(),
             variant_recording: None,
             importing: None,
@@ -2628,6 +2635,8 @@ impl EditorApp {
         color_palette::install(ctx, &self.colors);
         style_pictures::keep_gpu(ctx, render_state);
         self.plants_frame();
+        // Fill the low ground's preview goes once the Water step isn't shown.
+        self.settle_fill_preview();
         // The Assets panel draws its 3D tiles' pictures and live views on it.
         if self.asset_browser.render_state.is_none() {
             self.asset_browser.render_state = render_state.cloned();
@@ -3674,6 +3683,10 @@ mod transit_extend_tests;
 #[cfg(test)]
 mod transit_ferry_tests;
 #[cfg(test)]
+mod airliner_tests;
+#[cfg(test)]
+mod quick_house_tests;
+#[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]
 mod surface_paint_tests;
@@ -3788,3 +3801,5 @@ mod building_lamps_tests;
 mod ceiling_lights_tests;
 #[cfg(test)]
 mod bay_windows_tests;
+#[cfg(test)]
+mod balconies_tests;

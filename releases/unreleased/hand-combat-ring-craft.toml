@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "gameplay"
+title = "Enemy fighters wait for you to get up and move their feet"
+details = "An Enemy Fighter that knocks you down steps back with its guard up and waits until you're standing, and a moment more, instead of punching the air above you. Between exchanges it circles, steps in and steps back out rather than standing to trade blows, and backs off behind its guard. Both fighters ease out of the bent stance between exchanges, standing a little taller, breathing and shifting their weight."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

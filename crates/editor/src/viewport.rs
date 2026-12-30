@@ -110,7 +110,9 @@ pub use box_select::{BoxMode, BoxSelected};
 pub use headset::HeadsetScene;
 pub use grass_menu::GrassPick;
 pub use light_handles::{LightAim, LightEdit};
-pub use light_place::{LightDrop, placement as light_placement};
+pub use light_place::{LightDrop, placement_under as light_placement_under};
+#[cfg(test)]
+pub(crate) use light_place::reach_on_surface;
 pub use plants::{PlantDrag, same_plant};
 pub(crate) use scatter_pieces::scatter_of;
 pub use scatter_pieces::PieceDrag;
@@ -901,6 +903,46 @@ fn shows_editor_icons(tool: bool, game_camera: bool) -> bool {
     tool && !game_camera
 }
 
+/// Whether the light `id` shows its icon. A train's or a station's own
+/// lamps (made by a Train, TransitLine or Station) don't, unless that
+/// train or station, or something in it, is selected: dozens of them
+/// covered the train and the line's stop numbers (2026-12-29 walk), and
+/// the line is selected the whole time it's made, so selecting it doesn't
+/// show them.
+fn light_icon_shown(world: &World, selection: &[InstanceId], id: InstanceId) -> bool {
+    let Some(maker) = axcenity_core::spline::generator_of(world, id) else {
+        return true;
+    };
+    let class = world.get(maker).map(|m| m.class());
+    if !matches!(
+        class,
+        Some(ClassName::Train | ClassName::TransitLine | ClassName::Station)
+    ) {
+        return true;
+    }
+    // What the lamp is part of: its train (the Model nearest above it,
+    // below what made it), else what made it.
+    let mut owner = maker;
+    let mut at = world.get(id).and_then(|i| i.parent());
+    while let Some(current) = at.filter(|&c| c != maker) {
+        if world
+            .get(current)
+            .is_some_and(|i| i.class() == ClassName::Model)
+        {
+            owner = current;
+            break;
+        }
+        at = world.get(current).and_then(|i| i.parent());
+    }
+    if owner == maker && class == Some(ClassName::TransitLine) {
+        // A line's lamp in no train of its own: only the lamp itself.
+        return selection.contains(&id);
+    }
+    selection
+        .iter()
+        .any(|&picked| picked == owner || picked == id || world.is_descendant_of(picked, owner))
+}
+
 /// Keeps a drag from resizing free-standing lights and emitters: they have
 /// no Size. Those left with nothing to change are dropped.
 pub fn drop_free_sizes(world: &World, parts: &mut PartValues) {
@@ -1180,6 +1222,8 @@ pub struct Viewport {
     light_aim_at: Option<LightAim>,
     /// The terrain and spot a right click on grass opened its menu at.
     grass_menu_at: Option<(InstanceId, Vec3)>,
+    /// The grass menu was opened by a left click, which says why.
+    grass_menu_left: bool,
     /// The Floor Plan tools: the tool picked, its grid, what's being drawn.
     pub plan: floor_plan::PlanInput,
     /// What a click with the tool in use would make, see-through, as the
@@ -1192,6 +1236,12 @@ pub struct Viewport {
     /// The ray under the mouse while it's over the Scene view (last
     /// frame), for inserting where the mouse is (`spawn_spot_under_mouse`).
     pub pointer_ray: Option<axcenity_scene::Ray>,
+    /// The floor a house is opened to while placing inside it
+    /// (`app/inside_cutaway.rs`), said by the pointer.
+    pub inside_floor: Option<String>,
+    /// A light has been placed since the Lighting tool was picked up: its
+    /// "Click to place" label is no longer shown.
+    pub light_placed: bool,
     /// Drawings laid under floor plans to trace over, as the app last
     /// worked them out (`app/floor_plan_underlay.rs`).
     pub underlays: underlay::Shown,
@@ -1231,7 +1281,8 @@ pub struct Viewport {
     box_press_taken: bool,
     /// The selected plant a drag started on, while the selected plants are
     /// dragged, and where on the ground the mouse last was.
-    plant_grab: Option<PlantRef>,
+    /// The plant a drag has, and where on the ground it was grabbed.
+    plant_grab: Option<(PlantRef, Option<Vec3>)>,
     plant_last: Option<Vec3>,
     /// Where a drag of the selected tree line pieces started, and where it
     /// last was, on the level of the grabbed one's base.
@@ -1412,10 +1463,13 @@ impl Viewport {
             light_handle_typing: None,
             light_aim_at: None,
             grass_menu_at: None,
+            grass_menu_left: false,
             plan: floor_plan::PlanInput::default(),
             ghost: ghost::GhostCache::default(),
             road_ghost: ghost::GhostCache::default(),
             pointer_ray: None,
+            inside_floor: None,
+            light_placed: false,
             underlays: underlay::Shown::default(),
             sketch: sketch::SketchInput::default(),
             pull: pull::PullInput::default(),
@@ -2243,6 +2297,7 @@ impl Viewport {
         let markers = if shows_editor_icons(tool.is_some(), play_camera.is_some()) {
             let mut markers = axcenity_scene::light_markers(world);
             markers.retain(|marker| Some(marker.id) != self.looking_through());
+            markers.retain(|marker| light_icon_shown(world, selection, marker.id));
             markers
         } else {
             Vec::new()
@@ -2676,7 +2731,8 @@ impl Viewport {
         self.particles.draw(&mut draw_list, world, assets);
         self.particles.add_weather(&mut draw_list);
         if !game_playing && let Some(cut) = self.section {
-            section::cut_open(&mut draw_list, cut, &mut self.section_boxes);
+            let whole = section::whole_items(world);
+            section::cut_open(&mut draw_list, cut, &mut self.section_boxes, &whole);
         }
         if !game_playing {
             self.phase_marks.tint(&mut draw_list, self.phase_view);
@@ -3317,7 +3373,7 @@ impl Viewport {
             None
         };
         let grass = if editing {
-            self.grass_menu(&response, &screen, world)
+            self.grass_menu(&response, &screen, world, assets, clicked.as_ref())
         } else {
             self.grass_menu_at = None;
             None

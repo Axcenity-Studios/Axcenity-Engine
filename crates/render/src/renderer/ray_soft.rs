@@ -51,6 +51,17 @@ pub(super) const REACH_STEPS: f32 = 16.0;
 const LEAF_TRIANGLES: usize = 4;
 const LEAF_ITEMS: usize = 2;
 
+/// Whether rays walk each node's children in the order they're stored
+/// rather than the nearer first: `AXCENITY_SOFT_RAYS_STORED_ORDER=1`, read
+/// once, to measure what walking the nearer first saves
+/// (`docs/rendering/ray-tracing.md`).
+fn stored_order() -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| {
+        std::env::var("AXCENITY_SOFT_RAYS_STORED_ORDER").is_ok_and(|value| value.trim() == "1")
+    })
+}
+
 /// The deepest a BVH is built: a walk of one needs a stack this deep plus
 /// one, within `SOFT_STACK` (32) in ray_soft.wgsl.
 const MOST_DEPTH: usize = 28;
@@ -77,6 +88,12 @@ pub(super) struct SoftStats {
     pub(super) holes: u32,
     /// Words written to the GPU this frame (the header's one at least).
     pub(super) words_written: u64,
+    /// Of `items`: terrain chunks and items scattered over it, with their
+    /// meshes' triangles an item at a time.
+    pub(super) terrain_items: u32,
+    pub(super) terrain_triangles: u64,
+    pub(super) scattered_items: u32,
+    pub(super) scattered_triangles: u64,
 }
 
 /// A node of a BVH as it's built: its box, and either its first child's
@@ -152,6 +169,9 @@ pub(super) struct SoftScene {
     /// What rays hitting each slot find.
     pub(super) surfaces: Surfaces,
     pub(super) stats: SoftStats,
+    /// Whether rays walk each node's children in their stored order
+    /// rather than the nearer first ([`stored_order`]; tests set it).
+    pub(super) stored_order: bool,
 }
 
 impl SoftScene {
@@ -173,6 +193,7 @@ impl SoftScene {
             capacity,
             surfaces: Surfaces::new(device),
             stats: SoftStats::default(),
+            stored_order: stored_order(),
         }
     }
 
@@ -220,6 +241,7 @@ impl SoftScene {
         let mut mesh_total: usize = self.meshes.values().map(|bvh| bvh.words.len()).sum();
         let mut items = Vec::new();
         let mut surfaces: Vec<SurfaceRaw> = Vec::new();
+        let (mut terrain, mut scattered) = ((0u32, 0u64), (0u32, 0u64));
         for draw in draws {
             let item = draw.item;
             if draw.fade > 1.0 {
@@ -271,6 +293,11 @@ impl SoftScene {
                 new_meshes.push(key);
             }
             let bvh = &self.meshes[&key];
+            if item.material.terrain.is_some() {
+                terrain = (terrain.0 + 1, terrain.1 + u64::from(bvh.triangles));
+            } else if item.cull_distance > 0.0 {
+                scattered = (scattered.0 + 1, scattered.1 + u64::from(bvh.triangles));
+            }
             let (low, high) = world_box(item.transform, bvh.low, bvh.high);
             items.push(Item {
                 mesh: key,
@@ -333,7 +360,7 @@ impl SoftScene {
             [
                 f32::from_bits(root as u32),
                 f32::from_bits(items.len() as u32),
-                0.0,
+                f32::from_bits(u32::from(self.stored_order)),
                 0.0,
             ]
         };
@@ -384,6 +411,10 @@ impl SoftScene {
             meshes_waiting: waiting,
             holes: self.holes as u32,
             words_written,
+            terrain_items: terrain.0,
+            terrain_triangles: terrain.1,
+            scattered_items: scattered.0,
+            scattered_triangles: scattered.1,
         };
     }
 

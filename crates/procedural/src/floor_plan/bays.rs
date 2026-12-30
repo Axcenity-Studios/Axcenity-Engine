@@ -426,6 +426,7 @@ impl Bay {
             free: None,
             surround: Default::default(),
             drive_through: false,
+            passage: false,
         })
     }
 }
@@ -1445,7 +1446,7 @@ fn fascia(out: &mut Vec<Block>, edge: &[Vec2], wall: usize, top: f32, look: &Loo
 
 /// A box `size` big round `center`, its X along `x` and Y along `y`
 /// (square to each other).
-fn oriented(
+pub(super) fn oriented(
     name: &'static str,
     center: Vec3,
     (x, y): (Vec3, Vec3),

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Balconies: slabs, decks on brackets and Juliet rails, put in front of a door with one click"
+details = "The Floor Plan panel's Doors & Windows step has a Balcony tool, and the Place panel has Balconies tiles. Pick a slab, a deck on brackets or a Juliet rail and click a door on an upper floor: the balcony goes in front of it, a little wider than the door. A slab is a thin concrete cantilever, a deck is wood boards on a steel frame hung on welded brackets, and a Juliet rail is fixed into the door's opening. It's railed in any railing style, and a glass railing stands on slim round posts with clamped panes. Its size, railing and look are in Properties."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -388,6 +388,9 @@ pub(crate) struct PartState {
     can_touch: bool,
     /// False: scripts' queries pass it by (`CanQuery`).
     pub(crate) can_query: bool,
+    /// True: characters' movement probes stop at it although `CanCollide`
+    /// is off ([`axcenity_core::STOPS_CHARACTERS`]).
+    pub(crate) stops_characters: bool,
     /// Its drag and rolling friction, which its body takes if it's the
     /// assembly's root.
     drag: drag::Drag,
@@ -495,6 +498,10 @@ impl PartState {
             groups: Groups::of(world, group),
             can_touch: flag("CanTouch"),
             can_query: flag("CanQuery"),
+            stops_characters: instance
+                .attribute(axcenity_core::STOPS_CHARACTERS)
+                .and_then(Value::as_bool)
+                == Some(true),
             drag: drag::Drag::read(instance),
         };
         // A NaN or infinite velocity is ignored, not simulated.
@@ -571,6 +578,7 @@ impl PartState {
             groups: Groups::of(world, axcenity_core::DEFAULT_GROUP),
             can_touch: true,
             can_query: true,
+            stops_characters: false,
             drag: drag::Drag::DEFAULT,
         };
         [state.size, state.position]
