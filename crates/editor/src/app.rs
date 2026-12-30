@@ -209,6 +209,7 @@ mod place_vehicles;
 mod place_parts;
 mod place_plants;
 mod place_browser;
+mod place_furniture;
 mod plan_gutters;
 mod plan_gutter_pieces;
 mod plan_materials;
@@ -3515,6 +3516,8 @@ mod garage_doors_tests;
 mod opening_grilles_tests;
 #[cfg(test)]
 mod back_to_wall_tests;
+#[cfg(test)]
+mod place_furniture_tests;
 #[cfg(test)]
 mod drop_to_surface_tests;
 #[cfg(test)]

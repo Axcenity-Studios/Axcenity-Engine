@@ -896,6 +896,31 @@ impl AssetBrowser {
         true
     }
 
+    /// The project's model or prefab at `path` live and turning, in a
+    /// tooltip (the Place panel's Furniture): false, with nothing drawn,
+    /// while its view isn't ready or with no GPU.
+    pub fn asset_hover_view(&mut self, ui: &mut egui::Ui, path: &str) -> bool {
+        let Some(render_state) = self.render_state.clone() else {
+            return false;
+        };
+        let Some(shown) = self
+            .listed()
+            .find(|entry| entry.path == path)
+            .cloned()
+            .and_then(|entry| self.look_at(&entry))
+        else {
+            return false;
+        };
+        let fit = self.pictures.fit(&shown.root, &shown.path);
+        self.look.set_fit(fit);
+        self.look.show(ui.ctx(), &render_state, &shown);
+        if !self.look.ready_to_draw() {
+            return false;
+        }
+        self.look.hover_view(ui, &render_state);
+        true
+    }
+
     /// The picture of the model at `path` (the project's, an asset
     /// library's or a global one), drawn as it looks, asked for the first
     /// time: for pickers outside the panel. `None` until it's there.

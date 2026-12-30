@@ -476,19 +476,14 @@ impl EditorApp {
     /// and sit flush, out of every wall (`back_to_wall.rs`); dropped on a
     /// wall's face, they hang there with their back to it.
     fn back_to_wall(&mut self, ids: &[InstanceId], spot: Spot) {
-        let (world, assets) = (&mut self.world, &self.assets);
-        if spot.normal.y >= 0.5 {
-            super::back_to_wall::back_to_wall(world, assets, ids, spot.part);
-        } else {
-            super::back_to_wall::hang_on_wall(
-                world,
-                assets,
-                ids,
-                spot.part,
-                spot.point,
-                spot.normal,
-            );
-        }
+        super::back_to_wall::settle_dropped(
+            &mut self.world,
+            &self.assets,
+            ids,
+            spot.part,
+            spot.point,
+            spot.normal,
+        );
     }
 
     /// Saves the selected parts and Models (and what's inside them) as a
