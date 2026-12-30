@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **A road made another kind, narrower or lower gives back the ground it no longer lays** (`editor` `app/road_changes.rs`, `procedural` `paths::laid_reach`, `ground_back::lay_back_within`): measured against a road drawn so from the start, a Street made a Footpath was up to 2.3 units off (its bank stayed), a narrower Width typed in Properties changed no ground, and a raised road's points lowered in Properties kept its embankment (2.8). The kind buttons, own kinds and Properties changes to a road or its points now put the old ground back and lay the new in the same undo step (a run of typing settles first, 0.6 s); a never-applied TerrainPath still waits for Apply. The ground put back now reaches as far as the road's Apply did, so a raised road lowered a point at a time no longer leaves 3 units of its sloped sides (it reached 19 units, the slopes 22). `docs/architecture/splines.md`.

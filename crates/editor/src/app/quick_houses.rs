@@ -386,6 +386,8 @@ impl House<'_> {
                 .into_iter()
                 .filter(|(name, _)| matches!(*name, "Height" | "Sill")),
         );
+        // Curtains, a blind or neither, as a lived-in house's windows.
+        own.push(("Dressing", enum_item("PlanWindowDressing", "Mixed")));
         self.opening(wall, offset, &own);
     }
 

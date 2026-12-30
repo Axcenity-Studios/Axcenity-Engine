@@ -246,8 +246,7 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
     let streaks = of(ClassName::ProjectedDecal);
     assert!(streaks.is_empty());
     // The face drawn as one surface, not solid (so grass grows up to its
-    // edge; its turf lip is in it), beside see-through parts it collides
-    // as.
+    // edge), beside see-through parts it collides as.
     let property = |id: InstanceId, name: &str| app.world.get(id).unwrap().property(name).cloned();
     assert!(
         rocks
@@ -259,7 +258,18 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
             .iter()
             .any(|&id| property(id, "Transparency") == Some(Value::Number(1.0)))
     );
-    assert_eq!(rocks.len() + plants.len() + streaks.len(), children.len());
+    // Its turf lip beside it, not solid either and not bedded into the
+    // ground as the rock is (it took the ground's look in streaks).
+    let turf = named("Cliff Turf");
+    assert!(!turf.is_empty());
+    for &id in &turf {
+        assert_eq!(property(id, "CanCollide"), Some(Value::Bool(false)));
+        assert_eq!(property(id, "TerrainBlend"), Some(Value::Number(0.0)));
+    }
+    assert_eq!(
+        rocks.len() + turf.len() + plants.len() + streaks.len(),
+        children.len()
+    );
     // A model or two a stretch of it, each holding many blocks.
     assert!(rocks.len() >= 2, "{} models", rocks.len());
     assert!(
@@ -401,14 +411,25 @@ fn a_coast_shaped_beside_an_earlier_cliff_leaves_the_land_its_blocks_stand_on() 
 fn a_coast_gives_default_water_a_coastal_seas_colour_but_keeps_a_set_one() {
     let sea = axcenity_core::water::presets::water_preset("Coastal Sea").unwrap();
     let (mut app, terrain, folder) = app_with_shore("coastal-look", true);
-    let waves = app.world.get(terrain).unwrap().property("WaveHeight").cloned();
+    let waves = app
+        .world
+        .get(terrain)
+        .unwrap()
+        .property("WaveHeight")
+        .cloned();
     let end = click_along(&mut app, terrain);
     app.terrain_pointer(pointer(end, true));
     app.terrain_pointer(pointer(end, true));
     let property = |app: &EditorApp, name| app.world.get(terrain).unwrap().property(name).cloned();
-    assert_eq!(property(&app, "DepthTint"), Some(Value::Number(sea.depth_tint)));
+    assert_eq!(
+        property(&app, "DepthTint"),
+        Some(Value::Number(sea.depth_tint))
+    );
     let [r, g, b] = sea.color;
-    assert_eq!(property(&app, "WaterColor"), Some(Value::Color3(Color3::new(r, g, b))));
+    assert_eq!(
+        property(&app, "WaterColor"),
+        Some(Value::Color3(Color3::new(r, g, b)))
+    );
     assert_eq!(property(&app, "WaveHeight"), waves, "its waves stay");
     // In the same step as the shaping.
     app.undo();
@@ -418,7 +439,11 @@ fn a_coast_gives_default_water_a_coastal_seas_colour_but_keeps_a_set_one() {
     // A look set by hand is kept.
     let (mut app, terrain, folder) = app_with_shore("coastal-kept", true);
     app.world
-        .set_property(terrain, "WaterColor", Value::Color3(Color3::new(0.1, 0.1, 0.1)))
+        .set_property(
+            terrain,
+            "WaterColor",
+            Value::Color3(Color3::new(0.1, 0.1, 0.1)),
+        )
         .unwrap();
     let end = click_along(&mut app, terrain);
     app.terrain_pointer(pointer(end, true));

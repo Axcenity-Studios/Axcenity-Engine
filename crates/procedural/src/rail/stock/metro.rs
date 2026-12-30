@@ -19,7 +19,7 @@ use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
-use super::{end_rings, running_gear, skin};
+use super::{bogies, end_rings, running_gear, skin};
 use crate::street_kit::{Fixture, Part, m, shapes};
 
 mod face;
@@ -691,7 +691,7 @@ fn under() -> Vec<Part> {
         Part::new("CarFrames", frame, Material::Plastic, UNDER),
         Part::new("CarEquipment", kit, Material::Plastic, EQUIPMENT),
     ];
-    parts.extend(running_gear::bogies(BOGIE_CENTRES, WHEELBASE, WHEEL));
+    parts.extend(bogies::bogies(BOGIE_CENTRES, WHEELBASE, WHEEL, None));
     parts
 }
 

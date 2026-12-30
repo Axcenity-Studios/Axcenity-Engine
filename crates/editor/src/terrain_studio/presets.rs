@@ -96,7 +96,7 @@ pub const GROUND_TEXTURES_FOLDER: &str = "assets/terrain/textures";
 /// `<name>_normal.jpg` and `<name>_height_rough_ao.jpg` (height in red,
 /// roughness in green, occlusion in blue).
 #[cfg_attr(not(test), allow(dead_code))]
-pub const GROUND_TEXTURES: [&str; 13] = [
+pub const GROUND_TEXTURES: [&str; 16] = [
     "grass",
     "dirt",
     "rock",
@@ -110,6 +110,9 @@ pub const GROUND_TEXTURES: [&str; 13] = [
     "dune_sand",
     "forest_moss",
     "beach_sand",
+    "path_gravel",
+    "packed_earth",
+    "bark_mulch",
 ];
 
 /// The files of the built-in ground textures `name`, relative to the
@@ -234,6 +237,52 @@ pub const GRAVEL: LayerPreset = LayerPreset {
     ripples: None,
 };
 
+/// A park path's gravel: grey-buff angular stones 5 to 20 mm across (Poly
+/// Haven's Gravel Floor 02, 2 m a copy, so `tile` keeps the stones their
+/// real size). Painted only, by a footpath: the Gravel layer's Gravel
+/// Ground 01 reads as warm sand on a path, its stones too small to see
+/// (the edging sheet, 2026-12-30).
+pub const PATH_GRAVEL: LayerPreset = LayerPreset {
+    name: "Path Gravel",
+    color: [0.59, 0.57, 0.53],
+    roughness: 0.9,
+    tile: 2.0 / 0.35,
+    triplanar: false,
+    rule: Rule::None,
+    textures: Some("path_gravel"),
+    shore: None,
+    tint: WHITE,
+    ripples: None,
+};
+/// A trodden earth path: firm mid-brown soil with grit and bits of straw
+/// (Dirt Floor, 2.07 m a copy). Painted only.
+pub const PACKED_EARTH: LayerPreset = LayerPreset {
+    name: "Packed Earth",
+    color: [0.46, 0.42, 0.37],
+    roughness: 0.95,
+    tile: 2.07 / 0.35,
+    triplanar: false,
+    rule: Rule::None,
+    textures: Some("packed_earth"),
+    shore: None,
+    tint: WHITE,
+    ripples: None,
+};
+/// A woodland path's bark mulch: dark brown wood chips (Wood Chip Path,
+/// 2.1 m a copy). Painted only.
+pub const BARK_MULCH: LayerPreset = LayerPreset {
+    name: "Bark Mulch",
+    color: [0.31, 0.25, 0.2],
+    roughness: 0.95,
+    tile: 2.1 / 0.35,
+    triplanar: false,
+    rule: Rule::None,
+    textures: Some("bark_mulch"),
+    shore: None,
+    tint: WHITE,
+    ripples: None,
+};
+
 /// A beach's wet edge: dark sand a unit up from the water, faintly
 /// tinted under it.
 pub const BEACH_SHORE: WetShore = WetShore {
@@ -312,9 +361,28 @@ pub const BANK_MUD: LayerPreset = LayerPreset {
 /// Units the grassy landscapes' dirt and rock keep back from the water.
 pub const BANK_CLEAR: f64 = 5.0;
 
+/// The built-in layer a path paints by `name` (its `Layer`): Gravel, Dirt,
+/// Path Gravel, Packed Earth or Bark Mulch.
+pub fn path_layer(name: &str) -> Option<LayerPreset> {
+    [GRAVEL, DIRT, PATH_GRAVEL, PACKED_EARTH, BARK_MULCH]
+        .into_iter()
+        .find(|preset| preset.name.eq_ignore_ascii_case(name.trim()))
+}
+
 /// Every built-in layer, for the Add layer menu.
-pub const ALL: [LayerPreset; 9] = [
-    GRASS, DIRT, ROCK, SAND, SNOW, MUD, GRAVEL, BEACH_SAND, SHINGLE,
+pub const ALL: [LayerPreset; 12] = [
+    GRASS,
+    DIRT,
+    ROCK,
+    SAND,
+    SNOW,
+    MUD,
+    GRAVEL,
+    BEACH_SAND,
+    SHINGLE,
+    PATH_GRAVEL,
+    PACKED_EARTH,
+    BARK_MULCH,
 ];
 
 /// The layers a landscape preset starts with, bottom first.
