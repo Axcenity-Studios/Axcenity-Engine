@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Edit a road with buttons along it, and move, resize or turn its points"
+details = "The line along a selected road only shows its shape now, in the selection blue. Each stretch between two points has a small bar beside it, on the sidewalk clear of the markings, with three one-click buttons: add a point here, curve or straighten it (the button shows which it is), and break it here (remove it at an end). A stretch too short for the bar gets one button with the same actions. The points are bigger, light up under the mouse and win every click near them; one click on a point shows its Move arrows. Move, Resize and Turn (keys 2, 3, 4) work on one point, several points or the whole road, each one undo step with the ground the road leaves, and their handles come before the road's lines. With a road selected the status line says how to edit it. A point pulled sideways goes where it is pulled: a bend that would be too tight spreads along the road, the curve rounding out farther and a bend beside a straight sliding along it, and only when the road really cannot bend that far does the point stop at the farthest place that fits, saying so in plain words with a round number. After a point is dragged the road itself stays selected, and a click on an older road's piece selects the road instead of the piece."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

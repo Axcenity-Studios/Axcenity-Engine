@@ -1,0 +1,46 @@
+{
+  "de": {
+    "The next point can't go there. {why}": "Der nächste Punkt kann nicht dorthin. {why}",
+    "There's no ground under it": "Darunter ist kein Boden"
+  },
+  "es": {
+    "The next point can't go there. {why}": "El siguiente punto no puede ir ahí. {why}",
+    "There's no ground under it": "No hay terreno debajo"
+  },
+  "fr": {
+    "The next point can't go there. {why}": "Le point suivant ne peut pas aller là. {why}",
+    "There's no ground under it": "Il n'y a pas de sol en dessous"
+  },
+  "it": {
+    "The next point can't go there. {why}": "Il punto successivo non può andare lì. {why}",
+    "There's no ground under it": "Non c'è terreno sotto"
+  },
+  "ja": {
+    "The next point can't go there. {why}": "次の点はそこに置けません。{why}",
+    "There's no ground under it": "下に地面がありません"
+  },
+  "ko": {
+    "The next point can't go there. {why}": "다음 점을 그곳에 둘 수 없습니다. {why}",
+    "There's no ground under it": "아래에 지면이 없습니다"
+  },
+  "pl": {
+    "The next point can't go there. {why}": "Następny punkt nie może się tam znaleźć. {why}",
+    "There's no ground under it": "Nie ma pod nim terenu"
+  },
+  "pt-BR": {
+    "The next point can't go there. {why}": "O próximo ponto não pode ir ali. {why}",
+    "There's no ground under it": "Não há terreno embaixo"
+  },
+  "ru": {
+    "The next point can't go there. {why}": "Следующую точку нельзя поставить туда. {why}",
+    "There's no ground under it": "Под ней нет земли"
+  },
+  "tr": {
+    "The next point can't go there. {why}": "Sonraki nokta oraya konamaz. {why}",
+    "There's no ground under it": "Altında zemin yok"
+  },
+  "zh-Hans": {
+    "The next point can't go there. {why}": "下一个点不能放在那里。{why}",
+    "There's no ground under it": "下面没有地面"
+  }
+}

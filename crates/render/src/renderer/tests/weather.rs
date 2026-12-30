@@ -1252,8 +1252,12 @@ fn rain_stands_in_the_hollows_of_the_ground_and_not_over_it_all() {
 }
 
 /// Rain runs down a trunk from its crown (stemflow): a wall under a canopy
-/// is as dark with rain as one in the open, though the crown keeps some
-/// rain off the ground under it.
+/// darkens with rain as much as one in the open, though the crown keeps
+/// some rain off the ground under it. Each is measured against itself dry,
+/// since a crown's bounced light (`canopy_bounce`) lifts what's under it,
+/// and under a sky: under the black one the test had until 2026-12-29, a
+/// wet wall in the open mirrored black while one under a crown mirrored its
+/// lit underside, and came out lighter (149 against 142).
 #[test]
 fn rain_runs_down_a_trunk_under_its_crown() {
     let Some((device, queue)) = test_device() else {
@@ -1275,23 +1279,32 @@ fn rain_runs_down_a_trunk_under_its_crown() {
         }))
     };
     let mut list = block_on_floor();
+    list.sky = crate::Sky::default();
     let mut wall = |list: &DrawList| brightness(settled_pixel_at(&mut renderer, list, WALL));
-    list.weather_field = field(0.0);
-    let dry = wall(&list);
-    list.weather = Weather {
+    let rain = Weather {
         wetness: 1.0,
         ..Weather::default()
     };
-    let open = wall(&list);
-    list.weather_field = field(0.45);
-    let under = wall(&list);
+    let mut darkening = |canopy: f32| {
+        list.weather_field = field(canopy);
+        list.weather = Weather::default();
+        let dry = wall(&list);
+        list.weather = rain;
+        let wet = wall(&list);
+        (dry, wet)
+    };
+    let (dry, open) = darkening(0.0);
+    let (dry_under, under) = darkening(0.45);
+    eprintln!("wall: dry {dry}, wet {open}; under a crown dry {dry_under}, wet {under}");
     assert!(
         open < dry,
         "a wall in the rain is darker: {open} against {dry}"
     );
+    let (in_open, in_shade) = (dry - open, dry_under.saturating_sub(under));
     assert!(
-        under.abs_diff(open) * 10 < dry - open,
-        "and as dark under a crown: {under}, {open} in the open, {dry} dry"
+        in_open.abs_diff(in_shade) * 10 < in_open,
+        "and as much darker under a crown: by {in_shade} ({dry_under} to {under}), \
+         by {in_open} in the open ({dry} to {open})"
     );
 }
 

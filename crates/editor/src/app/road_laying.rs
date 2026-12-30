@@ -4,7 +4,9 @@
 //! its outline shows where it's going (`viewport.roads_being_made`, drawn
 //! as a dragged road's outline is). Play and saving wait for them first
 //! ([`EditorApp::finish_roads`]), so what's played or saved has every road as
-//! its settings say.
+//! its settings say. The ground a let go road point's road leaves is put
+//! back on a thread of its own too (`road_ground::GroundJob`); its roads
+//! are made once it's in.
 
 use std::time::Duration;
 
@@ -32,7 +34,15 @@ impl EditorApp {
     /// them all as their settings say (a road that can't be made keeps the
     /// pieces it had, and Output says why).
     pub(super) fn finish_roads(&mut self) {
-        if self.playing() || self.generators.roads_being_made().is_empty() {
+        if self.playing() {
+            return;
+        }
+        // The ground a let go road left first, then the roads on it.
+        if self.ground_job.is_some() {
+            self.finish_ground(true);
+            self.generate_frame();
+        }
+        if self.generators.roads_being_made().is_empty() {
             return;
         }
         let generators = &mut self.generators;
@@ -52,7 +62,11 @@ impl EditorApp {
         let making = if self.playing() {
             Vec::new()
         } else {
-            self.generators.roads_being_made()
+            let mut making = self.generators.roads_being_made();
+            making.extend(self.roads_with_ground_coming());
+            making.sort();
+            making.dedup();
+            making
         };
         let mut was = std::mem::take(&mut self.viewport.roads_being_made);
         let world = &self.world;

@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **Transit: a line's trains fit a short track** (`editor/src/app/transit_land.rs` `planned_station_click`, `trains_edits`, `cars_by_hand`; `procedural/src/transit.rs` `fewer_cars_fit`, `railway_metres_at`): found by the layout thread's beginner job on a 228 m track, where the second station was refused "Too near Station 1". A line's first station on a track too short for two stations of its trains with a 60 m ride between them now fits the trains (3 cars on 228 m) in the same click, one undo step, and says so. A station too near another on a track with no room for one more at the line's length offers shorter trains and shortens the line's own stations with them. A length picked by hand (the line's `FittedCars` attribute, or the new line's default, differs from `Cars`) is never fitted unasked: only the click on the offer changes it.

@@ -689,3 +689,78 @@ fn the_farthest_cascade_casts_a_far_items_stand_in_and_leaves_out_what_it_covers
     let (_, far) = groups_in(40.0 * radius, &|mesh| mesh != MeshKey::Custom(960));
     assert_eq!(far, [(MeshKey::Custom(902), false)]);
 }
+
+#[test]
+fn a_still_sun_keeps_its_cascades_until_the_camera_a_caster_or_the_wind_moves() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut list = shadowed_wall();
+    // Without screen-space GI, whose bounce builds up over the first frames
+    // (`GI_SETTLES`), so a frame is the same whenever it's drawn.
+    let settings = GraphicsSettings {
+        screen_space_gi: Some(false),
+        ..msaa_default()
+    };
+    let new_renderer = || {
+        let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+        renderer.set_graphics(&settings);
+        renderer
+    };
+    let frame = |renderer: &mut TextureRenderer, list: &DrawList| {
+        renderer.render(list).unwrap();
+        (renderer.stats().sun_cascades_kept, renderer.read_pixels())
+    };
+    let afresh = |list: &DrawList| frame(&mut new_renderer(), list).1;
+    let mut renderer = new_renderer();
+    let (kept, drawn) = frame(&mut renderer, &list);
+    assert_eq!(kept, 0, "a new map draws every cascade");
+    // Nothing changed: High's three cascades kept, and the same picture.
+    let (kept, again) = frame(&mut renderer, &list);
+    assert_eq!(kept, 3);
+    assert!(
+        again == drawn,
+        "a kept cascade draws what drawing it again would"
+    );
+
+    // The block moves out of the way: the cascades it's in are drawn
+    // again, and its shadow leaves the wall.
+    list.items[1].transform.w_axis.x += 6.0;
+    let (kept, moved) = frame(&mut renderer, &list);
+    assert!(kept < 3, "{kept} kept");
+    assert!(moved != drawn, "the moved block's shadow went with it");
+    assert!(moved == afresh(&list), "as a renderer drawing it afresh");
+    assert_eq!(frame(&mut renderer, &list).0, 3, "then kept again");
+
+    // The camera moves: the cascades fitted round its view are drawn
+    // again.
+    list.camera.position.x += 3.0;
+    let (kept, turned) = frame(&mut renderer, &list);
+    assert!(kept < 3, "{kept} kept");
+    assert!(turned == afresh(&list), "as a renderer drawing it afresh");
+
+    // A plant swaying in the wind moves every frame, so the cascades it's
+    // in are drawn every frame.
+    list.wind = Vec3::new(8.0, 0.0, 0.0);
+    list.items[1].transform.w_axis.x -= 6.0;
+    list.items[1].sway = Some(crate::Sway {
+        base: -1.0,
+        height: 2.0,
+        strength: 1.0,
+        flutter: 0.0,
+    });
+    frame(&mut renderer, &list);
+    for _ in 0..3 {
+        list.time += 0.4;
+        let (kept, swaying) = frame(&mut renderer, &list);
+        assert!(kept < 3, "{kept} kept while it sways");
+        assert!(swaying == afresh(&list), "as drawing them all");
+    }
+    // Without wind it stays still: drawn once more, then kept.
+    list.wind = Vec3::ZERO;
+    let (kept, calm) = frame(&mut renderer, &list);
+    assert!(kept < 3, "{kept} kept");
+    assert_eq!(frame(&mut renderer, &list).0, 3);
+    assert!(calm == afresh(&list), "as a renderer drawing it afresh");
+}

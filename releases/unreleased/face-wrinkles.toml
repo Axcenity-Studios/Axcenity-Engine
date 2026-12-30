@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Faces wrinkle as they move"
+details = "A character's face now shows the fine folds of an expression: lines between the brows in a frown, across the forehead when the brows rise, over the nose in a sneer, the fold from the nose past the mouth's corners in a smile, and crow's feet and lines under the eyes when the cheeks lift or the eyes squeeze. Each part of the face shows its lines as strongly as the expression moves it, side by side, and a face at rest is drawn exactly as before. Model makers can give any skin material a wrinkle map and say which blend shapes show each part of it, in its glTF extras (axcenity_wrinkles)."
+features = ["renderer.pbr", "gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

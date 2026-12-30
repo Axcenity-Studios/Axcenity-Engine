@@ -228,6 +228,11 @@ fn cs_pose(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     let job = jobs[job_of_corner(out_corner)];
+    // A corner before a job's own holds a face's wrinkle weights
+    // (renderer/posing.rs `wrinkle_header`), written by the CPU: no job's.
+    if out_corner < job.posed || out_corner - job.posed >= job.corners {
+        return;
+    }
     let corner = out_corner - job.posed;
     let at = (job.vertices + corner) * totals.stride;
     var position = vec3<f32>(vertices[at], vertices[at + 1u], vertices[at + 2u]);
