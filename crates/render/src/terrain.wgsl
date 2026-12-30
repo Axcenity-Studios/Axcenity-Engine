@@ -656,7 +656,7 @@ fn under_grass(color: vec3<f32>, cover: vec4<f32>, distance: f32, lawn: f32,
     litter.straw = GRASS_LITTER.y;
     litter.tilt = vec2<f32>(0.0);
     if lawn < 1.0 && dot(cover, vec4<f32>(1.0)) > 0.0 {
-        litter = field_litter(place, footprint, meadow);
+        litter = field_litter(place, footprint, meadow, distance);
     }
     // A lawn's patches, clover, grain and dry straw (`lawn_look`).
     var mown = terrain.grass[3].color.rgb;
@@ -886,17 +886,26 @@ struct FieldLitter {
 const LITTER_CELL: f32 = 0.15;
 const LITTER_BLADES: u32 = 3u;
 const LITTER_WIDTH: f32 = 0.04;
+// The litter's strokes, from the camera (units): all out to x, none past y.
+// Until 2026-12-30 they ran as far as a pixel was finer than a stroke,
+// out to about 13 m from the editor's opening view, where they were most of
+// the 0.8 ms the ground under the grass cost there; past a few metres a
+// stroke is a pixel or two and the ground reads by its shade alone.
+const LITTER_FINE_TO: vec2<f32> = vec2<f32>(8.0, 16.0);
 // The dark between blades, a blade's foot and its tip, and the average of
 // them all over the ground (worked out by sampling).
 const LITTER_SHADES: vec4<f32> = vec4<f32>(0.4, 0.8, 1.25, 0.77);
 
-fn field_litter(place: vec2<f32>, footprint: f32, meadow: vec3<f32>) -> FieldLitter {
+fn field_litter(place: vec2<f32>, footprint: f32, meadow: vec3<f32>, distance: f32) -> FieldLitter {
     var out: FieldLitter;
     let straw_share = saturate(GRASS_LITTER.y + MEADOW_DEAD * meadow.y);
     out.shade = 1.0;
     out.straw = straw_share;
     out.tilt = vec2<f32>(0.0);
-    let fine = 1.0 - smoothstep(0.35 * LITTER_WIDTH, 1.1 * LITTER_WIDTH, footprint);
+    // Its strokes only near the camera (`LITTER_FINE_TO`), faded out: they
+    // average the same shade as the plain ground past them, so no edge shows.
+    let fine = (1.0 - smoothstep(0.35 * LITTER_WIDTH, 1.1 * LITTER_WIDTH, footprint))
+        * (1.0 - smoothstep(LITTER_FINE_TO.x, LITTER_FINE_TO.y, distance));
     if fine > 0.0 {
         let base = vec2<i32>(floor(place / LITTER_CELL));
         let aa = max(footprint, 1e-5);

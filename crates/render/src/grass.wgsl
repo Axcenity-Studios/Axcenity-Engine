@@ -595,6 +595,11 @@ const GRASS_CONTACT_FADE: vec2<f32> = vec2<f32>(4.0, 26.0);
 // `GRASS_LOOKED_DOWN_LIFT`): from over a standing person's eyes (1.7 m) to
 // 3 m up.
 const GRASS_LOOKED_DOWN_ON: vec2<f32> = vec2<f32>(5.2, 8.5);
+// From x to y of its first level's reach (`level_reach(0)`) a field's
+// blades go down to z of their height (2026-12-30: the taller Forest Grass
+// cost 0.27 ms at eye height and 0.6 ms from the editor's view, most of it
+// beyond the first level, where the height hardly shows).
+const GRASS_FAR_HEIGHT: vec3<f32> = vec3<f32>(0.55, 1.0, 0.79);
 // How much lighter a near blade's colour is, looked down on: with what
 // facing up and leaving out the contact shadows gave back, the grass round
 // a camera 3 to 5 m up was still a tenth darker than the field past it.
@@ -792,7 +797,16 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
             edge = -slope / steep * GRASS_LAWN_EDGE_LEAN * min(steep * 2.0, 1.0);
         }
     }
-    let height = grass_field.shape.x * tall * fade;
+    // A field's blades past its first level's reach are a little shorter
+    // (`GRASS_FAR_HEIGHT`): from there on a field reads by its cover and
+    // colour, and the full height cost 0.3 to 0.6 ms in the scene pass.
+    var far_low = 1.0;
+    if lawn <= 0.0 {
+        let first = grass_field.tip_color.w;
+        far_low = mix(1.0, GRASS_FAR_HEIGHT.z, smoothstep(GRASS_FAR_HEIGHT.x * first,
+            GRASS_FAR_HEIGHT.y * first, distance(tuft.root, grass_field.eye.xyz)));
+    }
+    let height = grass_field.shape.x * tall * fade * far_low;
     var blade = tuft_blade(tuft.root, tuft.packed, k, shape.x, height, widen, lawn, edge);
     blade = by_a_part(blade, lawn, tuft.root.xz);
     // A blade with no width (a stalk's strips its kind doesn't use, a

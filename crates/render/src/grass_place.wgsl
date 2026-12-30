@@ -72,6 +72,10 @@ const GRASS_BETWEEN_SHRINK: f32 = 0.06;
 // Out to about 4 m (to 5 m until 2026-12-30, which cost more than the
 // grass it replaced).
 const GRASS_NEAR: vec2<f32> = vec2<f32>(6.0, 11.4);
+// The second near tuft for a camera up to x over the ground (units), none
+// from y: a standing person's eyes are 4.9, the editor opens 8 up, where it
+// cost 0.44 ms and hardly showed (2026-12-30).
+const GRASS_NEAR_UP_TO: vec2<f32> = vec2<f32>(5.6, 7.6);
 // The most of a layer's tufts that are flowers anywhere, so grass always
 // stands among them.
 const GRASS_MOST_FLOWERS: f32 = 0.65;
@@ -216,8 +220,17 @@ fn place_tuft(cell: vec2<i32>, step: f32) {
     if lawn <= 0.0 {
         // Close to the camera, a second tuft in the cell (`GRASS_NEAR`).
         let middle = (vec2<f32>(cell) + 0.5) * step;
-        let near = 1.0 - smoothstep(GRASS_NEAR.x, GRASS_NEAR.y,
+        var near = 1.0 - smoothstep(GRASS_NEAR.x, GRASS_NEAR.y,
             distance(middle, grass_field.eye.xz));
+        // Only for a camera standing in the grass: from over it the second
+        // tuft hardly shows (`GRASS_NEAR_UP_TO`).
+        if near > 0.0 {
+            let under = ground_at(middle);
+            if under.y > 0.0 {
+                near *= 1.0 - smoothstep(GRASS_NEAR_UP_TO.x, GRASS_NEAR_UP_TO.y,
+                    grass_field.eye.y - under.x);
+            }
+        }
         // Each grows from the ground as the camera nears, none pops in.
         let pick = grass_unit(grass_pcg(word + 31u));
         if pick < near {
