@@ -165,3 +165,34 @@ fn no_land_warning_before_a_track_is_drawn() {
         "{texts:?}"
     );
 }
+
+/// The route line jumped from one track to the other between two
+/// stations, which looked like a mistake. It's where a train crosses over
+/// to turn back, and the view now marks it as that: past the station it
+/// turned back at, before the next one's platforms.
+#[test]
+fn the_turn_back_crossover_is_marked_on_the_route_line() {
+    let (mut app, line) = super::transit_train_card_tests::running_line("crossover-mark");
+    app.select_from_viewport(Some(line));
+    app.transit.adding = false;
+    app.refresh_transit_view();
+    let view = app.transit.view.as_ref().expect("the line's view");
+    assert!(!view.crossovers.is_empty(), "a turn-back line crosses over");
+    let stations: Vec<f32> = view.stops.iter().map(|s| s.at.x).collect();
+    let (low, high) = (
+        stations.iter().copied().fold(f32::MAX, f32::min),
+        stations.iter().copied().fold(f32::MIN, f32::max),
+    );
+    for crossover in &view.crossovers {
+        let middle = crate::viewport::line_tool::crossover_middle(crossover).unwrap();
+        assert!(
+            middle.x > low && middle.x < high,
+            "between the stations: {middle:?} {stations:?}"
+        );
+        let sideways = crossover.first().unwrap().z - crossover.last().unwrap().z;
+        assert!(
+            sideways.abs() > 1.0,
+            "from one track to the other: {crossover:?}"
+        );
+    }
+}

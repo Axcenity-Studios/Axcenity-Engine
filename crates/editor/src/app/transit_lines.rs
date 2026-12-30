@@ -352,6 +352,30 @@ impl EditorApp {
                 .iter()
                 .map(|leg| leg.line.iter().map(|p| p.as_vec3()).collect())
                 .collect();
+            // Where trains cross to the other track to turn back, drawn as
+            // such (the line jumping tracks read as a mistake).
+            view.crossovers = route
+                .legs
+                .iter()
+                .flat_map(|leg| {
+                    leg.crossovers.iter().map(move |&(from, to)| {
+                        let at = |along| {
+                            transit::route::point_at(&leg.line, &leg.alongs, along).as_vec3()
+                        };
+                        let mut points = vec![at(from)];
+                        points.extend(
+                            leg.line
+                                .iter()
+                                .zip(&leg.alongs)
+                                .filter(|(_, a)| (from..to).contains(*a))
+                                .map(|(p, _)| p.as_vec3()),
+                        );
+                        points.push(at(to));
+                        points
+                    })
+                })
+                .filter(|points: &Vec<Vec3>| points.len() >= 2)
+                .collect();
         } else if found
             .problems
             .iter()
