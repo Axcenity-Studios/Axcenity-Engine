@@ -1472,9 +1472,14 @@ const fn known(garment: &'static str, pose: &'static str, cases: usize, worst: f
 /// 2026-12-29: the navy shirt lengthened 5 cm (`hem_length.py`) and eased
 /// 4 mm off the skin: its hidden skin at rest and in the T-pose went, and
 /// the skin seen through it fell from 16 to 10 mm in the T-pose.
+/// 2026-12-30: the fisherman sweater, the polo, the tucked T-shirt and
+/// the wool trousers hide the skin well inside them (`skin_cover.py`):
+/// the sweater's deepest corner in the stride fell from 23.87 to 6.67 mm
+/// (the skin the swung arm reached is hidden now), the tucked T-shirt's
+/// skin seen through it from 25 to 11 mm in the T-pose and none at rest.
 /// Lower these as items improve; never raise one to pass an item.
 #[rustfmt::skip]
-const WARDROBE_KNOWN: [Known; 171] = [
+const WARDROBE_KNOWN: [Known; 170] = [
     known("BodiceStyleTop: hidden skin showing", "rest", 1, 0.00145),
     known("BoxerBriefs seen through PoloTShirt", "Walk@18", 1, 0.00980),
     known("BoxerBriefs through MaleCasualsuit02Top", "Walk@18", 1, 0.00799),
@@ -1583,9 +1588,9 @@ const WARDROBE_KNOWN: [Known; 171] = [
     known("SportsBriefs through SweaterFisherman", "Walk@18", 3, 0.00742),
     known("SportsBriefs through SweaterFisherman", "rest", 2, 0.00725),
     known("SweaterFisherman", "TPose", 1, 0.00305),
-    known("SweaterFisherman", "Walk@18", 6, 0.02387),
+    known("SweaterFisherman", "Walk@18", 6, 0.00667),
     known("SweaterFisherman", "rest", 1, 0.00305),
-    known("TShirtBasicTucked", "Walk@18", 6, 0.00369),
+    known("TShirtBasicTucked", "Walk@18", 5, 0.00368),
     known("TankKeyholeNeck", "Walk@18", 5, 0.00537),
     known("TankKeyholeNeck: hidden skin showing", "Walk@18", 1, 0.00494),
     known("TurtleneckHalter", "TPose", 6, 0.00997),
@@ -1634,15 +1639,14 @@ const WARDROBE_KNOWN: [Known; 171] = [
     known("skin seen through PantsHarem", "TPose", 1, 0.00980),
     known("skin seen through PantsHarem", "Walk@18", 1, 0.03072),
     known("skin seen through PantsHarem", "rest", 1, 0.00980),
-    known("skin seen through PoloTShirt", "TPose", 1, 0.04214),
+    known("skin seen through PoloTShirt", "TPose", 1, 0.04176),
     known("skin seen through Sockslacefrill", "TPose", 3, 0.01789),
     known("skin seen through Sockslacefrill", "Walk@18", 3, 0.01697),
     known("skin seen through Sockslacefrill", "rest", 3, 0.01789),
     known("skin seen through SportsBriefs", "Walk@18", 1, 0.01058),
     known("skin seen through SweaterFisherman", "Walk@18", 3, 0.02117),
-    known("skin seen through TShirtBasicTucked", "TPose", 4, 0.02466),
-    known("skin seen through TShirtBasicTucked", "Walk@18", 5, 0.02742),
-    known("skin seen through TShirtBasicTucked", "rest", 1, 0.00980),
+    known("skin seen through TShirtBasicTucked", "TPose", 2, 0.01131),
+    known("skin seen through TShirtBasicTucked", "Walk@18", 4, 0.02683),
     known("skin seen through TurtleneckHalter", "TPose", 2, 0.03960),
     known("skin seen through TurtleneckHalter", "Walk@18", 1, 0.03046),
     known("skin seen through TurtleneckHalter", "rest", 1, 0.03250),
