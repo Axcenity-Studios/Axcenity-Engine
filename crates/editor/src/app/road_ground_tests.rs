@@ -510,7 +510,15 @@ fn moved_at_once(moved: usize) -> (EditorApp, InstanceId) {
     let to = |z: f32| Value::Vector3(Vector3::new(70.0, y, z));
     if moved > 0 {
         app.spline_action(SplineAction::Pick(points[0]));
+        // The other points moved too, as if they'd been there when it was
+        // pressed (a drag puts a dragged point's neighbours back as they
+        // were then, `ReshapeCheck::spread`), but with the ground under
+        // the road as it was.
+        let drag = app.road_drag.as_mut().expect("a road drag");
         for (&point, z) in points.iter().zip([-60.0, 0.0, 60.0]).take(moved).skip(1) {
+            drag.before_mut()
+                .set_property(point, "Position", to(z))
+                .unwrap();
             app.world.set_property(point, "Position", to(z)).unwrap();
         }
         app.spline_action(SplineAction::Move {
@@ -593,11 +601,11 @@ fn undoing_a_let_go_whose_ground_is_still_coming_puts_back_the_ground_too() {
             "undone to {moved} moved"
         );
     }
-    for moved in 1..=3 {
+    for (moved, owed) in owed.iter().enumerate().skip(1) {
         app.redo();
         settle(&mut app);
         assert!(
-            alike(&heights(&app, terrain), &owed[moved]),
+            alike(&heights(&app, terrain), owed),
             "redone to {moved} moved"
         );
     }

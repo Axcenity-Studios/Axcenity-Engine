@@ -80,6 +80,15 @@ pub(super) struct RoadDrag {
     raise: Option<f32>,
 }
 
+#[cfg(test)]
+impl RoadDrag {
+    /// The world from before the drag, for a test to move other points in
+    /// as if they'd been there when it was pressed.
+    pub(super) fn before_mut(&mut self) -> &mut World {
+        &mut self.before
+    }
+}
+
 impl EditorApp {
     /// The roads (TerrainPaths) that deleting or reshaping `id` changes:
     /// itself, those inside it, or, for a SplinePoint, its Spline's.
