@@ -103,7 +103,7 @@ pub use fracture_graph::{
     FRACTURE_GRAPH_VERSION, FractureGraph, GraphLink, GraphPiece, fracture_graph_path,
 };
 pub use headless::{leave_out_model_images, model_images_left_out};
-pub use hidden::{COVERED, RegionHiding, hidden_mesh_id, split_hidden};
+pub use hidden::{COVERED, RegionHiding, TUCKED_IN_SHAPE, hidden_mesh_id, split_hidden};
 pub use import::{
     AUDIO_EXTENSIONS, ImportError, MESH_EDIT_FOLDER_SUFFIX, MESH_EDIT_SUFFIX, MODELS_FOLDER,
     PROJECT_AUDIO_FOLDER, PROJECT_SKY_FOLDER, PROJECT_TEXTURES_FOLDER, TEXTURE_EXTENSIONS,

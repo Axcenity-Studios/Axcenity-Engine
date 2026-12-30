@@ -116,6 +116,16 @@ Drawn with the cloth running, the navy shirt over the light jeans on the slim, a
 
 Tests: `assets` `a_covered_corner_sinks_no_deeper_than_its_place_allows`.
 
+## Amended on 2026-12-30: a tucked-in top wears a shape of its own
+
+The tucked T-shirt stood 7 to 19 mm off the skin where it goes into the trousers, outside the light jeans' waistband, and was cut off in ragged drips over the back of it as the navy shirt had been. Laid as close in its file, worn over underwear alone (no bottom, so nothing tucked) it let the briefs through it. A top's close fit inside a waistband is wanted only while it is tucked in.
+
+- A top may have a `Tucked_In` blend shape (`assets` `TUCKED_IN_SHAPE`; the tucked T-shirt's is made by `tucked_in.py`). `avatar` turns it on at full weight for a part with `tucked_into` covers, as it turns `Shrink_Under` on for one with `under` covers (ADR-0046).
+- Hidden whole under a bottom, a garment's covered corners are read with that shape on (`Model::without_covered`'s `worn`), so they sink from where it is drawn to 2 mm off the body, not past it.
+- The cover maps, and what is left out, are as before.
+
+Tests: `assets` `a_covered_corner_sinks_no_deeper_than_its_place_allows` (with the shape), `avatar` `resolving` (tucked in, the tee wears the shape; hung over the skirt, not).
+
 ## Open (for Paul)
 
 - ~~Whether tucked-in tops are wanted.~~ Decided above: tops that lie on the body are.

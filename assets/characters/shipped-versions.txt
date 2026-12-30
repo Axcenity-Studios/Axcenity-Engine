@@ -413,6 +413,7 @@
 1e84e3673c7021518640963e2ab9def5cdc81281 benchmarks/realistic-masculine-body-muscular.character.json
 1e876734cda702ce48d722df306ac6341dd5375f realistic/clothing/finish.py
 1e8840197d98d0a3d88f02a6cf17099446a50f88 humanoid/qa/body-thresholds.json
+1e9e5b71e13a87fcfadffd2c7ac8451e224908d1 human/tucked_in.py
 1ea1c51b4bf026ddd4f72c7badbc3e4e341d7cc9 human/wardrobe/male_casualsuit03/MaleCasualsuit03.glb
 1eadfafbe9f5a34708d2398d17f704c456d84063 transfer/extract.py
 1eb10db249e541942e73bdaf8f614a49072efefb human/hair/short01/HairShort01.item.json
@@ -1400,6 +1401,7 @@
 63beff03a7105f572e18538f0b2db775bc2bf67e human/hair/long01/HairLong01.glb
 63e9a43a4693cf2a9fa7c0edf023f705dbcc38d3 human/wardrobe/male-casualsuit04-tshirt/MaleCasualsuit04Tshirt.cover.png
 63eff3fb66721d424b1d0f4c421834cba7130b38 human/presets/body-athletic.preset.json
+64021b5476228053a72b8f22b0d7e499292e8eee human/wardrobe/t-shirt_basic_tucked/TShirtBasicTucked.glb
 641ff1b8806298fa1c1fd2c2028d7cb33e05e54f benchmarks/human-feminine-body-lean-muscular.character.json
 643b87f2690ee485436de63e7b2b4c6aa3bfb0df benchmarks/realistic-feminine-face-eye-height-left-min.character.json
 644710e431cfdfca35c91539daa4ca8744d630a7 human/README.md
@@ -2525,6 +2527,7 @@ b7905d79ef31eba01f2631ba5c3557fd261da150 benchmarks/stylized-masculine-face-eyes
 b7a06666345c9a54adf8102e7a2b7a6db57e14d5 transfer/transfer.py
 b7d78c7910bae0b8c241d2e5877be891dae5c35c human/hair/ponytail01/HairPonytail01.groom
 b7f5b6ff3679abfc420021dbbe1813e3a03ddfc3 benchmarks/realistic-feminine-face-cheekbone-right-max.character.json
+b8004833fd971e23d58b170bdf25e02e2a332237 human/wardrobe_shapes.py
 b81f87e699e31cffb5c7729311436827e27907eb human/wardrobe/leg_warmer_socks/LegWarmerSocks.item.json
 b826f8812e73c6e7ece4d14806e750ffbfd67d46 human/fight_stance.py
 b850051fc15726030187b28355ad6fc5cbfed884 human/skins/young_caucasian_male_special_suit.jpg
