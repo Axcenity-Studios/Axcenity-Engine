@@ -37,6 +37,9 @@ pub struct StationSpot {
     /// The line's last stop calls here: a click (a double-click's
     /// second) doesn't add it again, so it isn't offered.
     pub last: bool,
+    /// Which stop of a turn-back line already calls here (from 1): its
+    /// trains call there both ways, so a click doesn't add it again.
+    pub already: Option<usize>,
 }
 
 /// What the Scene view draws for the selected line, and whether clicks
@@ -285,6 +288,16 @@ pub fn crossover_middle(line: &[Vec3]) -> Option<Vec3> {
     line.last().copied()
 }
 
+/// Why a click on a station a turn-back line already calls at adds
+/// nothing (the 2026-12-30 walk: it was added again as the last stop, and
+/// the line then said no railway joined them).
+pub fn already_words(name: &str, number: usize) -> String {
+    axcenity_locale::tr_args(
+        "{name} is already stop {number}: trains call there both ways. Click further along for the next one.",
+        &[("name", &name), ("number", &number.to_string())],
+    )
+}
+
 fn label(painter: &egui::Painter, at: egui::Pos2, text: &str, fill: Color32) {
     let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
     let galley = painter.layout_no_wrap(text.to_owned(), font, Color32::WHITE);
@@ -437,6 +450,9 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &LineToolInput, vi
                         "{name} is stop {number}: click further along for the next one.",
                         &[("name", &name), ("number", &(next - 1).to_string())],
                     )
+                } else if let Some(number) = station.already {
+                    painter.circle_stroke(at, 10.0, Stroke::new(2.0, super::ghost::BLOCKED));
+                    already_words(&name, number)
                 } else {
                     painter.circle_filled(at, 10.0, view.color.gamma_multiply(0.6));
                     axcenity_locale::tr_args(

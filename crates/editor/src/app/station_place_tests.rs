@@ -112,3 +112,33 @@ fn away_from_every_track_a_station_comes_with_a_track_of_its_own() {
     }
     assert_eq!(stations(&app).len(), 0);
 }
+
+/// The 2026-12-30 walk: in Add stations, a click on Station 1 after
+/// Station 2 added it again as stop 3, and the line then said "No
+/// railway joins Station 2 to Station 1". A turn-back line calls at
+/// each station both ways, so it adds nothing and says why.
+#[test]
+fn add_stations_doesnt_add_a_station_the_line_already_calls_at() {
+    let end = 1600.0 / 0.35;
+    let mut app = crate::app::transit_pill_tests::adding_on_a_track(end, "station-again");
+    let line = app.edited_line().unwrap();
+    let first = Vec3::new(end * 0.2, 0.0, 0.0);
+    app.add_transit_stop(first).expect("station 1");
+    app.add_transit_stop(Vec3::new(end * 0.8, 0.0, 0.0))
+        .expect("station 2");
+    app.refresh_transit_view();
+    // The pointer on Station 1: the ghost says it's already stop 1.
+    app.viewport.line_tool.point_at_track(first);
+    app.follow_station_ghost();
+    let ghost = app.transit.view.as_ref().unwrap().ghost.clone().unwrap();
+    assert!(!ghost.fits, "{}", ghost.words);
+    assert!(ghost.words.contains("already stop 1"), "{}", ghost.words);
+    // A click adds nothing, and the line still finds its route.
+    assert!(app.add_transit_stop(first).is_none());
+    assert_eq!(
+        axcenity_procedural::transit::stops_of(&app.world, line).len(),
+        2
+    );
+    let found = axcenity_procedural::transit::line_route(&app.world, line);
+    assert!(found.problems.is_empty(), "{:?}", found.problems);
+}
