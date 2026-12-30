@@ -367,6 +367,9 @@ fn the_water_brush_paints_a_pond_that_saves_undoes_and_shift_removes() {
     app.terrain_pointer(pointer(start, true, true, false));
     app.terrain_pointer(pointer(start, false, false, true));
     assert_eq!(app.history.undo_label(), Some("Paint Terrain Water"));
+    // The default look became a pond's, in the same undo step.
+    use super::water_looks::looks::{default_water_look, pond_look, water_look};
+    assert_eq!(water_look(&app, terrain), pond_look());
     let level = middle(&app).expect("the brush painted water");
     assert!((level - (ground + 2.0)).abs() < 0.01, "{level} vs {ground}");
     // It saves with the terrain.
@@ -378,8 +381,21 @@ fn the_water_brush_paints_a_pond_that_saves_undoes_and_shift_removes() {
         !app.world.terrain(terrain).unwrap().has_water(),
         "one undo takes it away"
     );
+    assert_eq!(water_look(&app, terrain), default_water_look());
     app.redo();
     assert!(middle(&app).is_some());
+    assert_eq!(water_look(&app, terrain), pond_look());
+    // A look set by hand is kept by the next stroke.
+    let mine = Value::Color3(axcenity_core::Color3::new(0.3, 0.1, 0.1));
+    app.world
+        .set_property(terrain, "WaterColor", mine.clone())
+        .unwrap();
+    app.terrain_pointer(pointer(start, true, true, false));
+    app.terrain_pointer(pointer(start, false, false, true));
+    assert_eq!(
+        app.world.get(terrain).unwrap().property("WaterColor"),
+        Some(&mine)
+    );
     // Alt+click picks a level of its own.
     app.terrain_pointer(TerrainPointer {
         picked: true,
