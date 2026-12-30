@@ -495,6 +495,7 @@ fn ribbon_insertables() -> Vec<(&'static str, Vec<Insertable>)> {
                 Insertable::ProgressBar,
                 Insertable::HealthBar,
                 Insertable::Counter,
+                Insertable::TitleScreen,
             ],
         ),
     ]
@@ -1612,6 +1613,9 @@ impl EditorApp {
                 match what {
                     Insertable::ParticleEmitter => aliases.push("Particles"),
                     Insertable::ScreenGui => aliases.push("Screen"),
+                    Insertable::TitleScreen => {
+                        aliases.extend(["Title", "Start screen", "Main menu", "Start button"]);
+                    }
                     // Its button in Transport ▸ Planes.
                     Insertable::Airliner => aliases.push("Parked airliner"),
                     // Its button beside Floor Plan, and its class.

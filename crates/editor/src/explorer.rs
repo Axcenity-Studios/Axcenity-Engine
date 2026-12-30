@@ -2315,6 +2315,11 @@ pub fn insert_hint(what: Insertable) -> String {
              the top of the screen (the first coin adds one). With a coin selected, the next \
              one goes beside it."
         }
+        Insertable::TitleScreen => {
+            "Insert a Title Screen: the game's name and a Start button, shown as the game \
+             starts. Players can't move or be hurt until they press Start (click, tap, Enter \
+             or a controller's A). Type the title in Properties."
+        }
         Insertable::Counter => {
             "Insert a Counter: text at the top of the screen counting a player's coins (or \
              another stat), such as Coins 3 / 10. Choose its goal, all of the coins or a \

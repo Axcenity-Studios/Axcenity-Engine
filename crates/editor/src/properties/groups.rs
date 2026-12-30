@@ -1122,6 +1122,11 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
         tr_key("Collect"),
         &["Enabled", "Stat", "Amount", "RespawnTime", "IsCollected"],
     ),
+    // A title screen: what it says, and whether it holds the player.
+    (
+        tr_key("Title Screen"),
+        &["Title", "Subtitle", "ButtonText", "HoldPlayer", "IsShowing"],
+    ),
     // A Counter: what it counts and its goal.
     (
         tr_key("Counting"),
@@ -1254,6 +1259,7 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
             "Mechanism" | "Use" => instance.class() == ClassName::Mechanism,
             "Collect" => instance.class() == ClassName::Pickup,
             "Counting" => instance.class() == ClassName::Counter,
+            "Title Screen" => instance.class() == ClassName::TitleScreen,
             // A lens effect's, an Atmosphere's, a light's and a joint's
             // Color are in their own sections, and a Terrain's two
             // switches are in its Terrain section.
@@ -2075,6 +2081,8 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::Counter, "GoalNumber") => tr_key("Number"),
         (ClassName::Counter, "AtGoal") => tr_key("At the Goal"),
         (ClassName::Counter, "ReachedBy") => tr_key("Reached By"),
+        (ClassName::TitleScreen, "HoldPlayer") => tr_key("Hold the Player Until Start"),
+        (ClassName::TitleScreen, "IsShowing") => tr_key("Showing"),
         // A UI element's colors and transparencies in Look and Text.
         (class, name) if crate::style_panel::is_styled(class) && ui_label(name).is_some() => {
             ui_label(name)?

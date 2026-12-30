@@ -457,6 +457,13 @@ pub enum ClassName {
     /// `Collected(player)`. With `RespawnTime` it comes back after that
     /// many seconds (`docs/scripting/api-gameplay.md`, Pickups).
     Pickup,
+    /// Makes the Screen it's in the game's title screen: it shows `Title`,
+    /// `Subtitle` and a Start button (`ButtonText`) as the game starts,
+    /// and with `HoldPlayer` the player can't move or be hurt until they
+    /// press Start (a click, a tap, Enter or a controller's A or Start).
+    /// Fires `Started(player)` on the server (`docs/scripting/api-gameplay.md`,
+    /// Title screens).
+    TitleScreen,
     /// A character's hand combat (hand combat C2, `docs/scripting/api-combat.md`),
     /// in its Model beside its Avatar and Health: it plays the attacks of
     /// its `Moveset` from the player's Primary (held for a heavy attack) and
@@ -980,6 +987,7 @@ impl ClassName {
         ClassName::ClickDetector,
         ClassName::Mechanism,
         ClassName::Pickup,
+        ClassName::TitleScreen,
         ClassName::Fighter,
         ClassName::Tool,
         ClassName::Inventory,
@@ -1200,6 +1208,7 @@ impl ClassName {
             ClassName::ClickDetector => "Clickable",
             ClassName::Mechanism => "Mechanism",
             ClassName::Pickup => "Pickup",
+            ClassName::TitleScreen => "TitleScreen",
             ClassName::Fighter => "Fighter",
             ClassName::Tool => "Tool",
             ClassName::Inventory => "Inventory",
@@ -6243,6 +6252,19 @@ impl ClassName {
                 // hasn't come back yet).
                 ("IsCollected", Value::Bool(false)),
             ],
+            ClassName::TitleScreen => vec![
+                // The game's name, big in the middle.
+                ("Title", Value::String("My Game".to_owned())),
+                // A line under it; empty shows none.
+                ("Subtitle", Value::String(String::new())),
+                ("ButtonText", Value::String("Start".to_owned())),
+                // On, the player can't move or be hurt until they press
+                // Start.
+                ("HoldPlayer", Value::Bool(true)),
+                // Read-only in scripts: whether this device's player still
+                // sees it.
+                ("IsShowing", Value::Bool(true)),
+            ],
             ClassName::Fighter => vec![
                 // Off, it doesn't attack, block or react.
                 ("Enabled", Value::Bool(true)),
@@ -6986,6 +7008,8 @@ impl ClassName {
             }
             // With the Player who walked into it.
             ClassName::Pickup => &["Collected"],
+            // With the Player who pressed Start.
+            ClassName::TitleScreen => &["Started"],
             // With the Player who reached the goal first; and the pointer
             // coming onto or going off it, as a Label's.
             ClassName::Counter => &["GoalReached", "MouseEnter", "MouseLeave"],

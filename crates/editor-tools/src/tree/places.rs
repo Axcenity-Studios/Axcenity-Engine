@@ -133,6 +133,8 @@ const WORKSPACE_ONLY: &[Insertable] = &[
     Insertable::FirstPersonController,
     Insertable::NavigationAgent,
     Insertable::HealthBar,
+    // A whole Screen of its own.
+    Insertable::TitleScreen,
 ];
 
 /// What a Model takes on top of [`WORLD`]: what makes it a character or

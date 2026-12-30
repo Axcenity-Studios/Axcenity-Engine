@@ -199,6 +199,10 @@ pub enum Insertable {
     /// A gold coin players collect by walking into it: a part with a
     /// `Pickup` and a sparkle (the game jobs walk, 2026-12-30).
     Coin,
+    /// The game's title screen: a Screen with the game's name and a Start
+    /// button, and a `TitleScreen` that shows it until the player presses
+    /// Start (the game jobs walk, 2026-12-30).
+    TitleScreen,
     /// Something the selected character can do (Phase 76).
     Ability,
     /// A change to the selected Model's attribute or Health (Phase 76).
@@ -270,7 +274,7 @@ impl Insertable {
     /// The classes that group other Instances.
     pub const GROUPS: [Insertable; 2] = [Insertable::Model, Insertable::Folder];
     /// UI objects, for the toolbar's UI group and the Explorer's Insert menu.
-    pub const UI: [Insertable; 18] = [
+    pub const UI: [Insertable; 19] = [
         Insertable::ScreenGui,
         Insertable::Frame,
         Insertable::TextLabel,
@@ -289,6 +293,7 @@ impl Insertable {
         Insertable::BillboardGui,
         Insertable::HealthBar,
         Insertable::Counter,
+        Insertable::TitleScreen,
     ];
     /// Things players collect, and the count of them on the screen.
     pub const COLLECTING: [Insertable; 2] = [Insertable::Coin, Insertable::Counter];
@@ -596,6 +601,7 @@ impl Insertable {
             Insertable::Health => "Health",
             Insertable::DamageZone => "Damage Zone",
             Insertable::Coin => "Coin",
+            Insertable::TitleScreen => "Title Screen",
             Insertable::Ability => "Ability",
             Insertable::Effect => "Effect",
             Insertable::Seat => "Seat",
@@ -720,6 +726,7 @@ impl Insertable {
             Insertable::Health => ClassName::Health,
             Insertable::DamageZone => ClassName::DamageZone,
             Insertable::Coin => ClassName::Part,
+            Insertable::TitleScreen => ClassName::TitleScreen,
             Insertable::Ability => ClassName::Ability,
             Insertable::Effect => ClassName::Effect,
             Insertable::Seat => ClassName::Seat,
@@ -1135,6 +1142,107 @@ pub fn coin(world: &mut World, position: Vector3) -> InstanceId {
     }
     world.set_parent(sparkle, Some(coin)).expect("a new part");
     coin
+}
+
+/// A title screen for a game named `name`, as Insert > Title Screen makes
+/// it: a Screen covering the view with a dark Panel, the `Title` and
+/// `Subtitle` Labels and the `Start` Button, and the `TitleScreen` whose
+/// settings each device writes into them during Play
+/// (`axcenity_gameplay::title_screen`). Not yet in the tree.
+pub fn title_screen(world: &mut World, name: &str) -> InstanceId {
+    let screen = world.create(ClassName::ScreenGui).expect("not a service");
+    world.set_name(screen, "Title Screen").expect("just made");
+    world
+        .set_property(screen, "DisplayOrder", Value::Number(10.0))
+        .expect("a Screen has it");
+    let make = |world: &mut World,
+                class: ClassName,
+                name: &str,
+                parent: InstanceId,
+                properties: Vec<(&str, Value)>| {
+        let id = world.create(class).expect("not a service");
+        world.set_name(id, name).expect("just made");
+        for (property, value) in properties {
+            world
+                .set_property(id, property, value)
+                .expect("the element has it");
+        }
+        world.set_parent(id, Some(parent)).expect("a new element");
+        id
+    };
+    let white = Color3::new(1.0, 1.0, 1.0);
+    let panel = make(
+        world,
+        ClassName::Frame,
+        "Panel",
+        screen,
+        vec![
+            ("Position", Value::UDim2(UDim2::new(0.0, 0.0, 0.0, 0.0))),
+            ("Size", Value::UDim2(UDim2::new(1.0, 0.0, 1.0, 0.0))),
+            (
+                "BackgroundColor",
+                Value::Color3(Color3::new(0.04, 0.05, 0.08)),
+            ),
+            // Solid: a see-through dark panel lets the world's bright
+            // spots show through (blending is linear).
+            ("BackgroundTransparency", Value::Number(0.0)),
+        ],
+    );
+    make(
+        world,
+        ClassName::TextLabel,
+        "Title",
+        panel,
+        vec![
+            ("Position", Value::UDim2(UDim2::new(0.5, -450.0, 0.3, 0.0))),
+            ("Size", Value::UDim2(UDim2::new(0.0, 900.0, 0.0, 110.0))),
+            ("BackgroundTransparency", Value::Number(1.0)),
+            ("Text", Value::String(name.to_owned())),
+            ("TextColor", Value::Color3(white)),
+            ("TextSize", Value::Number(72.0)),
+        ],
+    );
+    make(
+        world,
+        ClassName::TextLabel,
+        "Subtitle",
+        panel,
+        vec![
+            (
+                "Position",
+                Value::UDim2(UDim2::new(0.5, -450.0, 0.3, 115.0)),
+            ),
+            ("Size", Value::UDim2(UDim2::new(0.0, 900.0, 0.0, 40.0))),
+            ("BackgroundTransparency", Value::Number(1.0)),
+            ("Text", Value::String(String::new())),
+            ("TextColor", Value::Color3(Color3::new(0.8, 0.82, 0.88))),
+            ("TextSize", Value::Number(28.0)),
+            ("Visible", Value::Bool(false)),
+        ],
+    );
+    make(
+        world,
+        ClassName::TextButton,
+        "Start",
+        panel,
+        vec![
+            ("Position", Value::UDim2(UDim2::new(0.5, -120.0, 0.6, 0.0))),
+            ("Size", Value::UDim2(UDim2::new(0.0, 240.0, 0.0, 64.0))),
+            ("BackgroundColor", Value::Color3(COIN_COLOR)),
+            ("BackgroundTransparency", Value::Number(0.0)),
+            ("Text", Value::String("Start".to_owned())),
+            ("TextColor", Value::Color3(Color3::new(0.08, 0.06, 0.02))),
+            ("TextSize", Value::Number(30.0)),
+        ],
+    );
+    make(
+        world,
+        ClassName::TitleScreen,
+        "TitleScreen",
+        screen,
+        vec![("Title", Value::String(name.to_owned()))],
+    );
+    screen
 }
 
 /// The CSS class of the bars [`health_bar`] makes.

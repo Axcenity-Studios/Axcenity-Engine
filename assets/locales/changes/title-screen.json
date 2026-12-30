@@ -1,0 +1,90 @@
+{
+  "de": {
+    "Button Text": "Schaltflächentext",
+    "Hold the Player Until Start": "Spieler bis zum Start festhalten",
+    "Insert a title screen: the game's name and a Start button, shown as the game starts. Players can't move or be hurt until they press Start (click, tap, Enter or a controller's A). Type the title in Properties.": "Fügt einen Titelbildschirm ein: der Name des Spiels und eine Start-Schaltfläche, angezeigt beim Spielstart. Spieler können sich nicht bewegen und nicht verletzt werden, bis sie Start drücken (Klick, Tippen, Eingabe oder A am Controller). Gib den Titel in den Eigenschaften ein.",
+    "Showing": "Wird angezeigt",
+    "The title screen shows as the game starts: players can't move or be hurt until they press Start. Type the game's title in Properties.": "Der Titelbildschirm erscheint beim Spielstart: Spieler können sich nicht bewegen und nicht verletzt werden, bis sie Start drücken. Gib den Titel des Spiels in den Eigenschaften ein.",
+    "Title Screen": "Titelbildschirm"
+  },
+  "es": {
+    "Button Text": "Texto del botón",
+    "Hold the Player Until Start": "Retener al jugador hasta Empezar",
+    "Insert a title screen: the game's name and a Start button, shown as the game starts. Players can't move or be hurt until they press Start (click, tap, Enter or a controller's A). Type the title in Properties.": "Inserta una pantalla de título: el nombre del juego y un botón Empezar, que aparece al empezar el juego. Los jugadores no pueden moverse ni recibir daño hasta que pulsen Empezar (clic, toque, Intro o la A del mando). Escribe el título en Propiedades.",
+    "Showing": "Visible",
+    "The title screen shows as the game starts: players can't move or be hurt until they press Start. Type the game's title in Properties.": "La pantalla de título aparece al empezar el juego: los jugadores no pueden moverse ni recibir daño hasta que pulsen Empezar. Escribe el título del juego en Propiedades.",
+    "Title Screen": "Pantalla de título"
+  },
+  "fr": {
+    "Button Text": "Texte du bouton",
+    "Hold the Player Until Start": "Retenir le joueur jusqu'à Commencer",
+    "Insert a title screen: the game's name and a Start button, shown as the game starts. Players can't move or be hurt until they press Start (click, tap, Enter or a controller's A). Type the title in Properties.": "Insère un écran titre : le nom du jeu et un bouton Commencer, affichés au début du jeu. Les joueurs ne peuvent ni bouger ni être blessés avant d'appuyer sur Commencer (clic, toucher, Entrée ou A sur une manette). Saisissez le titre dans Propriétés.",
+    "Showing": "Affiché",
+    "The title screen shows as the game starts: players can't move or be hurt until they press Start. Type the game's title in Properties.": "L'écran titre s'affiche au début du jeu : les joueurs ne peuvent ni bouger ni être blessés avant d'appuyer sur Commencer. Saisissez le titre du jeu dans Propriétés.",
+    "Title Screen": "Écran titre"
+  },
+  "it": {
+    "Button Text": "Testo del pulsante",
+    "Hold the Player Until Start": "Trattieni il giocatore fino a Inizia",
+    "Insert a title screen: the game's name and a Start button, shown as the game starts. Players can't move or be hurt until they press Start (click, tap, Enter or a controller's A). Type the title in Properties.": "Inserisce una schermata del titolo: il nome del gioco e un pulsante Inizia, mostrati all'avvio del gioco. I giocatori non possono muoversi né essere feriti finché non premono Inizia (clic, tocco, Invio o A del controller). Scrivi il titolo in Proprietà.",
+    "Showing": "Visibile",
+    "The title screen shows as the game starts: players can't move or be hurt until they press Start. Type the game's title in Properties.": "La schermata del titolo appare all'avvio del gioco: i giocatori non possono muoversi né essere feriti finché non premono Inizia. Scrivi il titolo del gioco in Proprietà.",
+    "Title Screen": "Schermata del titolo"
+  },
+  "ja": {
+    "Button Text": "ボタンのテキスト",
+    "Hold the Player Until Start": "スタートまでプレイヤーを止める",
+    "Insert a title screen: the game's name and a Start button, shown as the game starts. Players can't move or be hurt until they press Start (click, tap, Enter or a controller's A). Type the title in Properties.": "タイトル画面を挿入します。ゲーム名とスタートボタンがゲーム開始時に表示されます。プレイヤーはスタートを押すまで（クリック、タップ、Enter、コントローラーの A）動けず、ダメージも受けません。タイトルはプロパティで入力してください。",
+    "Showing": "表示中",
+    "The title screen shows as the game starts: players can't move or be hurt until they press Start. Type the game's title in Properties.": "タイトル画面はゲーム開始時に表示されます。プレイヤーはスタートを押すまで動けず、ダメージも受けません。ゲームのタイトルはプロパティで入力してください。",
+    "Title Screen": "タイトル画面"
+  },
+  "ko": {
+    "Button Text": "버튼 텍스트",
+    "Hold the Player Until Start": "시작할 때까지 플레이어 멈추기",
+    "Insert a title screen: the game's name and a Start button, shown as the game starts. Players can't move or be hurt until they press Start (click, tap, Enter or a controller's A). Type the title in Properties.": "타이틀 화면을 삽입합니다. 게임 이름과 시작 버튼이 게임이 시작될 때 나타납니다. 플레이어는 시작을 누를 때까지(클릭, 탭, Enter 또는 컨트롤러의 A) 움직이거나 피해를 입지 않습니다. 제목은 속성에서 입력하세요.",
+    "Showing": "표시 중",
+    "The title screen shows as the game starts: players can't move or be hurt until they press Start. Type the game's title in Properties.": "타이틀 화면은 게임이 시작될 때 나타납니다. 플레이어는 시작을 누를 때까지 움직이거나 피해를 입지 않습니다. 게임 제목은 속성에서 입력하세요.",
+    "Title Screen": "타이틀 화면"
+  },
+  "pl": {
+    "Button Text": "Tekst przycisku",
+    "Hold the Player Until Start": "Zatrzymaj gracza do startu",
+    "Insert a title screen: the game's name and a Start button, shown as the game starts. Players can't move or be hurt until they press Start (click, tap, Enter or a controller's A). Type the title in Properties.": "Wstawia ekran tytułowy: nazwę gry i przycisk Start, widoczne na początku gry. Gracze nie mogą się ruszać ani odnieść obrażeń, dopóki nie naciśną Start (kliknięcie, dotknięcie, Enter lub A na kontrolerze). Wpisz tytuł we Właściwościach.",
+    "Showing": "Widoczny",
+    "The title screen shows as the game starts: players can't move or be hurt until they press Start. Type the game's title in Properties.": "Ekran tytułowy pojawia się na początku gry: gracze nie mogą się ruszać ani odnieść obrażeń, dopóki nie naciśną Start. Wpisz tytuł gry we Właściwościach.",
+    "Title Screen": "Ekran tytułowy"
+  },
+  "pt-BR": {
+    "Button Text": "Texto do botão",
+    "Hold the Player Until Start": "Segurar o jogador até Começar",
+    "Insert a title screen: the game's name and a Start button, shown as the game starts. Players can't move or be hurt until they press Start (click, tap, Enter or a controller's A). Type the title in Properties.": "Insere uma tela de título: o nome do jogo e um botão Começar, mostrados quando o jogo começa. Os jogadores não podem se mover nem se machucar até apertarem Começar (clique, toque, Enter ou o A do controle). Digite o título em Propriedades.",
+    "Showing": "Visível",
+    "The title screen shows as the game starts: players can't move or be hurt until they press Start. Type the game's title in Properties.": "A tela de título aparece quando o jogo começa: os jogadores não podem se mover nem se machucar até apertarem Começar. Digite o título do jogo em Propriedades.",
+    "Title Screen": "Tela de título"
+  },
+  "ru": {
+    "Button Text": "Текст кнопки",
+    "Hold the Player Until Start": "Держать игрока до старта",
+    "Insert a title screen: the game's name and a Start button, shown as the game starts. Players can't move or be hurt until they press Start (click, tap, Enter or a controller's A). Type the title in Properties.": "Вставляет титульный экран: название игры и кнопку «Старт», которые появляются при запуске игры. Игроки не могут двигаться и получать урон, пока не нажмут «Старт» (щелчок, касание, Enter или A на контроллере). Введите название в свойствах.",
+    "Showing": "Показан",
+    "The title screen shows as the game starts: players can't move or be hurt until they press Start. Type the game's title in Properties.": "Титульный экран появляется при запуске игры: игроки не могут двигаться и получать урон, пока не нажмут «Старт». Введите название игры в свойствах.",
+    "Title Screen": "Титульный экран"
+  },
+  "tr": {
+    "Button Text": "Düğme metni",
+    "Hold the Player Until Start": "Başla'ya kadar oyuncuyu tut",
+    "Insert a title screen: the game's name and a Start button, shown as the game starts. Players can't move or be hurt until they press Start (click, tap, Enter or a controller's A). Type the title in Properties.": "Bir başlık ekranı ekler: oyun başlarken görünen oyunun adı ve bir Başla düğmesi. Oyuncular Başla'ya basana kadar (tıklama, dokunma, Enter veya kumandanın A tuşu) hareket edemez ve hasar almaz. Başlığı Özellikler'e yazın.",
+    "Showing": "Gösteriliyor",
+    "The title screen shows as the game starts: players can't move or be hurt until they press Start. Type the game's title in Properties.": "Başlık ekranı oyun başlarken görünür: oyuncular Başla'ya basana kadar hareket edemez ve hasar almaz. Oyunun adını Özellikler'e yazın.",
+    "Title Screen": "Başlık ekranı"
+  },
+  "zh-Hans": {
+    "Button Text": "按钮文字",
+    "Hold the Player Until Start": "开始前定住玩家",
+    "Insert a title screen: the game's name and a Start button, shown as the game starts. Players can't move or be hurt until they press Start (click, tap, Enter or a controller's A). Type the title in Properties.": "插入标题画面：游戏开始时显示游戏名称和开始按钮。玩家在按下开始之前（点击、轻触、回车或手柄的 A 键）不能移动，也不会受伤。在属性中输入标题。",
+    "Showing": "显示中",
+    "The title screen shows as the game starts: players can't move or be hurt until they press Start. Type the game's title in Properties.": "游戏开始时显示标题画面：玩家在按下开始之前不能移动，也不会受伤。在属性中输入游戏标题。",
+    "Title Screen": "标题画面"
+  }
+}

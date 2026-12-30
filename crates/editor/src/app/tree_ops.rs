@@ -451,6 +451,10 @@ impl EditorApp {
             self.insert_coin(near);
             return;
         }
+        if what == Insertable::TitleScreen {
+            self.insert_title_screen();
+            return;
+        }
         // The whole car is one undo step.
         if what == Insertable::Vehicle {
             let parent = tree::insert_parent(&self.world, near, what);

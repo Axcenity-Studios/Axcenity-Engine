@@ -1244,6 +1244,11 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
         "Counter.Total is read-only: the server works it out from Goal and GoalNumber",
     ),
     (
+        ClassName::TitleScreen,
+        "IsShowing",
+        "TitleScreen.IsShowing is read-only: call Show or Hide",
+    ),
+    (
         ClassName::Counter,
         "ReachedBy",
         "Counter.ReachedBy is read-only: the server sets it to the first Player to reach the goal",

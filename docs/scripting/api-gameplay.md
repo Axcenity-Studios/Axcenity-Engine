@@ -165,3 +165,14 @@ A `Pickup` goes inside a part. Insert > Coin makes an anchored gold disc named C
 - **Scripts** read `IsCollected`, `Total` and `ReachedBy` (read-only) and set the rest; `player.leaderstats.Coins.Value` is the count.
 - **Sound.** None yet: no fitting pickup sound ships in `assets/sounds`.
 
+## Title screens
+
+A title with a Start button, and nothing hurting the player before it, with no script (the game jobs walk, 2026-12-30). Code: `crates/gameplay/src/title_screen.rs` (`TitleScreenSystem`); tests `title_screen_tests.rs`; the editor's Insert > Title Screen in `editor` `app/title_screen.rs` (tests `app/title_screen_tests.rs`), built by `editor_tools::tree::title_screen`.
+
+A `TitleScreen` goes inside a Screen. Insert > Title Screen (Interface ribbon, Insert ▸ UI, or search for title, start screen or main menu) makes a Screen named Title Screen in the Workspace (DisplayOrder 10) with a solid dark `Panel` filling it, a `Title` Label (the project's name, 72 pt), a `Subtitle` Label and a `Start` Button, and the TitleScreen, whose `Title` is the project's name; one undo step, and the TitleScreen is selected.
+
+- **Showing.** Each device shows its own player the Screen as the game starts (`Enabled`, read-only `IsShowing`) and writes the Labels and Button named `Title`, `Subtitle` and `Start` from `Title`, `Subtitle` (the Label is hidden while empty) and `ButtonText`.
+- **Start.** A click or tap on the Start button (the system connects to its `Activated`), the UI's confirm action (Enter, a controller's A) or a controller's Start. The Screen hides on that device, the device tells the server (`TitleScreenStarted`), and the server fires `Started(player)`.
+- **Holding the player** (`HoldPlayer`, on by default). While it shows, the device holds its player's movement (`holds_input`, as dialogue does), and the server keeps that player from harm: it turns their Health's `Invulnerable` on until they've pressed Start, and off again only when it turned it on. So a Damage Zone or an enemy can't hurt a player still on the title.
+- **Scripts** call `Show()` and `Hide()` from a LocalScript (on the server they error) and hear `Started`. `title_screen::start_over` shows it to every player again, for the Win or Lose screen's Play again.
+
