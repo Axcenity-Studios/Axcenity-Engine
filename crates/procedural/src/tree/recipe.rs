@@ -2932,8 +2932,21 @@ impl TreeRecipe {
                 // clear of a van's roof and a walker's head, and it is
                 // about 10 m across, as tall as it is wide.
                 (recipe.growth.crown_base, recipe.growth.crown_width) = (0.4, 0.32);
-                // A smaller crown covered by fewer leaves.
+                // A smaller crown covered by fewer leaves. Its farther
+                // copies' budgets go down with its crown, a sixth of the
+                // full size's outline: at the full size's 12,000, 4,000 and
+                // 1,200 they drew as much leaf card area as the full-size
+                // tree's (32 layers deep instead of 7), so a street of them
+                // would cast shadows as dear as the big trees'. At these
+                // they're about as deep (10 layers and 7) and shade 98% of
+                // the ground the crown covers, for a third of the card area.
                 recipe.mesh.triangles = 60_000;
+                for (lod, triangles) in recipe.mesh.lods.iter_mut().zip([4_000, 1_500, 600]) {
+                    lod.triangles = triangles;
+                }
+                if let Some(proxy) = &mut recipe.mesh.proxy {
+                    proxy.triangles = 600;
+                }
                 Some(recipe)
             }
             _ => None,

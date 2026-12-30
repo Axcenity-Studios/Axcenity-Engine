@@ -2278,6 +2278,11 @@ fn a_street_maple_is_smaller_with_its_crown_clear_of_the_street() {
     assert_eq!(street.leaves.size, full.leaves.size);
     assert_eq!(street.bark.uv_tile, full.bark.uv_tile);
     assert!(TreeRecipe::street_size(Preset::Oak).is_none());
+    // Its farther copies' budgets go down with its smaller crown, so their
+    // shadows cost less than the full size's.
+    for (street, full) in street.mesh.lods.iter().zip(&full.mesh.lods) {
+        assert!(street.triangles * 2 <= full.triangles);
+    }
     let metres = 0.35;
     for seed in 0..3 {
         let tree = generate(
