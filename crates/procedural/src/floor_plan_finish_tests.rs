@@ -457,3 +457,89 @@ fn each_room_paints_its_half_of_a_passage_s_sides() {
         assert!(middle.abs() < 1e-3, "{side:?}");
     }
 }
+
+/// The caps (in the plan's frame: x from, x to, z from, z to, top) on
+/// the walls of the floor plan `plan`.
+fn caps(world: &World, plan: InstanceId) -> Vec<(f32, f32, f32, f32, f32)> {
+    let plan = crate::floor_plan::Plan::of(world, plan).unwrap();
+    let layout = crate::floor_plan::Layout::of(&plan);
+    (0..plan.walls.len())
+        .flat_map(|i| crate::floor_plan::wall_blocks(&plan, &layout, i))
+        .filter(|block| block.name == "WallCap")
+        .map(|block| {
+            // Turned square to X or Z: its long side along the one it's
+            // turned to.
+            let along = block.rotation * Vec3::X;
+            let (x, z) = if along.x.abs() > 0.5 {
+                (block.size.x, block.size.z)
+            } else {
+                (block.size.z, block.size.x)
+            };
+            let c = block.center;
+            (
+                c.x - x / 2.0,
+                c.x + x / 2.0,
+                c.z - z / 2.0,
+                c.z + z / 2.0,
+                c.y + block.size.y / 2.0,
+            )
+        })
+        .collect()
+}
+
+/// A half wall (4 high, here a stub off the room's west wall) is capped
+/// with a board in the trim's look, 2 cm proud of each face and of its
+/// free end, stopping at the face of the wall it stands off; full height
+/// walls aren't.
+#[test]
+fn a_half_wall_is_capped_proud_of_its_faces_and_free_end() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let stub = wall(&mut world, plan, (0.0, 10.0), (6.0, 10.0));
+    room(&mut world, plan, (12.0, 10.0));
+    assert!(caps(&world, plan).is_empty(), "no half walls, no caps");
+    world
+        .set_property(stub, "Height", Value::Number(4.0))
+        .unwrap();
+    let found = caps(&world, plan);
+    assert_eq!(found.len(), 1, "{found:?}");
+    let (x0, x1, z0, z1, top) = found[0];
+    let out = 0.06;
+    let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
+    assert!(near(x0, 0.5), "from the west wall's face: {x0}");
+    assert!(near(x1, 6.0 + out), "proud of its free end: {x1}");
+    assert!(near(z0, 9.5 - out) && near(z1, 10.5 + out), "{z0} {z1}");
+    assert!(near(top, 4.0 + 3.0 * 0.01 / 0.35), "on its top: {top}");
+}
+
+/// Two half walls meeting at a corner: one cap runs through the corner,
+/// the other butts into its side, so the corner is covered once, with no
+/// two caps in the same place.
+#[test]
+fn half_walls_meeting_at_a_corner_share_it_without_overlapping() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let a = wall(&mut world, plan, (6.0, 6.0), (14.0, 6.0));
+    let b = wall(&mut world, plan, (14.0, 6.0), (14.0, 14.0));
+    for id in [a, b] {
+        world
+            .set_property(id, "Height", Value::Number(4.0))
+            .unwrap();
+    }
+    room(&mut world, plan, (3.0, 3.0));
+    let found = caps(&world, plan);
+    assert_eq!(found.len(), 2, "{found:?}");
+    let out = 0.06;
+    let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
+    let along_x = found.iter().find(|c| c.1 - c.0 > c.3 - c.2).unwrap();
+    let along_z = found.iter().find(|c| c.1 - c.0 < c.3 - c.2).unwrap();
+    // The first runs past the corner to the other's far face and out.
+    assert!(near(along_x.1, 14.5 + out), "{along_x:?}");
+    // The second starts at the first cap's edge.
+    assert!(near(along_z.2, 6.5 + out), "{along_z:?}");
+    assert!(near(along_z.0, 13.5 - out) && near(along_z.1, 14.5 + out));
+    // Overlap: the x one's z range and the z one's start.
+    assert!(along_x.3 <= along_z.2 + 1e-4, "{along_x:?} {along_z:?}");
+}

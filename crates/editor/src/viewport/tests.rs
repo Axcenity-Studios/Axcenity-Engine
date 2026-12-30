@@ -707,6 +707,37 @@ fn editor_icons_show_while_editing_but_not_through_a_shot_or_the_game_camera() {
     assert!(!shows_editor_icons(false, false), "no tool");
 }
 
+/// The 2026-12-29 train walk: a line's trains' lamp icons covered the
+/// train and its stop numbers. They show only once that train (or a part
+/// of it) is selected, not the line, which is selected the whole time it's
+/// made; a light standing on its own always shows.
+#[test]
+fn a_train_lines_own_lamps_show_their_icons_only_when_the_line_is_selected() {
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let line = world.create(ClassName::TransitLine).unwrap();
+    world.set_parent(line, Some(workspace)).unwrap();
+    let train = world.create(ClassName::Model).unwrap();
+    world.set_parent(train, Some(line)).unwrap();
+    let lamp = world.create(ClassName::PointLight).unwrap();
+    world.set_parent(lamp, Some(train)).unwrap();
+    let own = world.create(ClassName::PointLight).unwrap();
+    world.set_parent(own, Some(workspace)).unwrap();
+    let car = world.create(ClassName::Part).unwrap();
+    world.set_parent(car, Some(train)).unwrap();
+    assert!(!light_icon_shown(&world, &[], lamp));
+    assert!(
+        !light_icon_shown(&world, &[line], lamp),
+        "the line being made"
+    );
+    assert!(light_icon_shown(&world, &[train], lamp));
+    assert!(
+        light_icon_shown(&world, &[car], lamp),
+        "a part of the train"
+    );
+    assert!(light_icon_shown(&world, &[], own));
+}
+
 /// One frame of the viewport's camera and box selection over a 1280×720
 /// view, given `events`: what a box let go this frame picked, if anything.
 fn box_frame(
@@ -1125,4 +1156,334 @@ fn a_character_put_out_of_sight_brings_the_camera_round_without_turning_it() {
         "{}",
         viewport.focus()
     );
+}
+
+/// One frame of the grass menu with `clicked` as the frame's click, and the
+/// texts drawn with where.
+fn grass_menu_frame(
+    ctx: &egui::Context,
+    viewport: &mut Viewport,
+    world: &World,
+    events: Vec<egui::Event>,
+    clicked: Option<&Clicked>,
+) -> (Option<GrassPick>, bool, Vec<(String, egui::Rect)>) {
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
+    let input = egui::RawInput {
+        screen_rect: Some(rect),
+        events,
+        focused: true,
+        ..Default::default()
+    };
+    let mut picked = (None, false);
+    let output = crate::theme::run(ctx, input, |ui| {
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| {
+                let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
+                let screen = viewport.editing_screen(rect);
+                picked = viewport.grass_menu(
+                    &response,
+                    &screen,
+                    world,
+                    &axcenity_assets::Assets::default(),
+                    clicked,
+                );
+            });
+    });
+    let texts = output
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) => Some((
+                text.galley.text().to_owned(),
+                text.galley.rect.translate(text.pos.to_vec2()),
+            )),
+            _ => None,
+        })
+        .collect();
+    (picked.0, picked.1, texts)
+}
+
+/// The plant walk (2026-12-29): a forest's grass is a grass layer, which
+/// can't be picked blade by blade. A plain click on it says so in the
+/// bottom bar and opens nothing, so the next click lands where it's aimed;
+/// a right click opens Thin grass here and Remove grass here, which a
+/// drag or the camera moving closes. A Shift click, or a terrain without
+/// grass, says nothing.
+#[test]
+fn a_click_on_a_grass_layer_says_how_to_thin_it_and_a_right_click_offers_it() {
+    use egui::PointerButton::{Primary, Secondary};
+    let mut world = World::new();
+    let terrain = world.create(ClassName::Terrain).unwrap();
+    world.set_parent(terrain, Some(world.workspace())).unwrap();
+    world
+        .set_property(
+            terrain,
+            "Size",
+            axcenity_core::Value::Vector3(axcenity_core::Vector3::new(256.0, 20.0, 256.0)),
+        )
+        .unwrap();
+    world.set_terrain(
+        terrain,
+        std::sync::Arc::new(axcenity_core::TerrainData::flat(33, 33, 0.5).unwrap()),
+    );
+    let bare = world.create(ClassName::Terrain).unwrap();
+    world.set_parent(bare, Some(world.workspace())).unwrap();
+    // Out of the camera's way.
+    world
+        .set_property(
+            bare,
+            "Position",
+            axcenity_core::Value::Vector3(axcenity_core::Vector3::new(5000.0, 0.0, 0.0)),
+        )
+        .unwrap();
+    let grass = world.create(ClassName::GrassLayer).unwrap();
+    world.set_parent(grass, Some(terrain)).unwrap();
+    let at = egui::pos2(640.0, 360.0);
+    let point = Vec3::new(3.0, 0.0, 4.0);
+    let click = |part, modifiers| Clicked {
+        part: Some(part),
+        plant: None,
+        scattered: None,
+        modifiers,
+        keep_group: false,
+        at: Some(point),
+    };
+    let press = |which, pos| {
+        vec![
+            egui::Event::PointerMoved(pos),
+            button(which, pos, true),
+            button(which, pos, false),
+        ]
+    };
+    let says = |texts: &[(String, egui::Rect)], text: &str| {
+        texts.iter().find(|(t, _)| t == text).map(|(_, rect)| *rect)
+    };
+    let shift = egui::Modifiers::SHIFT;
+    for (part, modifiers, hint) in [
+        (bare, egui::Modifiers::NONE, false),
+        (terrain, shift, false),
+        (terrain, egui::Modifiers::NONE, true),
+    ] {
+        let ctx = crate::theme::test_context();
+        let mut viewport = Viewport::new();
+        let clicked = click(part, modifiers);
+        let (picked, on_grass, _) = grass_menu_frame(
+            &ctx,
+            &mut viewport,
+            &world,
+            press(Primary, at),
+            Some(&clicked),
+        );
+        assert_eq!((picked, on_grass), (None, hint));
+        for _ in 0..2 {
+            let (_, _, texts) = grass_menu_frame(&ctx, &mut viewport, &world, Vec::new(), None);
+            assert!(
+                says(&texts, "Thin grass here").is_none(),
+                "a left click opens no menu"
+            );
+        }
+    }
+    // A right click opens it; its first frame only measures it.
+    let open = |ctx: &egui::Context, viewport: &mut Viewport| {
+        // The view is only under the pointer from its second frame.
+        grass_menu_frame(
+            ctx,
+            viewport,
+            &world,
+            vec![egui::Event::PointerMoved(at)],
+            None,
+        );
+        grass_menu_frame(
+            ctx,
+            viewport,
+            &world,
+            vec![button(Secondary, at, true)],
+            None,
+        );
+        grass_menu_frame(
+            ctx,
+            viewport,
+            &world,
+            vec![button(Secondary, at, false)],
+            None,
+        );
+        let mut texts = Vec::new();
+        for _ in 0..2 {
+            texts = grass_menu_frame(ctx, viewport, &world, Vec::new(), None).2;
+        }
+        texts
+    };
+    let ctx = crate::theme::test_context();
+    let mut viewport = Viewport::new();
+    let texts = open(&ctx, &mut viewport);
+    let thin = says(&texts, "Thin grass here").expect("the menu is open");
+    assert!(says(&texts, "Remove grass here").is_some());
+    let (picked, _, _) = grass_menu_frame(
+        &ctx,
+        &mut viewport,
+        &world,
+        press(Primary, thin.center()),
+        None,
+    );
+    let picked = picked.expect("Thin grass here picked");
+    assert_eq!((picked.terrain, picked.remove), (terrain, false));
+    // The camera moving closes it.
+    let ctx = crate::theme::test_context();
+    let mut viewport = Viewport::new();
+    assert!(says(&open(&ctx, &mut viewport), "Thin grass here").is_some());
+    // It stays open while nothing happens.
+    for _ in 0..3 {
+        let (_, _, texts) = grass_menu_frame(&ctx, &mut viewport, &world, Vec::new(), None);
+        assert!(
+            says(&texts, "Thin grass here").is_some(),
+            "closed by itself"
+        );
+    }
+    viewport.look_at(Vec3::new(40.0, 30.0, 40.0), Vec3::ZERO);
+    for _ in 0..2 {
+        let (_, _, texts) = grass_menu_frame(&ctx, &mut viewport, &world, Vec::new(), None);
+        assert!(
+            says(&texts, "Thin grass here").is_none(),
+            "closed by the camera"
+        );
+    }
+    // So does a drag in the view.
+    let ctx = crate::theme::test_context();
+    let mut viewport = Viewport::new();
+    assert!(says(&open(&ctx, &mut viewport), "Thin grass here").is_some());
+    let from = egui::pos2(200.0, 600.0);
+    grass_menu_frame(
+        &ctx,
+        &mut viewport,
+        &world,
+        vec![egui::Event::PointerMoved(from), button(Primary, from, true)],
+        None,
+    );
+    for k in 1..4 {
+        let to = from + egui::vec2(30.0 * k as f32, 0.0);
+        grass_menu_frame(
+            &ctx,
+            &mut viewport,
+            &world,
+            vec![egui::Event::PointerMoved(to)],
+            None,
+        );
+    }
+    let (_, _, texts) = grass_menu_frame(&ctx, &mut viewport, &world, Vec::new(), None);
+    assert!(
+        says(&texts, "Thin grass here").is_none(),
+        "closed by a drag"
+    );
+}
+
+/// The forest walk (2026-12-29): a box round four trees in a Deciduous
+/// Forest took 68 plants, the moss, ferns and leaf litter under them
+/// too, and a SpawnPoint sunk in the ground. A box takes the tallest kind
+/// of plant it reaches, and leaves what's buried in the ground.
+#[test]
+fn a_box_round_trees_takes_the_trees_not_the_floor_or_what_is_buried() {
+    use axcenity_core::{FoliageInstance, FoliagePlant, FoliageSource, TerrainData};
+    let mut world = World::new();
+    let terrain = world.create(ClassName::Terrain).unwrap();
+    world.set_parent(terrain, Some(world.workspace())).unwrap();
+    world
+        .set_property(
+            terrain,
+            "Size",
+            axcenity_core::Value::Vector3(axcenity_core::Vector3::new(64.0, 20.0, 64.0)),
+        )
+        .unwrap();
+    world.set_terrain(
+        terrain,
+        std::sync::Arc::new(TerrainData::flat(33, 33, 0.5).unwrap()),
+    );
+    let plant = |plant, x, scale| FoliageInstance {
+        source: FoliageSource::Plant(plant),
+        x,
+        z: 16.0,
+        yaw: 0.0,
+        scale,
+        collide: true,
+        shadow: true,
+        lean: 0.0,
+        sink: 0.0,
+    };
+    let planted = [
+        plant(FoliagePlant::Tree, 10.0, 1.0),
+        plant(FoliagePlant::Bush, 12.0, 1.0),
+        plant(FoliagePlant::Grass, 14.0, 1.0),
+        // A young tree, a third the size of the first: still a tree.
+        plant(FoliagePlant::Tree, 8.0, 0.35),
+    ];
+    world
+        .terrain_mut(terrain)
+        .unwrap()
+        .foliage_mut()
+        .extend(planted.iter().cloned());
+    let refs: Vec<axcenity_scene::PlantRef> = planted
+        .into_iter()
+        .map(|instance| axcenity_scene::PlantRef {
+            terrain,
+            painted: true,
+            instance,
+        })
+        .collect();
+    let assets = axcenity_assets::Assets::default();
+    let names = |kept: Vec<axcenity_scene::PlantRef>| -> Vec<FoliageSource> {
+        kept.into_iter().map(|p| p.instance.source).collect()
+    };
+    let source = |plant| FoliageSource::Plant(plant);
+    assert_eq!(
+        names(box_select::tallest_kind(&world, &assets, refs.clone())),
+        vec![source(FoliagePlant::Tree), source(FoliagePlant::Tree)]
+    );
+    // A bush and a grass clump are near enough in height to go together.
+    assert!(
+        names(box_select::tallest_kind(
+            &world,
+            &assets,
+            refs[1..3].to_vec()
+        ))
+        .contains(&source(FoliagePlant::Bush))
+    );
+    assert_eq!(
+        names(box_select::tallest_kind(
+            &world,
+            &assets,
+            refs[2..3].to_vec()
+        )),
+        vec![source(FoliagePlant::Grass)]
+    );
+    // A part sunk wholly under the ground isn't boxed; one standing on
+    // it is.
+    let ground = axcenity_scene::terrain_hit(&world, Vec3::new(0.0, 100.0, 0.0), Vec3::NEG_Y, &[])
+        .map(|(_, d, _)| 100.0 - d)
+        .unwrap();
+    let part_at = |world: &mut World, y: f32| {
+        let part = world.create(ClassName::Part).unwrap();
+        world.set_parent(part, Some(world.workspace())).unwrap();
+        world
+            .set_property(
+                part,
+                "Position",
+                axcenity_core::Value::Vector3(axcenity_core::Vector3::new(0.0, y, 0.0)),
+            )
+            .unwrap();
+        part
+    };
+    let sunk = part_at(&mut world, ground - 2.0);
+    let standing = part_at(&mut world, ground + 1.0);
+    let mut viewport = Viewport::new();
+    viewport.look_at(Vec3::new(0.0, 30.0, 20.0), Vec3::new(0.0, ground, 0.0));
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
+    let screen = viewport.editing_screen(rect);
+    let (picked, _) = viewport.boxed_all(
+        &world,
+        &screen,
+        rect.shrink(100.0),
+        OverlayToggles::default(),
+    );
+    let ids: Vec<InstanceId> = picked.into_iter().map(|(id, _)| id).collect();
+    assert!(ids.contains(&standing) && !ids.contains(&sunk), "{ids:?}");
 }

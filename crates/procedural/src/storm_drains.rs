@@ -24,7 +24,7 @@
 //!   curb, its top following the pan's fall, 2.5 mm proud. Its plate is
 //!   cast with six rows of eight slots with round ends (86 by 44 mm, the
 //!   bars between about half as wide; short, so a bicycle wheel can't
-//!   drop in), its bars 60 mm deep, open to the dark basin below, in a
+//!   drop in), its bars open to the dark basin below, in a
 //!   45 mm frame whose rim stands 3 mm over the plate, DRAINS TO STREAM
 //!   cast into it on the lane side.
 //! - **The iron**: its own maps (`assets/roads/hardware/make.py`
@@ -111,8 +111,7 @@ const NEAREST: f64 = 10.0;
 /// The grate, over the whole gutter pan: its frame (45 mm, its rim
 /// standing 3 mm over the plate), its slots (rows across, columns along;
 /// each 86 by 44 mm with round ends, the bars between about half as
-/// wide), how far its top stands over the pan (2.5 mm) and how deep its
-/// bars are (60 mm, open to the basin under them).
+/// wide) and how far its top stands over the pan (2.5 mm).
 const FRAME: f64 = 45.0 * MM;
 const FRAME_RISE: f64 = 3.0 * MM;
 const ROWS: usize = 6;
@@ -120,7 +119,14 @@ const COLUMNS: usize = 8;
 const SLOT_LONG: f64 = 86.0 * MM;
 const SLOT_WIDE: f64 = 44.0 * MM;
 const RISE: f64 = 2.5 * MM;
-const DEPTH: f64 = 60.0 * MM;
+/// How far under the pan the basin's dark floor lies, as seen through
+/// the slots (5 mm): just above the ground Apply lays under the pan
+/// (`paths::UNDER_PAN`, well under its foot, though between the
+/// terrain's samples it reaches up towards the road's). At the
+/// bars' full depth (60 mm) the ground stood over it and showed through
+/// the grate as grass or dirt (2026-12-29). The terrain can't be cut, so
+/// the dark is brought up to it instead.
+const SEEN_FLOOR: f64 = 5.0 * MM;
 /// How far down a slot's walls catch the light before the dark.
 const LIT_WALL: f64 = 18.0 * MM;
 /// The dark joint of sealant and dirt round the iron where it meets the
@@ -162,12 +168,27 @@ pub(crate) struct Drain {
 /// Where along `line` (as laid, `closed` round to its first point again)
 /// `path` has storm drains, in order along it, right side first. See the
 /// module for the rules; `held` is what holds up each of `line`'s points.
+#[cfg(test)]
 pub(crate) fn places(
     path: &PathSettings,
     line: &[DVec3],
     closed: bool,
     cuts: &Cuts,
     held: &[Held],
+) -> Vec<Drain> {
+    places_clear_of(path, line, closed, cuts, held, &Default::default())
+}
+
+/// [`places`], kept off the stretches of curb `ramps` take (right side,
+/// then left), as off a corner: a drain stands back from a crosswalk's
+/// ramp as from a corner, not under the people crossing.
+pub(crate) fn places_clear_of(
+    path: &PathSettings,
+    line: &[DVec3],
+    closed: bool,
+    cuts: &Cuts,
+    held: &[Held],
+    ramps: &[Vec<(f64, f64)>; 2],
 ) -> Vec<Drain> {
     if !path.storm_drains
         || !path.curbs
@@ -192,8 +213,8 @@ pub(crate) fn places(
     };
     let height = |along: f64| height_along(line, along);
     let mut out = Vec::new();
-    for side in 0..2 {
-        for (from, to) in kept(length, &[&cuts.kerb[side]]) {
+    for (side, ramps) in ramps.iter().enumerate() {
+        for (from, to) in kept(length, &[&cuts.kerb[side], ramps]) {
             let first = from
                 + LENGTH / 2.0
                 + if from <= 0.0 {
@@ -402,7 +423,7 @@ impl Section {
             outer: face - gutter,
             top,
             flow,
-            floor: flow - DEPTH,
+            floor: flow - SEEN_FLOOR,
             box_top,
             throat_top: (throat >= LOWEST_THROAT).then_some(flow + throat),
         }
@@ -416,6 +437,14 @@ impl Section {
         } else {
             self.top + (self.flow - self.top) * ((x - self.lip) / (self.face - self.lip)).min(1.0)
         }
+    }
+
+    /// The basin's dark floor `x` out, as seen through the grate: just
+    /// under the pan, following its fall (the ground Apply lays under the
+    /// pan's road side reaches up towards the road's, which a level floor
+    /// at the flow line stood under).
+    fn floor_at(&self, x: f64) -> f64 {
+        self.ground(x) - SEEN_FLOOR
     }
 
     /// The grate's top `x` out.
@@ -558,7 +587,13 @@ fn drain_bodies(bodies: &mut Bodies, path: &PathSettings, line: &[DVec3], drain:
     // seen through them.
     sweep(
         &mut bodies.dark,
-        &rectangle(s.outer, s.back, -BURY, s.floor),
+        &[
+            DVec2::new(s.outer, -BURY),
+            DVec2::new(s.back, -BURY),
+            DVec2::new(s.back, s.floor),
+            DVec2::new(s.face, s.floor),
+            DVec2::new(s.outer, s.floor_at(s.outer)),
+        ],
         start,
         end,
     );
@@ -820,7 +855,9 @@ fn grate(bodies: &mut Bodies, place: &Place, s: &Section, (start, end): (f64, f6
                 );
                 // The bar's side catches the light near its top; below,
                 // it's in the drop's dark.
-                let lit = |a: f64, x: f64| place.at(a, x, s.plate(x) - LIT_WALL);
+                let lit = |a: f64, x: f64| {
+                    place.at(a, x, (s.plate(x) - LIT_WALL).max(s.floor_at(x) + MM))
+                };
                 let out = at(cu, cx) - at(ha, hx);
                 side(
                     &mut bodies.grime,
@@ -831,7 +868,10 @@ fn grate(bodies: &mut Bodies, place: &Place, s: &Section, (start, end): (f64, f6
                 side(
                     &mut bodies.dark,
                     [lit(hb, hy), lit(ha, hx)],
-                    [place.at(hb, hy, s.floor), place.at(ha, hx, s.floor)],
+                    [
+                        place.at(hb, hy, s.floor_at(hy)),
+                        place.at(ha, hx, s.floor_at(hx)),
+                    ],
                     out,
                 );
             }

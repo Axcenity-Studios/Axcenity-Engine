@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "gameplay"
+title = "Punches find the other fighter's height"
+details = "A taller fighter's punch now comes down to a shorter one's head, and a shorter fighter goes for the body when the head is out of reach. Two fighters stepping in at the same moment stop at arm's reach instead of running into each other, and their feet step one at a time. Circling close in, a fighter shuffles its feet like a boxer instead of crossing its legs, and a combo thrown on the move stays on the target."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

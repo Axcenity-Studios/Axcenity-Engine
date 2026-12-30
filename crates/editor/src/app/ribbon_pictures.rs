@@ -44,8 +44,8 @@ pub(crate) use sketch::{SketchPicture, draw_sketch};
 pub(crate) use snapping::{SnapPicture, draw_snap};
 pub(crate) use tools::{draw_edit_pivot, draw_reset_pivot, draw_tool};
 pub(crate) use transport::{
-    draw_bus, draw_bus_stop, draw_crossing, draw_ferry, draw_line, draw_metro, draw_metro_station,
-    draw_signal, draw_slip, draw_station, draw_train, draw_wheel,
+    draw_airliner, draw_bus, draw_bus_stop, draw_crossing, draw_ferry, draw_line, draw_metro,
+    draw_metro_station, draw_signal, draw_slip, draw_station, draw_train, draw_wheel,
 };
 
 /// The other tabs' pictures, drawn in their own colours and turned to the

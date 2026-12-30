@@ -138,6 +138,8 @@ impl<V: Copy + Add<Output = V> + Mul<f32, Output = V>> Travel<V> {
 pub struct NumberDrag {
     start: f32,
     range: [f32; 2],
+    /// Points of drag per unit of value, when not [`points_per_unit`]'s.
+    rate: Option<f32>,
     travel: Travel<f32>,
     last: f32,
     cancelled: bool,
@@ -148,9 +150,19 @@ impl NumberDrag {
         Self {
             start,
             range,
+            rate: None,
             travel: Travel::default(),
             last: start,
             cancelled: false,
+        }
+    }
+
+    /// The same drag at `points_per_unit` points of drag per unit of value,
+    /// instead of its whole range in [`FULL_RANGE`] points.
+    pub fn at_rate(self, points_per_unit: f32) -> Self {
+        Self {
+            rate: Some(points_per_unit),
+            ..self
         }
     }
 
@@ -162,7 +174,8 @@ impl NumberDrag {
             return None;
         }
         let value = clamp(
-            self.start + self.travel.scaled / points_per_unit(self.range),
+            self.start
+                + self.travel.scaled / self.rate.unwrap_or_else(|| points_per_unit(self.range)),
             self.range,
         );
         (value != self.last).then(|| {
@@ -265,6 +278,16 @@ fn drag(
     value: f32,
     range: [f32; 2],
 ) -> Option<(f32, Gesture)> {
+    drag_from(ui, response, id, NumberDrag::new(value, range))
+}
+
+/// [`drag`], starting as `start` when a drag starts this frame.
+fn drag_from(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    id: egui::Id,
+    start: NumberDrag,
+) -> Option<(f32, Gesture)> {
     let ctx = ui.ctx();
     let (origin, at, modifiers, escape) = ui.input(|input| {
         (
@@ -281,15 +304,7 @@ fn drag(
         // From where it was pressed: egui starts a drag only past its
         // click distance, which would otherwise be lost.
         let x = origin.or(at).map_or(0.0, |point| point.x);
-        ctx.data_mut(|data| {
-            data.insert_temp(
-                id,
-                Held {
-                    drag: NumberDrag::new(value, range),
-                    x,
-                },
-            )
-        });
+        ctx.data_mut(|data| data.insert_temp(id, Held { drag: start, x }));
     }
     let mut held = ctx.data(|data| data.get_temp::<Held>(id))?;
     if cancelled {
@@ -773,6 +788,14 @@ pub fn scrub_box(
         }
         Scale::Log | Scale::Open => drag(ui, &response, id, scale.share(value, range), [0.0, 1.0])
             .map(|(share, gesture)| (scale.value(share, range), gesture)),
+        // Along the value's logarithm, at its own speed.
+        Scale::Times => {
+            let [low, high] = times_ends(range);
+            let start = NumberDrag::new(value.clamp(low, high).ln(), [low.ln(), high.ln()])
+                .at_rate(TIMES_DRAG_POINTS / TIMES_PER_DRAG.ln());
+            drag_from(ui, &response, id, start)
+                .map(|(log, gesture)| (significant(log.exp(), 3).clamp(low, high), gesture))
+        }
     };
     if response.clicked() {
         match spec.default {
@@ -826,7 +849,19 @@ pub enum Scale {
     /// far a drag reaches, so the box draws no fill, which would read as a
     /// share of a maximum (Paul's 2026-12-24 review).
     Open,
+    /// By how many times, for a size (a plant's): equal drags multiply
+    /// it by equal amounts, [`TIMES_PER_DRAG`] times each
+    /// [`TIMES_DRAG_POINTS`], whatever its range (the plant walk,
+    /// 2026-12-29: 60 points took a tree from 1 to 3.7 times its size).
+    /// Its range's low end must be above 0.
+    Times,
 }
+
+/// How many times bigger a [`Scale::Times`] box's value gets for each
+/// [`TIMES_DRAG_POINTS`] of drag.
+pub const TIMES_PER_DRAG: f32 = 1.5;
+/// See [`TIMES_PER_DRAG`].
+pub const TIMES_DRAG_POINTS: f32 = 60.0;
 
 impl Scale {
     /// Where `value` is in `range`, 0 to 1, along the box.
@@ -838,6 +873,10 @@ impl Scale {
                 let knee = log_knee(range);
                 let whole = (1.0 + (high - low) / knee).ln();
                 ((1.0 + (value.clamp(low, high) - low) / knee).ln() / whole).clamp(0.0, 1.0)
+            }
+            Scale::Times => {
+                let [low, high] = times_ends(range);
+                ((value.clamp(low, high) / low).ln() / (high / low).ln()).clamp(0.0, 1.0)
             }
         }
     }
@@ -853,6 +892,11 @@ impl Scale {
                 let knee = log_knee(range);
                 let whole = (1.0 + (high - low) / knee).ln();
                 let value = low + knee * ((share.clamp(0.0, 1.0) * whole).exp() - 1.0);
+                significant(value, 3).clamp(low, high)
+            }
+            Scale::Times => {
+                let [low, high] = times_ends(range);
+                let value = low * (high / low).powf(share.clamp(0.0, 1.0));
                 significant(value, 3).clamp(low, high)
             }
         }
@@ -879,7 +923,7 @@ impl Scale {
             }
             Scale::Linear => shown(value, range),
             Scale::Whole => format!("{:.0}", value.round()),
-            Scale::Log | Scale::Open => {
+            Scale::Log | Scale::Open | Scale::Times => {
                 let size = value.abs();
                 let decimals = if size >= 100.0 || value == 0.0 {
                     0
@@ -909,6 +953,13 @@ pub fn trimmed(text: String) -> String {
         text
     };
     if text == "-0" { "0".to_owned() } else { text }
+}
+
+/// A [`Scale::Times`] range's ends, lower first, kept above 0.
+fn times_ends(range: [f32; 2]) -> [f32; 2] {
+    let [low, high] = ends(range);
+    let low = low.max(1.0e-6);
+    [low, high.max(low * 1.0001)]
 }
 
 /// Where a [`Scale::Log`] box turns from even to by orders of size: a ten
@@ -1377,6 +1428,10 @@ mod tests {
             );
         }
         assert_eq!(Scale::Log.value(0.5, range), 990.0);
+        // By how many times: equal shares are equal ratios.
+        let sizes = [0.05, 5.0];
+        assert!((Scale::Times.value(0.5, sizes) - 0.5).abs() < 1.0e-4);
+        assert!((Scale::Times.share(0.5, sizes) - 0.5).abs() < 1.0e-4);
         assert_eq!(Scale::Log.text(39_800.0, range), "39800");
         assert_eq!(Scale::Log.text(0.35, range), "0.35");
         assert_eq!(Scale::Log.text(0.004, range), "0.004");
@@ -1440,6 +1495,20 @@ mod tests {
 
     /// A drag of 110 points moves the whole range; Shift a quarter as far,
     /// Ctrl twice; the value stays in the range.
+    /// A size dragged by how many times: 60 points is 1.5 times, and
+    /// each further 60 points 1.5 times again (the plant walk).
+    #[test]
+    fn a_times_drag_multiplies_by_the_same_for_the_same_drag() {
+        let rate = TIMES_DRAG_POINTS / TIMES_PER_DRAG.ln();
+        let mut drag = NumberDrag::new(1.0f32.ln(), [0.05f32.ln(), 5.0f32.ln()]).at_rate(rate);
+        let once = drag.step(60.0, egui::Modifiers::NONE).unwrap().exp();
+        assert!((once - 1.5).abs() < 1.0e-3, "{once}");
+        let twice = drag.step(60.0, egui::Modifiers::NONE).unwrap().exp();
+        assert!((twice - 2.25).abs() < 1.0e-3, "{twice}");
+        let back = drag.step(-240.0, egui::Modifiers::NONE).unwrap().exp();
+        assert!((back - 1.0 / 2.25).abs() < 1.0e-3, "{back}");
+    }
+
     #[test]
     fn a_number_drag_takes_110_points_for_the_range() {
         let mut drag = NumberDrag::new(0.8, WAIST);

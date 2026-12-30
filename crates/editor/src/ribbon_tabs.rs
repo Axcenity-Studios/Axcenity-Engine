@@ -98,6 +98,8 @@ pub enum RibbonGroup {
     Buses,
     /// Car ferries and their slips.
     Ferries,
+    /// Airliners, parked.
+    Planes,
     /// Cars to drive and the pieces to build one.
     Vehicles,
 }
@@ -133,11 +135,12 @@ impl RibbonGroup {
             | RibbonGroup::Metro
             | RibbonGroup::Buses
             | RibbonGroup::Ferries
+            | RibbonGroup::Planes
             | RibbonGroup::Vehicles => Hue::Cyan,
         }
     }
 
-    pub const ALL: [RibbonGroup; 31] = [
+    pub const ALL: [RibbonGroup; 32] = [
         RibbonGroup::Game,
         RibbonGroup::Clients,
         RibbonGroup::Tools,
@@ -168,6 +171,7 @@ impl RibbonGroup {
         RibbonGroup::Metro,
         RibbonGroup::Buses,
         RibbonGroup::Ferries,
+        RibbonGroup::Planes,
         RibbonGroup::Vehicles,
     ];
 
@@ -191,6 +195,11 @@ impl RibbonGroup {
     }
 
     /// The caption under the group.
+    /// Its caption. None says the same as a button in it, as a click on
+    /// the caption under that button would do nothing (coordinator
+    /// 2026-12-29; test `no_ribbon_caption_repeats_a_button_above_it`):
+    /// so Terrain's group is Landscape, Nature's Trees & Plants, and Plugins'
+    /// Add-ons.
     pub fn label(self) -> &'static str {
         match self {
             RibbonGroup::Game => tr("Game"),
@@ -211,18 +220,19 @@ impl RibbonGroup {
             RibbonGroup::Import => tr("Models"),
             RibbonGroup::Ui => tr("UI"),
             RibbonGroup::Scripts => tr("Scripts"),
-            RibbonGroup::Terrain => tr("Terrain"),
+            RibbonGroup::Terrain => tr("Landscape"),
             RibbonGroup::Panels => tr("Panels"),
             RibbonGroup::Check => tr("Check"),
             RibbonGroup::Overlays => tr("View"),
-            RibbonGroup::Plugins => tr("Plugins"),
-            RibbonGroup::Nature => tr("Nature"),
+            RibbonGroup::Plugins => tr("Add-ons"),
+            RibbonGroup::Nature => tr("Trees & Plants"),
             RibbonGroup::Studios => tr("Studios"),
             RibbonGroup::Roads => tr("Roads"),
             RibbonGroup::Trains => tr("Trains"),
             RibbonGroup::Metro => tr("Metro"),
             RibbonGroup::Buses => tr("Buses"),
             RibbonGroup::Ferries => tr("Ferries"),
+            RibbonGroup::Planes => tr("Planes"),
             RibbonGroup::Vehicles => tr("Vehicles"),
         }
     }
@@ -290,6 +300,7 @@ impl RibbonGroup {
             RibbonGroup::Metro => "Draw metro track, place metro trains and make metro lines",
             RibbonGroup::Buses => "Place city buses and bus stops",
             RibbonGroup::Ferries => "Place car ferries and the slips they load at",
+            RibbonGroup::Planes => "Park airliners, with boarding stairs at the door",
             RibbonGroup::Vehicles => {
                 "Insert a car to drive, make a car model drivable, or add seats and wheels"
             }
@@ -325,11 +336,12 @@ pub enum BuiltInTab {
     Metro,
     Buses,
     Ferries,
+    Planes,
     Vehicles,
 }
 
 impl BuiltInTab {
-    pub const ALL: [BuiltInTab; 14] = [
+    pub const ALL: [BuiltInTab; 15] = [
         BuiltInTab::Home,
         BuiltInTab::Model,
         BuiltInTab::World,
@@ -338,6 +350,7 @@ impl BuiltInTab {
         BuiltInTab::Metro,
         BuiltInTab::Buses,
         BuiltInTab::Ferries,
+        BuiltInTab::Planes,
         BuiltInTab::Vehicles,
         BuiltInTab::Animate,
         BuiltInTab::Ui,
@@ -361,6 +374,7 @@ impl BuiltInTab {
             BuiltInTab::Metro => tr("Metro"),
             BuiltInTab::Buses => tr("Buses"),
             BuiltInTab::Ferries => tr("Ferries"),
+            BuiltInTab::Planes => tr("Planes"),
             BuiltInTab::Vehicles => tr("Vehicles"),
         }
     }
@@ -381,6 +395,7 @@ impl BuiltInTab {
             BuiltInTab::Metro => icons::TRAIN_SIMPLE,
             BuiltInTab::Buses => icons::BUS,
             BuiltInTab::Ferries => icons::BOAT,
+            BuiltInTab::Planes => icons::AIRPLANE_TAXIING,
             BuiltInTab::Vehicles => icons::CAR,
         }
     }
@@ -417,6 +432,7 @@ impl BuiltInTab {
             BuiltInTab::Metro => &[Metro],
             BuiltInTab::Buses => &[Buses],
             BuiltInTab::Ferries => &[Ferries],
+            BuiltInTab::Planes => &[Planes],
             BuiltInTab::Vehicles => &[Vehicles],
         }
     }
