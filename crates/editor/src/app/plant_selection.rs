@@ -286,7 +286,12 @@ impl EditorApp {
             },
             before,
         );
-        if from_rules > 0 {
+        if from_rules == 1 {
+            self.output.info(tr(
+                "Deleted a plant a scatter rule placed: the rule leaves that spot empty from \
+                 now on. Undo puts it back.",
+            ));
+        } else if from_rules > 1 {
             self.output.info(tr_args(
                 "Deleted {count} plants the scatter rules placed: the rules leave those spots \
                  empty from now on. Undo puts them back.",
@@ -567,14 +572,16 @@ impl EditorApp {
                 }
             } else {
                 let mut scale = instance.scale;
-                if axcenity_editor_kit::numeric::slider(
-                    ui,
-                    "plant size",
-                    &mut scale,
-                    0.05..=5.0,
-                    "×",
-                )
-                .changed()
+                // By how many times: 60 points is 1.5 times bigger, however
+                // big it is (the plant walk: 60 points took 1 to 3.7).
+                let spec = axcenity_editor_kit::numeric::Scrub {
+                    range: [0.05, 5.0],
+                    unit: "×",
+                    default: Some(1.0),
+                    scale: axcenity_editor_kit::numeric::Scale::Times,
+                };
+                if axcenity_editor_kit::numeric::scrub_with(ui, "plant size", &mut scale, &spec)
+                    .changed()
                 {
                     edits.push(PlantEdit::Scale(scale));
                 }

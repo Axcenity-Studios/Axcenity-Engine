@@ -10072,6 +10072,35 @@ declare extern type PlanBay extends Instance with
 	[string]: any
 end
 
+--- Inside a FloorPlan: a balcony standing out from the outside of its Wall at the plan's floor, Offset along it: Width along the wall and Depth out. A cantilevered concrete slab with a drip groove under its edge, a deck hung on steel brackets, or a Juliet rail across the wall with no floor (Kind), railed round its open sides in one of the railing kit's styles (RailingStyle). Put a door in the wall behind it. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanBalcony extends Instance with
+	--- The PlanWall it stands out from, on the outside (on the side away from the room the wall closes; Flip: the other side).
+	Wall: Instance?
+	--- What it is (`PlanBalconyKind`): Slab (the default: a concrete slab out from the floor, 21 cm thick, its top a step below the floor inside, with a drip groove under its edge), Brackets (a deck hung off the wall on steel brackets under it) or Juliet (no floor: a rail across the wall a little out from it, for a door or a tall window).
+	Kind: any
+	--- Units along its wall from the wall's Start to its middle (kept on the wall).
+	Offset: number
+	--- Units along the wall (8 by default), at most the wall's length less its ends.
+	Width: number
+	--- Units out from the wall's face (4 by default, 1.4 m); a Juliet rail stands 0.4 out whatever it is.
+	Depth: number
+	--- Its railing's style (`PlanRailingStyle`, Metal by default): any of the railing kit's, Porch, Turned and Modern in its Material.
+	RailingStyle: any
+	--- Its railing's top over its floor (3 by default, 1.05 m).
+	RailingHeight: number
+	--- Its slab's or deck's material (Concrete by default), and a wood railing's.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file drawn instead of Material, or "" for none.
+	MaterialVariant: string
+	--- Its slab's or deck's colour, and a wood railing's.
+	Color: Color
+	--- Its metal railing's and brackets' paint (near black by default).
+	MetalColor: Color
+	--- Stands out on the wall's other side.
+	Flip: boolean
+	[string]: any
+end
+
 --- Inside a FloorPlan: a 2D drawing, such as a DXF floor plan from a CAD program, laid faintly on the plan's ground to trace walls over. File names it in the project; Offset, Rotation and Scale place it on the plan; Opacity and HiddenLayers say what shows. Only the editor draws it (never a game), and wall corners snap to its lines while Snap is on. Floor Plan panel > Underlay imports one.
 declare extern type PlanUnderlay extends Instance with
 	--- The drawing to trace over, a project file such as "assets/drawings/ground-floor.dxf" (a DXF floor plan). Empty for none.
@@ -10621,6 +10650,17 @@ declare extern type FerrySlip extends Instance with
 	[string]: any
 end
 
+--- An airliner of our own design (transit planes), a twin jet with one aisle at its real size, 38 m long with a 35.8 m wingspan: parked on its wheels at its Position, its nose along its front (-Z), with boarding stairs at its front door on the left while Stairs is on. People walk round it and under its wings but not through it. An Attachment named FrontDoor marks where that door opens, for a stair or a jet bridge to meet. It's parked: it can't be flown yet. Its parts are made again whenever it changes and are never saved.
+declare extern type Airliner extends Instance with
+	--- Where it stands, in units: the ground under its middle, where its wheels stand.
+	Position: Vector3
+	--- Its turn in degrees: its nose faces its front (-Z), and its doors are on its left.
+	Orientation: Vector3
+	--- Whether a set of boarding stairs stands at its front door on the left, its platform level with the door's sill. On by default.
+	Stairs: boolean
+	[string]: any
+end
+
 --- A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. It puts up its stations' signs: a pylon naming each station and the lines calling there, and an arrival board over each platform (lines sharing a station share one set). In the editor, the Lines panel makes one: click its stations in the Scene view in order.
 declare extern type TransitLine extends Instance with
 	--- The name its signs show and its announcements read, such as "Copper Line". Copper Line by default.
@@ -10858,6 +10898,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanDownspout") -> PlanDownspout)
 		& ((className: "PlanPorch") -> PlanPorch)
 		& ((className: "PlanBay") -> PlanBay)
+		& ((className: "PlanBalcony") -> PlanBalcony)
 		& ((className: "PlanUnderlay") -> PlanUnderlay)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
@@ -10877,6 +10918,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Station") -> Station)
 		& ((className: "Ferry") -> Ferry)
 		& ((className: "FerrySlip") -> FerrySlip)
+		& ((className: "Airliner") -> Airliner)
 		& ((className: "TransitLine") -> TransitLine)
 		& ((className: "TransitStop") -> TransitStop)
 		& ((className: "CFrameValue") -> TransformValue)

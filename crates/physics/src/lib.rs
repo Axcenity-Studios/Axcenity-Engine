@@ -224,6 +224,11 @@ pub struct Physics {
     breakables: BTreeMap<InstanceId, fracture::Breakable>,
     /// The pieces of each shatter, until their `DebrisLifetime` is up.
     debris: Vec<fracture::Debris>,
+    /// Each fresh piece of a shatter, the breakable parts the part it
+    /// broke from touched (or stood a few millimetres into), and how many
+    /// seconds more their contact breaks nothing
+    /// ([`add_debris`](Self::add_debris)).
+    made_touching: HashMap<InstanceId, (Vec<InstanceId>, f64)>,
     /// Progressive Fractures hit at least once (AP3b), by Fracture.
     progressive: BTreeMap<InstanceId, progressive::Progressive>,
     /// Blasts whose breaking isn't over (pieces still wait for the
@@ -306,6 +311,13 @@ const HEAVY_HIT_MOST: f32 = 4.0;
 /// How many times heavier than a Progressive part what hits it must be to
 /// push through it (`Physics::shatter_hit_parts`).
 const HEAVY_PUSH: f32 = 4.0;
+/// Seconds a shatter's pieces break none of the breakable parts the part
+/// touched ([`Physics::add_debris`]): long enough to be thrown clear of
+/// them (6 steps).
+const MADE_TOUCHING_SECONDS: f64 = 0.1;
+/// Units apart, or into each other, that the broken part and another
+/// count as touching: a few millimetres.
+const MADE_TOUCHING_GAP: f32 = 0.02;
 /// How near a contact point's two surfaces must be to count it in a hit's
 /// patch (units; negative is overlapping).
 const TOUCHING: f32 = 0.05;
@@ -388,6 +400,9 @@ pub(crate) struct PartState {
     can_touch: bool,
     /// False: scripts' queries pass it by (`CanQuery`).
     pub(crate) can_query: bool,
+    /// True: characters' movement probes stop at it although `CanCollide`
+    /// is off ([`axcenity_core::STOPS_CHARACTERS`]).
+    pub(crate) stops_characters: bool,
     /// Its drag and rolling friction, which its body takes if it's the
     /// assembly's root.
     drag: drag::Drag,
@@ -495,6 +510,10 @@ impl PartState {
             groups: Groups::of(world, group),
             can_touch: flag("CanTouch"),
             can_query: flag("CanQuery"),
+            stops_characters: instance
+                .attribute(axcenity_core::STOPS_CHARACTERS)
+                .and_then(Value::as_bool)
+                == Some(true),
             drag: drag::Drag::read(instance),
         };
         // A NaN or infinite velocity is ignored, not simulated.
@@ -571,6 +590,7 @@ impl PartState {
             groups: Groups::of(world, axcenity_core::DEFAULT_GROUP),
             can_touch: true,
             can_query: true,
+            stops_characters: false,
             drag: drag::Drag::DEFAULT,
         };
         [state.size, state.position]
@@ -666,6 +686,7 @@ impl Physics {
             broken: Vec::new(),
             breakables: BTreeMap::new(),
             debris: Vec::new(),
+            made_touching: HashMap::new(),
             progressive: BTreeMap::new(),
             blast_watches: Vec::new(),
             piece_files: fracture::PieceFiles::default(),
@@ -1003,7 +1024,7 @@ impl Physics {
             return false;
         };
         self.shattered.push(fracture);
-        self.debris.push(debris);
+        self.add_debris(debris);
         true
     }
 
@@ -1146,7 +1167,51 @@ impl Physics {
     /// can't turn a truck aside, it snaps. Until 2026-12-21 a truck's
     /// rounded wing glancing off a fence post was turned aside and held
     /// back by it unbroken, and stopped (the showcase's PC re-shoot).
+    /// Keeps a shatter's pieces until their `DebrisLifetime` is up. They're
+    /// made where the part was, touching what it touched (a railing's
+    /// balusters reach 3 mm into its rails, a window's panes meet at
+    /// their edges), and are thrown at the speed of what broke it: for
+    /// [`MADE_TOUCHING_SECONDS`] they break none of the breakable parts it
+    /// touched, so one break doesn't run on through everything made
+    /// touching it. One thrown, or falling back, into such a part after
+    /// that, or into any other part at once, breaks it as anything would.
+    /// Until 2026-12-29 a rail's pieces broke the balusters they stood
+    /// in, and theirs the next rails, round the porch: a small blast at a
+    /// porch's front took its whole railing.
+    pub(crate) fn add_debris(&mut self, debris: fracture::Debris) {
+        use rapier3d::parry::bounding_volume::BoundingVolume;
+        let near: Vec<InstanceId> = {
+            let aabb = |part: &InstanceId| {
+                let body = self.parts.get(part)?;
+                Some(self.rapier.colliders.get(body.collider)?.compute_aabb())
+            };
+            let broke: Vec<_> = debris.broke.iter().filter_map(aabb).collect();
+            self.breakables
+                .keys()
+                .filter(|part| !debris.broke.contains(part))
+                .filter(|part| {
+                    aabb(part).is_some_and(|other| {
+                        let other = other.loosened(MADE_TOUCHING_GAP);
+                        broke.iter().any(|aabb| aabb.intersects(&other))
+                    })
+                })
+                .copied()
+                .collect()
+        };
+        if !near.is_empty() {
+            for piece in debris.pieces() {
+                self.made_touching
+                    .insert(piece, (near.clone(), MADE_TOUCHING_SECONDS));
+            }
+        }
+        self.debris.push(debris);
+    }
+
     fn shatter_hit_parts(&mut self, world: &mut World, before: &HashMap<RigidBodyHandle, Motion>) {
+        self.made_touching.retain(|_, (_, left)| {
+            *left -= STEP_SECONDS;
+            *left > 0.0
+        });
         if self.breakables.is_empty() {
             return;
         }
@@ -1163,6 +1228,14 @@ impl Physics {
                 continue;
             };
             if !self.breakables.contains_key(&one) && !self.breakables.contains_key(&two) {
+                continue;
+            }
+            let made_touching = |piece: &InstanceId, part: &InstanceId| {
+                self.made_touching
+                    .get(piece)
+                    .is_some_and(|(near, _)| near.contains(part))
+            };
+            if made_touching(&one, &two) || made_touching(&two, &one) {
                 continue;
             }
             let (Some((manifold, contact)), Some(collider)) = (
@@ -1329,7 +1402,7 @@ impl Physics {
                 continue;
             };
             self.shattered.push(fracture);
-            self.debris.push(debris);
+            self.add_debris(debris);
             // It goes through, as if the part had never been there.
             if let Some((body, velocity, _)) = impact.hitter
                 && let Some(body) = self.rapier.bodies.get_mut(body)
@@ -1719,3 +1792,6 @@ mod load_tests;
 
 #[cfg(test)]
 mod blast_tests;
+
+#[cfg(test)]
+mod born_touching_tests;

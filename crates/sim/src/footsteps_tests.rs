@@ -633,12 +633,15 @@ fn the_default_characters_steps_land_with_its_feet() {
             host.sim.footsteps.take_actions();
         }
         let _ = std::fs::remove_dir_all(&folder);
-        // Where a foot came down: the lowest it gets after swinging down.
+        // Where a foot came down: where it stops coming down after
+        // swinging down (on the ground it still sinks a little, slowly, as
+        // the body rides over it, for up to 0.3 s).
+        let settled = 0.01;
         let low = |side: usize, frame: usize| {
             frame > 0
                 && frame + 1 < feet.len()
-                && feet[frame][side] <= feet[frame - 1][side]
-                && feet[frame][side] < feet[frame + 1][side]
+                && feet[frame - 1][side] - feet[frame][side] > settled
+                && feet[frame][side] - feet[frame + 1][side] <= settled
                 && (frame.saturating_sub(20)..frame)
                     .any(|before| feet[before][side] - feet[frame][side] > 0.2)
         };

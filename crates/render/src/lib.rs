@@ -53,21 +53,21 @@ pub use draw_list::{
     DetailMap, DrawItem, DrawList, Dust, DustBoxes, Edges, FilmGrain, Flipbook, FlipbookFrame,
     FlipbookMode, Fog, GrassField, GrassGround, GrassLook, GridPlane, GridTint, HairShading,
     Highlights, ItemChunk, LensEffects, LensFlare, Light, LightProbeGrid, LightProbeVolume,
-    MAX_DUST_BOXES, MAX_PALETTE_COLORS, MAX_WATER_RIPPLES, MAX_WEATHER_BOXES, Makeup, Material,
-    MeshSource, MorphView, NormalMap, Outline, ParticleCollision, ParticleCurves, ParticleEmitter,
-    ParticleLook, PointShadows, PostProcessing, ProbeImage, ProbeSky, RectArea, ReflectionProbe,
-    Ripples, SKIN_MAKEUP_LAYERS, STAND_IN_LEVEL, SURFACE_PARAMETERS, Season, Shading, Shadows,
-    Shape, ShapeInOut, Skin, SkinLayers, SkinShading, Sky, SkyImage, SpawnKind, SpawnShape,
-    SpotShadows, Spots, Sprite, StandIn, Sun, SunRays, Sway, TerrainGround, TerrainLayer,
-    TerrainLayers, TerrainSurface, TerrainView, TextAlign, TextShadow, TextSpan, TextStroke,
-    TextureMaps, TextureSource, Toon, UiBorderSide, UiClip, UiDrawItem, UiImage, UiRectangle,
-    UiShadow, UiSlice, UiText, Variety, VerticalAlign, Vignette, WATER_RIPPLE_LIFE,
-    WEATHER_FIELD_SIZE, WaterRipple, WaterWake, WakePoint, MAX_WATER_WAKES, MAX_WATER_WAKE_POINTS, WATER_WAKE_LIFE, Weather, WeatherBox, WeatherField, curve_at, is_turned,
-    turn_point, turned_bounds,
+    MAX_DUST_BOXES, MAX_PALETTE_COLORS, MAX_WATER_RIPPLES, MAX_WATER_WAKE_POINTS, MAX_WATER_WAKES,
+    MAX_WEATHER_BOXES, Makeup, Material, MeshSource, MorphView, NormalMap, Outline,
+    ParticleCollision, ParticleCurves, ParticleEmitter, ParticleLook, PointShadows, PostProcessing,
+    ProbeImage, ProbeSky, RectArea, ReflectionProbe, Ripples, SKIN_MAKEUP_LAYERS, STAND_IN_LEVEL,
+    SURFACE_PARAMETERS, Season, Shading, Shadows, Shape, ShapeInOut, Skin, SkinLayers, SkinShading,
+    Sky, SkyImage, SpawnKind, SpawnShape, SpotShadows, Spots, Sprite, StandIn, Sun, SunRays, Sway,
+    TerrainGround, TerrainLayer, TerrainLayers, TerrainSurface, TerrainView, TextAlign, TextShadow,
+    TextSpan, TextStroke, TextureMaps, TextureSource, Toon, UiBorderSide, UiClip, UiDrawItem,
+    UiImage, UiRectangle, UiShadow, UiSlice, UiText, Variety, VerticalAlign, Vignette,
+    WATER_RIPPLE_LIFE, WATER_WAKE_LIFE, WEATHER_FIELD_SIZE, WakePoint, WaterRipple, WaterWake,
+    Weather, WeatherBox, WeatherField, curve_at, is_turned, turn_point, turned_bounds,
 };
 pub use draw_list::{MAX_PLANT_TOUCHES, PlantTouch, TOUCH_REACH};
 pub use draw_list::{MAX_SECTION_PLANES, Section, SectionPlane};
-pub use draw_list::{NO_ANCHOR, is_strands, without_strands};
+pub use draw_list::{MouthShade, NO_ANCHOR, is_strands, without_strands};
 pub use draw_list::{
     WEATHER_PRINT_CELLS_PER_STUD, WEATHER_PRINT_LEVELS, WEATHER_PRINT_MOST, WEATHER_PRINT_SIZE,
     RoomLight, WeatherFar, WeatherPrintCells, WeatherPrints, WeatherSurface, WindShelter,
@@ -97,10 +97,11 @@ pub use pacing::{FramePacer, PacedFrame};
 pub use renderer::PATH_TRACED_MOST_PATHS;
 pub use renderer::{
     Albedos, BakedProbe, CpuSection, CullingBounds, DrawnPart, EyePanel, EyePicture, EyeShade,
-    EyeView, FramePass, LIGHT_PROBE_BAKE_SIZE, LOD_LEVELS, LOD_SCREEN_SIZES, LightProbeBaker,
-    MAX_GPU_PARTICLES, PROBE_BAKE_SIZE, PartPass, PartTimes, PosingStats, RayCpuStep, RayStep,
-    RayTracingStats, RenderStats, Renderer, SHADOW_CASCADE_COUNT, ShaderError, SurfaceShader,
-    TargetBytes, TextureRenderer, WindowSurface, part_label, pipeline_builds,
+    EyeView, FramePass, GiStats, LIGHT_PROBE_BAKE_SIZE, LOD_LEVELS, LOD_SCREEN_SIZES,
+    LightProbeBaker, MAX_GPU_PARTICLES, PROBE_BAKE_SIZE, PartPass, PartTimes, PosingStats,
+    RayCpuStep, RayShadowStep, RayStep, RayTracingStats, RenderStats, Renderer,
+    SHADOW_CASCADE_COUNT, ShaderError, SurfaceShader, TargetBytes, TextureRenderer, WindowSurface,
+    part_label, pipeline_builds,
 };
 #[cfg(feature = "debug-views")]
 pub use renderer::{Capture, DebugView, Illuminance};

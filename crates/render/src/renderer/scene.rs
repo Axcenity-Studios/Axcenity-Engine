@@ -388,6 +388,7 @@ impl ScenePipeline {
             volumetric_fog: None,
             gpu_particles: None,
             grass: None,
+            grass_warming: None,
             water,
             water_frame_bind_group: None,
             cloud_drift: Default::default(),
@@ -2118,21 +2119,47 @@ impl ScenePipeline {
                 );
         }
 
-        // Grass layers, where compute shaders run.
-        if list.grass.is_empty() || !self.capabilities.compute_shaders {
+        // Grass layers, where compute shaders run. In a shown view their
+        // pass is made in the background from the first frame with a
+        // terrain (`Warming`), so a first grass stroke doesn't wait for its
+        // pipelines, and kept once made; while it's still being made, grass
+        // waits a few frames rather than the frame waiting for it.
+        if !self.capabilities.compute_shaders {
             self.grass = None;
+            self.grass_warming = None;
         } else {
             let samples = self.frame_targets.samples;
-            self.grass
-                .get_or_insert_with(|| Box::new(grass::GrassPass::new(&self.device)))
-                .prepare(
-                    (&self.device, &self.queue),
-                    list,
-                    view_proj,
-                    &self.frame_layout,
-                    samples,
-                    self.graphics.grass_detail.reach(),
-                );
+            if let Some(made) = self.grass_warming.as_ref().and_then(grass::Warming::take) {
+                self.grass_warming = None;
+                if self.grass.is_none() {
+                    self.grass = made;
+                }
+            }
+            if shown
+                && self.grass.is_none()
+                && self.grass_warming.is_none()
+                && list.grass.is_empty()
+                && list
+                    .items
+                    .iter()
+                    .any(|item| item.material.terrain.is_some())
+            {
+                self.grass_warming =
+                    grass::Warming::start(&self.device, &self.frame_layout, samples);
+            }
+            let wanted = !list.grass.is_empty() && self.grass_warming.is_none();
+            if wanted || self.grass.is_some() {
+                self.grass
+                    .get_or_insert_with(|| Box::new(grass::GrassPass::new(&self.device)))
+                    .prepare(
+                        (&self.device, &self.queue),
+                        list,
+                        view_proj,
+                        &self.frame_layout,
+                        samples,
+                        self.graphics.grass_detail.reach(),
+                    );
+            }
         }
 
         // The spot and point lights' shadow maps exist only while one of
@@ -2727,7 +2754,7 @@ impl ScenePipeline {
         {
             timer.mark_cascade(&mut encoder, SHADOW_CASCADES);
         }
-        if let Some(grass) = &self.grass {
+        if let Some(grass) = self.grass.as_deref().filter(|grass| grass.drawing()) {
             grass.place(&mut encoder);
         }
         let frame_bind_group = &self.frame_bind_group;
@@ -2781,7 +2808,7 @@ impl ScenePipeline {
                     let drawn = (batch, virtual_geometry::Drawn::Prepass);
                     self.virtual_geometry.draw(&mut pass, drawn, mesh, indices);
                 }
-                if let Some(grass) = &self.grass {
+                if let Some(grass) = self.grass.as_deref().filter(|grass| grass.drawing()) {
                     stamp_part(&mut pass, PartPass::Prepass, Some(DrawnPart::Grass));
                     prepass_draws += grass.draw(&mut pass, grass::Drawn::Prepass, false);
                 }
@@ -2885,6 +2912,7 @@ impl ScenePipeline {
                 (rays, prepass),
                 (&self.light_buffer, &self.tile_buffer),
                 uniform,
+                timer.filter(|timer| timer.splits_ray_steps()),
             );
             true
         } else {
@@ -3134,7 +3162,7 @@ impl ScenePipeline {
                 );
             }
             // Grass layers, after the solid items (renderer/grass.rs).
-            if let Some(grass) = &self.grass {
+            if let Some(grass) = self.grass.as_deref().filter(|grass| grass.drawing()) {
                 stamp_part(&mut pass, PartPass::Scene, Some(DrawnPart::Grass));
                 grass_draws = grass.draw(&mut pass, grass::Drawn::Scene, !depth_started);
             }
@@ -4093,6 +4121,10 @@ impl ScenePipeline {
                 .as_ref()
                 .filter(|_| self.time_gpu)
                 .map_or([None; RayStep::COUNT], gpu_timer::GpuTimer::last_ray_steps),
+            ray_shadow_step_times: self.gpu_timer.as_ref().filter(|_| self.time_gpu).map_or(
+                [None; RayShadowStep::COUNT],
+                gpu_timer::GpuTimer::last_ray_shadow_steps,
+            ),
             ray_cpu_times: self
                 .ray_scene
                 .as_ref()
@@ -4151,6 +4183,24 @@ impl ScenePipeline {
                     }
                     stats
                 }),
+            gi: {
+                let mut gi = crate::GiStats::default();
+                if let Some(pass) = &self.ray_gi {
+                    pass.stats(&mut gi);
+                }
+                if let Some(soft) = &self.soft_scene {
+                    let scene = soft.stats;
+                    gi.items = scene.items;
+                    gi.meshes = scene.meshes;
+                    gi.triangles = scene.triangles;
+                    gi.meshes_waiting = scene.meshes_waiting;
+                    gi.terrain_items = scene.terrain_items;
+                    gi.terrain_triangles = scene.terrain_triangles;
+                    gi.scattered_items = scene.scattered_items;
+                    gi.scattered_triangles = scene.scattered_triangles;
+                }
+                gi
+            },
             posing: self.posing.stats(),
             texture_bytes: self.texture_bytes.total(),
             mesh_bytes: self.mesh_bytes.total(),
