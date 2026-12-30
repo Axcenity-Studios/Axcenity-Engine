@@ -244,7 +244,7 @@ fn curtains_and_a_blind_hang_just_behind_the_glass_lined_toward_the_street() {
 }
 
 #[test]
-fn each_dressing_sheet_faces_the_way_its_normals_say_and_is_drawn_near_only() {
+fn each_dressing_sheet_faces_the_way_its_normals_say_and_is_flat_far_off() {
     use crate::building::Look;
     let mut world = World::new();
     let plan = floor_plan(&mut world);
@@ -282,9 +282,17 @@ fn each_dressing_sheet_faces_the_way_its_normals_say_and_is_drawn_near_only() {
             let said = Vec3::from(body.normals[tri[0] as usize]);
             assert!(wound.dot(said) > 0.5, "{}: {wound} {said}", block.name);
         }
+        // Its far copy is one flat piece facing the same way.
+        let flat = crate::floor_plan::flat_sheet(body).unwrap();
+        assert_eq!((flat.positions.len(), flat.indices.len()), (4, 6));
+        let [a, b, c] = [0, 1, 2].map(|k| Vec3::from(flat.positions[flat.indices[k] as usize]));
+        let wound = (b - a).cross(c - a).normalize();
+        let first = Vec3::from(body.normals[0]);
+        assert!(wound.dot(first) > 0.5, "{}: {wound} {first}", block.name);
+        assert!(wound.dot(Vec3::from(flat.normals[0])) > 0.99);
     }
     assert!(sheets >= 16, "{sheets}");
-    // Their models aren't drawn past 40 m.
+    // Their models aren't drawn past 120 m.
     let mut generators = Generators::default();
     let assets = assets();
     assert!(generators.update(&mut world, &assets).is_empty());
@@ -297,10 +305,13 @@ fn each_dressing_sheet_faces_the_way_its_normals_say_and_is_drawn_near_only() {
         let Some(Value::String(mesh)) = part.property("MeshId") else {
             panic!("a curtain is a mesh");
         };
-        assert_eq!(
-            assets.model_blocking(mesh).unwrap().drawn_within,
-            crate::floor_plan::DRESSING_DRAWN
-        );
+        let model = assets.model_blocking(mesh).unwrap();
+        assert_eq!(model.drawn_within, crate::floor_plan::DRESSING_DRAWN);
+        // In folds near, flat from about 25 m.
+        let lods = &model.primitives[0].lods;
+        assert_eq!(lods.len(), 3);
+        assert_eq!(lods[2].indices.len(), 6);
+        assert_eq!(lods[0].indices.len(), model.primitives[0].indices.len());
         checked += 1;
     }
     assert!(checked >= 8, "{checked}");

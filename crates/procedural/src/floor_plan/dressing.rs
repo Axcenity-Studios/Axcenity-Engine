@@ -31,10 +31,12 @@ use super::*;
 /// lets light through. The editor writes it into the project.
 pub const CURTAIN_CLOTH: &str = "assets/materials/finishes/Curtain cloth.material.json";
 
-/// Units from a window's middle that its dressing is drawn within: 40 m.
-/// Past it a window's dressing costs nothing (`Model::drawn_within`); up
-/// to it each sheet is simplified by its size on screen as any model is.
-pub const DRESSING_DRAWN: f32 = 115.0;
+/// Units from a window's middle that its dressing is drawn within: 120 m.
+/// Past it a window's dressing costs nothing (`Model::drawn_within`). From
+/// about 25 m each sheet is one flat piece ([`flat_sheet`]): drawn in folds
+/// that far off, the folds sparkled, and with nothing from 40 m a lit
+/// window went plainer as you walked away.
+pub const DRESSING_DRAWN: f32 = 345.0;
 
 /// The parts a window's dressing is made of (none collides: `lib.rs`).
 pub const DRESSING_PARTS: [&str; 7] = [
@@ -397,4 +399,30 @@ impl Sheet {
         }
         sweeps::block_of(name, body, &[], false, look)
     }
+}
+
+/// A sheet's far copy: one flat piece over it, two triangles between its
+/// end columns (each on the sheet's plane, where a fold starts and ends),
+/// wound as its first fold is and lit as that faces. `body` is a sheet
+/// `Sheet::block` made.
+pub(crate) fn flat_sheet(body: &Body) -> Option<Body> {
+    let last = u32::try_from(body.positions.len()).ok()?.checked_sub(2)?;
+    if last < 2 || body.indices.len() < 6 {
+        return None;
+    }
+    // The first fold's corners 2 and 3 become the far end's.
+    let end = |i: u32| if i >= 2 { i - 2 + last } else { i };
+    let corners = [0, 1, last, last + 1];
+    let at = |i: u32| Vec3::from(body.positions[i as usize]);
+    let indices: Vec<u32> = body.indices[..6].iter().map(|&i| end(i)).collect();
+    let pick = |i: u32| corners.iter().position(|&c| c == i).unwrap() as u32;
+    let [a, b, c] = [0, 1, 2].map(|k| at(indices[k]));
+    let normal = (b - a).cross(c - a).normalize_or_zero().to_array();
+    Some(Body {
+        positions: corners.map(|i| body.positions[i as usize]).to_vec(),
+        normals: vec![normal; 4],
+        uvs: corners.map(|i| body.uvs[i as usize]).to_vec(),
+        indices: indices.into_iter().map(pick).collect(),
+        pieces: Vec::new(),
+    })
 }
