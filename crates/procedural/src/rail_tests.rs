@@ -8,6 +8,7 @@ use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use crate::Generators;
 use crate::paths::{PathPreset, PathSettings};
 use crate::rail;
+use glam::DVec3;
 
 fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
     world.set_property(id, name, value).unwrap();
@@ -165,9 +166,12 @@ fn the_ballast_bed_is_one_closed_shape_wide_enough_for_its_ties() {
             .filter(|p| (p.y - top).abs() < 1e-9)
             .map(|p| p.x.abs())
             .collect();
+        // (The top also has a point under each end of each track's ties,
+        // so it can tilt with each track on a curve.)
         let tie_end = outmost + 1.3 / 0.35;
+        let ends = flat.iter().fold(0.0_f64, |a, x| a.max(*x));
         assert!(
-            flat.iter().all(|x| *x > tie_end),
+            ends > tie_end,
             "{preset:?}: the top ends at {flat:?}, the ties at {tie_end}"
         );
         // And under the ground at the bottom.
@@ -190,6 +194,7 @@ fn a_railway_lays_two_rails_at_standard_gauge_on_concrete_ties() {
             "BallastStones",
             "Rails",
             "RailHeads",
+            "RailRust",
             "Ties",
             "RailPads",
             "RailClips",
@@ -247,6 +252,7 @@ fn a_branch_line_lays_wood_ties_in_three_tones_with_tie_plates() {
             "BallastStones",
             "Rails",
             "RailHeads",
+            "RailRust",
             "WoodTies",
             "WoodTiesDark",
             "WoodTiesOld",
@@ -1057,4 +1063,462 @@ fn a_railway_still_lies_on_a_block_wide_enough_for_its_bed() {
         .min_by(|a, b| a.x.abs().total_cmp(&b.x.abs()))
         .unwrap();
     assert!((middle.y - 1.0).abs() < 0.05, "{middle}");
+}
+
+/// The world triangles of every piece called `name`.
+fn all_triangles(
+    world: &World,
+    assets: &Assets,
+    pieces: &[(String, InstanceId)],
+    name: &str,
+) -> Vec<[glam::Vec3; 3]> {
+    let mut out = Vec::new();
+    for &(_, id) in pieces.iter().filter(|(n, _)| n == name) {
+        let part = world.get(id).unwrap();
+        let size = part.property("Size").and_then(Value::as_vector3).unwrap();
+        let middle = part
+            .property("Position")
+            .and_then(Value::as_vector3)
+            .unwrap();
+        let mesh = part
+            .property("MeshId")
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap();
+        let model = assets.model_blocking(&mesh).unwrap();
+        for p in &model.primitives {
+            let at = |k: u32| {
+                let c = p.positions[k as usize];
+                glam::Vec3::new(
+                    c[0] * size.x + middle.x,
+                    c[1] * size.y + middle.y,
+                    c[2] * size.z + middle.z,
+                )
+            };
+            for t in p.indices.chunks_exact(3) {
+                out.push([at(t[0]), at(t[1]), at(t[2])]);
+            }
+        }
+    }
+    out
+}
+
+/// The highest a set of triangles reaches straight over or under each
+/// point seen from above, looked up by 2-unit squares.
+struct Heights {
+    cells: std::collections::HashMap<(i32, i32), Vec<[glam::Vec3; 3]>>,
+}
+
+impl Heights {
+    fn new(triangles: Vec<[glam::Vec3; 3]>) -> Self {
+        let mut cells: std::collections::HashMap<(i32, i32), Vec<[glam::Vec3; 3]>> =
+            std::collections::HashMap::new();
+        let cell = |v: f32| (v / 2.0).floor() as i32;
+        for t in triangles {
+            let (lo, hi) = (t[0].min(t[1]).min(t[2]), t[0].max(t[1]).max(t[2]));
+            for i in cell(lo.x)..=cell(hi.x) {
+                for k in cell(lo.z)..=cell(hi.z) {
+                    cells.entry((i, k)).or_default().push(t);
+                }
+            }
+        }
+        Self { cells }
+    }
+
+    fn top(&self, x: f32, z: f32) -> Option<f32> {
+        let key = ((x / 2.0).floor() as i32, (z / 2.0).floor() as i32);
+        let mut best: Option<f32> = None;
+        for [a, b, c] in self.cells.get(&key)? {
+            let d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+            if d.abs() < 1e-9 {
+                continue;
+            }
+            let l1 = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d;
+            let l2 = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d;
+            let l3 = 1.0 - l1 - l2;
+            if l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4 {
+                continue;
+            }
+            let y = l1 * a.y + l2 * b.y + l3 * c.y;
+            best = Some(best.map_or(y, |b: f32| b.max(y)));
+        }
+        best
+    }
+}
+
+/// The world corners of every piece called `name` on a face turned up
+/// (a tie's top, not its sides or ends).
+fn top_corners(
+    world: &World,
+    assets: &Assets,
+    pieces: &[(String, InstanceId)],
+    name: &str,
+) -> Vec<glam::Vec3> {
+    let mut out = Vec::new();
+    for &(_, id) in pieces.iter().filter(|(n, _)| n == name) {
+        let part = world.get(id).unwrap();
+        let size = part.property("Size").and_then(Value::as_vector3).unwrap();
+        let middle = part
+            .property("Position")
+            .and_then(Value::as_vector3)
+            .unwrap();
+        let size = glam::Vec3::new(size.x, size.y, size.z);
+        let middle = glam::Vec3::new(middle.x, middle.y, middle.z);
+        let mesh = part
+            .property("MeshId")
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap();
+        let model = assets.model_blocking(&mesh).unwrap();
+        // Fitting a model into its cube scaled its normals by its size.
+        let normal_scale = model.normal_scale();
+        for p in &model.primitives {
+            for (c, n) in p.positions.iter().zip(&p.normals) {
+                let n = (glam::Vec3::from(*n) / normal_scale).normalize_or_zero();
+                if n.y > 0.9 {
+                    out.push(glam::Vec3::from(*c) * size + middle);
+                }
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn no_rail_or_tie_lies_under_the_bed_on_a_curve_either_way() {
+    // Paul's curved double metro track, 2026-12-30: each track's low side
+    // was buried in the bed, which tilted as one plane.
+    let assets = Assets::new(std::env::temp_dir());
+    for preset in [PathPreset::Railway, PathPreset::DoubleTrack] {
+        for radius in [0.0, 300.0, 1000.0] {
+            for way in [1.0f32, -1.0] {
+                let mut world = World::new();
+                let points: Vec<(f32, f32)> = if radius == 0.0 {
+                    vec![(-200.0, 0.0), (200.0, 0.0)]
+                } else {
+                    arc(radius / 0.35, 0.5)
+                        .into_iter()
+                        .map(|(x, z)| (x, z * way))
+                        .collect()
+                };
+                let path = railway_through(&mut world, preset, &points);
+                let mut generators = Generators::default();
+                let pieces = built(&mut generators, &mut world, &assets, path);
+                let bed = Heights::new(all_triangles(&world, &assets, &pieces, "Surface"));
+                let case = format!("{preset:?}, radius {radius} m, bending {way}");
+                // Every corner of a rail stands over the bed: on its pad
+                // on a tie whose top is 40 mm over the bed's.
+                for c in all_corners(&world, &assets, &pieces, "Rails") {
+                    if let Some(top) = bed.top(c[0], c[2]) {
+                        let over = (c[1] - top) * 0.35;
+                        assert!(over > 0.03, "{case}: a rail {over} m over the bed at {c:?}");
+                    }
+                }
+                // And every tie's top shows over it (between the rails,
+                // where a concrete tie is thinner, by 10 mm).
+                let ties = top_corners(&world, &assets, &pieces, "Ties");
+                assert!(ties.len() > 100, "{case}");
+                for c in ties {
+                    if let Some(top) = bed.top(c.x, c.z) {
+                        let over = (c.y - top) * 0.35;
+                        assert!(
+                            over > 0.005,
+                            "{case}: a tie's top {over} m over the bed at {c}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A railway through `points` (x, y, z units) laid as `preset` at the
+/// heights drawn, with a station named `name` `at` of the way along.
+fn railway_at_heights(
+    world: &mut World,
+    preset: PathPreset,
+    points: &[(f32, f32, f32)],
+    name: &str,
+    at: f64,
+) -> InstanceId {
+    let workspace = world.workspace();
+    let spline = world.create(ClassName::Spline).unwrap();
+    world.set_parent(spline, Some(workspace)).unwrap();
+    for &(x, y, z) in points {
+        let point = world.create(ClassName::SplinePoint).unwrap();
+        set(
+            world,
+            point,
+            "Position",
+            Value::Vector3(Vector3::new(x, y, z)),
+        );
+        world.set_parent(point, Some(spline)).unwrap();
+    }
+    let path = world.create(ClassName::TerrainPath).unwrap();
+    world.set_parent(path, Some(spline)).unwrap();
+    for (key, value) in preset.properties() {
+        set(world, path, key, value);
+    }
+    set(world, path, "FollowGround", Value::Bool(false));
+    set(world, path, "Platforms", platforms("Both"));
+    set(world, path, "PlatformAt", Value::Number(at));
+    set(world, path, "StationName", Value::String(name.to_owned()));
+    path
+}
+
+#[test]
+fn a_lines_train_keeps_every_bogie_on_its_rails_up_slopes_and_round_curves() {
+    // Paul, 2026-12-30: a metro "strangely elevated going up inclines",
+    // leaving its track where a curve began.
+    for mode in ["Metro", "Train"] {
+        every_bogie_on_its_rails(mode, 0.0);
+    }
+    // A curve drawn on from a track's end used to start as far down as
+    // the buffer stop's top and climb out over its length (fixed in the
+    // drawing tool); projects already have some, and trains keep to them.
+    every_bogie_on_its_rails("Metro", 1.0 / 0.35);
+}
+
+/// Runs a `mode` line's trains for a quarter of an hour over a level
+/// stretch, up 1 in 40 and round a curve to an end stop and back, and
+/// checks every bogie stands on its two rails' heads all the while. The
+/// second railway starts `low` units under the first's end.
+fn every_bogie_on_its_rails(mode: &str, low: f32) {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let first = railway_at_heights(
+        &mut world,
+        PathPreset::DoubleTrack,
+        &[(0.0, 0.0, 0.0), (1000.0, 0.0, 0.0)],
+        "Elm Park",
+        0.2,
+    );
+    // Up 1 in 40 (10 units over 400), then round a curve to the left.
+    let second = railway_at_heights(
+        &mut world,
+        PathPreset::DoubleTrack,
+        &[
+            (1000.0, -low, 0.0),
+            (1200.0, 0.0, 0.0),
+            (1600.0, 10.0, 0.0),
+            (1900.0, 10.0, -150.0),
+            (2000.0, 10.0, -500.0),
+        ],
+        "Harbor Point",
+        0.85,
+    );
+    let line = world.create(ClassName::TransitLine).unwrap();
+    world.set_parent(line, Some(world.workspace())).unwrap();
+    set(
+        &mut world,
+        line,
+        "LineName",
+        Value::String("Copper Line".into()),
+    );
+    set(&mut world, line, "Every", Value::Number(2.0));
+    let kind = Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "TransitMode".into(),
+        item: mode.into(),
+    });
+    set(&mut world, line, "Mode", kind);
+    let far = crate::paths::road_line(&world, second, crate::roads::SPACING).unwrap();
+    let harbor = far[far.len() * 85 / 100];
+    for at in [
+        Vector3::new(210.0, 0.0, 20.0),
+        Vector3::new(harbor.x + 20.0, harbor.y, harbor.z),
+    ] {
+        let stop = world.create(ClassName::TransitStop).unwrap();
+        world.set_parent(stop, Some(line)).unwrap();
+        set(&mut world, stop, "Position", Value::Vector3(at));
+    }
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let mut heads = Vec::new();
+    for path in [first, second] {
+        let pieces: Vec<(String, InstanceId)> = world
+            .get(path)
+            .unwrap()
+            .children()
+            .iter()
+            .map(|&id| (world.get(id).unwrap().name().to_owned(), id))
+            .collect();
+        heads.extend(all_triangles(&world, &assets, &pieces, "RailHeads"));
+    }
+    let heads = Heights::new(heads);
+    let holder = axcenity_core::spline::made_children(&world, line)
+        .into_iter()
+        .find(|&id| world.get(id).unwrap().class() == ClassName::Model)
+        .unwrap();
+    // The stretches of the line that cross over between its tracks.
+    let route = crate::transit::line_route(&world, line).route.unwrap();
+    let crossing_over: Vec<DVec3> = route
+        .legs
+        .iter()
+        .flat_map(|leg| {
+            leg.crossovers.iter().flat_map(move |&(from, to)| {
+                leg.line
+                    .iter()
+                    .zip(&leg.alongs)
+                    .filter(move |&(_, &a)| a >= from && a <= to)
+                    .map(|(&p, _)| p)
+            })
+        })
+        .collect();
+    assert!(
+        !crossing_over.is_empty(),
+        "the line crosses over at its ends"
+    );
+    let start = 1_798_000_000.0;
+    generators.run_transit(&mut world, start - 0.5, true);
+    let (mut worst, mut worst_at, mut off_rail) = (0.0_f64, String::new(), 0);
+    let mut t = start;
+    while t < start + 900.0 {
+        generators.run_trains(&mut world, t, true, true);
+        for (car, bogies) in generators
+            .trains
+            .bogies_of(&world, holder)
+            .iter()
+            .enumerate()
+        {
+            for (bogie, &(at, across)) in bogies.iter().enumerate() {
+                // The rails' heads either side of the bogie's middle.
+                let half = (1.435 / 2.0 + 0.036) / 0.35;
+                let tops: Vec<f32> = [-half, half]
+                    .iter()
+                    .filter_map(|&s| {
+                        let p = at + across * s;
+                        heads.top(p.x as f32, p.z as f32)
+                    })
+                    .collect();
+                if tops.len() < 2 {
+                    // Where the line crosses from one track to the other no
+                    // crossover's rails are laid yet: it runs between them.
+                    let crossing = crossing_over
+                        .iter()
+                        .any(|q| (q.x - at.x).hypot(q.z - at.z) < 4.0);
+                    if crossing {
+                        continue;
+                    }
+                    off_rail += 1;
+                    continue;
+                }
+                let rail = f64::from(tops[0] + tops[1]) / 2.0;
+                let gap = (at.y - rail) * 0.35;
+                if gap.abs() > worst.abs() {
+                    worst = gap;
+                    worst_at = format!("car {car} bogie {bogie} at {at:.1} ({t})");
+                }
+            }
+        }
+        t += 1.0;
+    }
+    assert!(!worst_at.is_empty(), "{mode}: no bogie on its rails");
+    assert!(
+        worst.abs() < 0.03,
+        "{mode}: a bogie {worst} m off its rails: {worst_at}"
+    );
+    assert_eq!(off_rail, 0, "{mode}: bogies with no rail under them");
+}
+
+#[test]
+fn a_line_whose_track_ends_too_soon_past_its_end_stop_says_so() {
+    // The coordinator, 2026-12-30: "a train never runs past the end of its
+    // track or through a buffer stop. If a line is too short for the
+    // train, the tools should say so."
+    let made = |end: f32| {
+        let mut world = World::new();
+        let assets = Assets::new(std::env::temp_dir());
+        railway_at_heights(
+            &mut world,
+            PathPreset::DoubleTrack,
+            &[(0.0, 0.0, 0.0), (1000.0, 0.0, 0.0)],
+            "Elm Park",
+            0.2,
+        );
+        let second = railway_at_heights(
+            &mut world,
+            PathPreset::DoubleTrack,
+            &[(1000.0, 0.0, 0.0), (end, 0.0, 0.0)],
+            "Harbor Point",
+            0.5,
+        );
+        let line = world.create(ClassName::TransitLine).unwrap();
+        world.set_parent(line, Some(world.workspace())).unwrap();
+        set(
+            &mut world,
+            line,
+            "LineName",
+            Value::String("Copper Line".into()),
+        );
+        let far = crate::paths::road_line(&world, second, crate::roads::SPACING).unwrap();
+        let harbor = far[far.len() / 2];
+        for at in [
+            Vector3::new(210.0, 0.0, 20.0),
+            Vector3::new(harbor.x, 0.0, 20.0),
+        ] {
+            let stop = world.create(ClassName::TransitStop).unwrap();
+            world.set_parent(stop, Some(line)).unwrap();
+            set(&mut world, stop, "Position", Value::Vector3(at));
+        }
+        let mut generators = Generators::default();
+        generators.update(&mut world, &assets)
+    };
+    let fits = made(1600.0);
+    assert!(
+        !fits.iter().any(|p| p.contains("doesn't fit on the track")),
+        "{fits:?}"
+    );
+    let short = made(1250.0);
+    assert!(
+        short.iter().any(|p| p.contains("doesn't fit on the track")),
+        "{short:?}"
+    );
+}
+
+#[test]
+fn nothing_but_its_door_leaves_stands_in_a_cars_doorway() {
+    // Paul, 2026-12-30: a sign stayed hanging in the doorway as the doors
+    // opened. Nothing of the car itself may be in a doorway, inside or
+    // out, from just over its floor to its head: when the leaves slide
+    // away, whatever was there would be left in the air.
+    use crate::rail::stock::Stock;
+    for stock in [Stock::Regional, Stock::Metro] {
+        let sizes = stock.sizes();
+        let floor = match stock {
+            Stock::Metro => crate::rail::stock::metro::FLOOR,
+            // Its doorway's sill (`trim::DOOR_BOTTOM`).
+            Stock::Regional => 1.12,
+        };
+        for cab in [true, false] {
+            let mut found: std::collections::BTreeMap<&str, usize> = Default::default();
+            for part in &stock.car(cab).parts {
+                let p = &part.body.positions;
+                for t in part.body.indices.chunks(3) {
+                    // Its middle, metres.
+                    let c = t
+                        .iter()
+                        .map(|&k| glam::Vec3::from(p[k as usize]))
+                        .sum::<glam::Vec3>()
+                        / 3.0
+                        * 0.35;
+                    let (x, y, z) = (f64::from(c.x), f64::from(c.y), f64::from(c.z).abs());
+                    let in_doorway = sizes
+                        .doorways
+                        .iter()
+                        .any(|d| (x - d).abs() < sizes.door_half - 0.03);
+                    if in_doorway
+                        && y > floor + 0.1
+                        && y < sizes.door_top - 0.05
+                        && z > sizes.half_width - 0.3
+                        && z < sizes.half_width + 0.12
+                    {
+                        *found.entry(part.name).or_default() += 1;
+                    }
+                }
+            }
+            assert!(
+                found.is_empty(),
+                "{stock:?} (cab {cab}): {found:?} in a doorway"
+            );
+        }
+    }
 }

@@ -1,0 +1,5 @@
+---
+date: 2026-12-30
+by: Claude
+---
+- **No pale band on a room's wall from an opening across it** (`scene` `weather/roof_drift.rs`: `LOW_WAYS`, `cell_turn`, `spread_shares`, `SKY_SPREADS`): each cell under a roof found its sky share from the snow's 8 ways round, the same for every cell, and only the lowest ring (75°) reaches an opening across a room. In the architecture thread's furnished house a door 10 units off lit a 2-cell column down the room (18% of the sky toward the far wall, 2% beside it), a pale vertical band on the wall between two windows (55, 100, 55 of 255 across a metre). That ring now has 16 ways, turned by each cell's own share of a step (by its world cell), and the shares are spread once to the cells each reaches by a level ray, never through a wall. The wall now reads 70 to 76 across. 48 rays a cell instead of 40. Test `daylight_through_an_opening_is_carried_round_the_room` now takes the hole's own share across the room (0.9%, its first code 0.44%; 1.8% before, the luck of one ray). `docs/rendering/weather.md`, `docs/rendering/sky.md`.

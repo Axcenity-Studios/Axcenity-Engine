@@ -10,25 +10,48 @@
 use eframe::egui;
 use egui::{Color32, Painter, Rect, Stroke, pos2, vec2};
 
+use crate::scene_folds;
 use crate::theme;
+use axcenity_locale::tr;
 
 /// How far the pill sits above the Scene View's bottom edge, in points.
 const LIFT: f32 = 12.0;
 
 /// Draws a pill named `name` (one per tool, so each keeps its own place in
 /// egui's memory) along the bottom of `scene`, with `body` laid out in a
-/// row inside it, and returns what `body` returned.
+/// row inside it, and returns what `body` returned. Its last button folds
+/// it into a round button at the bottom middle (`scene_folds`); while
+/// folded, that is drawn instead and `body` doesn't run (`None`).
 pub(crate) fn scene_pill<R>(
     ctx: &egui::Context,
     scene: egui::Rect,
     name: &str,
     body: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
+) -> Option<R> {
     let palette = theme::palette(ctx);
-    egui::Area::new(egui::Id::new(("scene pill", name)))
+    let fold = scene_folds::pill(name);
+    let at = egui::pos2(scene.center().x, scene.bottom() - LIFT);
+    if scene_folds::is_folded(ctx, &fold) {
+        let (icon, tip) = folded_look(name);
+        let rect = scene_folds::tab(
+            ctx,
+            scene_folds::Tab {
+                name: &fold,
+                icon,
+                tip,
+                at,
+                pivot: egui::Align2::CENTER_BOTTOM,
+                scene,
+                order: egui::Order::Middle,
+            },
+        );
+        scene_folds::note_pill(ctx, rect);
+        return None;
+    }
+    let shown = egui::Area::new(egui::Id::new(("scene pill", name)))
         .order(egui::Order::Middle)
         .pivot(egui::Align2::CENTER_BOTTOM)
-        .fixed_pos(egui::pos2(scene.center().x, scene.bottom() - LIFT))
+        .fixed_pos(at)
         .constrain_to(scene)
         .show(ctx, |ui| {
             egui::Frame::new()
@@ -36,10 +59,29 @@ pub(crate) fn scene_pill<R>(
                 .stroke(egui::Stroke::new(1.0_f32, palette.border))
                 .corner_radius(14)
                 .inner_margin(egui::Margin::symmetric(10, 6))
-                .show(ui, |ui| ui.horizontal(body).inner)
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let inner = body(ui);
+                        divider(ui);
+                        scene_folds::fold_button(ui, &fold, tr("Fold this bar away"));
+                        inner
+                    })
+                    .inner
+                })
                 .inner
-        })
-        .inner
+        });
+    scene_folds::note_pill(ctx, shown.response.rect);
+    Some(shown.inner)
+}
+
+/// A folded pill's icon and what hovering its button says.
+fn folded_look(name: &str) -> (&'static str, &'static str) {
+    match name {
+        "terrain" => (theme::icons::MOUNTAINS, tr("Show the terrain tools")),
+        "floor plan" => (theme::icons::HOUSE_LINE, tr("Show the floor plan tools")),
+        "transit" => (theme::icons::TRAIN, tr("Show the transit tools")),
+        _ => (theme::icons::SLIDERS_HORIZONTAL, tr("Show the tools")),
+    }
 }
 
 /// A thin upright line between groups of a pill's buttons.

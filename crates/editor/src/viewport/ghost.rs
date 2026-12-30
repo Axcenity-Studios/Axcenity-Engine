@@ -28,7 +28,7 @@ use std::collections::{HashMap, HashSet};
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, InstanceId, Value, World};
 use axcenity_procedural::Generators;
-use axcenity_render::glam::Vec3;
+use axcenity_render::glam::{Mat4, Vec3};
 use axcenity_render::{Camera, DrawItem, DrawList};
 use eframe::egui;
 
@@ -104,9 +104,50 @@ pub struct Ghost {
     /// least 10″"), shown in red under its label; the click still adds it,
     /// as the Code Checks would flag it.
     pub warning: Option<String>,
+    /// Its see-through pieces drawn a little nearer the eye than they are,
+    /// each along its own line of sight (so on screen exactly where it
+    /// is): a road's, whose ground isn't cut down to it until it's laid,
+    /// so bumps a unit or so over its surface hid holes in it, and where
+    /// the two lay level they flickered (Paul 2026-12-30).
+    pub nearer: bool,
+}
+
+/// How much nearer the eye [`Ghost::nearer`] draws its pieces: this
+/// share of how far they are, and at least [`NEARER_LEAST`] units.
+const NEARER_SHARE: f32 = 0.03;
+const NEARER_LEAST: f32 = 1.5;
+
+/// `item` drawn [`NEARER_SHARE`] nearer `eye`: scaled about the eye, so
+/// each corner moves along its own line of sight.
+fn drawn_nearer(item: &mut DrawItem, eye: Vec3) {
+    let middle = item.transform.transform_point3(Vec3::ZERO);
+    let away = middle.distance(eye);
+    if away <= NEARER_LEAST * 2.0 {
+        return;
+    }
+    let scale = 1.0 - (away * NEARER_SHARE).max(NEARER_LEAST) / away;
+    item.transform = Mat4::from_translation(eye)
+        * Mat4::from_scale(Vec3::splat(scale))
+        * Mat4::from_translation(-eye)
+        * item.transform;
 }
 
 impl Ghost {
+    /// The meshes its see-through pieces draw (with their levels of
+    /// detail), by [`axcenity_render::MeshSource::key`].
+    pub fn mesh_keys(&self) -> Vec<u64> {
+        let mut keys = Vec::new();
+        for item in self.pieces.iter().chain(&self.blocked_pieces) {
+            if let axcenity_render::Shape::Mesh(source) = &item.shape {
+                keys.push(source.key());
+                keys.extend(
+                    (1..=source.lod_count()).filter_map(|level| Some(source.lod(level)?.key())),
+                );
+            }
+        }
+        keys
+    }
+
     /// Puts the ghost in this frame: hides what [`around`](Self::around)
     /// stands in for, draws that, then the see-through pieces.
     pub fn add_to(&self, list: &mut DrawList, world: &World) {
@@ -124,12 +165,17 @@ impl Ghost {
                 tint(item, color);
             }
         }
+        let eye = list.camera.position;
+        let nearer = self.nearer;
         let tinted = |pieces: &[DrawItem], color: [f32; 3]| {
             pieces
                 .iter()
                 .map(|piece| {
                     let mut piece = piece.clone();
                     tint(&mut piece, color);
+                    if nearer {
+                        drawn_nearer(&mut piece, eye);
+                    }
                     piece
                 })
                 .collect::<Vec<_>>()

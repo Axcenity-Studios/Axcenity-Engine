@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Join two roads by dragging one's end onto the other's"
+details = "Drag a road's end point and rings show on the ends of the roads it can join; it snaps onto one and says Let go to join Street 2, and letting go makes the two one road in one undo step. A road whose end lies close to another's gets a Join these two roads button at the gap, as tracks already had. A point on the ground now stays on the ground while it's dragged over bumps, instead of reading under the ground and dipping the road there."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **New pieces land beside the spawn pad, and blocks stay put** (`spawning::on_a_spawn_pad`, `spawning::open_ground_beside`, `EditorApp::put_in_front_of_camera`, `EditorApp::play_bar_strip`). In a new project the camera is aimed at the spawn pad, so a new SpawnPoint, Damage Zone, Enemy Fighter and block all landed on it, where players start (the game jobs walk). Now nothing lands on a pad, and SpawnPoints and Damage Zones always go on open ground near where the view is aimed. Open ground also counts a 32-unit plate now, not only 60, so the new project's 40-unit ground plate qualifies. Parts from the menus are anchored unless they go into a Model. In Play, the viewport bar has a strip above the game's picture. Search has beginners' words for music, sharing, moving platforms, lava and titles.

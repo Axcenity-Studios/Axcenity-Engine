@@ -10,7 +10,7 @@
 use super::scene_pill;
 use super::transit_steps::{Step, step_of};
 use super::*;
-use axcenity_locale::tr;
+use axcenity_locale::{tr, tr_args};
 use axcenity_procedural::transit;
 
 /// What a click in the bar asked for.
@@ -21,6 +21,18 @@ struct Asks {
     /// Done drawing or Done adding: the step being done ends.
     done: bool,
     play: bool,
+    /// Add an announcer voice: Settings ▸ Voices opens.
+    voice: bool,
+}
+
+/// The announcer's voice, for the bar (`transit_voices.rs`).
+enum Voice {
+    /// Its lines being made by themselves: how many of how many.
+    Making { made: usize, total: usize },
+    /// No voice installed to read the announcements.
+    None,
+    /// Nothing to show: every line made, or none to make.
+    Quiet,
 }
 
 /// Where the line is, for the bar.
@@ -90,6 +102,20 @@ impl EditorApp {
             (tr("Roads"), tr("Add stops"))
         } else {
             (tr("Draw the track"), tr("Add stations"))
+        };
+        let voices = &self.transit.voices;
+        let voice = if voices.busy() {
+            Voice::Making {
+                made: voices.made,
+                total: voices.total,
+            }
+        } else if at.step == Step::Run
+            && self.missing_voice_lines() > 0
+            && super::transit_voices::announcer(&self.installed_voices()).is_none()
+        {
+            Voice::None
+        } else {
+            Voice::Quiet
         };
         let mut asks = Asks::default();
         scene_pill::scene_pill(ctx, scene, "transit", |ui| {
@@ -200,7 +226,35 @@ impl EditorApp {
                     asks.play = true;
                 }
             }
+            match voice {
+                Voice::Making { made, total } => {
+                    scene_pill::divider(ui);
+                    ui.spinner();
+                    ui.label(tr_args(
+                        "Announcer voice: {made} of {total}",
+                        &[("made", &made), ("total", &total)],
+                    ))
+                    .on_hover_text(tr(
+                        "Each announcement is being read aloud and saved in the project, so trains and stations say it after the chime.",
+                    ));
+                }
+                Voice::None => {
+                    scene_pill::divider(ui);
+                    if scene_pill::icon_tool(ui, false, icons::USER_SOUND, tr("Add an announcer voice"))
+                        .on_hover_text(tr(
+                            "Trains and stations chime and show their words. Install a voice in Settings ▸ Voices and every announcement is read aloud by itself.",
+                        ))
+                        .clicked()
+                    {
+                        asks.voice = true;
+                    }
+                }
+                Voice::Quiet => {}
+            }
         });
+        if asks.voice {
+            self.open_voice_settings();
+        }
         if asks.done || asks.play {
             self.end_transit_step();
         }
@@ -215,13 +269,13 @@ impl EditorApp {
         }
     }
 
-    /// Ends drawing track or adding stations, as Esc does: what's laid
-    /// and clicked stays.
+    /// Ends drawing track or adding stations: what's laid and clicked
+    /// stays, and track drawn but not laid yet is laid.
     pub(in crate::app) fn end_transit_step(&mut self) {
-        if self.transit.drawing_track && self.road_tool.is_some() {
-            self.road_tool = None;
-            self.stop_laying();
-            self.viewport.road_tool.stop();
+        if self.transit.drawing_track
+            && let Some(preset) = self.road_tool
+        {
+            self.put_road_tool_down(preset);
         }
         self.transit.adding = false;
     }

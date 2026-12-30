@@ -19,9 +19,13 @@ use glam::{DVec2, DVec3};
 
 use crate::street_kit::{Fixture, Part, m, shapes};
 
+mod bogies;
 mod interior;
+mod layers;
 mod looks;
 pub mod metro;
+pub use layers::{INSIDE_DRAWN_WITHIN, Layer, NEAR_DRAWN_WITHIN, left_out_from, thin_far};
+mod roof_gear;
 mod running_gear;
 mod seats;
 mod trim;
@@ -343,6 +347,7 @@ pub fn regional_car(cab: bool) -> Fixture {
         shapes::add(&mut parts[0].body, front);
     }
     parts.extend(roof(&section, cab));
+    parts.extend(roof_gear::gear(cab));
     parts.extend(trim::dress(cab));
     parts.extend(interior::fit(cab));
     parts.extend(running_gear::under(cab));

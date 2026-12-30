@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Coast tool: a cliff's turf grassed to the edge, with a wavering front"
+details = "The turf along a cliff's top now has grass right out to a hand's width from its edge, as tall as the grass behind, with a few tufts hanging down over the lip, so it no longer reads as a bare mat laid on the rock. Its front wavers between columns instead of running in short straight pieces, and dips in a few places where the soil has crumbled. The rock under the turf where the top steps up or down no longer shows a grey band of stretched streaks."
+features = ["terrain.studio"]
+prs = [2140]

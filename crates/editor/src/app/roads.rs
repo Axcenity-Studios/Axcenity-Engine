@@ -164,10 +164,10 @@ pub(in crate::app) const OLD_ROAD_PAINT_MAPS: [(&str, usize, u64); 1] = [
     ),
 ];
 
-/// The cobblestone, sidewalk, curb, paver and bridge stone and concrete
-/// maps older engines wrote into a project, as [`OLD_ASPHALT_MAPS`] are for
+/// The cobblestone, sidewalk, curb, paver, bridge stone and concrete and
+/// railway ballast maps older engines wrote into a project, as [`OLD_ASPHALT_MAPS`] are for
 /// the asphalt.
-pub(in crate::app) const OLD_ROAD_SURFACE_MAPS: [(&str, usize, u64); 15] = [
+pub(in crate::app) const OLD_ROAD_SURFACE_MAPS: [(&str, usize, u64); 16] = [
     // Before their once-a-copy patches, bands and drips were evened out,
     // 2026-12-26 (a grid where they tile).
     (
@@ -245,6 +245,12 @@ pub(in crate::app) const OLD_ROAD_SURFACE_MAPS: [(&str, usize, u64); 15] = [
         149_259,
         0x33ec_b5a4_8d55_e1ad,
     ),
+    // The railway ballast before it was drawn grey-brown, 2026-12-30.
+    (
+        "assets/rail/textures/ballast_color.jpg",
+        547_941,
+        0x34f3_72cc_98de_4e01,
+    ),
 ];
 
 /// The asphalt's material file as older engines wrote it: the smoother
@@ -259,10 +265,10 @@ pub(in crate::app) fn fnv1a(bytes: &[u8]) -> u64 {
     })
 }
 
-/// Replaces the asphalt and road paint an older engine wrote into the
-/// project in `folder` with today's where it's unchanged (its maps as
-/// written, the asphalt's material file as written): a project's own
-/// edits are kept. Returns the project paths it replaced (they need
+/// Replaces the asphalt, road paint and railway ballast an older engine
+/// wrote into the project in `folder` with today's where it's unchanged
+/// (its maps as written, the asphalt's and the ballast's material files as
+/// written): a project's own edits are kept. Returns the project paths it replaced (they need
 /// reading again).
 pub(in crate::app) fn refresh_old_road_maps(folder: &Path) -> Vec<String> {
     let mut replaced = Vec::new();
@@ -282,11 +288,17 @@ pub(in crate::app) fn refresh_old_road_maps(folder: &Path) -> Vec<String> {
     {
         replaced.push(ASPHALT_MATERIAL.to_owned());
     }
+    let path = folder.join(axcenity_procedural::rail::BALLAST_MATERIAL);
+    if std::fs::read_to_string(&path).is_ok_and(|text| text == old_ballast_json())
+        && std::fs::write(&path, axcenity_assets::material_json(&ballast_material())).is_ok()
+    {
+        replaced.push(axcenity_procedural::rail::BALLAST_MATERIAL.to_owned());
+    }
     replaced
 }
 
 /// The road surface sets [`OLD_ROAD_SURFACE_MAPS`] holds old versions of.
-pub(in crate::app) static ROAD_SURFACE_MAPS: [&[(&str, &[u8])]; 7] = [
+pub(in crate::app) static ROAD_SURFACE_MAPS: [&[(&str, &[u8])]; 8] = [
     &COBBLESTONE_MAPS,
     &SIDEWALK_MAPS,
     &CURB_MAPS,
@@ -294,6 +306,7 @@ pub(in crate::app) static ROAD_SURFACE_MAPS: [&[(&str, &[u8])]; 7] = [
     &BRIDGE_CONCRETE_MAPS,
     &BRIDGE_STONE_MAPS,
     &BRIDGE_PLAIN_STONE_MAPS,
+    &BALLAST_MAPS,
 ];
 
 /// Writes today's `maps` over each one in the project in `folder` that's
@@ -442,10 +455,31 @@ const BALLAST_MAPS: [(&str, &[u8]); 3] = [
     ),
 ];
 
-/// A railway bed's ballast material file: its maps cover 2 m (5.7 units)
-/// each way, stones about 45 mm across.
+/// A railway bed's ballast material file: its maps cover 4 m (11.4 units)
+/// each way, so its stones are 30 to 60 mm across, as real ballast is,
+/// their bumps and the hollows between them deepened, so they read as
+/// loose stones and not a flat picture on the bed's sloped sides.
 fn ballast_material() -> axcenity_assets::MaterialFile {
-    photographed_material(&BALLAST_MAPS, 2.0 / 0.35, None)
+    let mut material = photographed_material(&BALLAST_MAPS, BALLAST_COVERS, None);
+    if let Some(normal) = material.maps.normal.as_mut() {
+        normal.strength = Some(BALLAST_RELIEF.0);
+    }
+    if let Some(occlusion) = material.maps.occlusion.as_mut() {
+        occlusion.strength = Some(BALLAST_RELIEF.1);
+    }
+    material
+}
+
+/// How strongly the ballast's normal and occlusion maps show.
+const BALLAST_RELIEF: (f32, f32) = (1.6, 1.4);
+
+/// Units one copy of the ballast photograph covers.
+pub(in crate::app) const BALLAST_COVERS: f32 = 4.0 / 0.35;
+
+/// The ballast's material file as older engines wrote it: the photo
+/// every 2 m, its stones half their real size.
+pub(in crate::app) fn old_ballast_json() -> String {
+    axcenity_assets::material_json(&photographed_material(&BALLAST_MAPS, 2.0 / 0.35, None))
 }
 
 /// The worn road paint's material file: its maps cover 1.2 m (3.4 units)
@@ -483,6 +517,12 @@ static GRAVEL_GROUND_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
     std::sync::LazyLock::new(|| ground_maps("gravel"));
 static DIRT_GROUND_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
     std::sync::LazyLock::new(|| ground_maps("dirt"));
+static PATH_GRAVEL_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
+    std::sync::LazyLock::new(|| ground_maps("path_gravel"));
+static PACKED_EARTH_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
+    std::sync::LazyLock::new(|| ground_maps("packed_earth"));
+static BARK_MULCH_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
+    std::sync::LazyLock::new(|| ground_maps("bark_mulch"));
 
 /// A ground texture's material file: its maps (height in red, roughness in
 /// green, occlusion in blue) cover `covers` units each way, as its terrain
@@ -504,9 +544,12 @@ fn ground_material(maps: &[(&str, &[u8]); 3], covers: f32) -> axcenity_assets::M
 }
 
 /// The gravel and earth a painted path lays where there's no terrain.
-fn ground_materials() -> [Photographed; 2] {
-    use crate::terrain_studio::{DIRT, GRAVEL};
-    use axcenity_procedural::bare_paths::{DIRT_PATH_MATERIAL, GRAVEL_PATH_MATERIAL};
+fn ground_materials() -> [Photographed; 5] {
+    use crate::terrain_studio::{BARK_MULCH, DIRT, GRAVEL, PACKED_EARTH, PATH_GRAVEL};
+    use axcenity_procedural::bare_paths::{
+        BARK_MULCH_MATERIAL, DIRT_PATH_MATERIAL, GRAVEL_PATH_MATERIAL, PACKED_EARTH_MATERIAL,
+        PATH_GRAVEL_MATERIAL,
+    };
     [
         (
             &GRAVEL_GROUND_MAPS,
@@ -517,6 +560,21 @@ fn ground_materials() -> [Photographed; 2] {
             &DIRT_GROUND_MAPS,
             DIRT_PATH_MATERIAL,
             ground_material(&DIRT_GROUND_MAPS, DIRT.tile as f32),
+        ),
+        (
+            &PATH_GRAVEL_MAPS,
+            PATH_GRAVEL_MATERIAL,
+            ground_material(&PATH_GRAVEL_MAPS, PATH_GRAVEL.tile as f32),
+        ),
+        (
+            &PACKED_EARTH_MAPS,
+            PACKED_EARTH_MATERIAL,
+            ground_material(&PACKED_EARTH_MAPS, PACKED_EARTH.tile as f32),
+        ),
+        (
+            &BARK_MULCH_MAPS,
+            BARK_MULCH_MATERIAL,
+            ground_material(&BARK_MULCH_MAPS, BARK_MULCH.tile as f32),
         ),
     ]
 }
@@ -1032,40 +1090,60 @@ impl EditorApp {
     /// Dirt grow by themselves across the whole terrain (in patches, on
     /// slopes), so a road added them all over it until 2026-12-24.
     pub(super) fn add_path_layers(&mut self, preset: PathPreset) {
-        let folder = self.project.as_ref().map(|project| project.folder.clone());
         for wanted in preset.layers() {
-            let layer_preset = match *wanted {
-                "Dirt" => crate::terrain_studio::DIRT,
-                "Gravel" => crate::terrain_studio::GRAVEL,
-                _ => continue,
-            };
-            let layer_preset = crate::terrain_studio::LayerPreset {
-                rule: crate::terrain_studio::LayerRule::None,
-                ..layer_preset
-            };
-            for (terrain, _) in self.terrains() {
-                let layers = axcenity_terrain::materials::layers(&self.world, terrain);
-                let has = layers
-                    .iter()
-                    .any(|&layer| self.world.get(layer).is_some_and(|l| l.name() == *wanted));
-                if has || layers.len() >= axcenity_core::MAX_TERRAIN_LAYERS {
-                    continue;
-                }
-                let height = self
+            self.add_path_layer(wanted);
+        }
+    }
+
+    /// Adds the built-in ground layer named `wanted` (Gravel, Dirt, Path
+    /// Gravel, Packed Earth, Bark Mulch) to every terrain in the Workspace
+    /// that hasn't got a layer of that name, painted only. A terrain with
+    /// no room left for another layer is said in Output.
+    pub(super) fn add_path_layer(&mut self, wanted: &str) {
+        let Some(layer_preset) = crate::terrain_studio::path_layer(wanted) else {
+            return;
+        };
+        let folder = self.project.as_ref().map(|project| project.folder.clone());
+        let layer_preset = crate::terrain_studio::LayerPreset {
+            rule: crate::terrain_studio::LayerRule::None,
+            ..layer_preset
+        };
+        for (terrain, _) in self.terrains() {
+            let layers = axcenity_terrain::materials::layers(&self.world, terrain);
+            let has = layers.iter().any(|&layer| {
+                self.world
+                    .get(layer)
+                    .is_some_and(|l| l.name().eq_ignore_ascii_case(layer_preset.name))
+            });
+            if has {
+                continue;
+            }
+            if layers.len() >= axcenity_core::MAX_TERRAIN_LAYERS {
+                let name = self
                     .world
                     .get(terrain)
-                    .and_then(|t| t.property("Size"))
-                    .and_then(Value::as_vector3)
-                    .map_or(128.0, |size| size.y);
-                if let Some(layer) = super::terrain::new_layer(
-                    &mut self.world,
-                    folder.as_deref(),
-                    terrain,
-                    &layer_preset,
-                    height,
-                ) {
-                    let _ = self.world.set_parent(layer, Some(terrain));
-                }
+                    .map(|t| t.name().to_owned())
+                    .unwrap_or_default();
+                self.output.warning(tr_args(
+                    "{terrain} has no room for another layer, so the path's {layer} isn't painted on it. Remove a layer it doesn't use in the Terrain Studio.",
+                    &[("terrain", &name), ("layer", &layer_preset.name)],
+                ));
+                continue;
+            }
+            let height = self
+                .world
+                .get(terrain)
+                .and_then(|t| t.property("Size"))
+                .and_then(Value::as_vector3)
+                .map_or(128.0, |size| size.y);
+            if let Some(layer) = super::terrain::new_layer(
+                &mut self.world,
+                folder.as_deref(),
+                terrain,
+                &layer_preset,
+                height,
+            ) {
+                let _ = self.world.set_parent(layer, Some(terrain));
             }
         }
     }
@@ -1080,7 +1158,10 @@ impl EditorApp {
             return;
         };
         let before = self.world.clone();
+        let laid = self.laid_ground(&[path]);
         self.set_up_path(path, preset);
+        // Its old kind's ground goes back and the new kind's is laid.
+        self.lay_changed_ground(&laid);
         self.history.record_world(
             &mut self.world,
             format!("Make {name} a {}", preset.name()),
@@ -1092,12 +1173,12 @@ impl EditorApp {
     /// World ▸ Terrain ▸ Road: turns the Draw Road tool on for `preset`, or
     /// off when it's on for it already.
     pub(super) fn toggle_road_tool(&mut self, preset: PathPreset) {
-        self.viewport.road_tool.stop();
-        self.stop_laying();
         if self.road_tool == Some(preset) {
-            self.road_tool = None;
+            self.put_road_tool_down(preset);
             return;
         }
+        self.viewport.road_tool.stop();
+        self.stop_laying();
         self.put_left_button_tools_away();
         self.road_tool = Some(preset);
         self.last_path_kinds[usize::from(preset.rail())] = preset;
@@ -1135,8 +1216,43 @@ impl EditorApp {
         self.output.info(how);
     }
 
+    /// The Draw Road tool's button pressed again while it's on: what's
+    /// drawn is laid, as Enter does, rather than lost, and the status bar
+    /// says what became of the clicks.
+    pub(super) fn put_road_tool_down(&mut self, preset: PathPreset) {
+        let input = &mut self.viewport.road_tool;
+        // Drawing on from a track's end with no click yet holds only that
+        // end: nothing of the user's.
+        let clicked = input.carry_on.is_none() && !input.points.is_empty();
+        let points = std::mem::take(&mut input.points);
+        let laid = points.len() >= 2;
+        if laid {
+            self.lay_more(preset, &points, true);
+        }
+        self.road_tool = None;
+        self.viewport.road_tool.stop();
+        self.stop_laying();
+        let words = match (laid, preset.rail()) {
+            (true, true) => tr("Drawing stopped: the track drawn so far is laid."),
+            (true, false) => tr("Drawing stopped: the road drawn so far is laid."),
+            (false, true) if clicked => {
+                tr("Drawing stopped: a track needs a second click, so nothing was laid.")
+            }
+            (false, false) if clicked => {
+                tr("Drawing stopped: a road needs a second click, so nothing was laid.")
+            }
+            _ => return,
+        };
+        self.output.info(words);
+    }
+
     /// What the Draw Road tool did in the viewport.
     pub(super) fn road_action(&mut self, action: RoadAction) {
+        // The Draw Hedge tool draws with the road tool's drawing.
+        if let Some(look) = self.hedge_tool {
+            self.hedge_action(look, action);
+            return;
+        }
         match action {
             RoadAction::Raise(steps) => self.road_draw.raise_by(steps),
             RoadAction::RaiseTo(units) => self.road_draw.raise_to(units),
@@ -1146,10 +1262,16 @@ impl EditorApp {
                 self.viewport.road_tool.stop();
             }
             RoadAction::Pick(at) => self.pick_road_kind(at),
-            RoadAction::Refused(why) => self.toasts.refused(axcenity_locale::tr_args(
-                "The next point can't go there. {why}",
-                &[("why", &why.text())],
-            )),
+            RoadAction::Refused(why) => {
+                // In the status bar too, so a click that did nothing
+                // always says why.
+                let words = axcenity_locale::tr_args(
+                    "The next point can't go there. {why}",
+                    &[("why", &why.text())],
+                );
+                self.output.info(words.clone());
+                self.toasts.refused(words);
+            }
             RoadAction::OnePoint => self.toasts.warning(tr(
                 "A road needs at least two points. Click where it goes next, then press Enter.",
             )),
@@ -1390,7 +1512,7 @@ impl EditorApp {
     /// end of `other` there (`other_run`) left out as `spline`'s own end is
     /// on it; then `other`'s Spline goes. Its ground stays: this road lays
     /// it now.
-    fn take_in(
+    pub(super) fn take_in(
         &mut self,
         spline: InstanceId,
         at_start: bool,
@@ -2059,7 +2181,7 @@ pub(super) fn same_kind(path: &axcenity_core::Instance, preset: PathPreset) -> b
         && tracks.is_some_and(|t| t.round() as u32 == settings.tracks)
 }
 
-fn road_of_a_spline(world: &World, path: InstanceId) -> bool {
+pub(super) fn road_of_a_spline(world: &World, path: InstanceId) -> bool {
     world.get(path).is_some_and(|p| {
         p.class() == ClassName::TerrainPath
             && p.parent().is_some_and(|spline| {
@@ -2072,7 +2194,7 @@ fn road_of_a_spline(world: &World, path: InstanceId) -> bool {
 
 /// The open road `path`'s Spline points and where its first and last are,
 /// if it has two or more and isn't a ring.
-fn open_ends(world: &World, path: InstanceId) -> Option<(Vec<InstanceId>, Vec3, Vec3)> {
+pub(super) fn open_ends(world: &World, path: InstanceId) -> Option<(Vec<InstanceId>, Vec3, Vec3)> {
     let spline = world.get(path)?.parent()?;
     if world.get(spline)?.property("Closed") == Some(&Value::Bool(true)) {
         return None;
@@ -2088,7 +2210,7 @@ fn open_ends(world: &World, path: InstanceId) -> Option<(Vec<InstanceId>, Vec3, 
 
 /// How the open road `path` is carried on from its end at `at` (from
 /// above), if it has one there.
-fn run_at_end(world: &World, path: InstanceId, at: Vec3) -> Option<LayingRun> {
+pub(super) fn run_at_end(world: &World, path: InstanceId, at: Vec3) -> Option<LayingRun> {
     let (kept, first, last) = open_ends(world, path)?;
     let at_start = if near_from_above(last, at) {
         false
@@ -2151,6 +2273,11 @@ pub(crate) struct TrackJoin {
 }
 
 impl TrackJoin {
+    /// Whether it joins railways (else roads), for its words.
+    pub(crate) fn railway(&self, world: &World) -> bool {
+        is_railway(world, self.path)
+    }
+
     /// The middle of the gap, where its button stands.
     pub(crate) fn middle(&self) -> Vec3 {
         (self.at + self.theirs) * 0.5
@@ -2191,6 +2318,43 @@ fn is_railway(world: &World, path: InstanceId) -> bool {
             .is_some_and(|s| s.surface == Surface::Track)
 }
 
+/// The road or railway drawn with a Spline that `id` is, or is part of:
+/// it, its Spline, or one of its points.
+pub(crate) fn road_of(world: &World, id: InstanceId) -> Option<InstanceId> {
+    let instance = world.get(id)?;
+    let path = match instance.class() {
+        ClassName::TerrainPath => id,
+        ClassName::Spline => *instance.children().iter().find(|&&c| {
+            world
+                .get(c)
+                .is_some_and(|c| c.class() == ClassName::TerrainPath)
+        })?,
+        ClassName::SplinePoint => return road_of(world, instance.parent()?),
+        _ => return None,
+    };
+    road_of_a_spline(world, path).then_some(path)
+}
+
+/// Whether the roads `a` and `b` can be made one: railways of as many
+/// tracks, or roads of one kind (one width and surface, for roads set
+/// up by hand). Joined, the one road takes the first's settings, so two
+/// kinds meeting stay two roads, meeting at a junction.
+pub(crate) fn joinable(world: &World, a: InstanceId, b: InstanceId) -> bool {
+    let (Some(ia), Some(ib)) = (world.get(a), world.get(b)) else {
+        return false;
+    };
+    let (Some(sa), Some(sb)) = (PathSettings::of(ia), PathSettings::of(ib)) else {
+        return false;
+    };
+    if sa.surface == Surface::Track || sb.surface == Surface::Track {
+        return sa.surface == sb.surface && sa.tracks == sb.tracks;
+    }
+    match (PathPreset::of(ia), PathPreset::of(ib)) {
+        (Some(x), Some(y)) => x == y,
+        _ => sa.surface == sb.surface && (sa.width - sb.width).abs() < 0.01,
+    }
+}
+
 /// The railway `id` is, or is part of: a railway, its Spline, or one of
 /// its points.
 pub(crate) fn railway_of(world: &World, id: InstanceId) -> Option<InstanceId> {
@@ -2228,16 +2392,16 @@ fn ends_out(world: &World, path: InstanceId) -> Vec<(InstanceId, Vec3, Vec3)> {
     out
 }
 
-/// The nearest end of another railway (as many tracks) to one of the
-/// railway `path`'s ends that makes one track with it: meeting it, or
-/// within [`JOIN_REACH`] straight on from it with that track coming
-/// toward it (so not a track laid beside it).
+/// The nearest end of another road ([`joinable`]: a railway of as many
+/// tracks, a road of its kind) to one of the road `path`'s ends that
+/// makes one road with it: meeting it, or within [`JOIN_REACH`] straight
+/// on from it with that road coming toward it (so not a road laid beside
+/// it).
 pub(crate) fn track_join_for(world: &World, path: InstanceId) -> Option<TrackJoin> {
-    let tracks = |p: InstanceId| world.get(p).and_then(PathSettings::of).map(|s| s.tracks);
     let mine = ends_out(world, path);
     let mut best: Option<(f32, TrackJoin)> = None;
     for other in world.all_below(world.workspace(), |class| class == ClassName::TerrainPath) {
-        if other == path || !is_railway(world, other) || tracks(other) != tracks(path) {
+        if other == path || !road_of_a_spline(world, other) || !joinable(world, path, other) {
             continue;
         }
         for &(point, at, out) in &mine {
@@ -2267,13 +2431,15 @@ pub(crate) fn track_join_for(world: &World, path: InstanceId) -> Option<TrackJoi
 }
 
 impl EditorApp {
-    /// "Join these two tracks" for the railway selected (or its Spline or
-    /// a point of it), when one of its ends lies close to another's.
+    /// "Join these two tracks" (or roads) for the road selected (or its
+    /// Spline or a point of it), when one of its ends lies close to
+    /// another's. Not while one of its points is dragged: letting go on
+    /// another's end joins them then.
     pub(in crate::app) fn track_join_offer(&self) -> Option<TrackJoin> {
-        if self.playing() || self.road_tool.is_some() {
+        if self.playing() || self.road_tool.is_some() || self.road_drag.is_some() {
             return None;
         }
-        let path = railway_of(&self.world, self.selected?)?;
+        let path = road_of(&self.world, self.selected?)?;
         track_join_for(&self.world, path)
     }
 
@@ -2296,11 +2462,21 @@ impl EditorApp {
             self.world = before;
             return false;
         }
+        let railway = is_railway(&self.world, join.path);
+        let step = if railway {
+            tr("Join tracks")
+        } else {
+            tr("Join roads")
+        };
         self.history
-            .record_world(&mut self.world, tr("Join tracks").to_owned(), before);
+            .record_world(&mut self.world, step.to_owned(), before);
         self.selected = Some(join.path);
         self.selection = vec![join.path];
-        self.toasts.success(tr("Joined into one track"));
+        self.toasts.success(if railway {
+            tr("Joined into one track")
+        } else {
+            tr("Joined into one road")
+        });
         self.generate_frame();
         true
     }

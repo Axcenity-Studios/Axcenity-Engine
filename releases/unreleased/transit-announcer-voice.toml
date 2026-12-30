@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "audio"
+title = "Transit: a line's announcements get their voice by themselves"
+details = "With the voice add-on installed, every train, metro and bus announcement without a voice line is read aloud and saved in the project by itself once nothing has been edited for a moment, and again when the words change; the Transit bar shows how far it has got. Without a voice, the bar offers Add an announcer voice, which opens Settings ▸ Voices. Before, the lines were only made by a button under More options, so a new line was silent apart from its chimes."
+features = ["audio.sound"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

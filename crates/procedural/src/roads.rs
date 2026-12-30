@@ -493,6 +493,59 @@ fn worn_paint(name: &'static str, color: Color3) -> Piece {
     }
 }
 
+/// The pieces a road lays at its level crossings ([`crate::rail_crossings`]):
+/// the panels in each of their tones, the rubber under them, its
+/// sidewalks' ramps down to them and their tactile strips, and its stop
+/// lines (laid with its other white paint).
+fn level_crossing_pieces(
+    path: &PathSettings,
+    laid: &crate::rail_crossings::LevelCrossings,
+) -> Vec<(&'static str, Piece)> {
+    use crate::rail_crossings::{PANEL_COLOR, PANEL_TONES, RUBBER_COLOR};
+    let solid = |name: &'static str, body: &Body, material, color: Color3, collides| Piece {
+        name,
+        body: body.clone(),
+        material,
+        color,
+        variant: String::new(),
+        collides,
+        shadow: true,
+        retroreflection: 0.0,
+    };
+    let mut out = Vec::new();
+    for ((name, bright), body) in PANEL_TONES.into_iter().zip(&laid.panels) {
+        let color = Color3::new(
+            PANEL_COLOR.r * bright,
+            PANEL_COLOR.g * bright,
+            PANEL_COLOR.b * bright,
+        );
+        out.push((name, solid(name, body, Material::Concrete, color, true)));
+    }
+    out.push((
+        "CrossingRubber",
+        solid("CrossingRubber", &laid.rubber, Material::Rubber, RUBBER_COLOR, false),
+    ));
+    let mut ramps = solid_piece(path, "Sidewalks");
+    ramps.name = "CrossingRamps";
+    ramps.body = laid.ramps.clone();
+    out.push(("CrossingRamps", ramps));
+    out.push((
+        "CrossingTactile",
+        solid(
+            "CrossingTactile",
+            &laid.tactile,
+            Material::Plastic,
+            streetscape::TACTILE_YELLOW,
+            false,
+        ),
+    ));
+    let mut lines = paint_piece("WhiteLines", WHITE_PAINT);
+    lines.body = laid.stop_lines.clone();
+    out.push(("WhiteLines", lines));
+    out.retain(|(_, piece)| !piece.body.indices.is_empty());
+    out
+}
+
 /// The look of the solid piece called `name` on `path`.
 fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
     let variant = path.surface_variant.clone();
@@ -738,6 +791,7 @@ fn pieces(
     line: &[DVec3],
     ring: bool,
     cuts: &Cuts,
+    crossed: &crate::rail_crossings::Crossed,
     meetings: &[Meeting],
     lights: &[Vec<f64>; 2],
     drains: &[Vec<(f64, f64)>; 2],
@@ -746,7 +800,7 @@ fn pieces(
 ) -> Result<Vec<Piece>, String> {
     // Cut anywhere, a ring is laid as a line from its first point round
     // to it again.
-    let closed = ring && cuts.is_empty();
+    let closed = ring && cuts.is_empty() && crossed.is_empty();
     let how = |flip| Sweep {
         closed,
         flip,
@@ -777,7 +831,8 @@ fn pieces(
             let surface_runs = if closed {
                 vec![line.to_vec()]
             } else {
-                kept(length, &[&cuts.surface])
+                // A track's bed stops over a through track's.
+                kept(length, &[&cuts.surface, &crossed.bed])
                     .into_iter()
                     .map(|(a, b)| cut(&open, a, b))
                     .filter(|run| run.len() >= 2)
@@ -891,7 +946,15 @@ fn pieces(
         railings(path, &open, length, &cuts.surface, &mut pieces)?;
     }
     if path.surface == Surface::Track {
-        rail::lay(path, &open, length, closed, &cuts.surface, &mut pieces)?;
+        rail::lay(
+            path,
+            &open,
+            length,
+            closed,
+            &cuts.surface,
+            crossed,
+            &mut pieces,
+        )?;
     }
     // Paint: one piece per colour (and wear), each line (or dash) its own
     // sweep, each line painted stretch by stretch as its kind and its
@@ -1025,10 +1088,16 @@ fn pieces(
                 }
             }
             // Through each junction on this side.
+            // Not over a level crossing's panels, where no paint goes.
             let mut zones: Vec<(f64, f64)> = cuts.edge[side]
                 .iter()
                 .chain(&cuts.crossings)
                 .copied()
+                .filter(|&(a, b)| {
+                    cuts.tracks
+                        .iter()
+                        .all(|&(c, d)| b.max(a) <= c || a.min(b) >= d)
+                })
                 .collect();
             zones.sort_by(|p, q| p.0.total_cmp(&q.0));
             let mut merged: Vec<(f64, f64)> = Vec::new();
@@ -2234,6 +2303,12 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         }
     };
     let bare = !strip.is_empty();
+    // Steps up a steep footpath.
+    let steps = crate::hill_steps::pieces(
+        &path,
+        &line.iter().map(|p| p.as_dvec3()).collect::<Vec<_>>(),
+    );
+    let bare = bare || !steps.is_empty() || crate::path_edging::edged(&path);
     if !path.builds() && props.is_none() && path.wear <= 0.0 && !holds && !bare {
         return nothing;
     }
@@ -2266,7 +2341,25 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         (props.wall_gaps, props.light_gaps) =
             structures::prop_gaps(&line, &held, ground, crate::elevation::Clearance::of(&path));
     }
-    let (cuts, meetings) = layout_of(world, id);
+    let (mut cuts, meetings) = layout_of(world, id);
+    // Where it crosses tracks at the same level ([`crate::rail_crossings`]):
+    // no surface, curbs, sidewalks or paint over the crossing's panels.
+    let level_crossings = if path.surface == Surface::Track {
+        Default::default()
+    } else {
+        let laid: Vec<Vec3> = line.iter().map(|p| p.as_vec3()).collect();
+        crate::rail_crossings::level_crossings(world, &path, &laid, |track| {
+            road_line(world, track, SPACING)
+        })
+    };
+    cuts.surface.extend(&level_crossings.surface);
+    for side in 0..2 {
+        cuts.kerb[side].extend(&level_crossings.kerb[side]);
+        cuts.edge[side].extend(&level_crossings.paint);
+    }
+    cuts.paint.extend(&level_crossings.paint);
+    cuts.tracks.extend(&level_crossings.clear);
+    let crossing_pieces = level_crossing_pieces(&path, &level_crossings);
     let mut copied = Vec::new();
     let open: Vec<DVec3> = line
         .iter()
@@ -2308,11 +2401,21 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         &ramp_spans,
     );
     let drain_spans = storm_drains::spans(&drains);
+    // Where tracks cross it at the same level ([`crate::rail_crossings`]).
+    let crossed = if path.surface == Surface::Track {
+        let laid: Vec<Vec3> = open.iter().map(|p| p.as_vec3()).collect();
+        crate::rail_crossings::crossed(world, id, &path, &laid, |other| {
+            road_line(world, other, SPACING)
+        })
+    } else {
+        Default::default()
+    };
     let made = pieces(
         &path,
         &line,
         closed,
         &cuts,
+        &crossed,
         &meetings,
         &lights,
         &drain_spans,
@@ -2322,6 +2425,11 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     .and_then(
         |mut pieces| {
             pieces.extend(strip);
+            pieces.extend(steps);
+            pieces.extend(crate::path_edging::pieces(&path, &open, &cuts)?);
+            for (name, piece) in crossing_pieces {
+                put(&mut pieces, name, piece.body.clone(), || piece);
+            }
             if let Some(props) = &props {
                 let ground = road_props::ground_reader(world);
                 pieces.extend(road_props::pieces(
@@ -2378,7 +2486,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     let marks = !matches!(path.surface, Surface::Planks | Surface::Track);
     let marks = marks.then(|| LineIndex::new(&line));
     let bigger = (!meetings.is_empty()).then(|| Bend::new(world, id, &line, &meetings));
-    let crown = Crown::of(&path, &line, &cuts.under);
+    let crown = Crown::of(&path, &line, &cuts.under, &level_crossings.level);
     let all = pieces
         .into_iter()
         .flat_map(|piece| chunks(piece, &line))
@@ -2448,6 +2556,10 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             ("CanCollide", Value::Bool(piece.collides)),
             ("CastShadow", Value::Bool(piece.shadow)),
         ];
+        // Walked on, never seen.
+        if piece.name == crate::hill_steps::RAMP_NAME {
+            properties.push(("Transparency", Value::Number(1.0)));
+        }
         if !piece.variant.is_empty() {
             properties.push(("MaterialVariant", Value::String(piece.variant)));
         }
@@ -2748,6 +2860,8 @@ struct Crown<'a> {
     /// Rise a unit in from the edge.
     slope: f64,
     under: &'a [Paved],
+    /// Where along it it's flat across: over level crossings' panels.
+    level: &'a [(f64, f64)],
 }
 
 impl<'a> Crown<'a> {
@@ -2786,7 +2900,12 @@ impl<'a> Crown<'a> {
     ];
 
     /// The crown of `path` laid along `line`, or `None` without one.
-    fn of(path: &PathSettings, line: &'a [DVec3], under: &'a [Paved]) -> Option<Self> {
+    fn of(
+        path: &PathSettings,
+        line: &'a [DVec3],
+        under: &'a [Paved],
+        level: &'a [(f64, f64)],
+    ) -> Option<Self> {
         if matches!(
             path.surface,
             Surface::None | Surface::Planks | Surface::Track
@@ -2807,6 +2926,7 @@ impl<'a> Crown<'a> {
             flat: Self::flat_top(path).min(edge),
             slope: f64::from(path.camber) / 100.0,
             under,
+            level,
         })
     }
 
@@ -2821,8 +2941,15 @@ impl<'a> Crown<'a> {
     }
 
     /// How much of the crown is left at `at`: 1, but less within
-    /// [`Self::FADE`] of the surface edge of a bigger road it comes into.
+    /// [`Self::FADE`] of the surface edge of a bigger road it comes into,
+    /// or of a level crossing's panels, and none over them.
     fn left(&self, at: DVec2) -> f64 {
+        let along = self.index.along(at);
+        let level = self
+            .level
+            .iter()
+            .map(|&(from, to)| (from - along).max(along - to).max(0.0))
+            .fold(f64::MAX, f64::min);
         let out = self
             .under
             .iter()
@@ -2836,7 +2963,8 @@ impl<'a> Crown<'a> {
                 };
                 near.beside.then_some(near.offset.abs() - (half - gutter))
             })
-            .fold(f64::MAX, f64::min);
+            .fold(f64::MAX, f64::min)
+            .min(level);
         if out == f64::MAX {
             1.0
         } else {
@@ -3684,7 +3812,9 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
         // Asphalt's cracks and patches would look wrong on concrete, stone
         // setts or boards.
         Surface::Concrete | Surface::Cobblestone | Surface::Planks | Surface::Track => {}
-        Surface::None if !path.layer.eq_ignore_ascii_case("gravel") => {
+        // Gravel (a Gravel or Path Gravel layer) doesn't wear to a trodden
+        // line.
+        Surface::None if !path.layer.to_ascii_lowercase().contains("gravel") => {
             placed.extend(wear_along(line, path.width, Wear::Trail, path.wear, seed));
         }
         Surface::None => {}

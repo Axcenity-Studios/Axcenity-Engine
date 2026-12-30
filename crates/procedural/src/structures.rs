@@ -32,7 +32,7 @@ mod bridges;
 mod causeway;
 mod culverts;
 mod gabions;
-mod shapes;
+pub(crate) mod shapes;
 mod tunnels;
 
 pub use causeway::{RIPRAP_BEDDING_MATERIAL, RIPRAP_STONE_MATERIAL, RIPRAP_STONE_TONES};
