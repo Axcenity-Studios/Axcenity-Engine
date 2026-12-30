@@ -17,6 +17,8 @@ use std::sync::OnceLock;
 use super::super::cage::{Cage, Surface};
 use super::super::shell::{self, Grid, Region, curve, skin};
 use super::super::{Look, Mesh};
+
+mod hatch;
 use super::{
     ARCH, ARCH_MIDDLE, B_PILLAR, DOOR_BACK, DOOR_FRAME, FLOOR, FRONT_AXLE, GLASS_BACK, GRILLE_HALF,
     HALF_WIDTH, NOSE, REAR_AXLE, ROOF_BACK, SILL, TAIL, Zone, panel, side_half_width, smoothstep,
@@ -65,10 +67,9 @@ pub struct Shape {
     /// A side station (one of `rear_stations`) where the roof ends in a
     /// crisp edge over the back glass, as a hatchback's spoiler does.
     roof_edge: Option<f64>,
-    /// Whether the top over the tail is the hatch's glass, falling from
-    /// the roof to the tailgate's edge: laid on one smooth slope (see
-    /// [`smooth_hatch`]) rather than a lid over the tail.
-    hatch_glass: bool,
+    /// A hatchback's back, its own patch of the cage (see [`hatch`]), or
+    /// none for the tail round the side's end.
+    back: Option<&'static hatch::Back>,
 }
 
 /// The four-door sedan.
@@ -145,7 +146,7 @@ pub const SEDAN: Shape = Shape {
     rear_lip: [0.004, 0.008, 0.012],
     deck_rise: (1.35, 0.05),
     roof_edge: None,
-    hatch_glass: false,
+    back: None,
 };
 
 /// The five-door hatchback on the same nose, doors and wheelbase: the
@@ -185,15 +186,9 @@ pub const HATCHBACK: Shape = Shape {
         (0.60, 1.47),
         (1.00, 1.462),
         (1.35, 1.448),
-        (1.55, 1.44),
-        (1.66, 1.432),
-        (1.71, 1.41),
-        (1.76, 1.34),
-        (1.82, 1.24),
-        (1.88, 1.14),
-        (1.94, 1.07),
-        (2.01, 1.0),
-        (2.06, 0.93),
+        (1.55, 1.442),
+        (1.69, 1.437),
+        (1.76, 1.434),
     ],
     glass_top: &[
         (-1.01, 0.93),
@@ -205,11 +200,9 @@ pub const HATCHBACK: Shape = Shape {
         (0.60, 1.41),
         (1.00, 1.405),
         (1.35, 1.39),
-        (1.55, 1.37),
-        (1.66, 1.33),
-        (1.76, 1.22),
-        (1.84, 1.09),
-        (1.88, 1.0),
+        (1.55, 1.385),
+        (1.69, 1.378),
+        (1.80, 1.37),
     ],
     // The glass's foot draws in over the tail, so in plan the
     // greenhouse narrows to the hatch over broad shoulders.
@@ -219,13 +212,13 @@ pub const HATCHBACK: Shape = Shape {
         (-0.30, 0.802),
         (0.60, 0.80),
         (1.30, 0.788),
-        (1.55, 0.78),
-        (1.72, 0.77),
-        (1.86, 0.76),
+        (1.55, 0.775),
+        (1.72, 0.75),
+        (1.86, 0.73),
     ],
-    rear_end: 1.86,
-    tail: 2.13,
-    rear_stations: &[0.95, 1.15, 1.30, 1.45, 1.58, 1.69],
+    rear_end: hatch::BACK.side_end,
+    tail: 2.085,
+    rear_stations: &[0.95, 1.15, 1.30, 1.45],
     rear_face: [
         DVec2::new(-0.07, 0.30),
         DVec2::new(-0.02, 0.37),
@@ -241,8 +234,8 @@ pub const HATCHBACK: Shape = Shape {
     rear_round: 1.0,
     rear_lip: [0.03, 0.07, 0.12],
     deck_rise: (1.75, 0.0),
-    roof_edge: Some(1.69),
-    hatch_glass: true,
+    roof_edge: None,
+    back: Some(&hatch::BACK),
 };
 
 impl Shape {
@@ -791,7 +784,24 @@ fn arch_top(z: f64) -> Option<f64> {
 /// keeping the side's own profile at their new height, with a slight
 /// flare just above the lip. Cells under the lip are open.
 pub fn surface(shape: &Shape, levels: u32) -> (Surface, Vec<bool>) {
+    if let Some(back) = shape.back {
+        return hatch::surfaces(shape, back, levels).0;
+    }
     let mut surface = cage(shape).subdivide(levels);
+    let open = cut_arches(&mut surface, &stations(shape), levels, |_| 1.0);
+    smooth_bonnet(shape, &mut surface, levels);
+    (surface, open)
+}
+
+/// Cuts the wheel arches up into a surface subdivided `levels` times from
+/// `control`'s columns, each dense column by `cut(z)` of the way (1 the
+/// whole cut). Returns which points are under the lips: open.
+fn cut_arches(
+    surface: &mut Surface,
+    control: &[Station],
+    levels: u32,
+    cut: impl Fn(f64) -> f64,
+) -> Vec<bool> {
     let shoulder = 7 << levels;
     let sill = 3 << levels;
     let rows = surface.rows;
@@ -799,16 +809,16 @@ pub fn surface(shape: &Shape, levels: u32) -> (Surface, Vec<bool>) {
     // Only the side's columns are cut: round the nose and tail the
     // columns turn across the car, and the arch's round corner reaching
     // onto them tore the bumper's lower corner.
-    let control = stations(shape);
     let side = |i: usize| matches!(control[i], Station::Side(_));
-    let first = (control.iter().position(|_| true).unwrap_or(0)..control.len())
-        .find(|&i| side(i))
-        .unwrap_or(0)
-        << levels;
+    let first = (0..control.len()).find(|&i| side(i)).unwrap_or(0) << levels;
     let last = (0..control.len()).rev().find(|&i| side(i)).unwrap_or(0) << levels;
     for i in first..=last {
         let z = surface.at(i, shoulder).z;
         let Some(top) = arch_top(z) else { continue };
+        let w = cut(z);
+        if w <= 0.0 {
+            continue;
+        }
         let column: Vec<DVec3> = (sill..=shoulder).map(|j| surface.at(i, j)).collect();
         let lift_to = surface.at(i, shoulder).y - 0.03;
         let lip = top + LIP_GAP;
@@ -818,7 +828,7 @@ pub fn surface(shape: &Shape, levels: u32) -> (Surface, Vec<bool>) {
             if p.x < WELL_INSIDE {
                 continue;
             }
-            if j < sill {
+            if j < sill && w > 0.5 {
                 open[i * rows + j] = true;
             }
             if p.y < lift_to {
@@ -827,15 +837,12 @@ pub fn surface(shape: &Shape, levels: u32) -> (Surface, Vec<bool>) {
                 // A slim flat lip: level out from the edge, then a quick
                 // step back to the panel.
                 let flare = FLARE * (1.0 - ((y - lip) / FLARE_RISE).powi(4)).max(0.0);
-                surface.points[i * rows + j] = DVec3::new(x_at(&column, y) + flare, y, p.z);
+                let to = DVec3::new(x_at(&column, y) + flare, y, p.z);
+                surface.points[i * rows + j] = p.lerp(to, w);
             }
         }
     }
-    smooth_bonnet(shape, &mut surface, levels);
-    if shape.hatch_glass {
-        smooth_hatch(shape, &mut surface, levels);
-    }
-    (surface, open)
+    open
 }
 
 /// Lays the bonnet's points (above the nose's edge row, ahead of the
@@ -887,77 +894,6 @@ fn smooth_bonnet(shape: &Shape, surface: &mut Surface, levels: u32) {
                 * (1.0 - smoothstep(COWL - 0.3, COWL, p.z))
                 * smoothstep(0.0, 0.7, fall);
             surface.points[i * rows + j].y = lid + (p.y - lid) * keep + dome;
-        }
-    }
-}
-
-/// Lays the hatch's glass over the tail (the points above the tailgate's
-/// edge row, behind the side's end) on one smooth surface: the top's own
-/// slope down the middle to the tailgate's edge, across it the side's
-/// crown at its end, lower as the middle falls.
-/// The tail's columns fan in over it to one point in the middle of the
-/// roof, and a fan subdivided rose there in a peak; a height for each
-/// place, as the bonnet has, doesn't.
-fn smooth_hatch(shape: &Shape, surface: &mut Surface, levels: u32) {
-    let rows = surface.rows;
-    let edge_row = 10 << levels;
-    let first = edge_row + 1;
-    // Across the glass at the side's end, from its middle out to the rim:
-    // the surface's own crown there (not its control points', which stand
-    // above it), which the glass keeps behind it, lower as its middle
-    // falls to the tailgate.
-    let end = stations(shape)
-        .iter()
-        .position(|st| matches!(st, Station::Side(z) if *z == shape.rear_end))
-        .expect("the side ends at rear_end")
-        << levels;
-    let mut crown: Vec<DVec3> = (edge_row..rows).map(|j| surface.at(end, j)).collect();
-    crown.sort_by(|a, b| a.x.total_cmp(&b.x));
-    let across = |x: f64| -> f64 {
-        let k = crown.partition_point(|p| p.x < x).clamp(1, crown.len() - 1);
-        let (a, b) = (crown[k - 1], crown[k]);
-        let t = ((x - a.x) / (b.x - a.x).max(1e-9)).clamp(0.0, 1.0);
-        a.y + (b.y - a.y) * t
-    };
-    // The tailgate's edge round the tail, as its Z and height across: X
-    // rising. Each place on the glass falls to it over its own depth
-    // there (from the side's end back to the edge), as the middle does.
-    let mut edge: Vec<DVec3> = (0..surface.stations)
-        .map(|i| surface.at(i, edge_row))
-        .filter(|p| p.z > shape.rear_end && p.x >= 0.0)
-        .collect();
-    edge.sort_by(|a, b| a.x.total_cmp(&b.x));
-    let edge_at = |x: f64| -> (f64, f64) {
-        let k = edge.partition_point(|p| p.x < x);
-        if k == 0 {
-            return (edge[0].z, edge[0].y);
-        }
-        if k >= edge.len() {
-            let p = edge[edge.len() - 1];
-            return (p.z, p.y);
-        }
-        let (a, b) = (edge[k - 1], edge[k]);
-        let t = ((x - a.x) / (b.x - a.x).max(1e-9)).clamp(0.0, 1.0);
-        (a.z + (b.z - a.z) * t, a.y + (b.y - a.y) * t)
-    };
-    let (middle_edge, _) = edge_at(0.0);
-    let middle_depth = middle_edge - shape.rear_end;
-    let rise = (shape.top(shape.rear_end) - shape.top(middle_edge)).max(1e-6);
-    for i in 0..surface.stations {
-        for j in first..rows {
-            let p = surface.points[i * rows + j];
-            if p.z < shape.rear_end - 0.02 {
-                continue;
-            }
-            let (edge_z, edge_y) = edge_at(p.x.abs());
-            let depth = (edge_z - shape.rear_end).max(0.005);
-            let u = ((edge_z - p.z) / depth).clamp(0.0, 1.0);
-            let scale = (shape.top(middle_edge - u * middle_depth) - shape.top(middle_edge)) / rise;
-            let y = edge_y + (across(p.x.abs()) - edge_y) * scale;
-            // Left as it is on the side's columns, which already lie on
-            // this surface.
-            let keep = 1.0 - smoothstep(shape.rear_end - 0.02, shape.rear_end + 0.03, p.z);
-            surface.points[i * rows + j].y = y + (p.y - y) * keep;
         }
     }
 }
@@ -1019,6 +955,9 @@ fn lips(surface: &Surface, open: &[bool]) -> Mesh {
 /// The bare body in plain paint, both halves, with liners in the arches:
 /// the shape alone.
 pub fn bare_body(shape: &Shape) -> Mesh {
+    if let Some(back) = shape.back {
+        return hatch::bare_body(shape, back);
+    }
     let (surface, open) = surface(shape, 4);
     let grid = Grid {
         stations: surface.stations,

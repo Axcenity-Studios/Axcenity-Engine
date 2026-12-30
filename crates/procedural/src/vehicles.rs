@@ -30,6 +30,7 @@ pub mod cabin;
 pub mod cage;
 pub mod panel_line;
 pub mod place;
+pub mod quad_cage;
 pub mod sedan;
 pub mod shell;
 pub mod trim;

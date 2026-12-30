@@ -758,7 +758,7 @@ fn the_hatchback_shares_the_sedans_nose_and_ends_shorter_under_a_roof_that_stays
         sedan.1 - sedan.0
     );
     assert!(
-        (hatch.1 - hatch.0 - 4.44).abs() < 0.02,
+        (hatch.1 - hatch.0 - 4.39).abs() < 0.02,
         "the hatchback is {} m long",
         hatch.1 - hatch.0
     );
