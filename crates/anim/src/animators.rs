@@ -608,6 +608,19 @@ impl Animators {
         self.face_stats
     }
 
+    /// Asks the foot on `side` of the character skinned to `part` (its
+    /// MeshPart) to step now, with FootPlacement on: a foot held where it was
+    /// put down steps across to where the animation has it, skimming the
+    /// floor, instead of waiting until the body carries it too far (a
+    /// punch's step-in, say). The other foot waits for it to land before it
+    /// steps itself. A foot that isn't held, or a character with no feet
+    /// placed, ignores it. It's used by the next [`update`](Self::update).
+    pub fn step_foot(&mut self, part: InstanceId, side: crate::ragdoll::Side) {
+        if let Some(running) = self.running.get_mut(&part) {
+            running.feet.step_foot(side);
+        }
+    }
+
     /// The posed models, by MeshPart, after the last [`update`](Self::update).
     pub fn poses(&self) -> &Poses {
         &self.poses
