@@ -360,6 +360,12 @@ fn stops_at_station_objects_take_their_names_platforms_and_places() {
     // past the first stop the platform is on the right.
     assert!(out.stops[1].right_doors, "{:?}", out.stops);
     assert!(back.stops[1].right_doors, "{:?}", back.stops);
+    // At each end it stands on the track it came in on, the left one the
+    // way it now goes (it crosses over after), so the doors open on the
+    // left there: the platform beside that track, not across the other
+    // (2026-12-30 walk: they opened onto the other track).
+    assert!(out.stops[0].left_doors, "{:?}", out.stops);
+    assert!(back.stops[0].left_doors, "{:?}", back.stops);
 }
 
 #[test]
