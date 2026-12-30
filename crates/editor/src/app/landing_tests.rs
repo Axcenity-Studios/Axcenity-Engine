@@ -56,11 +56,13 @@ fn new_pieces_step_off_the_spawn_pad_onto_the_ground() {
         let vector = |name| part.property(name).and_then(Value::as_vector3).unwrap();
         let (at, size) = (vector("Position"), vector("Size"));
         assert!(!over(pad, at, size), "{what:?} at {at:?} is on the pad");
-        // With room to step off the pad first (a Damage Zone touching it
-        // hurt a player stepping off).
-        let room = 2.0 * crate::spawning::BESIDE_ROOM - 0.01;
-        let roomy = Vector3::new(size.x + room, size.y, size.z + room);
-        assert!(!over(pad, at, roomy), "{what:?} at {at:?} touches the pad");
+        // A Damage Zone leaves room to step off the pad first (one touching
+        // it hurt a player stepping off).
+        if what == Insertable::DamageZone {
+            let room = 2.0 * crate::spawning::BESIDE_ROOM - 0.01;
+            let roomy = Vector3::new(size.x + room, size.y, size.z + room);
+            assert!(!over(pad, at, roomy), "{what:?} at {at:?} touches the pad");
+        }
         // On the ground plate (its top is at 0), close by.
         assert!((at.y - size.y / 2.0).abs() < 1e-3, "{what:?} at {at:?}");
         assert!(at.x.abs() < 20.0 && at.z.abs() < 20.0, "{what:?} at {at:?}");

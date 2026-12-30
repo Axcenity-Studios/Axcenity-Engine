@@ -808,7 +808,15 @@ impl EditorApp {
         let on_its_own = matches!(class, ClassName::SpawnLocation | ClassName::DamageZone);
         let beside = (!spot.floating
             && (on_its_own || crate::spawning::on_a_spawn_pad(&self.world, at, size)))
-        .then(|| crate::spawning::open_ground_beside(&self.world, spot.point, size))
+        .then(|| {
+            // Room to step off the pad before a Damage Zone hurts.
+            let room = if class == ClassName::DamageZone {
+                crate::spawning::BESIDE_ROOM
+            } else {
+                0.0
+            };
+            crate::spawning::open_ground_beside(&self.world, spot.point, size, room)
+        })
         .flatten();
         let at = match beside {
             Some(ground) => axcenity_render::glam::Vec3::new(
