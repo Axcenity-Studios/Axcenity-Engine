@@ -262,6 +262,7 @@ mod tree_ops;
 mod trees;
 mod utility_line;
 mod transit_ferry;
+mod transit_ferry_bar;
 mod transit_land;
 mod transit_lines;
 mod transit_pill;
@@ -3324,6 +3325,7 @@ impl EditorApp {
             self.floor_plan_panel(ctx, rect);
             self.terrain_pill(ctx, rect);
             self.transit_pill(ctx, rect);
+            self.ferry_pill(ctx, rect);
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
             self.section_panel(ctx, rect);
@@ -3724,6 +3726,8 @@ mod transit_room_tests;
 mod transit_train_card_tests;
 #[cfg(test)]
 mod transit_ferry_tests;
+#[cfg(test)]
+mod transit_ferry_bar_tests;
 #[cfg(test)]
 mod airliner_tests;
 #[cfg(test)]
