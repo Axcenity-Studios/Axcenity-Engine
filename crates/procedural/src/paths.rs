@@ -1479,6 +1479,13 @@ pub fn road_line_held(
     crate::junctions::meet_majors(world, path, &mut line, spacing, |major| {
         road_line(world, major, spacing)
     });
+    // Where it crosses a track that runs through at the same level, it
+    // comes to that track's height.
+    if settings.surface == Surface::Track {
+        crate::rail_crossings::meet_through(world, path, &mut line, |through| {
+            road_line(world, through, spacing)
+        });
+    }
     Some((line, held))
 }
 

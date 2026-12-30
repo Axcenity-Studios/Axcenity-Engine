@@ -154,6 +154,9 @@ mod floor_plan_wear_tests;
 mod floor_plan_window_tests;
 mod footprint;
 pub mod crossings;
+pub mod rail_crossings;
+#[cfg(test)]
+mod rail_crossings_tests;
 pub mod intersections;
 #[cfg(test)]
 mod intersections_tests;

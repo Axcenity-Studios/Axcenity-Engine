@@ -738,6 +738,7 @@ fn pieces(
     line: &[DVec3],
     ring: bool,
     cuts: &Cuts,
+    crossed: &crate::rail_crossings::Crossed,
     meetings: &[Meeting],
     lights: &[Vec<f64>; 2],
     drains: &[Vec<(f64, f64)>; 2],
@@ -746,7 +747,7 @@ fn pieces(
 ) -> Result<Vec<Piece>, String> {
     // Cut anywhere, a ring is laid as a line from its first point round
     // to it again.
-    let closed = ring && cuts.is_empty();
+    let closed = ring && cuts.is_empty() && crossed.is_empty();
     let how = |flip| Sweep {
         closed,
         flip,
@@ -777,7 +778,8 @@ fn pieces(
             let surface_runs = if closed {
                 vec![line.to_vec()]
             } else {
-                kept(length, &[&cuts.surface])
+                // A track's bed stops over a through track's.
+                kept(length, &[&cuts.surface, &crossed.bed])
                     .into_iter()
                     .map(|(a, b)| cut(&open, a, b))
                     .filter(|run| run.len() >= 2)
@@ -891,7 +893,15 @@ fn pieces(
         railings(path, &open, length, &cuts.surface, &mut pieces)?;
     }
     if path.surface == Surface::Track {
-        rail::lay(path, &open, length, closed, &cuts.surface, &mut pieces)?;
+        rail::lay(
+            path,
+            &open,
+            length,
+            closed,
+            &cuts.surface,
+            crossed,
+            &mut pieces,
+        )?;
     }
     // Paint: one piece per colour (and wear), each line (or dash) its own
     // sweep, each line painted stretch by stretch as its kind and its
@@ -2314,11 +2324,21 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         &ramp_spans,
     );
     let drain_spans = storm_drains::spans(&drains);
+    // Where tracks cross it at the same level ([`crate::rail_crossings`]).
+    let crossed = if path.surface == Surface::Track {
+        let laid: Vec<Vec3> = open.iter().map(|p| p.as_vec3()).collect();
+        crate::rail_crossings::crossed(world, id, &path, &laid, |other| {
+            road_line(world, other, SPACING)
+        })
+    } else {
+        Default::default()
+    };
     let made = pieces(
         &path,
         &line,
         closed,
         &cuts,
+        &crossed,
         &meetings,
         &lights,
         &drain_spans,
