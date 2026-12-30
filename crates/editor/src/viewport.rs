@@ -431,6 +431,9 @@ pub enum SplineAction {
     /// The segment bar's Break segment: the selected stretches are taken
     /// out, a road splitting into two there.
     Break,
+    /// "Join these two tracks" at the gap between the selected railway's
+    /// end and another's ([`ViewportScene::track_join`]).
+    JoinTracks,
 }
 
 /// A Spline point held with the left button.
@@ -652,6 +655,9 @@ pub struct ViewportScene<'a> {
     /// The Spline whose points are being edited: the one selected, or the
     /// one a selected SplinePoint is in.
     pub spline_editing: Option<InstanceId>,
+    /// Where the selected railway's end and another's lie close (the
+    /// gap's middle): a "Join these two tracks" button stands there.
+    pub track_join: Option<Vec3>,
     /// The selected road's painted lines, to pick and change one by one
     /// (`lane_lines.rs`).
     pub lane_lines: Option<lane_lines::LaneView<'a>>,
@@ -1960,6 +1966,7 @@ impl Viewport {
             clearances,
             section: section_cut,
             spline_editing,
+            track_join,
             lane_lines,
             floor_plan,
             sketch: sketch_editing,
@@ -3166,6 +3173,10 @@ impl Viewport {
         let segment_bar = (editing && spline_editing.is_some())
             .then(|| segment_bar::show(ui, rect, &screen, world, &self.spline_segments))
             .flatten();
+        // Two tracks close end to end: join them, right at the gap.
+        let join_button = track_join
+            .filter(|_| editing)
+            .and_then(|at| segment_bar::join_tracks_button(ui, rect, &screen, at));
         if let Some(area) = self.box_being_dragged(ui) {
             if let Some(preview) = &self.box_preview {
                 box_select::paint_preview(ui, rect, &screen, &occluders, eye, preview, selection);
@@ -3338,7 +3349,7 @@ impl Viewport {
             road_tool: road_action,
             utility_line: utility_action,
             line_tool: line_action,
-            spline: spline.or(segment_bar),
+            spline: spline.or(segment_bar).or(join_button),
             lane_line,
             plan,
             sketch,

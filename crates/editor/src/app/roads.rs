@@ -1488,7 +1488,7 @@ impl EditorApp {
 
     /// Two railways drawn apart whose ends meet (from above): each pair
     /// once, the first in the tree first, with where they meet. "Join
-    /// into one track" makes each pair one ([`Self::join_ends`]), so no
+    /// into one track" makes each pair one ([`Self::join_track_pair`]), so no
     /// buffer stops stand between them and one Train runs through.
     pub(super) fn meeting_tracks(&self) -> Vec<(InstanceId, InstanceId, Vec3, Vec3)> {
         let world = &self.world;
@@ -1534,25 +1534,8 @@ impl EditorApp {
     /// Makes the railway `other`, whose end at `theirs` meets `path`'s at
     /// `at`, part of `path`: its points carry `path` on and its Spline
     /// goes, so it's one track with `path`'s settings (whatever stood on
-    /// `other`, its Stations or a Train, stands on `path`). One undo step,
-    /// "Join tracks".
-    pub(super) fn join_ends(
-        &mut self,
-        path: InstanceId,
-        other: InstanceId,
-        (at, theirs): (Vec3, Vec3),
-    ) -> bool {
-        let before = self.world.clone();
-        if !self.join_into(path, other, (at, theirs)) {
-            return false;
-        }
-        self.history
-            .record_world(&mut self.world, tr("Join tracks").to_owned(), before);
-        self.generate_frame();
-        true
-    }
-
-    /// [`Self::join_ends`]'s work, without an undo step of its own.
+    /// `other`, its Stations or a Train, stands on `path`). No undo step of
+    /// its own: [`Self::join_track_pair`] makes the one "Join tracks" step.
     pub(super) fn join_into(
         &mut self,
         path: InstanceId,
@@ -2145,4 +2128,162 @@ pub(super) fn drawn_on_from(world: &World, path: InstanceId) -> Option<(Vec3, Ve
     let before = position(world, kept[kept.len() - 2])?;
     let way = Vec3::new(last.x - before.x, 0.0, last.z - before.z).normalize_or_zero();
     Some((last, way))
+}
+
+/// How far apart (units, from above) a railway's end may lie from
+/// another's for "Join these two tracks": 40 m, as far as Join the tracks
+/// in the Transit panel reaches.
+pub(crate) const JOIN_REACH: f32 = 40.0 / 0.35;
+
+/// How nearly (the cosine) a gap between two railways' ends must run
+/// along both, so a track beside another isn't offered as a join.
+const JOIN_ALONG: f32 = 0.8;
+
+/// Two railways whose ends lie close, to make one track: `path`'s end
+/// `point` at `at`, and `other`'s end at `theirs`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TrackJoin {
+    pub path: InstanceId,
+    pub point: InstanceId,
+    pub at: Vec3,
+    pub other: InstanceId,
+    pub theirs: Vec3,
+}
+
+impl TrackJoin {
+    /// The middle of the gap, where its button stands.
+    pub(crate) fn middle(&self) -> Vec3 {
+        (self.at + self.theirs) * 0.5
+    }
+
+    /// The gap in metres, from above.
+    pub(crate) fn metres(&self) -> f32 {
+        axcenity_render::glam::Vec2::new(self.at.x - self.theirs.x, self.at.z - self.theirs.z)
+            .length()
+            * 0.35
+    }
+}
+
+/// Whether `path` is a railway drawn with a Spline.
+fn is_railway(world: &World, path: InstanceId) -> bool {
+    road_of_a_spline(world, path)
+        && world
+            .get(path)
+            .and_then(PathSettings::of)
+            .is_some_and(|s| s.surface == Surface::Track)
+}
+
+/// The railway `id` is, or is part of: a railway, its Spline, or one of
+/// its points.
+pub(crate) fn railway_of(world: &World, id: InstanceId) -> Option<InstanceId> {
+    let instance = world.get(id)?;
+    let path = match instance.class() {
+        ClassName::TerrainPath => id,
+        ClassName::Spline => *instance.children().iter().find(|&&c| {
+            world
+                .get(c)
+                .is_some_and(|c| c.class() == ClassName::TerrainPath)
+        })?,
+        ClassName::SplinePoint => return railway_of(world, instance.parent()?),
+        _ => return None,
+    };
+    is_railway(world, path).then_some(path)
+}
+
+/// Each open end of the railway `path`: its Spline point, where it is
+/// and the way the track goes out there (flat).
+fn ends_out(world: &World, path: InstanceId) -> Vec<(InstanceId, Vec3, Vec3)> {
+    let Some((kept, first, last)) = open_ends(world, path) else {
+        return Vec::new();
+    };
+    let way = |end: Vec3, next: InstanceId| {
+        position(world, next).map(|p| Vec3::new(end.x - p.x, 0.0, end.z - p.z).normalize_or_zero())
+    };
+    let n = kept.len();
+    let mut out = Vec::new();
+    if let Some(w) = way(first, kept[1]) {
+        out.push((kept[0], first, w));
+    }
+    if let Some(w) = way(last, kept[n - 2]) {
+        out.push((kept[n - 1], last, w));
+    }
+    out
+}
+
+/// The nearest end of another railway (as many tracks) to one of the
+/// railway `path`'s ends that makes one track with it: meeting it, or
+/// within [`JOIN_REACH`] straight on from it with that track coming
+/// toward it (so not a track laid beside it).
+pub(crate) fn track_join_for(world: &World, path: InstanceId) -> Option<TrackJoin> {
+    let tracks = |p: InstanceId| world.get(p).and_then(PathSettings::of).map(|s| s.tracks);
+    let mine = ends_out(world, path);
+    let mut best: Option<(f32, TrackJoin)> = None;
+    for other in world.all_below(world.workspace(), |class| class == ClassName::TerrainPath) {
+        if other == path || !is_railway(world, other) || tracks(other) != tracks(path) {
+            continue;
+        }
+        for &(point, at, out) in &mine {
+            for (_, theirs, their_out) in ends_out(world, other) {
+                let gap = Vec3::new(theirs.x - at.x, 0.0, theirs.z - at.z);
+                let long = gap.length();
+                let joins = long <= MEET_WITHIN
+                    || (long <= JOIN_REACH
+                        && out.dot(gap) >= JOIN_ALONG * long
+                        && their_out.dot(-gap) >= JOIN_ALONG * long);
+                if joins && best.is_none_or(|(d, _)| long < d) {
+                    best = Some((
+                        long,
+                        TrackJoin {
+                            path,
+                            point,
+                            at,
+                            other,
+                            theirs,
+                        },
+                    ));
+                }
+            }
+        }
+    }
+    best.map(|(_, join)| join)
+}
+
+impl EditorApp {
+    /// "Join these two tracks" for the railway selected (or its Spline or
+    /// a point of it), when one of its ends lies close to another's.
+    pub(in crate::app) fn track_join_offer(&self) -> Option<TrackJoin> {
+        if self.playing() || self.road_tool.is_some() {
+            return None;
+        }
+        let path = railway_of(&self.world, self.selected?)?;
+        track_join_for(&self.world, path)
+    }
+
+    /// Makes the two railways of `join` one track: `path`'s end moved
+    /// onto `other`'s (where they don't meet already), then `other` taken
+    /// in, its Stations and Trains standing on `path` (`take_in`). One
+    /// undo step, "Join tracks"; the track stays selected.
+    pub(in crate::app) fn join_track_pair(&mut self, join: TrackJoin) -> bool {
+        let before = self.world.clone();
+        let to = Vector3::new(join.theirs.x, join.theirs.y, join.theirs.z);
+        if join.at.distance(join.theirs) > 0.01
+            && self
+                .world
+                .set_property(join.point, "Position", Value::Vector3(to))
+                .is_err()
+        {
+            return false;
+        }
+        if !self.join_into(join.path, join.other, (join.theirs, join.theirs)) {
+            self.world = before;
+            return false;
+        }
+        self.history
+            .record_world(&mut self.world, tr("Join tracks").to_owned(), before);
+        self.selected = Some(join.path);
+        self.selection = vec![join.path];
+        self.toasts.success(tr("Joined into one track"));
+        self.generate_frame();
+        true
+    }
 }

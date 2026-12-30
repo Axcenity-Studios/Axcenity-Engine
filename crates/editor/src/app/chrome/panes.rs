@@ -1602,6 +1602,8 @@ impl EditorApp {
             _ => None,
         };
         let spline_editing = self.spline_editing();
+        // Two tracks close end to end: "Join these two tracks" at the gap.
+        let track_join = self.track_join_offer().map(|join| join.middle());
         self.viewport.spline_segments = self.live_segments(spline_editing);
         let floor_plan = self.floor_plan_editing();
         let sketch = self.sketch_editing();
@@ -1761,6 +1763,7 @@ impl EditorApp {
                             clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             section: self.section,
                             spline_editing,
+                            track_join,
                             lane_lines: self.lane_lines.view(),
                             floor_plan,
                             sketch,
