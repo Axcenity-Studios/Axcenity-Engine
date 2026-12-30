@@ -165,3 +165,34 @@ fn no_land_warning_before_a_track_is_drawn() {
         "{texts:?}"
     );
 }
+
+/// With one station, a longer length is offered only if a second station
+/// still fits with a ride between (as the first station's fit asks): on
+/// the beginner walk's 126 m track none is, and on 253 m it's 3 cars, not
+/// a new line's 6, which would leave no room for station 2.
+#[test]
+fn longer_trains_offered_for_one_station_still_leave_room_for_a_second() {
+    let end = 63.0 / 0.35;
+    let mut app = adding_on_a_track(end, "longer-leaves-room");
+    let line = app.edited_line().unwrap();
+    app.add_transit_stop(Vec3::new(end / 3.0, 0.0, 0.0))
+        .expect("the first station");
+    assert_eq!(cars_of(&app, line), 1);
+    let extend = |app: &mut EditorApp, metres: f32| {
+        app.transit.adding = false;
+        app.start_drawing_track();
+        let start = app.viewport.road_tool.points.clone();
+        let further = start[0] + Vec3::new(metres / 0.35, 0.0, 0.0);
+        app.road_action(RoadAction::Lay(vec![start[0], further]));
+        app.road_action(RoadAction::Finish(vec![start[0], further]));
+        app.follow_transit_steps();
+        app.history.seal();
+    };
+    extend(&mut app, 63.0);
+    assert_eq!(app.longer_trains_fit(line), None, "126 m: no room for two");
+    extend(&mut app, 127.0);
+    let (cars, at) = app.longer_trains_fit(line).expect("a longer length fits");
+    assert_eq!(cars, 3, "the most that leaves room for station 2");
+    app.use_longer_trains(line, cars, &at);
+    assert!(!app.no_room_for_next_station(), "station 2 still fits");
+}

@@ -360,8 +360,20 @@ impl EditorApp {
         if stations.is_empty() {
             return None;
         }
+        // With one station so far, only a length that still leaves room for
+        // a second with a ride between (as the first station's fit asks):
+        // else the offer would leave no room for station 2.
+        let room_for_two = |cars: usize, at: &[(InstanceId, DVec3)]| {
+            stations.len() >= 2
+                || at.iter().all(|&(_, p)| {
+                    transit::railway_metres_at(&self.world, p)
+                        .is_some_and(|(_, metres)| metres >= ride_need(cars))
+                })
+        };
         ((settings.cars + 1)..=most).rev().find_map(|cars| {
-            longer_platforms(&self.world, &stations, platform_for(cars)).map(|at| (cars, at))
+            longer_platforms(&self.world, &stations, platform_for(cars))
+                .filter(|at| room_for_two(cars, at))
+                .map(|at| (cars, at))
         })
     }
 
