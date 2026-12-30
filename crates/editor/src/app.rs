@@ -134,6 +134,9 @@ mod photo_match;
 mod plan_pick;
 mod plan_tool_icons;
 mod plant_selection;
+mod play_warm_up;
+#[cfg(test)]
+mod play_warm_up_tests;
 mod plugins;
 mod prefabs;
 mod probe_bake;
@@ -532,6 +535,9 @@ pub struct EditorApp {
     last_drag: Option<crate::viewport::DragEdit>,
     /// The game, while Play is on. `world` stays as it was before Play.
     play: Option<Play>,
+    /// The thread reading Play's character as the project opened
+    /// (`play_warm_up.rs`): its models' `MeshId`s once done.
+    play_warm_up: Option<std::thread::JoinHandle<Vec<String>>>,
     /// Play's clients and emulated network (Phase 64 and 67), kept until
     /// the editor closes.
     play_settings: PlaySettings,
@@ -1683,6 +1689,7 @@ impl EditorApp {
             dragged_parts: Vec::new(),
             last_drag: None,
             play: None,
+            play_warm_up: None,
             play_settings: PlaySettings::default(),
             play_window: PlayWindow::default(),
             play_game_graphics: true,
