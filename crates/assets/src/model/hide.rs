@@ -32,10 +32,15 @@ impl Model {
     /// thicker than the shirt worn over it). Only a skinned model's
     /// corners sink (the file's metres are known from its skeleton's
     /// fit).
+    ///
+    /// `worn` names the blend shapes the garment is worn with at full
+    /// weight (its `Tucked_In` when it is tucked in): a corner's place is
+    /// read with them, as it is drawn.
     pub fn without_covered(
         &self,
         covered: &dyn Fn([f32; 2]) -> bool,
         sink: &dyn Fn(Vec3, [f32; 2]) -> f32,
+        worn: &[&str],
     ) -> Model {
         // A place and a normal in the fitted space back in the file's,
         // and a move in the file's in the fitted space.
@@ -43,7 +48,18 @@ impl Model {
             .rig
             .as_ref()
             .map(|rig| (rig.fit, Mat3::from_mat4(rig.fit)));
-        self.without(&|primitive| by_skin(primitive, covered, fit.map(|fit| (fit, sink)), false))
+        let worn: Vec<u16> = (0..self.morph_targets.len())
+            .filter(|&k| worn.contains(&self.morph_targets[k].name.as_str()))
+            .map(|k| k as u16)
+            .collect();
+        self.without(&|primitive| {
+            by_skin(
+                primitive,
+                covered,
+                fit.map(|fit| (fit, sink, &worn[..])),
+                false,
+            )
+        })
     }
 
     /// [`without_covered`](Self::without_covered) for a garment that lies
@@ -237,9 +253,14 @@ fn by_middle(primitive: &Primitive, hide: &dyn Fn([f32; 2]) -> bool) -> Kept {
 /// The triangles of `primitive` with a corner over skin `covered`
 /// doesn't name, their covered corners sunk (`sink`: the model's fit and
 /// how far, in the file's metres).
-/// How covered corners sink: the model's fit (and its turn alone), and
-/// how far each sinks by its place in the file and its skin coordinates.
-type Sink<'a> = ((glam::Mat4, Mat3), &'a dyn Fn(Vec3, [f32; 2]) -> f32);
+/// How covered corners sink: the model's fit (and its turn alone), how
+/// far each sinks by its place in the file and its skin coordinates, and
+/// the blend shapes (by their place in the model) that place is read with.
+type Sink<'a> = (
+    (glam::Mat4, Mat3),
+    &'a dyn Fn(Vec3, [f32; 2]) -> f32,
+    &'a [u16],
+);
 
 fn by_skin(
     primitive: &Primitive,
@@ -284,15 +305,27 @@ fn by_skin(
         .collect();
     let positions = sink
         .filter(|_| primitive.normals.len() == primitive.positions.len())
-        .map(|((place, fit), sink)| {
+        .map(|((place, fit), sink, worn)| {
             let to_file = place.inverse();
+            let mut moved = vec![Vec3::ZERO; primitive.positions.len()];
+            for morph in primitive
+                .morphs
+                .iter()
+                .filter(|morph| worn.contains(&morph.target))
+            {
+                for (&v, by) in morph.corners.iter().zip(&morph.positions) {
+                    if let Some(moved) = moved.get_mut(v as usize) {
+                        *moved += Vec3::from(*by);
+                    }
+                }
+            }
             let mut positions = primitive.positions.clone();
             let mut sunk = vec![false; positions.len()];
             for &v in &indices {
                 let v = v as usize;
                 if under[v] && !sunk[v] {
                     sunk[v] = true;
-                    let at = to_file.transform_point3(Vec3::from(positions[v]));
+                    let at = to_file.transform_point3(Vec3::from(positions[v]) + moved[v]);
                     let sink = sink(at, primitive.skin_uvs[v]);
                     if sink == 0.0 {
                         continue;
@@ -369,7 +402,7 @@ mod tests {
         // Corners 1, 2 and 3 are over covered skin (u over a half).
         let model = strip(vec![[0.1, 0.5], [0.9, 0.5], [0.8, 0.5], [0.7, 0.5]]);
         let covered = |uv: [f32; 2]| uv[0] > 0.5;
-        let left = model.without_covered(&covered, &|_, _| 0.0);
+        let left = model.without_covered(&covered, &|_, _| 0.0, &[]);
         assert_eq!(left.primitives[0].indices, vec![0, 1, 2]);
         // The corners are all still there: shapes and weights still fit.
         assert_eq!(left.primitives[0].positions, model.primitives[0].positions);
@@ -397,7 +430,7 @@ mod tests {
     #[test]
     fn a_model_without_skin_coordinates_keeps_every_triangle() {
         let model = strip(Vec::new());
-        let left = model.without_covered(&|_| true, &|_, _| 0.015);
+        let left = model.without_covered(&|_| true, &|_, _| 0.015, &[]);
         assert_eq!(left.primitives[0].indices, model.primitives[0].indices);
     }
 
@@ -447,7 +480,7 @@ mod tests {
         );
         // Under a cover over the right half of the skin, the triangle
         // wholly there goes.
-        let left = worn.without_covered(&|uv| uv[0] + uv[1] > 0.9, &|_, _| 0.0);
+        let left = worn.without_covered(&|uv| uv[0] + uv[1] > 0.9, &|_, _| 0.0, &[]);
         assert_eq!(left.primitives[0].indices, vec![0, 1, 2]);
 
         // A corner far from any skin has no place on it, and stays.
@@ -457,7 +490,7 @@ mod tests {
         }
         let far = rigged(far, glam::Mat4::IDENTITY).with_skin_from(&body);
         assert!(far.primitives[0].skin_uvs.iter().all(|uv| uv[0].is_nan()));
-        let kept = far.without_covered(&|_| true, &|_, _| 0.0);
+        let kept = far.without_covered(&|_| true, &|_, _| 0.0, &[]);
         assert_eq!(kept.primitives[0].indices, far.primitives[0].indices);
     }
 
@@ -490,7 +523,7 @@ mod tests {
             near.nearest(at)
                 .map_or(0.015, |(off, _)| (off - 0.002).clamp(0.0, 0.015))
         };
-        let left = garment.without_covered(&|uv| uv[0] > 0.5, &sink);
+        let left = garment.without_covered(&|uv| uv[0] > 0.5, &sink, &[]);
         // Corners 1 and 2 are covered and in the triangle that stays.
         let under =
             |v: usize| left.primitives[0].positions[v][2] - body.primitives[0].positions[v][2];
@@ -498,6 +531,26 @@ mod tests {
             assert!((under(v) - 0.002).abs() < 1e-5, "{}", under(v));
         }
         assert!((under(0) - 0.004).abs() < 1e-6);
+
+        // Worn with a shape that brings them 1 mm in (a top's `Tucked_In`),
+        // they sink from where the shape puts them: drawn with it, they
+        // lie 2 mm off the body all the same.
+        garment.morph_targets = vec![crate::model::MorphTarget {
+            name: "Tucked_In".to_owned(),
+            default_weight: 0.0,
+        }];
+        garment.primitives[0].morphs = vec![crate::model::PrimitiveMorph {
+            target: 0,
+            corners: vec![1, 2],
+            positions: vec![[0.0, 0.0, -0.001]; 2],
+            normals: vec![[0.0; 3]; 2],
+        }];
+        let left = garment.without_covered(&|uv| uv[0] > 0.5, &sink, &["Tucked_In"]);
+        let under =
+            |v: usize| left.primitives[0].positions[v][2] - body.primitives[0].positions[v][2];
+        for v in [1, 2] {
+            assert!((under(v) - 0.001 - 0.002).abs() < 1e-5, "{}", under(v));
+        }
     }
 
     /// The body's triangles go by their middles, as before.

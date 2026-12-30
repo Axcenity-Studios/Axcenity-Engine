@@ -79,6 +79,12 @@ const SINK: f32 = 0.015;
 /// 2026-12-29).
 const SINK_CLEAR: f32 = 0.002;
 
+/// The blend shape a top tucked into a bottom is worn with (`avatar`
+/// turns it on with `tucked_into`): its cloth below the waistband laid
+/// close to the skin, inside the bottom's (`tucked_in.py`). Worn alone or
+/// over underwear only, the top keeps its looser hem.
+pub const TUCKED_IN_SHAPE: &str = "Tucked_In";
+
 /// How far round a point of the skin (in texture coordinates) a cover
 /// map is read to tell a pinhole in it from its edge, for a garment that
 /// lies on the skin.
@@ -281,7 +287,13 @@ impl Assets {
                             .and_then(|near| near.nearest(at))
                             .map_or(SINK, |(off, _)| (off - SINK_CLEAR).clamp(0.0, SINK))
                     };
-                    Arc::new(garment.without_covered(&covered, &sink))
+                    // Tucked in, it is worn with its `Tucked_In`.
+                    let worn: &[&str] = if hiding.whole.is_empty() {
+                        &[]
+                    } else {
+                        &[TUCKED_IN_SHAPE]
+                    };
+                    Arc::new(garment.without_covered(&covered, &sink, worn))
                 }
             }
         } else {
