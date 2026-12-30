@@ -1817,6 +1817,13 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         // while it shows one.
         (ClassName::Counter, "GoalNumber") => item("Goal") == "Number",
         (ClassName::Counter, "Message") => item("AtGoal") == "ShowMessage",
+        // Win or Lose's how-many only for knockouts, its part only for
+        // touching one, its button's words only with the button.
+        (ClassName::GameResult, "KnockOuts") => item("WinWhen") == "KnockOutEnemies",
+        (ClassName::GameResult, "WinPart") => item("WinWhen") == "TouchPart",
+        (ClassName::GameResult, "ButtonText") => {
+            instance.property("PlayAgain") == Some(&Value::Bool(true))
+        }
         (ClassName::AlignPosition, "Position") | (ClassName::AlignOrientation, "Transform") => {
             item("Mode") == "TwoAttachment"
         }
