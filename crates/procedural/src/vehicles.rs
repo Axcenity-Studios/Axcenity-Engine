@@ -576,6 +576,11 @@ pub const KINDS: &[VehicleKind] = &[
         build: sedan::sedan,
     },
     VehicleKind {
+        name: "Hatchback",
+        about: "A five-door hatchback: 4.5 m long, five seats, front-wheel drive",
+        build: hatchback::hatchback,
+    },
+    VehicleKind {
         name: "City Bus",
         about: "A 12 m low-floor city bus: doors on the kerb side, rear-wheel drive",
         build: bus::city_bus,

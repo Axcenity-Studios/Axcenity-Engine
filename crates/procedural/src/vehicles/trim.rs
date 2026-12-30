@@ -737,23 +737,26 @@ pub fn sedan_headlights() -> Vec<KitLight> {
 }
 
 /// A low beam's hot spot: a narrow cone, degrees edge to edge, whose
-/// middle falls this much per unit ahead, so from a lamp about 0.7 m up
-/// it meets the road some 18 m ahead and its lower edge 6 m out. A
-/// SpotLight is equally strong across its round cone, so a wide one from
-/// that low lights the road under the bumper hardest (light falls off with
-/// the square of the distance) and the road ahead stays dim; a real low
-/// beam aims its brightest just under the horizon.
+/// middle meets the road this far ahead (metres), whatever the lamp's
+/// height, so from a lamp about 0.7 m up its lower edge meets the road
+/// about 7 m out (a round cone peaks there, nearest: the brightest road
+/// runs from there to about 20 m). A SpotLight is equally strong across
+/// its round cone, so a wide one from that low lights the road under the
+/// bumper hardest (light falls off with the square of the distance) and
+/// the road ahead stays dim; a real low beam aims its brightest just
+/// under the horizon.
 pub const LOW_BEAM_ANGLE: f64 = 9.0;
-pub const LOW_BEAM_FALL: f64 = 0.038;
+pub const LOW_BEAM_REACH: f64 = 27.0;
 /// Its brightness and reach (units): far brighter than a lamp overhead,
 /// since what it lights is 15 to 25 m off and struck at a slant.
 pub const LOW_BEAM_BRIGHTNESS: f64 = 12.0;
 pub const LOW_BEAM_RANGE: f64 = 170.0;
-/// The spill round it: a wide, dim cone tipped further down for the road
-/// just ahead and the verges.
+/// The spill round it: a wide, faint cone tipped further down for the
+/// road just ahead and the verges (brighter, it outshone the hot spot at
+/// the bumper).
 pub const SPILL_ANGLE: f64 = 60.0;
 pub const SPILL_FALL: f64 = 0.12;
-pub const SPILL_BRIGHTNESS: f64 = 1.2;
+pub const SPILL_BRIGHTNESS: f64 = 0.35;
 pub const SPILL_RANGE: f64 = 60.0;
 
 /// A car's low beams, from a projector at `at` (metres, either side) and
@@ -776,7 +779,7 @@ pub fn low_beams(at: DVec3) -> Vec<KitLight> {
                 beam(
                     side,
                     LOW_BEAM_ANGLE,
-                    LOW_BEAM_FALL,
+                    at.y / LOW_BEAM_REACH,
                     LOW_BEAM_BRIGHTNESS,
                     LOW_BEAM_RANGE,
                 ),

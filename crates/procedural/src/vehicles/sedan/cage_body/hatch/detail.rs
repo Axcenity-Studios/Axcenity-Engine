@@ -614,5 +614,41 @@ pub fn body(shape: &Shape, ends: &Ends) -> Mesh {
         "",
     ));
     let _ = FRONT_END;
+    // What it collides as: the lower body and the greenhouse, from the
+    // surface's own extent.
+    let points = || {
+        s.side
+            .points
+            .iter()
+            .chain(&s.front.points)
+            .chain(&s.back.points)
+    };
+    let half = points().map(|p| p.x).fold(0.0, f64::max);
+    let nose = points().map(|p| p.z).fold(f64::MAX, f64::min);
+    let tail = points().map(|p| p.z).fold(f64::MIN, f64::max);
+    let corners = |rows: &[(f64, f64, f64)]| -> Vec<[f32; 3]> {
+        [-1.0, 1.0]
+            .iter()
+            .flat_map(|&side| {
+                rows.iter()
+                    .map(move |&(x, y, z)| [(side * x) as f32, y as f32, z as f32])
+            })
+            .collect()
+    };
+    let lower = corners(&[
+        (half, 0.20, nose + 0.08),
+        (half, 0.20, tail - 0.08),
+        (half, 0.84, nose + 0.25),
+        (half, 0.98, tail - 0.12),
+    ]);
+    let upper = corners(&[
+        (half - 0.10, 0.98, ends.front.cowl),
+        (half - 0.14, 0.98, tail - 0.25),
+        (half - 0.27, 1.42, ROOF_FRONT),
+        (half - 0.29, 1.38, tail - 0.45),
+    ]);
+    if let Some((_, paint)) = mesh.bodies.iter_mut().find(|(l, _)| *l == Look::Paint) {
+        paint.pieces = vec![lower, upper];
+    }
     mesh
 }
