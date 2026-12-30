@@ -152,6 +152,11 @@ pub enum ClassName {
     Frame,
     /// A UI element that displays text.
     TextLabel,
+    /// A label on the screen that shows the local player's `Stat` (coins,
+    /// say) as "Coins 3 / 10" against its goal: every Pickup of that
+    /// stat (`Goal` "AllOfThem") or `GoalNumber`. The server decides who
+    /// reaches it first (`ReachedBy`) and fires `GoalReached(player)`.
+    Counter,
     /// A UI element that can be activated by clicking or tapping.
     TextButton,
     /// A UI element that displays an image from the project.
@@ -446,6 +451,12 @@ pub enum ClassName {
     /// seconds from where they're placed (`Openness` open, normally 0), and
     /// with `Interactive` players open and close it with an InteractPrompt.
     Mechanism,
+    /// Makes the part it's in something players collect by walking into it,
+    /// such as a coin: the server adds `Amount` to the player's `Stat` (a
+    /// number in their `leaderstats`), hides the part and fires
+    /// `Collected(player)`. With `RespawnTime` it comes back after that
+    /// many seconds (`docs/scripting/api-gameplay.md`, Pickups).
+    Pickup,
     /// A character's hand combat (hand combat C2, `docs/scripting/api-combat.md`),
     /// in its Model beside its Avatar and Health: it plays the attacks of
     /// its `Moveset` from the player's Primary (held for a heavy attack) and
@@ -885,6 +896,7 @@ impl ClassName {
         ClassName::ScreenGui,
         ClassName::Frame,
         ClassName::TextLabel,
+        ClassName::Counter,
         ClassName::TextButton,
         ClassName::ImageLabel,
         ClassName::TextBox,
@@ -967,6 +979,7 @@ impl ClassName {
         ClassName::PromptStyle,
         ClassName::ClickDetector,
         ClassName::Mechanism,
+        ClassName::Pickup,
         ClassName::Fighter,
         ClassName::Tool,
         ClassName::Inventory,
@@ -1103,6 +1116,7 @@ impl ClassName {
             ClassName::ScreenGui => "Screen",
             ClassName::Frame => "Panel",
             ClassName::TextLabel => "Label",
+            ClassName::Counter => "Counter",
             ClassName::TextButton => "Button",
             ClassName::ImageLabel => "Image",
             ClassName::TextBox => "TextInput",
@@ -1185,6 +1199,7 @@ impl ClassName {
             ClassName::PromptStyle => "PromptStyle",
             ClassName::ClickDetector => "Clickable",
             ClassName::Mechanism => "Mechanism",
+            ClassName::Pickup => "Pickup",
             ClassName::Fighter => "Fighter",
             ClassName::Tool => "Tool",
             ClassName::Inventory => "Inventory",
@@ -1540,6 +1555,7 @@ impl ClassName {
             self,
             ClassName::Frame
                 | ClassName::TextLabel
+                | ClassName::Counter
                 | ClassName::TextButton
                 | ClassName::ImageLabel
                 | ClassName::TextBox
@@ -2752,6 +2768,47 @@ impl ClassName {
                 // Degrees clockwise: it and its children are drawn and hit
                 // turned around its middle. Layout doesn't change.
                 ("Rotation", Value::Number(0.0)),
+            ],
+            ClassName::Counter => vec![
+                ("Class", Value::String(String::new())),
+                ("Id", Value::String(String::new())),
+                // Top middle of the screen.
+                ("Position", Value::UDim2(UDim2::new(0.5, -110.0, 0.0, 16.0))),
+                ("Size", Value::UDim2(UDim2::new(0.0, 220.0, 0.0, 44.0))),
+                (
+                    "BackgroundColor",
+                    Value::Color3(Color3::new(0.08, 0.08, 0.1)),
+                ),
+                ("BackgroundTransparency", Value::Number(0.35)),
+                // What it shows now: written during Play from the stat.
+                ("Text", Value::String("Coins 0".to_owned())),
+                ("TextKey", Value::String(String::new())),
+                ("TextColor", Value::Color3(Color3::new(1.0, 0.86, 0.35))),
+                ("TextSize", Value::Number(24.0)),
+                ("TextTransparency", Value::Number(0.0)),
+                ("TextScaled", Value::Bool(false)),
+                ("RichText", Value::Bool(false)),
+                ("Visible", Value::Bool(true)),
+                ("Interactable", Value::Bool(true)),
+                ("Tooltip", Value::String(String::new())),
+                ("ZIndex", Value::Number(1.0)),
+                ("Rotation", Value::Number(0.0)),
+                // The player stat it counts (a Pickup's Stat).
+                ("Stat", Value::String("Coins".to_owned())),
+                // The word before the count.
+                ("Label", Value::String("Coins".to_owned())),
+                // The goal: "AllOfThem", every Pickup of its Stat in the
+                // world when the game starts; or "Number", GoalNumber.
+                ("Goal", enum_item("CounterGoal", "AllOfThem")),
+                ("GoalNumber", Value::Number(10.0)),
+                // What happens when a player reaches it: "Nothing", or
+                // "ShowMessage" (Message for them, who did it for others).
+                ("AtGoal", enum_item("CounterAtGoal", "ShowMessage")),
+                ("Message", Value::String("You got them all!".to_owned())),
+                // Read-only in scripts: the goal now (0: none), and the
+                // Player who reached it first (nil until someone has).
+                ("Total", Value::Number(0.0)),
+                ("ReachedBy", Value::Instance(None)),
             ],
             ClassName::TextButton => vec![
                 ("Class", Value::String(String::new())),
@@ -6168,6 +6225,21 @@ impl ClassName {
                 // (0 unless the editor left it open).
                 ("Openness", Value::Number(0.0)),
             ],
+            ClassName::Pickup => vec![
+                // Off, walking into it does nothing.
+                ("Enabled", Value::Bool(true)),
+                // The player stat it adds to: a number of that name in the
+                // player's `leaderstats`, made when it's missing, so it
+                // shows on the leaderboard too.
+                ("Stat", Value::String("Coins".to_owned())),
+                ("Amount", Value::Number(1.0)),
+                // Seconds after it's collected before it comes back. 0: it
+                // stays gone until the game starts over.
+                ("RespawnTime", Value::Number(0.0)),
+                // Read-only in scripts: whether it's been collected (and
+                // hasn't come back yet).
+                ("IsCollected", Value::Bool(false)),
+            ],
             ClassName::Fighter => vec![
                 // Off, it doesn't attack, block or react.
                 ("Enabled", Value::Bool(true)),
@@ -6909,6 +6981,11 @@ impl ClassName {
             ClassName::Mechanism | ClassName::PlanOpening => {
                 &["Opened", "Closed", "StateChanged", "Denied"]
             }
+            // With the Player who walked into it.
+            ClassName::Pickup => &["Collected"],
+            // With the Player who reached the goal first; and the pointer
+            // coming onto or going off it, as a Label's.
+            ClassName::Counter => &["GoalReached", "MouseEnter", "MouseLeave"],
             // In and out of the hand, and the Primary action pressed and
             // let go while it's in the hand.
             ClassName::Tool => &["Equipped", "Unequipped", "Activated", "Deactivated"],

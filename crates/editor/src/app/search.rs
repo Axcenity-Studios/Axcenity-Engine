@@ -418,8 +418,12 @@ fn synonyms(title: &str, detail: &str) -> &'static [&'static str] {
         &["Moving platform", "Platform", "Elevator", "Lift"]
     } else if title == "Insert Damage Zone" {
         &["Lava", "Hurt", "Kill brick", "Health", "Trap"]
+    } else if title == "Insert Coin" {
+        &["Pickup", "Collect", "Collectible", "Gem", "Money"]
+    } else if title == "Insert Counter" {
+        &["Score", "Coins collected", "Count", "Points", "Goal"]
     } else if title == "Insert Label" {
-        &["Title", "Text on screen", "Score"]
+        &["Title", "Text on screen"]
     } else if title == "Insert Button" {
         &["Start button"]
     } else if has("Import") {

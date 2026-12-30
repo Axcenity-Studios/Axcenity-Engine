@@ -361,6 +361,16 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "DoorOpens",
         items: &["WhenUsed", "WhenNear"],
     },
+    // A Counter's goal: every Pickup of its stat, or a number.
+    PropertyEnum {
+        name: "CounterGoal",
+        items: &["AllOfThem", "Number"],
+    },
+    // What a Counter does when a player reaches its goal.
+    PropertyEnum {
+        name: "CounterAtGoal",
+        items: &["Nothing", "ShowMessage"],
+    },
     // A sectional garage door's panels (world building).
     PropertyEnum {
         name: "PlanGarageStyle",
@@ -1221,6 +1231,22 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
         ClassName::Mechanism,
         "Openness",
         "Mechanism.Openness is read-only: set IsOpen, or call Open or Close, and it moves there over OpenTime",
+    ),
+    // Pickups and Counters: the server decides who collects and who wins.
+    (
+        ClassName::Pickup,
+        "IsCollected",
+        "Pickup.IsCollected is read-only: the server sets it when a player walks into it, and clears it after RespawnTime",
+    ),
+    (
+        ClassName::Counter,
+        "Total",
+        "Counter.Total is read-only: the server works it out from Goal and GoalNumber",
+    ),
+    (
+        ClassName::Counter,
+        "ReachedBy",
+        "Counter.ReachedBy is read-only: the server sets it to the first Player to reach the goal",
     ),
     // Abilities and Effects (Phase 76).
     (

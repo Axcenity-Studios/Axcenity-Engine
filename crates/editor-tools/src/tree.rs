@@ -5,7 +5,9 @@
 //! Pure functions of the world, so the rules are easy to test. The app does
 //! the changes, and records them for undo.
 
-use axcenity_core::{ClassName, Color3, InstanceId, PartType, UDim2, Value, Vector3, World};
+use axcenity_core::{
+    ClassName, Color3, InstanceId, Material, PartType, ParticleType, UDim2, Value, Vector3, World,
+};
 
 mod places;
 pub use places::{FITS, Fits, Place, place_of};
@@ -44,6 +46,8 @@ pub enum Insertable {
     /// A ready-made health bar (see [`health_bar`]): a BillboardGui over
     /// the nearest Health's character and a HUD bar, both bound to it.
     HealthBar,
+    /// A text label counting a player stat, such as coins collected.
+    Counter,
     Sound,
     /// An audio bus (Phase 52): in the selected SoundGroup (a sub-bus), or
     /// in SoundService.
@@ -192,6 +196,9 @@ pub enum Insertable {
     Health,
     /// A see-through part that damages every Health inside it.
     DamageZone,
+    /// A gold coin players collect by walking into it: a part with a
+    /// `Pickup` and a sparkle (the game jobs walk, 2026-12-30).
+    Coin,
     /// Something the selected character can do (Phase 76).
     Ability,
     /// A change to the selected Model's attribute or Health (Phase 76).
@@ -263,7 +270,7 @@ impl Insertable {
     /// The classes that group other Instances.
     pub const GROUPS: [Insertable; 2] = [Insertable::Model, Insertable::Folder];
     /// UI objects, for the toolbar's UI group and the Explorer's Insert menu.
-    pub const UI: [Insertable; 17] = [
+    pub const UI: [Insertable; 18] = [
         Insertable::ScreenGui,
         Insertable::Frame,
         Insertable::TextLabel,
@@ -281,7 +288,10 @@ impl Insertable {
         Insertable::ItemGrid,
         Insertable::BillboardGui,
         Insertable::HealthBar,
+        Insertable::Counter,
     ];
+    /// Things players collect, and the count of them on the screen.
+    pub const COLLECTING: [Insertable; 2] = [Insertable::Coin, Insertable::Counter];
     /// Sounds, the groups they play through, and zones that change how
     /// they sound.
     pub const AUDIO: [Insertable; 3] = [
@@ -506,6 +516,7 @@ impl Insertable {
             Insertable::ItemGrid => "Item Grid",
             Insertable::BillboardGui => "Billboard",
             Insertable::HealthBar => "Health Bar",
+            Insertable::Counter => "Counter",
             Insertable::Sound => "Sound",
             Insertable::SoundGroup => "Sound Group",
             Insertable::SoundEffect(ClassName::ReverbSoundEffect) => "Reverb",
@@ -584,6 +595,7 @@ impl Insertable {
             Insertable::Checkpoint => "Checkpoint",
             Insertable::Health => "Health",
             Insertable::DamageZone => "Damage Zone",
+            Insertable::Coin => "Coin",
             Insertable::Ability => "Ability",
             Insertable::Effect => "Effect",
             Insertable::Seat => "Seat",
@@ -644,6 +656,7 @@ impl Insertable {
             Insertable::ItemGrid => ClassName::ItemGrid,
             Insertable::BillboardGui => ClassName::BillboardGui,
             Insertable::HealthBar => ClassName::ProgressBar,
+            Insertable::Counter => ClassName::Counter,
             Insertable::Sound => ClassName::Sound,
             Insertable::SoundGroup => ClassName::SoundGroup,
             Insertable::SoundEffect(class) => class,
@@ -706,6 +719,7 @@ impl Insertable {
             Insertable::Checkpoint => ClassName::Checkpoint,
             Insertable::Health => ClassName::Health,
             Insertable::DamageZone => ClassName::DamageZone,
+            Insertable::Coin => ClassName::Part,
             Insertable::Ability => ClassName::Ability,
             Insertable::Effect => ClassName::Effect,
             Insertable::Seat => ClassName::Seat,
@@ -750,6 +764,7 @@ impl Insertable {
                 | Insertable::Dropdown
                 | Insertable::ProgressBar
                 | Insertable::ItemGrid
+                | Insertable::Counter
         )
     }
 }
@@ -1070,6 +1085,56 @@ pub fn tool(world: &mut World, position: Vector3) -> InstanceId {
         .expect("an Attachment has it");
     world.set_parent(grip, Some(handle)).expect("a new part");
     tool
+}
+
+/// Gold, for a coin.
+pub const COIN_COLOR: Color3 = Color3::new(1.0, 0.78, 0.2);
+
+/// The coin Insert > Coin makes, with no parent yet: an anchored gold
+/// disc named Coin standing on its edge, centred on `position`, that
+/// players walk through (CanCollide off), with a `Pickup` adding 1 to
+/// their Coins and a `Sparkle` emitter that only sparkles when it's
+/// collected (Rate 0).
+pub fn coin(world: &mut World, position: Vector3) -> InstanceId {
+    let coin = world.create(ClassName::Part).expect("not a service");
+    world.set_name(coin, "Coin").expect("just made");
+    for (property, value) in [
+        ("Shape", Value::PartType(PartType::Cylinder)),
+        // A cylinder's round faces look along X: a disc on its edge.
+        ("Size", Value::Vector3(Vector3::new(0.4, 2.4, 2.4))),
+        ("Position", Value::Vector3(position)),
+        ("Anchored", Value::Bool(true)),
+        ("CanCollide", Value::Bool(false)),
+        ("Color", Value::Color3(COIN_COLOR)),
+        ("Material", Value::Material(Material::Metal)),
+    ] {
+        world
+            .set_property(coin, property, value)
+            .expect("a Part has it");
+    }
+    let pickup = world.create(ClassName::Pickup).expect("not a service");
+    world.set_parent(pickup, Some(coin)).expect("a new part");
+    let sparkle = world
+        .create(ClassName::ParticleEmitter)
+        .expect("not a service");
+    world.set_name(sparkle, "Sparkle").expect("just made");
+    for (property, value) in [
+        ("ParticleType", Value::ParticleType(ParticleType::Magic)),
+        ("Rate", Value::Number(0.0)),
+        ("Lifetime", Value::Number(0.6)),
+        ("Speed", Value::Number(4.0)),
+        ("SpreadAngle", Value::Number(180.0)),
+        ("Size", Value::Number(0.6)),
+        ("SizeEnd", Value::Number(0.1)),
+        ("Color", Value::Color3(Color3::new(1.0, 0.95, 0.6))),
+        ("ColorEnd", Value::Color3(COIN_COLOR)),
+    ] {
+        world
+            .set_property(sparkle, property, value)
+            .expect("a ParticleEmitter has it");
+    }
+    world.set_parent(sparkle, Some(coin)).expect("a new part");
+    coin
 }
 
 /// The CSS class of the bars [`health_bar`] makes.

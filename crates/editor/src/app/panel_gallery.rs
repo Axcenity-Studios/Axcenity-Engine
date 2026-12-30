@@ -114,6 +114,7 @@ const INSERT_GROUPS: &[(&str, &[Insertable])] = &[
     ("Health", &Insertable::HEALTH),
     ("Interaction", &Insertable::INTERACTION),
     ("Seats", &Insertable::SEATS),
+    ("Collecting", &Insertable::COLLECTING),
     ("Spawning", &Insertable::SPAWNING),
     ("Tools", &Insertable::TOOLS),
     ("Vehicles", &Insertable::VEHICLES),

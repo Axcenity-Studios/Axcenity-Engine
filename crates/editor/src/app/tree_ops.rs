@@ -447,6 +447,10 @@ impl EditorApp {
             self.insert_health_bar(near.or(self.selected));
             return;
         }
+        if what == Insertable::Coin {
+            self.insert_coin(near);
+            return;
+        }
         // The whole car is one undo step.
         if what == Insertable::Vehicle {
             let parent = tree::insert_parent(&self.world, near, what);
@@ -781,7 +785,7 @@ impl EditorApp {
     /// the camera: resting on what the middle of the view looks at, on the
     /// move grid, and lifted out of any solid part already there
     /// (`spawning`). Anything that isn't a part is left where it is.
-    fn put_in_front_of_camera(&mut self, id: InstanceId) {
+    pub(super) fn put_in_front_of_camera(&mut self, id: InstanceId) {
         let Some(instance) = self.world.get(id) else {
             return;
         };

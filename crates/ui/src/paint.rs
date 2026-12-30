@@ -128,7 +128,7 @@ pub(super) fn paint_instance(
 
     if matches!(
         instance.class(),
-        ClassName::TextLabel | ClassName::TextButton | ClassName::TextBox
+        ClassName::TextLabel | ClassName::Counter | ClassName::TextButton | ClassName::TextBox
     ) {
         let typed = shown_text(world, instance).expect("every text element has a Text property");
         let placeholder = typed.is_empty() && instance.class() == ClassName::TextBox;

@@ -1411,8 +1411,12 @@ impl EditorApp {
                             tr_key("Interact"),
                             ribbon_pictures::draw_interact,
                         ),
-                        tr("Insert a Prompt, a Click Detector or a Seat."),
-                        &[&Insertable::INTERACTION, &Insertable::SEATS],
+                        tr("Insert a Prompt, a Click Detector, a Seat, or a Coin to collect."),
+                        &[
+                            &Insertable::INTERACTION,
+                            &Insertable::SEATS,
+                            &Insertable::COLLECTING,
+                        ],
                         playing,
                         &mut clicks.insert,
                     );

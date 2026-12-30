@@ -2404,6 +2404,8 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::PromptStyle => icons::SLIDERS_HORIZONTAL,
         ClassName::ClickDetector => icons::CURSOR_CLICK,
         ClassName::Mechanism => icons::DOOR_OPEN,
+        ClassName::Pickup => icons::COIN,
+        ClassName::Counter => icons::HASH,
         ClassName::Fighter => icons::BOXING_GLOVE,
         ClassName::Tool => icons::SWORD,
         ClassName::Inventory => icons::BACKPACK,
@@ -2599,6 +2601,7 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         ClassName::ScreenGui
         | ClassName::Frame
         | ClassName::TextLabel
+        | ClassName::Counter
         | ClassName::TextButton
         | ClassName::ImageLabel
         | ClassName::TextBox

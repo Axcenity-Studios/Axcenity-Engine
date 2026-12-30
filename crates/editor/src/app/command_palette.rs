@@ -466,6 +466,7 @@ fn ribbon_insertables() -> Vec<(&'static str, Vec<Insertable>)> {
                 &Insertable::SPLINES,
                 &Insertable::INTERACTION,
                 &Insertable::SEATS,
+                &[Insertable::Coin],
                 &Insertable::SPAWNING,
                 &Insertable::CHECKPOINTS,
                 &Insertable::CAMERAS,
@@ -493,6 +494,7 @@ fn ribbon_insertables() -> Vec<(&'static str, Vec<Insertable>)> {
                 Insertable::Dropdown,
                 Insertable::ProgressBar,
                 Insertable::HealthBar,
+                Insertable::Counter,
             ],
         ),
     ]

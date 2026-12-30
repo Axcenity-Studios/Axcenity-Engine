@@ -292,7 +292,8 @@ pub fn share_nav_mesh(runtime: &ScriptRuntime, nav: SharedNavMesh) {
 /// Frame step 4, after `fire_breaks` and before `Heartbeat`, on the device
 /// that runs the server (Phase 43): DamageZones damage the Healths with
 /// parts inside them, Healths regenerate, their events fire, Abilities'
-/// cooldowns and Effects count down (Phase 76), and health bars
+/// cooldowns and Effects count down (Phase 76), Pickups are collected
+/// and Counters settled (`pickups`), and health bars
 /// (ProgressBars bound to a Health) show where they are now.
 pub fn step_health(runtime: &mut ScriptRuntime, world: &mut World, seconds: f64) {
     runtime.fire_changes(world);
@@ -303,6 +304,8 @@ pub fn step_health(runtime: &mut ScriptRuntime, world: &mut World, seconds: f64)
     }
     runtime.fire_changes(world);
     crate::ability_system::step_server(runtime, world, seconds);
+    runtime.fire_changes(world);
+    crate::pickups::step_server(runtime, world, seconds);
     runtime.fire_changes(world);
     health::bind_bars(world);
     runtime.fire_changes(world);

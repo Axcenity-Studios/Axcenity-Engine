@@ -2309,6 +2309,17 @@ pub fn insert_hint(what: Insertable) -> String {
             "Insert a Billboard into the selected part. It floats in the world and is drawn \
              with the screen UI."
         }
+        Insertable::Coin => {
+            "Insert a Coin: a gold coin players collect by walking into it during Play. Each \
+             one adds 1 to the player's Coins, shown on the leaderboard and on a Counter at \
+             the top of the screen (the first coin adds one). With a coin selected, the next \
+             one goes beside it."
+        }
+        Insertable::Counter => {
+            "Insert a Counter: text at the top of the screen counting a player's coins (or \
+             another stat), such as Coins 3 / 10. Choose its goal, all of the coins or a \
+             number, and the message a player sees on reaching it."
+        }
         Insertable::HealthBar => {
             "Insert health bars: one floating over the nearest character with a Health, and \
              one at the top left of the screen. Both follow that Health with no script, styled \

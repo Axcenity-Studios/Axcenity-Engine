@@ -1117,6 +1117,25 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "IsPowered",
         ],
     ),
+    // A Pickup: what collecting it adds, and when it comes back.
+    (
+        tr_key("Collect"),
+        &["Enabled", "Stat", "Amount", "RespawnTime", "IsCollected"],
+    ),
+    // A Counter: what it counts and its goal.
+    (
+        tr_key("Counting"),
+        &[
+            "Label",
+            "Stat",
+            "Goal",
+            "GoalNumber",
+            "AtGoal",
+            "Message",
+            "Total",
+            "ReachedBy",
+        ],
+    ),
 ];
 
 /// True for a property that names a texture file, such as `ColorMap`.
@@ -1233,6 +1252,8 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
             "Wheel" | "Suspension" => instance.class() == ClassName::VehicleWheel,
             "Click" => instance.class() == ClassName::ClickDetector,
             "Mechanism" | "Use" => instance.class() == ClassName::Mechanism,
+            "Collect" => instance.class() == ClassName::Pickup,
+            "Counting" => instance.class() == ClassName::Counter,
             // A lens effect's, an Atmosphere's, a light's and a joint's
             // Color are in their own sections, and a Terrain's two
             // switches are in its Terrain section.
@@ -1768,6 +1789,10 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         (class, "PullUpSpeed") if class.is_character_controller() => off("LedgeGrab"),
         (ClassName::Mechanism, "KeyItem") => off("IsLocked"),
         (ClassName::Mechanism, "IsPowered") => off("NeedsPower"),
+        // A Counter's number only for a number goal, its message only
+        // while it shows one.
+        (ClassName::Counter, "GoalNumber") => item("Goal") == "Number",
+        (ClassName::Counter, "Message") => item("AtGoal") == "ShowMessage",
         (ClassName::AlignPosition, "Position") | (ClassName::AlignOrientation, "Transform") => {
             item("Mode") == "TwoAttachment"
         }
@@ -2043,6 +2068,13 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::Mechanism, "IsLocked") => tr_key("Locked"),
         (ClassName::Mechanism, "IsPowered") => tr_key("Powered"),
         (ClassName::Mechanism, "AutoCloseDelay") => tr_key("Auto Close"),
+        // A coin's and a Counter's settings in plain words.
+        (ClassName::Pickup, "RespawnTime") => tr_key("Comes Back After"),
+        (ClassName::Pickup, "IsCollected") => tr_key("Collected"),
+        (ClassName::Counter, "Stat") => tr_key("Counts"),
+        (ClassName::Counter, "GoalNumber") => tr_key("Number"),
+        (ClassName::Counter, "AtGoal") => tr_key("At the Goal"),
+        (ClassName::Counter, "ReachedBy") => tr_key("Reached By"),
         // A UI element's colors and transparencies in Look and Text.
         (class, name) if crate::style_panel::is_styled(class) && ui_label(name).is_some() => {
             ui_label(name)?

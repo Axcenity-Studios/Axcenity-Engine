@@ -9389,6 +9389,71 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Read-only: how far open it is now, from 0 (closed) to 1 (OpenAmount). The server moves it over OpenTime. Its parts are placed at this much open: 0, closed, unless the editor left it open.",
     ),
     (
+        ClassName::Pickup,
+        "Enabled",
+        "Off: walking into its part does nothing.",
+    ),
+    (
+        ClassName::Pickup,
+        "Stat",
+        "The player stat it adds to: a number of that name in the player's leaderstats folder (made when it's missing, so the leaderboard shows it too), such as \"Coins\". Read it with `player.leaderstats.Coins.Value`.",
+    ),
+    (
+        ClassName::Pickup,
+        "Amount",
+        "How much it adds to the stat of the player who collects it.",
+    ),
+    (
+        ClassName::Pickup,
+        "RespawnTime",
+        "Seconds after it's collected before it comes back. 0: it stays collected until the game starts over.",
+    ),
+    (
+        ClassName::Pickup,
+        "IsCollected",
+        "Read-only: true while it's collected (its part is hidden), until it comes back.",
+    ),
+    (
+        ClassName::Counter,
+        "Stat",
+        "The player stat it counts: the Stat of the Pickups it counts, such as \"Coins\".",
+    ),
+    (
+        ClassName::Counter,
+        "Label",
+        "The word shown before the count, as in \"Coins 3 / 10\".",
+    ),
+    (
+        ClassName::Counter,
+        "Goal",
+        "What it counts to: AllOfThem, every Pickup of its Stat in the world (they must all be gone at once, so Pickups that come back need a number), or Number, GoalNumber.",
+    ),
+    (
+        ClassName::Counter,
+        "GoalNumber",
+        "The goal while Goal is Number: the first player whose stat gets there reaches it.",
+    ),
+    (
+        ClassName::Counter,
+        "AtGoal",
+        "What it does when a player reaches the goal: Nothing, or ShowMessage, which shows Message to that player and \"<name> reached the goal\" to everyone else.",
+    ),
+    (
+        ClassName::Counter,
+        "Message",
+        "What the player who reached the goal sees, while AtGoal is ShowMessage.",
+    ),
+    (
+        ClassName::Counter,
+        "Total",
+        "Read-only: the goal now, worked out by the server (the number of Pickups of its Stat with AllOfThem); 0 for none.",
+    ),
+    (
+        ClassName::Counter,
+        "ReachedBy",
+        "Read-only: the Player who reached the goal first, or nil until someone has. With AllOfThem, whoever collected the most once they're all gone.",
+    ),
+    (
         ClassName::Tool,
         "Handle",
         "The part held in the hand and touched to pick the Tool up. nil uses its child part named \"Handle\".",
@@ -11959,6 +12024,16 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
         "Fires on the server with the Player and why (\"Locked\" or \"NoPower\") when a player tries to open or close it and can't, such as to play a rattle.",
     ),
     (
+        ClassName::Pickup,
+        "Collected",
+        "Fires on the server with the Player who collected it, after their stat went up, such as to play a sound or open a door.",
+    ),
+    (
+        ClassName::Counter,
+        "GoalReached",
+        "Fires once on the server with the Player who reached the goal first.",
+    ),
+    (
         ClassName::PlanOpening,
         "Opened",
         "Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.",
@@ -12462,6 +12537,12 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Mechanism => {
             "Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. It turns around (Motion Hinge) or slides along (Slide) its Pivot Attachment's X axis by OpenAmount while IsOpen, over OpenTime seconds, from where its parts were placed (closed, unless the editor left it open). IsLocked keeps it as it is (a player holding its KeyItem unlocks it), and one that NeedsPower only moves while IsPowered. With Interactive, players open and close it with its Prompt. The server moves the parts, so every player sees the same; scripts call Open, Close, Toggle, Lock and Unlock and hear Opened, Closed, StateChanged and Denied. Its parts should be Anchored."
+        }
+        ClassName::Pickup => {
+            "Inside a part: makes it something players collect by walking into it, such as a coin. The server decides who gets it, so two players can't take one: the first player whose character touches the part gets Amount added to their Stat (a number in their leaderstats, which the leaderboard shows), the part hides, its ParticleEmitters give off a sparkle and Collected fires. With a RespawnTime it comes back after that many seconds. A Counter on a Screen shows the count."
+        }
+        ClassName::Counter => {
+            "A text label that counts a player stat, such as the Coins Pickups add to, as \"Coins 3 / 10\". The server works out its Total (every Pickup of its Stat, or GoalNumber) and who reaches it first (ReachedBy, firing GoalReached); each player's device shows their own count, then Message to the player who reached the goal and who did to everyone else. It's styled like a TextLabel."
         }
         ClassName::ClickDetector => {
             "Makes the part it's in clickable. Pointing at the part from within MaxActivationDistance fires MouseHoverEnter and shows CursorIcon; a left click fires MouseClick and a right click RightMouseClick. Clicks the game UI takes don't count."

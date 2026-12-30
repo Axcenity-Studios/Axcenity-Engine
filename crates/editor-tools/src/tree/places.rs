@@ -93,6 +93,7 @@ const WORLD: &[Insertable] = &[
     Insertable::EnemyFighter,
     Insertable::SpawnLocation,
     Insertable::DamageZone,
+    Insertable::Coin,
     Insertable::Seat,
     Insertable::Tool,
     Insertable::Vehicle,
@@ -216,6 +217,7 @@ const UI: &[Insertable] = &[
     Insertable::Dropdown,
     Insertable::ProgressBar,
     Insertable::ItemGrid,
+    Insertable::Counter,
     Insertable::Animation,
 ];
 

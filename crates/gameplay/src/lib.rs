@@ -55,6 +55,7 @@ mod item_service;
 pub mod items;
 pub mod mechanism;
 mod path_service;
+pub mod pickups;
 pub mod quest;
 mod starting_items;
 pub mod stats;
@@ -93,6 +94,8 @@ mod door_approach_tests;
 mod mechanism_tests;
 #[cfg(test)]
 mod path_tests;
+#[cfg(test)]
+mod pickup_tests;
 #[cfg(test)]
 mod railing_walk_tests;
 #[cfg(test)]
@@ -141,6 +144,7 @@ pub fn install(runtime: &mut ScriptRuntime) {
     runtime.add_system(ItemService::default());
     runtime.add_system(FirearmService::default());
     runtime.add_system(DoorSystem::default());
+    runtime.add_system(pickups::PickupSystem::default());
     runtime.add_system(MechanismSystem::default());
     runtime.add_system(CombatSystem::default());
 }

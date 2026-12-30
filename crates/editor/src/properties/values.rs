@@ -1548,6 +1548,9 @@ fn item_words(item: &'static str) -> &'static str {
     match item {
         "WhenUsed" => tr(tr_key("When you press E")),
         "WhenNear" => tr(tr_key("When you walk up")),
+        "AllOfThem" => tr(tr_key("All of them")),
+        "Number" => tr(tr_key("A number")),
+        "ShowMessage" => tr(tr_key("Show a message")),
         other => other,
     }
 }

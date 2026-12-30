@@ -299,6 +299,9 @@ pub fn show(
             {
                 edit = Some(Edit::BuildRagdoll);
             }
+            if !playing {
+                collect_rows(ui, world, id, &mut edit);
+            }
             if !playing && instance.class() == ClassName::Mechanism {
                 mechanism::rows(ui, instance, &mut edit);
             } else if !playing {
@@ -2055,3 +2058,41 @@ fn value_control(
 
 #[cfg(test)]
 mod tests;
+
+/// A coin (a part with a Pickup) says what it is, with a button to its
+/// settings; a Counter whose goal can never be reached says why
+/// (`pickups::needs_a_number`: every coin at once, while coins come back).
+fn collect_rows(ui: &mut egui::Ui, world: &World, id: InstanceId, edit: &mut Option<Edit>) {
+    let Some(instance) = world.get(id) else {
+        return;
+    };
+    if instance.class().is_base_part()
+        && let Some(&pickup) = instance
+            .children()
+            .iter()
+            .find(|&&c| world.get(c).map(|c| c.class()) == Some(ClassName::Pickup))
+    {
+        ui.label(tr("Players collect this by walking into it during Play."));
+        if ui
+            .button(theme::with_icon(icons::COIN, tr("Coin settings")))
+            .tip(tr(
+                "Select its Pickup: what collecting it adds, and when it comes back.",
+            ))
+            .clicked()
+        {
+            *edit = Some(Edit::Select(pickup));
+        }
+    }
+    if instance.class() == ClassName::Counter
+        && axcenity_gameplay::pickups::needs_a_number(world, id)
+    {
+        let palette = theme::palette(ui.ctx());
+        ui.label(
+            egui::RichText::new(tr(
+                "Some coins come back after they're collected, so they're never all gone at \
+                 once: set Goal to A number.",
+            ))
+            .color(palette.warning),
+        );
+    }
+}

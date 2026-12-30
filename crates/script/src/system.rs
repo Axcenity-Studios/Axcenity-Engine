@@ -370,6 +370,17 @@ pub fn now(lua: &Lua) -> f64 {
     crate::scheduler::now(lua)
 }
 
+/// Asks the host to give off `count` particles from the ParticleEmitter
+/// `emitter` now, as `emitter:Emit(count)` does on this side (on the
+/// server, the network sends it to players' devices too).
+pub fn emit_particles(lua: &Lua, emitter: InstanceId, count: u32) {
+    if let Some(mut emits) = lua.app_data_mut::<crate::ParticleEmits>() {
+        emits
+            .0
+            .push((emitter, count.min(crate::instance::MAX_EMIT)));
+    }
+}
+
 /// How close to due a time counts as due: frame times summed as floats
 /// fall slightly short, and this keeps that from delaying anything a frame.
 pub const TOLERANCE_SECONDS: f64 = crate::scheduler::TOLERANCE_SECONDS;
