@@ -306,7 +306,7 @@ impl EditorApp {
         // A ferry goes into a free slip's berth or onto the water the
         // camera looks at, never around the camera.
         if what == Insertable::Ferry {
-            self.insert_ferry();
+            self.insert_ferry(near);
             return;
         }
         if matches!(

@@ -240,8 +240,9 @@ impl EditorApp {
         Some((on, Vec3::new(0.0, yaw, 0.0)))
     }
 
-    /// Inserts a Ferry at [`Self::ferry_insert_spot`], or says why not.
-    pub(in crate::app) fn insert_ferry(&mut self) {
+    /// Inserts a Ferry at [`Self::ferry_insert_spot`] (into `near`'s
+    /// place in the tree, as any insert), or says why not.
+    pub(in crate::app) fn insert_ferry(&mut self, near: Option<InstanceId>) {
         let Some((at, turn)) = self.ferry_insert_spot() else {
             let words = tr(
                 "There's no ferry slip and no water where the camera looks, so no ferry was put in. Look at water, or put a slip on a quay first.",
@@ -253,7 +254,7 @@ impl EditorApp {
         let vector = |v: Vec3| Value::Vector3(axcenity_core::Vector3::new(v.x, v.y, v.z));
         self.insert_named(
             Insertable::Ferry,
-            None,
+            near,
             ClassName::Ferry.as_str(),
             vec![("Position", vector(at)), ("Orientation", vector(turn))],
         );
