@@ -390,12 +390,13 @@ impl ViewportBar {
                 String::new()
             } else {
                 format!(
-                    "; software scene {} items ({} terrain, {} triangles; {} scattered, {} triangles), {} meshes, {} triangles, {} waiting",
+                    "; software scene {} items ({} terrain, {} triangles; {} scattered, {} triangles; {} plants left out), {} meshes, {} triangles, {} waiting",
                     gi.items,
                     gi.terrain_items,
                     gi.terrain_triangles,
                     gi.scattered_items,
                     gi.scattered_triangles,
+                    gi.small_plants,
                     gi.meshes,
                     gi.triangles,
                     gi.meshes_waiting,
@@ -442,6 +443,18 @@ pub(crate) fn below_bar(rect: egui::Rect, shown: bool) -> egui::Rect {
 }
 
 impl EditorApp {
+    /// How tall the strip above the game's picture is in Play, where the
+    /// bar goes so it doesn't cover the game's own buttons, for a Scene
+    /// view `width` points wide; 0 while editing, in the game's own window
+    /// or with the bar hidden.
+    pub(super) fn play_bar_strip(&self, width: f32) -> f32 {
+        if self.playing() && !self.drawing_game_window {
+            top_inset(self.viewport_bar, width)
+        } else {
+            0.0
+        }
+    }
+
     /// Draws the bar over the viewport at `rect`, with the frame timings and
     /// draw calls of the frame just drawn.
     pub(super) fn viewport_bar(

@@ -278,7 +278,19 @@ pub struct GridPlane {
     pub strength: f32,
     /// A place whose color the lines near it take on.
     pub tint: Option<GridTint>,
+    /// Places left without lines, each its smallest X and Z then its
+    /// largest: ground something else draws, such as a Terrain, which a
+    /// flat grid would float over or poke through. One with no area leaves
+    /// nothing out.
+    pub cuts: [[f32; 4]; GRID_CUTS],
+    /// Whether the lines are also drawn on the terrain in view, on its own
+    /// surface (each chunk's triangles, so they follow its height) and
+    /// hidden by whatever lies on it.
+    pub on_terrain: bool,
 }
+
+/// How many places a [`GridPlane`] can leave out.
+pub const GRID_CUTS: usize = 4;
 
 /// A place on a [`GridPlane`] whose color nearby lines take on: a selected
 /// or glowing part standing on it.
@@ -3346,6 +3358,9 @@ pub struct Aging {
     pub seed: f32,
     /// Bare grey wood under the paint, not pale plaster.
     pub wood_under: bool,
+    /// Painted sheet steel under the paint: no flakes, rust kept to its
+    /// edges and foot (with `rust`'s share), even where it isn't metallic.
+    pub steel_under: bool,
     /// The way that wood's grain runs (world, either way along it), as
     /// long as half its piece is along it: paint on wood cracks along and
     /// across the grain into small flakes, each board losing its own share

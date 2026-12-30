@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "A dragged piece stops flush at its neighbour instead of being nudged into it"
+details = "Dragging furniture across a floor with the move grid on could push it a few centimetres into the piece beside it, such as a nightstand into a bed. It now sits flush against that piece instead, the same way it does against a wall. A piece let go on top of another still stands on it, and rugs don't stop it."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

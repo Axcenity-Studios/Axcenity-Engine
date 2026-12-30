@@ -111,6 +111,11 @@ pub struct Leg {
     /// a dead end, or where the roads give no way round): it's out of
     /// sight there.
     pub turns: Vec<f64>,
+    /// From and to (flat units along `line`) where a train crosses over to
+    /// the other track after turning back at the leg's first stop. The
+    /// Transit panel draws it as a turn-back, so the route line jumping
+    /// tracks between stations doesn't read as a mistake (2026-12-30).
+    pub crossovers: Vec<(f64, f64)>,
 }
 
 /// The way a train runs a whole line: its legs one after another, then
@@ -437,6 +442,7 @@ fn leg(
     let mut at_stops: Vec<(usize, usize, bool, bool)> = Vec::new();
     let mut gone = 0.0;
     let mut track = 0.0;
+    let mut crosses = false;
     for (r, spans) in runs.iter().enumerate() {
         for (k, span) in spans.iter().enumerate() {
             let piece = &pieces[span.railway];
@@ -452,6 +458,9 @@ fn leg(
             } else {
                 track
             };
+            if first {
+                crosses = (from_track - track).abs() > 1e-6;
+            }
             let mut previous: Option<DVec3> = None;
             for (at, right) in stretch(piece, span.from, span.to) {
                 if let Some(p) = previous {
@@ -484,12 +493,19 @@ fn leg(
         })
         .collect();
     let forward = runs.last().is_none_or(|spans| arrives_forward(spans));
+    let length = alongs.last().copied().unwrap_or(0.0);
+    let crossovers = if crosses {
+        vec![(clear.min(length), (clear + crossover).min(length))]
+    } else {
+        Vec::new()
+    };
     Ok((
         Leg {
             line,
             alongs,
             stops,
             turns: Vec::new(),
+            crossovers,
         },
         forward,
         track,

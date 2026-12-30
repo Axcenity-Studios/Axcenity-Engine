@@ -12,21 +12,25 @@
 //! into the other over the near field's edge (lighting.wgsl's
 //! `weather_far_sample`). Its cells are found a block at a time (each
 //! block's rays in one query, so physics looks only at what's near them),
-//! the blocks nearest the camera first, and kept while the camera moves;
-//! once all are known, one block an update is looked at again.
+//! the blocks nearest the camera first, and kept while the camera moves.
+//! A block an edit touched (a part added, moved, changed or taken away) is
+//! cast again within an update or two ([`FarGrid::refresh`]); with none
+//! waiting, one block in [`REFRESH_EVERY`] updates is looked at again, for
+//! what changed without an edit.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use axcenity_core::{InstanceId, World};
 use axcenity_render::WeatherFar;
 use axcenity_render::glam::Vec3;
 
 use super::roof_drift::{SKY_CODES, side_code, sky_code};
 use super::{
-    FIELD_CELLS_REACH, OPEN_SKY_Y, SHELTER_LOW, SKY_STEP, SurfaceMaskKind, Surfaces, cast_columns,
-    field_cells, field_cells_within, prints, roof_cells,
+    Edits, FIELD_CELLS_REACH, OPEN_SKY_Y, SHELTER_LOW, SKY_STEP, SurfaceMaskKind, Surfaces,
+    cast_columns, field_cells, field_cells_within, prints, roof_cells,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Cells along each side of the far field, and units a cell.
 pub(super) const FAR_SIZE: usize = 192;
@@ -39,6 +43,15 @@ const SNAP: i32 = BLOCK as i32 * FAR_CELL as i32;
 /// Blocks cast an update while some aren't known yet, and once they all are.
 const BLOCKS_FILLING: usize = 8;
 const BLOCKS_REFRESHED: usize = 1;
+/// With every block known and none an edit touched waiting, a block is
+/// looked at again on one update in this many (a whole sweep of the 576
+/// in about 77 seconds at 60 updates a second). Until 2026-12-30 it was
+/// every update: with leaves falling in a 512-unit forest the weather's
+/// update at rest took 4.2 ms a frame, 2.8 with this (release, cloud), as
+/// that block's 64 rays went through the crowns. What an edit touches is cast
+/// again within an update or two ([`FarGrid::refresh`]), so the sweep only
+/// catches what changed without one.
+pub(super) const REFRESH_EVERY: u32 = 8;
 /// Blocks cast an update when no more are unknown than a move brings in
 /// (a strip along one side or two): they're at the field's far edge, in
 /// its fade, so they come in over a few updates rather than all in the
@@ -79,6 +92,15 @@ pub(super) struct FarGrid {
     trunk: Vec<bool>,
     /// Whether each block has been cast at its current place.
     sampled: Vec<bool>,
+    /// Known blocks an edit touched since they were cast, cast again
+    /// before any other is looked at again ([`refresh`](Self::refresh)).
+    stale: Vec<bool>,
+    /// The part each cell's roof is (when the host says), to find where a
+    /// part that moved or went stood.
+    roof_part: Vec<Option<InstanceId>>,
+    /// Updates since a known block was last looked at again
+    /// ([`REFRESH_EVERY`]).
+    refresh_turn: u32,
     /// The next block looked at again once all are known.
     cursor: usize,
     /// Whether anything changed since the cells were last packed.
@@ -130,6 +152,9 @@ impl FarGrid {
             canopy: vec![0.0; count],
             trunk: vec![false; count],
             sampled: vec![false; BLOCKS * BLOCKS],
+            stale: vec![false; BLOCKS * BLOCKS],
+            roof_part: vec![None; count],
+            refresh_turn: 0,
             cursor: 0,
             changed: true,
             dirty: Vec::new(),
@@ -238,12 +263,20 @@ impl FarGrid {
         let mut trunk = vec![false; FAR_SIZE * FAR_SIZE];
         shifted(FAR_SIZE, shift, |new, old| trunk[new] = self.trunk[old]);
         self.trunk = trunk;
+        let mut roof_part = vec![None; FAR_SIZE * FAR_SIZE];
+        shifted(FAR_SIZE, shift, |new, old| {
+            roof_part[new] = self.roof_part[old]
+        });
+        self.roof_part = roof_part;
         let block_shift = [shift[0] / BLOCK as i32, shift[1] / BLOCK as i32];
         let mut sampled = vec![false; BLOCKS * BLOCKS];
+        let mut stale = vec![false; BLOCKS * BLOCKS];
         shifted(BLOCKS, block_shift, |new, old| {
-            sampled[new] = self.sampled[old]
+            sampled[new] = self.sampled[old];
+            stale[new] = self.stale[old];
         });
         self.sampled = sampled;
+        self.stale = stale;
         self.origin = origin;
         self.changed = true;
         // The packed cells move with the rest; what came in, and the cells
@@ -276,8 +309,59 @@ impl FarGrid {
         }
     }
 
-    /// Casts the next blocks: the unknown ones nearest `camera` first, or,
-    /// with all known, the next one in turn. While the weather is still
+    /// Marks the known blocks `edits` touched to be cast again: those the
+    /// changed parts stand over now (and the cells round them), and those
+    /// whose roofs were parts that changed or left the Workspace.
+    pub(super) fn refresh(&mut self, world: &World, edits: &Edits) {
+        let side = BLOCKS as i32;
+        let block_units = SNAP as f32;
+        for &[x0, z0, x1, z1] in &edits.boxes {
+            // A cell round it too, as the near field marks.
+            let block = |v: f32, origin: i32| ((v - origin as f32) / block_units).floor() as i32;
+            let from = (
+                block(x0 - FAR_CELL, self.origin[0]),
+                block(z0 - FAR_CELL, self.origin[1]),
+            );
+            let to = (
+                block(x1 + FAR_CELL, self.origin[0]),
+                block(z1 + FAR_CELL, self.origin[1]),
+            );
+            if to.0 < 0 || to.1 < 0 || from.0 >= side || from.1 >= side {
+                continue;
+            }
+            for bz in from.1.max(0)..=to.1.min(side - 1) {
+                for bx in from.0.max(0)..=to.0.min(side - 1) {
+                    self.stale[(bz * side + bx) as usize] = true;
+                }
+            }
+        }
+        if !edits.removed && edits.parts.is_empty() {
+            return;
+        }
+        let changed: HashSet<InstanceId> = edits.parts.iter().copied().collect();
+        let workspace = world.workspace();
+        let mut left: HashMap<InstanceId, bool> = HashMap::new();
+        for cell in 0..self.roof_part.len() {
+            let Some(part) = self.roof_part[cell] else {
+                continue;
+            };
+            // Where a part that changed or left stood before.
+            let gone = changed.contains(&part)
+                || (edits.removed
+                    && *left
+                        .entry(part)
+                        .or_insert_with(|| !world.is_descendant_of(part, workspace)));
+            if gone {
+                self.roof_part[cell] = None;
+                let (x, z) = (cell % FAR_SIZE, cell / FAR_SIZE);
+                self.stale[(z / BLOCK) * BLOCKS + x / BLOCK] = true;
+            }
+        }
+    }
+
+    /// Casts the next blocks: the unknown ones nearest `camera` first, then
+    /// those an edit touched, or, with none of either, the next one in turn
+    /// once in [`REFRESH_EVERY`] updates. While the weather is still
     /// `easing_in` the unknown ones come [`BLOCKS_CATCHING_UP`] at a time.
     pub(super) fn update(
         &mut self,
@@ -287,6 +371,12 @@ impl FarGrid {
         easing_in: bool,
     ) {
         let unknown = self.unknown_blocks();
+        if unknown == 0 && !self.stale.contains(&true) {
+            self.refresh_turn = (self.refresh_turn + 1) % REFRESH_EVERY;
+            if self.refresh_turn != 0 {
+                return;
+            }
+        }
         let most = if easing_in || (unknown > 0 && unknown <= 2 * BLOCKS) {
             BLOCKS_CATCHING_UP
         } else {
@@ -295,7 +385,9 @@ impl FarGrid {
         self.update_blocks(surfaces, camera, passers, most);
     }
 
-    /// [`update`](Self::update) casting at most `most` unknown blocks.
+    /// [`update`](Self::update) casting at most `most` unknown blocks, or
+    /// at most `most` and [`BLOCKS_CATCHING_UP`] an edit touched, or else
+    /// the next one in turn.
     pub(super) fn update_blocks(
         &mut self,
         surfaces: &mut Surfaces,
@@ -311,27 +403,39 @@ impl FarGrid {
                 self.origin[1] as f32 + (bz as f32 + 0.5) * block_units,
             )
         };
-        let mut unknown: Vec<(f32, usize)> = (0..BLOCKS * BLOCKS)
+        let unknown: Vec<(f32, usize)> = (0..BLOCKS * BLOCKS)
             .filter(|&block| !self.sampled[block])
             .map(|block| {
                 let (x, z) = middle(block);
                 ((x - camera.x).powi(2) + (z - camera.z).powi(2), block)
             })
             .collect();
-        let blocks: Vec<usize> = if unknown.is_empty() {
+        let stale: Vec<(f32, usize)> = (0..BLOCKS * BLOCKS)
+            .filter(|&block| unknown.is_empty() && self.stale[block])
+            .map(|block| {
+                let (x, z) = middle(block);
+                ((x - camera.x).powi(2) + (z - camera.z).powi(2), block)
+            })
+            .collect();
+        let nearest = |mut blocks: Vec<(f32, usize)>, most: usize| -> Vec<usize> {
+            blocks.sort_by(|a, b| a.0.total_cmp(&b.0));
+            blocks
+                .into_iter()
+                .take(most)
+                .map(|(_, block)| block)
+                .collect()
+        };
+        let blocks: Vec<usize> = if !unknown.is_empty() {
+            nearest(unknown, most)
+        } else if !stale.is_empty() {
+            nearest(stale, most.min(BLOCKS_CATCHING_UP))
+        } else {
             (0..BLOCKS_REFRESHED)
                 .map(|_| {
                     let block = self.cursor % (BLOCKS * BLOCKS);
                     self.cursor = (self.cursor + 1) % (BLOCKS * BLOCKS);
                     block
                 })
-                .collect()
-        } else {
-            unknown.sort_by(|a, b| a.0.total_cmp(&b.0));
-            unknown
-                .into_iter()
-                .take(most)
-                .map(|(_, block)| block)
                 .collect()
         };
         let heights = (camera.y + RAY_HEIGHT, camera.y - RAY_DEPTH);
@@ -368,6 +472,7 @@ impl FarGrid {
                 self.roof_y[cell] = column.roof;
                 self.canopy[cell] = column.canopy;
                 self.trunk[cell] = column.trunk;
+                self.roof_part[cell] = column.part;
             }
             if block_changed {
                 // Packed again as far out as its cells reach.
@@ -381,6 +486,7 @@ impl FarGrid {
                 ]);
             }
             self.sampled[block] = true;
+            self.stale[block] = false;
         }
     }
 
@@ -469,6 +575,14 @@ impl FarGrid {
     }
 
     /// Whether every block is known.
+    /// The roof's Y over world X and Z `at`, as last cast.
+    #[cfg(test)]
+    pub(super) fn roof_at(&self, at: (f32, f32)) -> f32 {
+        let x = ((at.0 - self.origin[0] as f32) / FAR_CELL).floor() as usize;
+        let z = ((at.1 - self.origin[1] as f32) / FAR_CELL).floor() as usize;
+        self.roof_y[z * FAR_SIZE + x]
+    }
+
     #[cfg(test)]
     pub(super) fn is_filled(&self) -> bool {
         self.sampled.iter().all(|&done| done)

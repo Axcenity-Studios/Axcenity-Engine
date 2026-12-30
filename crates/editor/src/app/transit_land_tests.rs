@@ -1,12 +1,16 @@
-//! Step 1 of the Transit panel says when two stations won't fit the land,
-//! and its buttons fix that: shorter trains (with the line's stations
-//! shortened in the same undo step) or a bigger baseplate.
+//! Fitting a line to its land: shorter trains (with the line's stations
+//! shortened in the same undo step), a bigger baseplate, no room for the
+//! next station, and longer trains back once the track is longer.
 
 use axcenity_core::{ClassName, InstanceId, Value, Vector3};
 use axcenity_procedural::rail::station::{STATION_LENGTH, platform_for, two_stations_need};
 use axcenity_procedural::transit::Mode;
 
-use super::transit_land::{SHORT_SPEED, SHORT_TRAIN, biggest_land};
+use super::transit_land::biggest_land;
+
+/// Cars in a short train, and its speed (km/h): light rail's.
+const SHORT_TRAIN: usize = 2;
+const SHORT_SPEED: f64 = 40.0;
 use super::*;
 
 /// The roads sample's ground: an anchored 320-unit (112 m) baseplate.
@@ -73,7 +77,7 @@ fn shorter_trains_shorten_the_lines_stations_in_one_undo_step() {
         .unwrap();
     assert_eq!(number(&app, station, "PlatformLength"), STATION_LENGTH);
 
-    app.use_short_trains();
+    app.use_trains(SHORT_TRAIN, Some(SHORT_SPEED));
     assert_eq!(number(&app, line, "Cars"), SHORT_TRAIN as f64);
     assert_eq!(number(&app, line, "Speed"), SHORT_SPEED);
     assert_eq!(number(&app, station, "PlatformLength"), platform_for(2));
@@ -108,7 +112,7 @@ fn a_station_another_lines_longer_trains_call_at_keeps_its_platforms() {
     assert_ne!(line, long_line);
     stop_at(&mut app, line);
 
-    app.use_short_trains();
+    app.use_trains(SHORT_TRAIN, Some(SHORT_SPEED));
     assert_eq!(number(&app, line, "Cars"), SHORT_TRAIN as f64);
     assert_eq!(number(&app, station, "PlatformLength"), STATION_LENGTH);
 }

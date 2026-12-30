@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "No skin through a slit in the sweater"
+details = "The fisherman sweater showed a small diamond of skin on its chest on every body: a seam down its middle had never been joined. It is closed, with a small one in the polo and three in the overalls, and the fit test now counts any skin seen through a small hole in a garment."
+features = []
+fixes = []
+introduces_issues = []
+prs = [2168]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -24,13 +24,13 @@ use super::lounge::TWEEN;
 /// The wheelhouse: its base's half length and half width and height,
 /// its own half length and width over it, the height of its wall under
 /// the windows, the windows' height and how far they lean out.
-const BASE: (f64, f64, f64) = (2.0, 3.2, 0.9);
-const CAB: (f64, f64) = (2.6, 4.4);
-const CAB_WALL: f64 = 0.9;
-const CAB_GLASS: f64 = 1.4;
-const LEAN: f64 = 0.35;
+pub(super) const BASE: (f64, f64, f64) = (2.0, 3.2, 0.9);
+pub(super) const CAB: (f64, f64) = (2.6, 4.4);
+pub(super) const CAB_WALL: f64 = 0.9;
+pub(super) const CAB_GLASS: f64 = 1.4;
+pub(super) const LEAN: f64 = 0.35;
 /// The mast's height over the wheelhouse roof.
-const MAST_TALL: f64 = 7.0;
+pub(super) const MAST_TALL: f64 = 7.0;
 /// A railing's height, and how far apart its posts are at most.
 pub(super) const RAIL_HIGH: f64 = 1.1;
 const POST_GAP: f64 = 1.5;
@@ -88,6 +88,32 @@ fn rail(made: &mut Upper, a: DVec3, b: DVec3) {
     made.rails.push((a, b));
 }
 
+/// How high the passenger deck's levels are over the keel, metres.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Levels {
+    /// The bridge deck the lounge stands on.
+    pub floor: f64,
+    /// The top of the lounge's roof.
+    pub lounge_top: f64,
+    /// The wheelhouse's wall under its windows.
+    pub cab: f64,
+    /// The top of the wheelhouse's roof, where the mast stands.
+    pub roof_top: f64,
+}
+
+/// The levels of a passenger deck over a car deck `deck` over the keel.
+pub(super) fn levels(deck: f64) -> Levels {
+    let floor = deck + CASING_TOP;
+    let lounge_top = floor + TWEEN + 0.22;
+    let cab = lounge_top + BASE.2;
+    Levels {
+        floor,
+        lounge_top,
+        cab,
+        roof_top: cab + CAB_WALL + CAB_GLASS + 0.25,
+    }
+}
+
 /// The passenger deck over a car deck `deck` over the keel.
 pub(super) fn upper(deck: f64) -> Upper {
     let mut made = Upper::default();
@@ -138,15 +164,17 @@ pub(super) fn upper(deck: f64) -> Upper {
         let j = (k + 1) % 4;
         let corners = [low[k], low[j], high[j], high[k]].map(|p| p / 0.35);
         super::casings::face_out(&mut made.glass, &corners, centre);
-        // Its posts: one at each corner and a few between.
+        // Its frames, dark as the wheelhouse: a heavy post at each corner
+        // and lighter ones between, a rail along the top and the bottom.
         for t in [0.0, 0.25, 0.5, 0.75] {
             tube(
-                &mut made.frames,
+                &mut made.dark,
                 &[low[k].lerp(low[j], t), high[k].lerp(high[j], t)],
-                0.05,
+                if t == 0.0 { 0.1 } else { 0.065 },
             );
         }
-        tube(&mut made.frames, &[high[k], high[j]], 0.06);
+        tube(&mut made.dark, &[high[k], high[j]], 0.08);
+        tube(&mut made.dark, &[low[k], low[j]], 0.06);
     }
     // Under the leaning glass, a sill closing it to the wall below.
     block(
@@ -209,12 +237,6 @@ pub(super) fn upper(deck: f64) -> Upper {
         &mut made.mast,
         &[DVec3::new(0.0, yard, -1.8), DVec3::new(0.0, yard, 1.8)],
         0.07,
-    );
-    let radar = foot + MAST_TALL * 0.5;
-    tube(
-        &mut made.mast,
-        &[DVec3::new(-0.9, radar, 0.0), DVec3::new(0.9, radar, 0.0)],
-        0.05,
     );
     made
 }

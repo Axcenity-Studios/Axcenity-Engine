@@ -179,13 +179,14 @@ pub(crate) fn moves(opening: &crate::floor_plan::Opening) -> bool {
 
 /// Adds the prompt players open the door or window with to its first part
 /// named Frame (its left jamb), when it's an
-/// interactive one that moves.
+/// interactive one that moves and players open it with the prompt (one
+/// that opens as they walk up has none: `gameplay::doors`).
 pub(crate) fn add_prompt(
     world: &mut World,
     opening: &crate::floor_plan::Opening,
     parts: &[InstanceId],
 ) -> Option<InstanceId> {
-    if !opening.interactive || !moves(opening) {
+    if !opening.interactive || opening.opens_near || !moves(opening) {
         return None;
     }
     let jamb = parts

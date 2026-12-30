@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Boardwalks stand on timber piles over a marsh or a hollow"
+details = "A boardwalk raised on Bridge points now stands on a timber trestle: pairs of round timber piles about 2.4 m apart, a cap beam across each, a rim board along each side, and X bracing where the piles stand tall. It does this from about 20 cm over the ground, and the ground under it is left as it was instead of being filled up to the boards. A new bridge type, Timber piles, builds the same trestle under any road, and a boardwalk's Girder bridges are built this way."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

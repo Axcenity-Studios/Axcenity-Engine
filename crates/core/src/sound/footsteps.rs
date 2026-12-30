@@ -218,7 +218,7 @@ const KEYWORDS: &[(&[&str], Surface)] = &[
     ),
     (
         &[
-            "mud", "dirt", "soil", "ground", "earth", "clay", "forest", "trail",
+            "mud", "dirt", "soil", "ground", "earth", "clay", "forest", "trail", "mulch",
         ],
         Surface::Dirt,
     ),

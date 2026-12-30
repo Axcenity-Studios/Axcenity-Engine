@@ -1556,6 +1556,11 @@ impl WeatherState {
             } else {
                 self.shelter = None;
             }
+            if !edits.is_empty()
+                && let Some(far) = &mut self.far_grid
+            {
+                far.refresh(world, &edits);
+            }
             if weathering || roofs_only {
                 let far_origin = far::far_origin(camera);
                 let far = self
@@ -3684,6 +3689,76 @@ mod tests {
         state.note_camera(view(Vec3::new(0.0, 5.0, 0.0)));
         let settled = known_after(&mut state, &world, &mut random, &mut ground);
         assert_eq!(settled, 20 * 8, "settled from the start");
+    }
+
+    /// Once the far field is known it's looked at again a block in
+    /// [`far::REFRESH_EVERY`] updates (it was every update, the editor's
+    /// biggest cost at rest in a big forest with leaves falling), and what
+    /// an edit touches is cast again within an update or two: a house
+    /// built 100 units off, and the same house taken away.
+    #[test]
+    fn a_far_edit_is_cast_again_at_once_and_the_rest_looked_at_slowly() {
+        let ground = (
+            Vec3::new(-2000.0, -1.0, -2000.0),
+            Vec3::new(2000.0, 0.0, 2000.0),
+        );
+        let house = (Vec3::new(100.0, 0.0, 100.0), Vec3::new(110.0, 6.0, 108.0));
+        let mut world = World::new();
+        let part = world.create(ClassName::Part).unwrap();
+        world.set_parent(part, Some(world.workspace())).unwrap();
+        let solids = std::cell::RefCell::new(vec![ground]);
+        let casts = std::cell::Cell::new(0);
+        let mut surfaces = |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| {
+            casts.set(casts.get() + 1);
+            let mut hits = box_hits(&solids.borrow(), paths);
+            for hit in hits.iter_mut().flatten() {
+                if hit.position.y > 1.0 {
+                    hit.part = Some(part);
+                }
+            }
+            hits
+        };
+        let camera = Vec3::new(0.0, 4.0, 0.0);
+        let mut far = far::FarGrid::new(far::far_origin(camera));
+        while !far.is_filled() {
+            far.update(&mut surfaces, camera, &[], false);
+        }
+        let updates = 10 * far::REFRESH_EVERY as usize;
+        casts.set(0);
+        for _ in 0..updates {
+            far.update(&mut surfaces, camera, &[], false);
+        }
+        assert_eq!(casts.get(), 10, "a block in {}", far::REFRESH_EVERY);
+
+        // Built: unseen until an edit says where.
+        solids.borrow_mut().push(house);
+        let middle = (105.0, 104.0);
+        far.update(&mut surfaces, camera, &[], false);
+        assert!(far.roof_at(middle) < 1.0);
+        let built = Edits {
+            boxes: vec![[100.0, 100.0, 110.0, 108.0]],
+            parts: vec![part],
+            removed: false,
+        };
+        far.refresh(&world, &built);
+        for _ in 0..2 {
+            far.update(&mut surfaces, camera, &[], false);
+        }
+        assert!((far.roof_at(middle) - 6.0).abs() < 0.01, "the house's roof");
+
+        // Taken away: where it stood is cast again, from its roof's part.
+        solids.borrow_mut().pop();
+        world.set_parent(part, None).unwrap();
+        let taken = Edits {
+            boxes: Vec::new(),
+            parts: Vec::new(),
+            removed: true,
+        };
+        far.refresh(&world, &taken);
+        for _ in 0..2 {
+            far.update(&mut surfaces, camera, &[], false);
+        }
+        assert!(far.roof_at(middle).abs() < 0.01, "the ground again");
     }
 
     /// Paul (2026-12-06): drifts heaped up only once the player came near.
