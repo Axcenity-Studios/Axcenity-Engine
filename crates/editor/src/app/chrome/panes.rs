@@ -1491,6 +1491,7 @@ impl EditorApp {
         self.follow_ferry_route();
         self.follow_station_ghost();
         self.follow_station_move();
+        self.keep_voice_lines(&ctx);
         self.update_sequence_preview();
         // The junction picked, outlined (`app/intersections.rs`).
         self.viewport.junction_outline = if self.playing() {
