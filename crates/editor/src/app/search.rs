@@ -402,7 +402,15 @@ fn synonyms(title: &str, detail: &str) -> &'static [&'static str] {
     } else if has("Rename") {
         &["Name"]
     } else if has("Build Game") {
-        &["Export", "Package", "Publish", "Release"]
+        &[
+            "Export",
+            "Package",
+            "Publish",
+            "Release",
+            "Share",
+            "Send to a friend",
+            "Zip",
+        ]
     } else if has("Import") {
         &[
             "Load model",

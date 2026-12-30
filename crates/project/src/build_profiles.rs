@@ -356,6 +356,10 @@ pub struct BuildReport {
     /// with the bytes each saved.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub smaller_textures: Vec<ReportFile>,
+    /// Work and private files the game never loads (a `.blend`, a `.env`),
+    /// left out, with their sizes (`is_private_file`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub private_files: Vec<ReportFile>,
     /// Asset Check's problems before packing, one line each.
     pub problems: Vec<String>,
     /// Textures that ship as they are, and why.
@@ -477,6 +481,15 @@ impl BuildReport {
                     stored: 0,
                 })
                 .collect(),
+            private_files: pack
+                .private_files
+                .iter()
+                .map(|(path, bytes)| ReportFile {
+                    path: path.clone(),
+                    bytes: *bytes,
+                    stored: 0,
+                })
+                .collect(),
             problems: Vec::new(),
             uncooked: Vec::new(),
             notes: Vec::new(),
@@ -523,6 +536,18 @@ impl BuildReport {
                 "Left out {} character files ({}, and their cooked copies) that no look uses.",
                 self.unused_character_parts.len(),
                 size_text(bytes)
+            ));
+        }
+        if !self.private_files.is_empty() {
+            let names: Vec<&str> = self
+                .private_files
+                .iter()
+                .map(|file| file.path.as_str())
+                .collect();
+            line(format!(
+                "Left out {} work and private files the game doesn't load: {}.",
+                names.len(),
+                names.join(", ")
             ));
         }
         if !self.models_without_images.is_empty() {
@@ -811,6 +836,7 @@ mod tests {
                 ".axcenity/imported/textures/wood.png-1.axtex".to_owned(),
                 300_000,
             )],
+            private_files: vec![("assets/models/crate.blend".to_owned(), 900_000)],
         };
         let mut report = BuildReport::new(
             &project,
@@ -843,6 +869,13 @@ mod tests {
         );
         assert!(
             text.contains("Left out 1 character files (556.6 KB, and their cooked copies)"),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "Left out 1 work and private files the game doesn't load: \
+                 assets/models/crate.blend."
+            ),
             "{text}"
         );
         assert!(

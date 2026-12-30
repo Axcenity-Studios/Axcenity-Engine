@@ -316,6 +316,42 @@ const PLAYER_PROFILE: &str = "game";
 /// The web player's Cargo package.
 const WEB_PACKAGE: &str = "axcenity-player-web";
 
+/// The rustc flags cargo would use from the environment for a compiled
+/// program: `CARGO_ENCODED_RUSTFLAGS`, else `RUSTFLAGS`, else (for the web
+/// player) the web toolchain's own `web_flags`.
+fn inherited_rustflags(web_flags: Option<&str>) -> Vec<String> {
+    let set = |name: &str| {
+        std::env::var(name)
+            .ok()
+            .filter(|flags| !flags.trim().is_empty())
+    };
+    if let Some(encoded) = set("CARGO_ENCODED_RUSTFLAGS") {
+        return encoded.split('\x1f').map(str::to_owned).collect();
+    }
+    set("RUSTFLAGS")
+        .or_else(|| web_flags.map(str::to_owned))
+        .map(|flags| flags.split_whitespace().map(str::to_owned).collect())
+        .unwrap_or_default()
+}
+
+/// `inherited` and a `--remap-path-prefix` for each of `folders` (a folder
+/// and the name it's written as), as `CARGO_ENCODED_RUSTFLAGS` takes them.
+/// Rust writes each source file's path into a program, for the message a
+/// crash prints, and the crates cargo downloaded are under the home
+/// folder, whose path holds the user's name: with these, a game sent to a
+/// friend says `cargo/registry/…` instead. rustc applies the last flag
+/// that matches, so a folder inside another comes after it. (Cargo then
+/// skips any rustflags in its config files for this build.)
+fn private_path_flags(inherited: Vec<String>, folders: &[(Option<&Path>, &str)]) -> String {
+    let mut flags = inherited;
+    for (folder, name) in folders {
+        if let Some(folder) = folder.filter(|folder| !folder.as_os_str().is_empty()) {
+            flags.push(format!("--remap-path-prefix={}={name}", folder.display()));
+        }
+    }
+    flags.join("\x1f")
+}
+
 /// Compiles `program` (the game player or its server) for `target` in
 /// `workspace` (cargo does nothing when it's current), telling `progress`
 /// as crates finish, and returns the program. Stops (killing cargo) once
@@ -363,6 +399,32 @@ pub fn compile_program(
     for (name, value) in toolchain.iter().flat_map(|toolchain| &toolchain.env) {
         command.env(name, value);
     }
+    // No folder of this computer (its user's name) goes into the program.
+    let web_flags = toolchain
+        .iter()
+        .flat_map(|toolchain| &toolchain.env)
+        .find_map(|(name, value)| {
+            (name == "CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS")
+                .then(|| value.to_string_lossy().into_owned())
+        });
+    let home = std::env::home_dir();
+    let cargo_home = std::env::var_os("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| home.as_ref().map(|home| home.join(".cargo")));
+    command
+        .env(
+            "CARGO_ENCODED_RUSTFLAGS",
+            private_path_flags(
+                inherited_rustflags(web_flags.as_deref()),
+                &[
+                    (home.as_deref(), "~"),
+                    (cargo_home.as_deref(), "cargo"),
+                    (Some(workspace), "axcenity"),
+                    (Some(target_dir), "target"),
+                ],
+            ),
+        )
+        .env_remove("RUSTFLAGS");
     command
         .args(["--message-format", "json-render-diagnostics"])
         .arg("--target-dir")
@@ -559,6 +621,39 @@ pub fn player_commit(player: &Path) -> Option<String> {
 mod tests {
     use super::*;
     use std::fs;
+
+    /// A player compiled here names none of this computer's folders: the
+    /// flags keep what was set and rename the home folder, cargo's
+    /// downloads, the engine's source and the build folder, the most
+    /// specific last (rustc uses the last that matches), spaces and all.
+    #[test]
+    fn a_compiled_player_is_told_to_leave_out_this_computers_folders() {
+        let home = Path::new("/home/jane doe");
+        let cargo = home.join(".cargo");
+        let workspace = home.join("Projects/Axcenity Engine");
+        let target = workspace.join("target");
+        let flags = private_path_flags(
+            vec!["-Ctarget-cpu=native".to_owned()],
+            &[
+                (Some(home), "~"),
+                (Some(&cargo), "cargo"),
+                (None, "nowhere"),
+                (Some(&workspace), "axcenity"),
+                (Some(&target), "target"),
+            ],
+        );
+        let flags: Vec<String> = flags.split('\x1f').map(str::to_owned).collect();
+        assert_eq!(
+            flags,
+            [
+                "-Ctarget-cpu=native".to_owned(),
+                format!("--remap-path-prefix={}=~", home.display()),
+                format!("--remap-path-prefix={}=cargo", cargo.display()),
+                format!("--remap-path-prefix={}=axcenity", workspace.display()),
+                format!("--remap-path-prefix={}=target", target.display()),
+            ]
+        );
+    }
 
     /// P2.4: a commit to the docs leaves the programs' commit as it was;
     /// one to code moves it.

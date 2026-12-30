@@ -35,6 +35,9 @@ pub struct Request {
     pub steam_sdk: Option<PathBuf>,
     /// The editor program, beside which an installed editor's players are.
     pub editor: PathBuf,
+    /// "Zip for sharing": also zip each system's game into the one file a
+    /// friend is sent. Some systems are zipped anyway ([`needs_archive`]).
+    pub zip: bool,
 }
 
 /// How one system's build ended.
@@ -202,6 +205,7 @@ pub fn run(request: Request, stop: &AtomicBool, progress: &mut dyn FnMut(Progres
         world,
         steam_sdk,
         editor,
+        zip,
     } = request;
     // Every system's game, then every server asked for.
     let builds: Vec<(ExportTarget, Program)> = targets
@@ -310,7 +314,7 @@ pub fn run(request: Request, stop: &AtomicBool, progress: &mut dyn FnMut(Progres
                 &destination,
                 target,
                 &made,
-                needs_archive(target),
+                zip || needs_archive(target),
                 &profile,
                 &prepared,
                 &mut step,
