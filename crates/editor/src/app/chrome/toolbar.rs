@@ -207,6 +207,7 @@ impl EditorApp {
             ))
             .on_disabled_hover_text(tr("Press Stop to edit."));
         let mut species = None;
+        let mut street = None;
         let mut studio = false;
         let mut debris = None;
         let mut ivy = None;
@@ -237,6 +238,29 @@ impl EditorApp {
                     | axcenity_procedural::tree::Preset::TreeFern => icons::TREE_PALM,
                     _ => icons::TREE,
                 };
+                // A species planted along streets offers its street size
+                // beside its full size (the street review, 2026-12-30).
+                if axcenity_procedural::tree::TreeRecipe::street_size(preset).is_some() {
+                    ui.menu_button(theme::menu_item(ui.ctx(), icon, preset.name()), |ui| {
+                        if ui
+                            .button(tr("Full size"))
+                            .tip(preset.description())
+                            .clicked()
+                        {
+                            species = Some(preset);
+                            ui.close();
+                        }
+                        if ui
+                            .button(tr("Street size"))
+                            .tip(tr("A younger, smaller tree for a street: about half as tall, its crown lifted clear of the cars and people under it."))
+                            .clicked()
+                        {
+                            street = Some(preset);
+                            ui.close();
+                        }
+                    });
+                    continue;
+                }
                 if ui
                     .button(theme::menu_item(ui.ctx(), icon, preset.name()))
                     .tip(preset.description())
@@ -269,6 +293,10 @@ impl EditorApp {
         if let Some(species) = species {
             let near = self.selected;
             self.insert_tree_species(species, near);
+        }
+        if let Some(species) = street {
+            let near = self.selected;
+            self.insert_street_tree(species, near);
         }
         if studio {
             self.open_tree_studio();

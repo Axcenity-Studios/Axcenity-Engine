@@ -364,6 +364,9 @@ pub(super) enum Command {
     DebrisStudio,
     /// Insert ▸ Nature's species: a tree grown from that species' recipe.
     InsertTree(axcenity_procedural::tree::Preset),
+    /// Insert ▸ Nature ▸ a species ▸ Street size: that species grown smaller
+    /// for streets, its crown lifted.
+    InsertStreetTree(axcenity_procedural::tree::Preset),
     /// Insert ▸ Nature ▸ Rocks and wood: a piece of that kind for the
     /// environment picked there.
     InsertDebris(axcenity_procedural::debris::Kind),
@@ -2139,6 +2142,19 @@ impl EditorApp {
                 None,
                 when(!playing, tr_key("Press Stop to edit.")),
             );
+            if axcenity_procedural::tree::TreeRecipe::street_size(species).is_some() {
+                add(
+                    Command::InsertStreetTree(species),
+                    &tr_args(
+                        "Insert {what}, street size",
+                        &[("what", &tr(species.name()))],
+                    ),
+                    &ribbon(tr_key("Nature")),
+                    &[species.name(), "tree", "street", "small"],
+                    None,
+                    when(!playing, tr_key("Press Stop to edit.")),
+                );
+            }
         }
         for kind in axcenity_procedural::debris::Kind::ALL {
             add(
@@ -2789,6 +2805,10 @@ impl EditorApp {
                 let near = self.selected;
                 self.insert_tree_species(species, near);
             }
+            Command::InsertStreetTree(species) if !playing => {
+                let near = self.selected;
+                self.insert_street_tree(species, near);
+            }
             Command::InsertDebris(kind) if !playing => {
                 let near = self.selected;
                 self.insert_debris(kind, near);
@@ -2886,6 +2906,7 @@ impl EditorApp {
             Command::UpdateScripts => self.ask_update_scripts(),
             Command::Insert(_)
             | Command::InsertTree(_)
+            | Command::InsertStreetTree(_)
             | Command::InsertDebris(_)
             | Command::GrowIvy(_)
             | Command::GrowEdgeWeeds(_)

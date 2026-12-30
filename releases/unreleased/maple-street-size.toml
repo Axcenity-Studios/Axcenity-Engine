@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Tree Studio: a street-size Maple"
+details = "Insert ▸ Nature ▸ Maple now asks for a size: Full size is the 20 m Maple, Street size a younger tree about 11 m tall for planting along streets, its crown lifted clear of cars and people. The two are separate recipes, so changing one in the Tree Studio leaves the other's trees as they are."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

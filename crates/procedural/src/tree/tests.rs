@@ -2268,6 +2268,58 @@ fn crowded_whorls_are_closer_together_toward_the_top() {
 }
 
 #[test]
+fn a_street_maple_is_smaller_with_its_crown_clear_of_the_street() {
+    // People plant Maples along streets 8 to 12 m apart: the street size is
+    // about 11 m tall, its lowest leaves above a van's roof, its leaves and
+    // bark the full-size Maple's size (the street review, 2026-12-30).
+    let full = TreeRecipe::preset(Preset::Maple);
+    let street = TreeRecipe::street_size(Preset::Maple).expect("the Maple has a street size");
+    assert_eq!(street.name, full.name, "it opens as a Maple");
+    assert_eq!(street.leaves.size, full.leaves.size);
+    assert_eq!(street.bark.uv_tile, full.bark.uv_tile);
+    assert!(TreeRecipe::street_size(Preset::Oak).is_none());
+    let metres = 0.35;
+    for seed in 0..3 {
+        let tree = generate(
+            &TreeRecipe {
+                seed,
+                ..street.clone()
+            },
+            0,
+        );
+        let level = tree.full();
+        let leaves = &level.leaves.positions;
+        let top = leaves
+            .iter()
+            .chain(&level.bark.positions)
+            .map(|p| p[1])
+            .fold(0.0f32, f32::max);
+        let lowest = leaves.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
+        assert!(
+            (10.0..13.0).contains(&(top * metres)),
+            "seed {seed}: {:.1} m tall",
+            top * metres
+        );
+        assert!(
+            lowest * metres > 2.5,
+            "seed {seed}: its lowest leaves are {:.2} m up",
+            lowest * metres
+        );
+        // A slimmer trunk than the full-size tree's 0.6 to 0.8 m.
+        let trunk = &tree.skeleton.stems[0];
+        let chest = 2.0
+            * trunk
+                .at((1.3 / metres + street.trunk.sink) / trunk.length())
+                .2
+            * metres;
+        assert!(
+            (0.25..0.5).contains(&chest),
+            "seed {seed}: {chest:.2} m across"
+        );
+    }
+}
+
+#[test]
 fn the_maples_trunk_is_as_thick_as_a_real_ones() {
     // A 20 m street sugar maple is 0.6 to 0.8 m across at chest height,
     // with a modest flare; ours was 1.24 m, reading as a baobab beside a

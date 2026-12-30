@@ -16,7 +16,7 @@ use axcenity_procedural::tree::{self, Preset, Tree, TreeRecipe, textures};
 use super::*;
 use crate::tree_studio::{
     GrowStats, Grown, PICTURE_SIZE, Picture, Subject, TreeAction, TreeDocument, model_of,
-    species_named,
+    species_named, street_species, street_stem,
 };
 
 pub(crate) use crate::tree_studio::TREES_FOLDER;
@@ -320,6 +320,13 @@ pub(crate) fn tree_files(project: &Path, preset: Preset) -> Result<TreeFiles, St
     tree_files_named(project, &preset.file_stem(), || TreeRecipe::preset(preset))
 }
 
+/// [`tree_files`] for `preset` at its street size, if it has one.
+pub(crate) fn street_tree_files(project: &Path, preset: Preset) -> Result<TreeFiles, String> {
+    let recipe = TreeRecipe::street_size(preset)
+        .ok_or_else(|| format!("the {} has no street size", preset.name()))?;
+    tree_files_named(project, &street_stem(preset), || recipe)
+}
+
 /// [`tree_files`] for the recipe `assets/trees/<stem>.axtree`, made by
 /// `make` when the project hasn't one.
 pub(crate) fn tree_files_named(
@@ -432,6 +439,9 @@ fn built_in_recipes() -> Vec<(String, TreeRecipe)> {
     Preset::ALL
         .into_iter()
         .map(|preset| (preset.file_stem(), TreeRecipe::preset(preset)))
+        .chain(Preset::ALL.into_iter().filter_map(|preset| {
+            TreeRecipe::street_size(preset).map(|recipe| (street_stem(preset), recipe))
+        }))
         .chain(
             super::terrain::TREE_VARIANTS
                 .iter()
@@ -713,6 +723,9 @@ fn grow_one(project: &Path, name: &str) -> Result<String, String> {
     });
     let files = match species {
         Some(preset) => tree_files(project, preset)?,
+        None if street_species(name).is_some() => {
+            street_tree_files(project, street_species(name).expect("matched"))?
+        }
         None => {
             let recipe = project.join(TREES_FOLDER).join(format!("{name}.axtree"));
             if !recipe.is_file() {
@@ -1195,6 +1208,27 @@ impl EditorApp {
         self.insert_tree(near);
     }
 
+    /// Insert ▸ Nature ▸ a species ▸ Street size: `species` grown smaller,
+    /// its crown lifted clear of a street ([`TreeRecipe::street_size`]), as
+    /// its own recipe `assets/trees/<Species>Street.axtree`, so the
+    /// full-size trees of that species keep their size.
+    pub(super) fn insert_street_tree(&mut self, species: Preset, near: Option<InstanceId>) {
+        let Some(recipe) = TreeRecipe::street_size(species) else {
+            return self.insert_tree_species(species, near);
+        };
+        let stem = street_stem(species);
+        if self
+            .tree_studio
+            .document
+            .as_ref()
+            .is_none_or(|document| document.name() != stem)
+        {
+            self.open_built_in_tree(species, &stem, recipe);
+        }
+        self.tree_studio.species = Some(species);
+        self.insert_tree(near);
+    }
+
     /// The Tree Studio tab: draws it, grows the open recipe again when it
     /// changed, and hands each grown model to `Assets`.
     pub(super) fn tree_studio_pane(
@@ -1430,17 +1464,22 @@ impl EditorApp {
     /// Opens the recipe of `species` in the Tree Studio, writing the
     /// species' own into the project first if it hasn't one.
     pub(super) fn open_tree_species(&mut self, species: Preset) {
+        self.open_built_in_tree(species, &species.file_stem(), TreeRecipe::preset(species));
+    }
+
+    /// Opens `species`' recipe `stem` (its own, or its street size's),
+    /// writing `recipe` first if the project hasn't one.
+    fn open_built_in_tree(&mut self, species: Preset, stem: &str, recipe: TreeRecipe) {
         let Some(project) = self.project.as_ref().map(|project| project.folder.clone()) else {
             self.output
                 .warning("A tree's recipe is written into the project: save the project first.");
             return;
         };
-        let path = format!("{TREES_FOLDER}/{}.axtree", species.file_stem());
+        let path = format!("{TREES_FOLDER}/{stem}.axtree");
         if !project.join(&path).exists() {
             let folder = project.join(TREES_FOLDER);
-            let written = std::fs::create_dir_all(&folder).and_then(|()| {
-                std::fs::write(project.join(&path), TreeRecipe::preset(species).to_json())
-            });
+            let written = std::fs::create_dir_all(&folder)
+                .and_then(|()| std::fs::write(project.join(&path), recipe.to_json()));
             if let Err(err) = written {
                 self.output
                     .error(format!("Could not write `{path}`: {err}"));
@@ -1818,6 +1857,38 @@ mod tests {
         assert!(grow_one(&folder, "Nothing").is_err());
         assert!(grow_one(&folder, "X=Oak,size=3").is_err());
         assert!(grow_one(&folder, "../X=Oak").is_err());
+    }
+
+    #[test]
+    fn a_maples_street_size_is_a_recipe_of_its_own_beside_the_full_size_one() {
+        // Insert ▸ Nature ▸ Maple ▸ Full size or Street size (the street
+        // review, 2026-12-30): both are Maples, the street size its own
+        // recipe, so making one doesn't change the other's trees.
+        let folder = copy_of_example("touched", "tree-street-size");
+        let mut app = EditorApp::new(Some(&folder));
+        app.insert_tree_species(Preset::Maple, None);
+        app.insert_street_tree(Preset::Maple, None);
+        let full = trees_of(&app, "assets/trees/Maple.glb");
+        let street = trees_of(&app, "assets/trees/MapleStreet.glb");
+        assert_eq!((full.len(), street.len()), (1, 1));
+        let (tall, small) = (size_of(&app, full[0]).y, size_of(&app, street[0]).y);
+        assert!(small < tall * 0.6, "{small} against {tall}");
+        assert!(folder.join("assets/trees/MapleStreet.axtree").exists());
+        // It opens as a Maple, and Reset keeps it at its street size.
+        let document = app.tree_studio.document.as_ref().unwrap();
+        assert_eq!(document.path, "assets/trees/MapleStreet.axtree");
+        assert_eq!(document.species(), Preset::Maple);
+        assert_eq!(
+            document.species_recipe(),
+            TreeRecipe::street_size(Preset::Maple).unwrap()
+        );
+        // So does growing it without a window, by its name.
+        let line: serde_json::Value =
+            serde_json::from_str(&grow_one(&folder, "MapleStreet").unwrap()).unwrap();
+        assert_eq!(line["name"], "MapleStreet");
+        // A species without a street size inserts its full size.
+        app.insert_street_tree(Preset::Oak, None);
+        assert_eq!(trees_of(&app, "assets/trees/Oak.glb").len(), 1);
     }
 
     #[test]

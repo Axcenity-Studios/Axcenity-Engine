@@ -782,6 +782,9 @@ fn command_description(command: &Command) -> String {
             tr_key("Make and edit models: meshes, UVs, painting, sculpting and rigs.")
         }
         Command::InsertTree(species) => return species.description().to_owned(),
+        Command::InsertStreetTree(_) => tr_key(
+            "A younger, smaller tree for a street: about half as tall, its crown lifted clear of the cars and people under it.",
+        ),
         Command::InsertDebris(kind) => return tr(kind.description()).to_owned(),
         Command::GrowIvy(style) => return tr(style.description()).to_owned(),
         Command::GrowEdgeWeeds(amount) => {
