@@ -742,7 +742,15 @@ fn a_ground_map_calms_the_waves_where_the_water_is_shallow_and_nowhere_else() {
         return;
     };
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
-    let rough = pool(Some(0.8));
+    let mut rough = pool(Some(0.8));
+    // Murky, so the waves show over the white floor: 0.6 units of clear
+    // water seen through its bent path (2026-12-29) let the floor show
+    // through nearly as if dry, so calming them changed few pixels.
+    for item in &mut rough.items {
+        if let Some(water) = item.material.water.as_mut() {
+            water.clarity = 0.5;
+        }
+    }
     let mut mapped = rough.clone();
     for item in &mut mapped.items {
         if item.material.water.is_some() {

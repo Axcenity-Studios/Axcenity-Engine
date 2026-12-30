@@ -209,7 +209,15 @@ impl EditorApp {
             // A painted wall goes in, its paint carried onto the mesh.
             let holds = !instance.children().is_empty()
                 && !paint_frame::holds_only_paint(&self.world, child);
-            if class == ClassName::NegateOperation || !anchored || holds {
+            // An unseen wall that stops only characters (a railing's
+            // guard, `core::STOPS_CHARACTERS`) has nothing to draw, and a
+            // merged mesh can't carry its attribute: it stays a part, so
+            // people still walk into the baked railing.
+            let stops_characters = instance
+                .attribute(axcenity_core::STOPS_CHARACTERS)
+                .and_then(Value::as_bool)
+                == Some(true);
+            if class == ClassName::NegateOperation || !anchored || holds || stops_characters {
                 kept += 1;
                 continue;
             }

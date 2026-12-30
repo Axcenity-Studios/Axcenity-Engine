@@ -242,6 +242,14 @@ impl LineTimetable {
             Some(self.headway - since)
         }
     }
+
+    /// Seconds to move the shared clock by (zero or back, less than one
+    /// headway) so that one of the line's trains comes to stop `stop` of
+    /// leg `leg` `soon` seconds after `now`.
+    pub fn shift_to_arrive(&self, leg: usize, stop: usize, now: f64, soon: f64) -> Option<f64> {
+        let arrive = *self.legs.get(leg)?.arrive.get(stop)?;
+        Some(-(now + soon - arrive).rem_euclid(self.headway))
+    }
 }
 
 /// What an arrival board says of a train `seconds` away: "Arriving"

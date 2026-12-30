@@ -51,6 +51,7 @@ pub(crate) fn solid_hit(
         filter: body.parts.clone(),
         collision_group: Some(body.group.clone()),
         respect_can_collide: true,
+        characters: true,
         ..QueryParams::default()
     };
     raycast(world, assets, origin, direction, &params)
@@ -74,6 +75,7 @@ pub(crate) fn landing_hit(
         filter: body.parts.clone(),
         collision_group: Some(body.group.clone()),
         respect_can_collide: true,
+        characters: true,
         ..QueryParams::default()
     };
     for _ in 0..4 {
@@ -229,6 +231,7 @@ pub(crate) fn sweep(
         filter: body.parts.clone(),
         collision_group: Some(body.group.clone()),
         respect_can_collide: true,
+        characters: true,
         ..QueryParams::default()
     };
     let (mut dx, mut dz) = (dx, dz);
@@ -405,6 +408,7 @@ pub(crate) fn standing_on(world: &World, assets: &Assets, body: &Body) -> Option
         filter: body.parts.clone(),
         collision_group: Some(body.group.clone()),
         respect_can_collide: true,
+        characters: true,
         ..QueryParams::default()
     };
     for _ in 0..4 {

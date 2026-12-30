@@ -9,6 +9,11 @@ use axcenity_core::{ClassName, InstanceId, Value, Vector3};
 use super::EditorApp;
 use crate::tree::Insertable;
 
+/// Room kept clear round a new building's footprint, in units.
+const BUILDING_ROOM: f32 = 2.0;
+/// How far, in building widths, a new building looks for open ground.
+const BUILDING_REACH: f32 = 3.0;
+
 impl EditorApp {
     /// Insert > Building: into the Spline `near` is (or is a point of),
     /// whose points are then its corners, or standing free in front of the
@@ -41,6 +46,17 @@ impl EditorApp {
         let spot = crate::spawning::Spot {
             normal: axcenity_render::glam::Vec3::Y,
             ..spot
+        };
+        // Onto open ground near there, with room round it, not over a
+        // road or among trees (the walk's awkward spot, 2026-12-29).
+        let spot = match crate::spawning::open_ground_for(
+            &self.world,
+            spot.point,
+            axcenity_render::glam::Vec2::new(size.x, size.z) + BUILDING_ROOM * 2.0,
+            BUILDING_REACH * size.x.max(size.z),
+        ) {
+            Some(point) if !spot.floating => crate::spawning::Spot { point, ..spot },
+            _ => spot,
         };
         let at = crate::spawning::center(spot, size, tidy);
         self.insert_named(
@@ -115,10 +131,25 @@ impl EditorApp {
         };
         // A slip's ramp reaches out along its front: away from the camera,
         // out over the water it looks at.
-        let yaw = if what == Insertable::FerrySlip {
-            if yaw > 0.0 { yaw - 180.0 } else { yaw + 180.0 }
-        } else {
-            yaw
+        let yaw = match what {
+            Insertable::FerrySlip => {
+                if yaw > 0.0 {
+                    yaw - 180.0
+                } else {
+                    yaw + 180.0
+                }
+            }
+            // An airliner side on, its left (its doors and stairs) toward
+            // the camera: its nose a quarter turn round from facing it.
+            Insertable::Airliner => {
+                let turned = yaw - 90.0;
+                if turned < -180.0 {
+                    turned + 360.0
+                } else {
+                    turned
+                }
+            }
+            _ => yaw,
         };
         let mut properties = vec![("Position", Value::Vector3(Vector3::new(at.x, at.y, at.z)))];
         // A train runs along its railway, and a station stands beside one,
@@ -154,5 +185,22 @@ impl EditorApp {
         };
         self.insert_named(what, None, &name, properties);
         self.generate_frame();
+        // A camera close to where an airliner lands would end up inside
+        // it: step back until the whole plane is in view.
+        if what == Insertable::Airliner {
+            use axcenity_procedural::air::{AIRLINER_HEIGHT, AIRLINER_LENGTH, AIRLINER_SPAN};
+            let units = |metres: f64| (metres / 0.35) as f32;
+            let center = at + axcenity_render::glam::Vec3::Y * units(AIRLINER_HEIGHT / 2.0);
+            let radius = 0.5
+                * axcenity_render::glam::Vec3::new(
+                    units(AIRLINER_SPAN),
+                    units(AIRLINER_HEIGHT),
+                    units(AIRLINER_LENGTH),
+                )
+                .length();
+            if self.viewport.fly_camera().position.distance(center) < radius * 2.0 {
+                self.viewport.frame(center, radius, 0.0, 0.0);
+            }
+        }
     }
 }

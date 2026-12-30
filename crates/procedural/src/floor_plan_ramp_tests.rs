@@ -5,7 +5,7 @@
 use axcenity_core::{ClassName, InstanceId, Value, Vector2, World};
 use glam::{Vec2, Vec3};
 
-use crate::building::{Block, Look};
+use crate::building::Block;
 use crate::floor_plan::{Plan, ramp_blocks, ramp_pieces, ramp_run};
 use crate::floor_plan_tests::{floor_plan, make, parts};
 
@@ -42,16 +42,9 @@ fn blocks(world: &World, plan: InstanceId) -> Vec<Block> {
         .collect()
 }
 
-/// Each swept handrail's path, on the plan with heights.
-fn rail_paths(blocks: &[Block]) -> Vec<Vec<Vec3>> {
-    blocks
-        .iter()
-        .filter(|b| b.name == "Handrail")
-        .filter_map(|b| match &b.look {
-            Look::Swept(swept) => Some(swept.path.iter().map(|&p| b.center + p).collect()),
-            _ => None,
-        })
-        .collect()
+/// Each swept handrail's run (its pieces joined), on the plan with heights.
+fn rail_paths(blocks: &[crate::building::Block]) -> Vec<Vec<Vec3>> {
+    crate::floor_plan_tests::rail_runs(blocks, "Handrail")
 }
 
 /// The top of each landing block, by its middle on the plan.

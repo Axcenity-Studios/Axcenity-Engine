@@ -7,21 +7,26 @@ use glam::{Mat4, Quat, Vec3};
 
 use super::*;
 
-/// The middle pixel's red, green and blue added up.
-fn middle(pixels: &[u8], size: u32) -> u32 {
+/// The middle pixel's red, green and blue.
+fn middle(pixels: &[u8], size: u32) -> [u32; 3] {
     let at = ((size / 2 * size + size / 2) * 4) as usize;
-    pixels[at..at + 3].iter().map(|&c| u32::from(c)).sum()
+    [0, 1, 2].map(|c| u32::from(pixels[at + c]))
 }
 
 /// A pale plate 20 units ahead of the camera, facing it (its unit mesh's
 /// front face lies at +0.5 along its +Z), drawn with `shade`, lit by the
 /// ambient light only or by a sun shining from `sun`. The middle pixel's
 /// colour, summed.
-fn plate(
+fn plate(gpu: (&wgpu::Device, &wgpu::Queue), shade: Option<MouthShade>, sun: Option<Vec3>) -> u32 {
+    plate_colour(gpu, shade, sun).iter().sum()
+}
+
+/// The same plate's middle pixel's red, green and blue.
+fn plate_colour(
     (device, queue): (&wgpu::Device, &wgpu::Queue),
     shade: Option<MouthShade>,
     sun: Option<Vec3>,
-) -> u32 {
+) -> [u32; 3] {
     let at = Vec3::new(0.0, 0.0, -20.0);
     let mut plate = item(Shape::Block, at, 1.0);
     plate.transform =
@@ -113,4 +118,29 @@ fn a_mouths_inside_darkens_behind_its_front_and_lets_head_on_light_in() {
         (lit_deep as f32 / lit as f32) < (sun_deep as f32 / sun as f32) - 0.05,
         "at a slant {lit_deep}/{lit}, head on {sun_deep}/{sun}"
     );
+}
+
+/// The light deep in a mouth is warm (it comes off the cheeks' and gums'
+/// red walls): the plate's red over its blue grows with depth, and in
+/// front of where the shade starts its colour is as it is.
+#[test]
+fn a_mouths_inside_goes_warm_with_depth() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let gpu = (&device, &queue);
+    let warmth = |[r, _, b]: [u32; 3]| r as f32 / b.max(1) as f32;
+    for sun in [None, Some(Vec3::new(0.0, 0.0, 1.0))] {
+        let plain = plate_colour(gpu, None, sun);
+        let front = plate_colour(gpu, shade_with_face(0.05), sun);
+        let half = plate_colour(gpu, shade_with_face(0.2), sun);
+        let deep = plate_colour(gpu, shade_with_face(0.5), sun);
+        eprintln!("sun {sun:?}: plain {plain:?} front {front:?} half {half:?} deep {deep:?}");
+        assert_eq!(front, plain, "sun {sun:?}");
+        assert!(warmth(half) > warmth(plain) + 0.02, "{half:?} vs {plain:?}");
+        assert!(warmth(deep) > warmth(half) + 0.02, "{deep:?} vs {half:?}");
+        // Warm, not red: its green stays between its red and blue.
+        assert!(deep[0] > deep[1] && deep[1] > deep[2], "{deep:?}");
+    }
 }
