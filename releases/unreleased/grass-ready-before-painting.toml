@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "The first grass stroke no longer stalls"
+details = "The Scene View gets the grass ready in the background as soon as a terrain is shown, so the first stroke of the Grass brush starts at once instead of freezing the editor for a second or two on a first launch."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

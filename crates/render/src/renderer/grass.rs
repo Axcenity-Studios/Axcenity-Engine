@@ -469,6 +469,19 @@ impl GrassPass {
         }
     }
 
+    /// A pass with its prepass's and scene pass's pipelines made, for a
+    /// scene pass of `samples` a pixel: as [`Warming`] makes it.
+    fn ready(device: &wgpu::Device, frame_layout: &wgpu::BindGroupLayout, samples: u32) -> Self {
+        let mut pass = Self::new(device);
+        pass.prepass = Some(pass.pipeline(device, frame_layout, Drawn::Prepass, 1));
+        pass.scene = Some((
+            samples,
+            pass.pipeline(device, frame_layout, Drawn::SceneDepth, samples),
+            pass.pipeline(device, frame_layout, Drawn::Scene, samples),
+        ));
+        pass
+    }
+
     /// GPU bytes kept for fields.
     pub(super) fn bytes(&self) -> u64 {
         let tufts = u64::from(CAPACITIES.iter().sum::<u32>()) * TUFT_BYTES;
@@ -881,6 +894,18 @@ impl GrassPass {
         })
     }
 
+    /// Whether both passes' pipelines are made.
+    #[cfg(test)]
+    pub(super) fn has_pipelines(&self) -> bool {
+        self.prepass.is_some() && self.scene.is_some()
+    }
+
+    /// Whether this frame has fields to place and draw: the pass is kept
+    /// between terrains' grass, with none.
+    pub(super) fn drawing(&self) -> bool {
+        !self.order.is_empty()
+    }
+
     /// Places this frame's fields' tufts: before the prepass.
     pub(super) fn place(&self, encoder: &mut wgpu::CommandEncoder) {
         if self.order.is_empty() {
@@ -948,6 +973,55 @@ impl GrassPass {
             }
         }
         draws
+    }
+}
+
+/// A grass pass being made on a thread of its own, before any grass is
+/// drawn: the renderer starts it as soon as it draws a terrain, so the
+/// first grass stroke doesn't wait for its pipelines (1.75 s on a first
+/// launch's empty shader cache, the terrain tools' timing on the PC,
+/// 2026-12-29). Built quietly (`gpu::build_quietly`), so it doesn't
+/// slow a build the frame is waiting for.
+pub(super) struct Warming(std::sync::mpsc::Receiver<Box<GrassPass>>);
+
+impl Warming {
+    /// Starts making the pass for a scene pass of `samples` a pixel; `None`
+    /// where a thread can't be started (a web page).
+    pub(super) fn start(
+        device: &wgpu::Device,
+        frame_layout: &wgpu::BindGroupLayout,
+        samples: u32,
+    ) -> Option<Self> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (device, frame_layout, samples);
+            None
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let (sender, made) = std::sync::mpsc::channel();
+            let (device, frame_layout) = (device.clone(), frame_layout.clone());
+            std::thread::Builder::new()
+                .name("grass pipelines".to_owned())
+                .spawn(move || {
+                    let pass = super::gpu::build_quietly(|| {
+                        GrassPass::ready(&device, &frame_layout, samples)
+                    });
+                    let _ = sender.send(Box::new(pass));
+                })
+                .ok()?;
+            Some(Self(made))
+        }
+    }
+
+    /// The pass once it's made (`Some(None)` if its thread gave up), or
+    /// `None` while it's still being made.
+    pub(super) fn take(&self) -> Option<Option<Box<GrassPass>>> {
+        match self.0.try_recv() {
+            Ok(pass) => Some(Some(pass)),
+            Err(std::sync::mpsc::TryRecvError::Empty) => None,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(None),
+        }
     }
 }
 
