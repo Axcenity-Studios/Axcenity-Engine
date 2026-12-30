@@ -3,4 +3,4 @@ subsystem = "terrain"
 title = "Coast tool: no grey shelf behind a cliff's turf"
 details = "Behind the turf lip along a cliff's top, a pale grey shelf with no grass showed where the ground drops steeply to the face or into a notch in the edge. The turf now lies over that strip of ground, with grass standing on it, and the cliff's rock paint is taken off it, so the turf meets the grass behind it. Where the turf is pulled back from the edge to show the soil's bank, it still covers the ground behind."
 features = ["terrain.studio"]
-prs = []
+prs = [2109]
