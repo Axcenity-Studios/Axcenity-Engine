@@ -1125,7 +1125,21 @@ impl Garments {
                     sim
                 }
                 _ => {
-                    let Some(sim) = Sim::new(&worn) else {
+                    let started = crate::slow_steps_ms().map(|_| std::time::Instant::now());
+                    let made = Sim::new(&worn);
+                    if let (Some(limit), Some(started)) = (crate::slow_steps_ms(), started) {
+                        let ms = started.elapsed().as_secs_f64() * 1000.0;
+                        if ms > limit {
+                            let corners: usize = worn
+                                .model
+                                .primitives
+                                .iter()
+                                .map(|p| p.positions.len())
+                                .sum();
+                            eprintln!("slow garment cloth start: {ms:.1} ms ({corners} corners)");
+                        }
+                    }
+                    let Some(sim) = made else {
                         self.sims.remove(&worn.garment);
                         world.set_soft_shape(worn.garment, None);
                         continue;

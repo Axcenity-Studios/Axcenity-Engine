@@ -895,6 +895,7 @@ impl Animators {
         let mut events = Vec::new();
         let mut posed = HashSet::new();
         let mut jobs = Vec::new();
+        let mut parts_timed = SlowParts::new();
         for (owner, parts) in owners {
             let fired = events.len();
             let posed_one = self.update_one(
@@ -914,6 +915,7 @@ impl Animators {
                 inspect::remember(world, running, &events[fired..], self.clock);
             }
         }
+        parts_timed.lap("each animator (states, faces, IK)");
         // The poses that need nothing more from the World, across threads.
         let running = &self.running;
         let (made, times) = self.threads.map(&jobs, |job| {
@@ -958,6 +960,7 @@ impl Animators {
             (pose, shape, posed, turned)
         });
         self.thread_times = times;
+        parts_timed.lap("poses across threads");
         for (job, (local, shape, pose, turned)) in jobs.iter().zip(made) {
             if let Some(running) = self.running.get_mut(&job.owner) {
                 running.arms_turned = turned;
@@ -978,7 +981,9 @@ impl Animators {
         sockets::place_sockets(world, &self.local);
         // A MeshPart nothing poses any more goes back to its still model.
         self.poses.retain(|part, _| posed.contains(part));
+        parts_timed.lap("followers and sockets");
         self.simulate_garments(world, assets, dt);
+        parts_timed.lap("garment cloth");
         events
     }
 
@@ -3180,5 +3185,25 @@ mod eased_fade_tests {
             a > 0.45 && a < 0.55,
             "eases out of 0.45, slower than the weight: {a}"
         );
+    }
+}
+
+/// `AXCENITY_SLOW_STEPS`' timing of an update's parts: each part slower
+/// than the limit is printed.
+struct SlowParts(Option<(f64, std::time::Instant)>);
+
+impl SlowParts {
+    fn new() -> Self {
+        Self(crate::slow_steps_ms().map(|limit| (limit, std::time::Instant::now())))
+    }
+
+    fn lap(&mut self, name: &str) {
+        if let Some((limit, since)) = &mut self.0 {
+            let ms = since.elapsed().as_secs_f64() * 1000.0;
+            if ms > *limit {
+                eprintln!("slow animators part {name}: {ms:.1} ms");
+            }
+            *since = std::time::Instant::now();
+        }
     }
 }
