@@ -13,7 +13,8 @@ use crate::viewport::floor_plan::{PlanAction, PlanTool};
 use crate::widgets::Tip;
 use axcenity_core::Vector2;
 use axcenity_procedural::floor_plan::{
-    Layout, Opening, OpeningKind, PRESETS, Plan, RoofShape, Style, inner_point, smallest_round,
+    DoorOperation, Layout, Opening, OpeningKind, PRESETS, Plan, Preset, RoofShape, Style, TRANSOM,
+    inner_point, smallest_round,
 };
 use axcenity_procedural::paint_frame;
 use axcenity_render::glam::Vec2;
@@ -109,6 +110,51 @@ pub(super) const NEW_TRIM: &str = "painted_satin_wood";
 /// A new floor plan's TrimColor: white paint, for what's painted in it
 /// rather than drawn from [`NEW_TRIM`].
 pub(super) const NEW_TRIM_COLOR: Color3 = Color3::new(0.95, 0.95, 0.94);
+
+/// Lights across a new front door's transom (the whole-house pass,
+/// 2026-12-30: five over a 36 in door, as on the Colonial photo).
+pub(super) const NEW_TRANSOM: f64 = 5.0;
+
+/// A new door's surround, when `preset` (sized for its wall) is a single
+/// hinged door in the outside wall `wall` with room over it: flat casing,
+/// a row of `NEW_TRANSOM` lights over its leaves (its Height that much
+/// taller) and a Cap head, as round a Colonial front door. None in an
+/// inside wall, for a pair, a sliding or garage door, or where the wall
+/// is too low for the transom and its cap.
+pub(super) fn new_door_surround(
+    world: &World,
+    wall: InstanceId,
+    preset: &Preset,
+) -> Option<Vec<(&'static str, Value)>> {
+    let tall = preset.sill + preset.height + TRANSOM;
+    let fits = tall + SURROUND_ROOM <= wall_height(world, wall);
+    let single = preset.leaves == 1 && preset.operation == DoorOperation::Hinged;
+    (preset.kind == OpeningKind::Door
+        && single
+        && fits
+        && axcenity_procedural::floor_plan::is_outside_wall(world, wall))
+    .then(|| {
+        let item = |enum_name: &str, item: &str| {
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: enum_name.to_owned(),
+                item: item.to_owned(),
+            })
+        };
+        vec![
+            (
+                "Height",
+                Value::Number(f64::from(tidy(preset.height + TRANSOM))),
+            ),
+            ("Transom", Value::Number(NEW_TRANSOM)),
+            ("Casing", item("PlanCasing", "Flat")),
+            ("HeadStyle", item("PlanOpeningHead", "Cap")),
+        ]
+    })
+}
+
+/// Units a door's surround needs over its transom: its casing's head and
+/// the cap on it.
+const SURROUND_ROOM: f32 = 0.75;
 
 /// What a door placed in `wall` has outside if the wall is an outside
 /// wall: a stoop down to the ground and a lantern on the side it opens
@@ -1062,6 +1108,11 @@ impl EditorApp {
         let looks = self.new_looks.properties(preset);
         properties.retain(|(key, _)| looks.iter().all(|(set, _)| set != key));
         properties.extend(looks);
+        // A front door's surround: a transom, flat casing and a cap.
+        if let Some(surround) = new_door_surround(&self.world, wall, preset) {
+            properties.retain(|(key, _)| surround.iter().all(|(set, _)| set != key));
+            properties.extend(surround);
+        }
         // A door outdoors steps down to the ground, with a lantern by it.
         if kind == OpeningKind::Door && !preset.operation.rises() {
             for (key, value) in new_door_entry(&self.world, wall) {
@@ -1676,12 +1727,23 @@ impl EditorApp {
                     let walls = opening
                         .wall
                         .map_or(10.0, |wall| wall_height(&self.world, wall));
-                    PRESETS[index]
-                        .for_walls(walls)
+                    let preset = PRESETS[index].for_walls(walls);
+                    let mut list: Vec<Edit> = preset
                         .properties()
                         .into_iter()
                         .map(|(name, value)| Edit::Property(name, value))
-                        .collect()
+                        .collect();
+                    // A transom stays over a door that can have one, its
+                    // height added over the preset's; another loses it.
+                    if opening.transom > 0 {
+                        if preset.leaves > 0 && !preset.operation.rises() {
+                            let tall = tidy(preset.height + TRANSOM);
+                            list.push(Edit::Property("Height", Value::Number(f64::from(tall))));
+                        } else {
+                            list.push(Edit::Property("Transom", Value::Number(0.0)));
+                        }
+                    }
+                    list
                 }
                 OpeningChange::Preset(_) => continue,
                 OpeningChange::Flip => vec![Edit::Property("Flip", Value::Bool(!opening.flip))],

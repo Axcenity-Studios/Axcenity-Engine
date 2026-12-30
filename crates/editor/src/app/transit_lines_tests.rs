@@ -349,15 +349,13 @@ fn clicks_on_bare_track_make_stations_and_a_click_too_near_one_says_why() {
         matches!(click, Some(transit::StationClick::Blocked { .. })),
         "{click:?}"
     );
+    // A click on Station 1 adds nothing: a turn-back line's trains call
+    // there both ways already.
     app.line_tool_action(LineToolAction::AddStop(Vec3::new(810.0, 0.0, 0.0)));
-    assert_eq!(
-        stop_names(&app, line),
-        ["Station 1", "Station 2", "Station 1"]
-    );
+    assert_eq!(stop_names(&app, line), ["Station 1", "Station 2"]);
     assert_eq!(stations(&app).len(), 2, "no new station on a station");
 
     // A new station and its stop are one undo step.
-    app.undo();
     app.undo();
     assert_eq!(stop_names(&app, line), ["Station 1"]);
     assert_eq!(stations(&app).len(), 1);

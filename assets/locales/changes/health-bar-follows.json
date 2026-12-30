@@ -1,0 +1,57 @@
+{
+  "de": {
+    "Added a health bar at the top left. Undo (Ctrl+Z) takes it away.": "Oben links wurde eine Gesundheitsleiste hinzugefügt. Rückgängig (Strg+Z) entfernt sie wieder.",
+    "Added a health bar at the top left: during Play it shows each player their own health.": "Oben links wurde eine Gesundheitsleiste hinzugefügt: Im Spielmodus zeigt sie jedem Spieler seine eigene Gesundheit.",
+    "The bar at the top left shows each player their own health during Play. To follow another Health, set the Value of the ObjectValue named Health inside it.": "Die Leiste oben links zeigt im Spielmodus jedem Spieler seine eigene Gesundheit. Um einer anderen Health zu folgen, setze den Value des ObjectValue namens Health darin."
+  },
+  "es": {
+    "Added a health bar at the top left. Undo (Ctrl+Z) takes it away.": "Se ha añadido una barra de salud arriba a la izquierda. Deshacer (Ctrl+Z) la quita.",
+    "Added a health bar at the top left: during Play it shows each player their own health.": "Se ha añadido una barra de salud arriba a la izquierda: durante el juego muestra a cada jugador su propia salud.",
+    "The bar at the top left shows each player their own health during Play. To follow another Health, set the Value of the ObjectValue named Health inside it.": "La barra de arriba a la izquierda muestra a cada jugador su propia salud durante el juego. Para seguir otra Health, pon el Value del ObjectValue llamado Health que tiene dentro."
+  },
+  "fr": {
+    "Added a health bar at the top left. Undo (Ctrl+Z) takes it away.": "Une barre de santé a été ajoutée en haut à gauche. Annuler (Ctrl+Z) la retire.",
+    "Added a health bar at the top left: during Play it shows each player their own health.": "Une barre de santé a été ajoutée en haut à gauche : en jeu, elle montre à chaque joueur sa propre santé.",
+    "The bar at the top left shows each player their own health during Play. To follow another Health, set the Value of the ObjectValue named Health inside it.": "La barre en haut à gauche montre à chaque joueur sa propre santé en jeu. Pour suivre une autre Health, définissez la Value de l'ObjectValue nommé Health qu'elle contient."
+  },
+  "it": {
+    "Added a health bar at the top left. Undo (Ctrl+Z) takes it away.": "È stata aggiunta una barra della salute in alto a sinistra. Annulla (Ctrl+Z) la toglie.",
+    "Added a health bar at the top left: during Play it shows each player their own health.": "È stata aggiunta una barra della salute in alto a sinistra: durante il gioco mostra a ogni giocatore la propria salute.",
+    "The bar at the top left shows each player their own health during Play. To follow another Health, set the Value of the ObjectValue named Health inside it.": "La barra in alto a sinistra mostra a ogni giocatore la propria salute durante il gioco. Per seguire un'altra Health, imposta il Value dell'ObjectValue chiamato Health al suo interno."
+  },
+  "ja": {
+    "Added a health bar at the top left. Undo (Ctrl+Z) takes it away.": "左上に体力バーを追加しました。元に戻す（Ctrl+Z）で取り除けます。",
+    "Added a health bar at the top left: during Play it shows each player their own health.": "左上に体力バーを追加しました。プレイ中は各プレイヤーに自分の体力を表示します。",
+    "The bar at the top left shows each player their own health during Play. To follow another Health, set the Value of the ObjectValue named Health inside it.": "左上のバーは、プレイ中に各プレイヤーへ自分の体力を表示します。別の Health を表示するには、中にある Health という名前の ObjectValue の Value を設定します。"
+  },
+  "ko": {
+    "Added a health bar at the top left. Undo (Ctrl+Z) takes it away.": "왼쪽 위에 체력 막대를 추가했습니다. 실행 취소(Ctrl+Z)로 없앨 수 있습니다.",
+    "Added a health bar at the top left: during Play it shows each player their own health.": "왼쪽 위에 체력 막대를 추가했습니다. 플레이 중에는 각 플레이어에게 자신의 체력을 보여 줍니다.",
+    "The bar at the top left shows each player their own health during Play. To follow another Health, set the Value of the ObjectValue named Health inside it.": "왼쪽 위의 막대는 플레이 중 각 플레이어에게 자신의 체력을 보여 줍니다. 다른 Health를 따라가려면 안에 있는 Health라는 ObjectValue의 Value를 설정하세요."
+  },
+  "pl": {
+    "Added a health bar at the top left. Undo (Ctrl+Z) takes it away.": "Dodano pasek zdrowia w lewym górnym rogu. Cofnij (Ctrl+Z) go usuwa.",
+    "Added a health bar at the top left: during Play it shows each player their own health.": "Dodano pasek zdrowia w lewym górnym rogu: podczas gry pokazuje każdemu graczowi jego własne zdrowie.",
+    "The bar at the top left shows each player their own health during Play. To follow another Health, set the Value of the ObjectValue named Health inside it.": "Pasek w lewym górnym rogu pokazuje podczas gry każdemu graczowi jego własne zdrowie. Aby śledzić inne Health, ustaw Value obiektu ObjectValue o nazwie Health w jego wnętrzu."
+  },
+  "pt-BR": {
+    "Added a health bar at the top left. Undo (Ctrl+Z) takes it away.": "Foi adicionada uma barra de vida no canto superior esquerdo. Desfazer (Ctrl+Z) a remove.",
+    "Added a health bar at the top left: during Play it shows each player their own health.": "Foi adicionada uma barra de vida no canto superior esquerdo: durante o jogo ela mostra a cada jogador a própria vida.",
+    "The bar at the top left shows each player their own health during Play. To follow another Health, set the Value of the ObjectValue named Health inside it.": "A barra no canto superior esquerdo mostra a cada jogador a própria vida durante o jogo. Para seguir outra Health, defina o Value do ObjectValue chamado Health dentro dela."
+  },
+  "ru": {
+    "Added a health bar at the top left. Undo (Ctrl+Z) takes it away.": "Слева вверху добавлена полоска здоровья. Отменить (Ctrl+Z) убирает её.",
+    "Added a health bar at the top left: during Play it shows each player their own health.": "Слева вверху добавлена полоска здоровья: во время игры она показывает каждому игроку его собственное здоровье.",
+    "The bar at the top left shows each player their own health during Play. To follow another Health, set the Value of the ObjectValue named Health inside it.": "Полоска слева вверху показывает каждому игроку его собственное здоровье во время игры. Чтобы следить за другим Health, задайте Value у ObjectValue с именем Health внутри неё."
+  },
+  "tr": {
+    "Added a health bar at the top left. Undo (Ctrl+Z) takes it away.": "Sol üste bir can çubuğu eklendi. Geri Al (Ctrl+Z) onu kaldırır.",
+    "Added a health bar at the top left: during Play it shows each player their own health.": "Sol üste bir can çubuğu eklendi: oyun sırasında her oyuncuya kendi canını gösterir.",
+    "The bar at the top left shows each player their own health during Play. To follow another Health, set the Value of the ObjectValue named Health inside it.": "Sol üstteki çubuk oyun sırasında her oyuncuya kendi canını gösterir. Başka bir Health'i izlemek için içindeki Health adlı ObjectValue'nun Value değerini ayarlayın."
+  },
+  "zh-Hans": {
+    "Added a health bar at the top left. Undo (Ctrl+Z) takes it away.": "已在左上角添加生命条。撤销（Ctrl+Z）可将其移除。",
+    "Added a health bar at the top left: during Play it shows each player their own health.": "已在左上角添加生命条：游戏时它向每位玩家显示自己的生命值。",
+    "The bar at the top left shows each player their own health during Play. To follow another Health, set the Value of the ObjectValue named Health inside it.": "左上角的生命条在游戏时向每位玩家显示自己的生命值。要跟随另一个 Health，请设置其中名为 Health 的 ObjectValue 的 Value。"
+  }
+}

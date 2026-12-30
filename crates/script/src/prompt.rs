@@ -74,12 +74,13 @@ pub struct Prompts {
     /// The actions held last frame, so a press is the frame one goes down.
     held: BTreeSet<String>,
     shown: Vec<ShownPrompt>,
-    /// Whether the player's character drove last frame. The press of
-    /// Interact that gets a driver out reaches the prompts after the
-    /// character has stood up (characters step first), when the car's own
-    /// Drive prompt shows again: that frame triggers nothing, or the same
-    /// press would sit them straight back in.
-    was_driving: bool,
+    /// Whether the player's character sat in a seat last frame. The press
+    /// of Interact that gets them out reaches the prompts after the
+    /// character has stood up (characters step first), when the car's
+    /// Drive prompt and its other seats' Sit prompts show again: that frame
+    /// triggers nothing, or the same press would sit them straight back in
+    /// (a passenger into the next seat).
+    was_seated: bool,
 }
 
 /// Where the player character's middle is and what to leave out of
@@ -224,10 +225,10 @@ fn occupant(world: &World, seat: InstanceId) -> Option<InstanceId> {
         .filter(|&id| world.contains(id))
 }
 
-/// Whether the character `holder` sits in a VehicleSeat.
-fn driving(world: &World, holder: InstanceId) -> bool {
+/// Whether the character `holder` sits in a Seat or a VehicleSeat.
+fn seated(world: &World, holder: InstanceId) -> bool {
     world
-        .all_below(world.workspace(), |class| class == ClassName::VehicleSeat)
+        .all_below(world.workspace(), ClassName::is_seat)
         .into_iter()
         .filter_map(|seat| occupant(world, seat))
         .any(|controller| world.get(controller).and_then(|c| c.parent()) == Some(holder))
@@ -256,8 +257,9 @@ fn exclusivity(world: &World, id: InstanceId) -> String {
 /// The enabled prompts in the Workspace within reach (and in sight, when
 /// they need it) of `viewer`, nearest first.
 fn candidates(world: &World, assets: &Assets, viewer: &Viewer) -> Vec<Candidate> {
-    // A driver sees no prompts: E gets out of the car.
-    if viewer.skip.iter().any(|&holder| driving(world, holder)) {
+    // Someone seated sees no prompts: E gets them up (a driver out of the
+    // car, a passenger out of their seat), not into another seat.
+    if viewer.skip.iter().any(|&holder| seated(world, holder)) {
         return Vec::new();
     }
     let mut found: Vec<Candidate> = world
@@ -334,11 +336,11 @@ impl Prompts {
     ) -> Vec<Fired> {
         let map = &input.map;
         let viewer = Viewer::of(world, holder, camera);
-        let driving_now = viewer
+        let seated_now = viewer
             .as_ref()
-            .is_some_and(|viewer| viewer.skip.iter().any(|&holder| driving(world, holder)));
-        let just_out = self.was_driving && !driving_now;
-        self.was_driving = driving_now;
+            .is_some_and(|viewer| viewer.skip.iter().any(|&holder| seated(world, holder)));
+        let just_out = self.was_seated && !seated_now;
+        self.was_seated = seated_now;
         let showing = match viewer {
             Some(viewer) => showing(candidates(world, assets, &viewer)),
             None => Vec::new(),

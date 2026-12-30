@@ -37,6 +37,9 @@ pub struct StationSpot {
     /// The line's last stop calls here: a click (a double-click's
     /// second) doesn't add it again, so it isn't offered.
     pub last: bool,
+    /// Which stop of a turn-back line already calls here (from 1): its
+    /// trains call there both ways, so a click doesn't add it again.
+    pub already: Option<usize>,
 }
 
 /// What the Scene view draws for the selected line, and whether clicks
@@ -285,6 +288,16 @@ pub fn crossover_middle(line: &[Vec3]) -> Option<Vec3> {
     line.last().copied()
 }
 
+/// Why a click on a station a turn-back line already calls at adds
+/// nothing (the 2026-12-30 walk: it was added again as the last stop, and
+/// the line then said no railway joined them).
+pub fn already_words(name: &str, number: usize) -> String {
+    axcenity_locale::tr_args(
+        "{name} is already stop {number}: trains call there both ways. Click further along for the next one.",
+        &[("name", &name), ("number", &number.to_string())],
+    )
+}
+
 fn label(painter: &egui::Painter, at: egui::Pos2, text: &str, fill: Color32) {
     let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
     let galley = painter.layout_no_wrap(text.to_owned(), font, Color32::WHITE);
@@ -294,6 +307,34 @@ fn label(painter: &egui::Painter, at: egui::Pos2, text: &str, fill: Color32) {
     );
     painter.rect_filled(rect, 3.0, fill);
     painter.galley(rect.min + egui::vec2(5.0, 3.0), galley, Color32::WHITE);
+}
+
+/// Insert ▸ Station being placed (`app/station_place.rs`): its platforms
+/// where a click puts it (blue, or faint orange where it can't go), a
+/// dot at the pointer and what a click does.
+pub fn paint_station_place(painter: &egui::Painter, screen: &Screen, ghost: &StationGhost) {
+    let lift = Vec3::Y * 0.6;
+    let color = if ghost.fits {
+        super::ghost::FITS
+    } else {
+        super::ghost::BLOCKED
+    };
+    for quad in &ghost.outline {
+        let corners: Option<Vec<egui::Pos2>> =
+            quad.iter().map(|&c| screen.point(c + lift)).collect();
+        if let Some(corners) = corners {
+            painter.add(egui::Shape::convex_polygon(
+                corners,
+                color.gamma_multiply(if ghost.fits { 0.55 } else { 0.3 }),
+                Stroke::NONE,
+            ));
+        }
+    }
+    if let Some(at) = screen.point(ghost.spot + lift) {
+        painter.circle_filled(at, 8.0, color);
+        painter.circle_stroke(at, 8.0, Stroke::new(2.0, Color32::WHITE));
+        label(painter, at, &ghost.words, Color32::from_black_alpha(190));
+    }
 }
 
 pub fn paint(painter: &egui::Painter, screen: &Screen, input: &LineToolInput, view: &LineView) {
@@ -409,6 +450,9 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &LineToolInput, vi
                         "{name} is stop {number}: click further along for the next one.",
                         &[("name", &name), ("number", &(next - 1).to_string())],
                     )
+                } else if let Some(number) = station.already {
+                    painter.circle_stroke(at, 10.0, Stroke::new(2.0, super::ghost::BLOCKED));
+                    already_words(&name, number)
                 } else {
                     painter.circle_filled(at, 10.0, view.color.gamma_multiply(0.6));
                     axcenity_locale::tr_args(
