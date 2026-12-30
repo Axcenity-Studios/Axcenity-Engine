@@ -291,26 +291,107 @@ pub(crate) fn advance_expressions(
     advance_expressions_staggered(state, project, dt, 0.0, unknown)
 }
 
-/// How far behind the face's lead (the brows) each part of the face comes
-/// as an expression arrives, as a share of the stagger: the eyes just
-/// after the brows, then the cheeks and nose, the neck, and the mouth and
-/// jaw last. Going, it is the other way round: the mouth lets go first
-/// and the eyes and brows hold the feeling longest.
-fn stagger_share(group: axcenity_core::face::FaceGroup) -> f64 {
+/// When each part of the face moves as an expression arrives, at the
+/// default stagger: seconds after the brows it starts, and how long it
+/// takes as a share of the expression's transition. The brows lead, the
+/// eyes come just after them and settle quickest, the cheeks and nose
+/// follow, and the mouth and jaw come last, about a fifth of a second
+/// behind, as a real face's do (the brows and lids are on the feeling
+/// first; the mouth, heavier, follows). Going, the same times run back:
+/// the mouth lets go first and the eyes and brows hold the feeling
+/// longest. All of it was the brows and the mouth 60 to 100 ms apart with
+/// the same length, which read as one block moving.
+fn stagger_timing(group: axcenity_core::face::FaceGroup) -> (f64, f64) {
     use axcenity_core::face::FaceGroup;
     match group {
-        FaceGroup::Eyebrows => 0.0,
-        FaceGroup::Eyes => 0.3,
-        FaceGroup::CheeksAndNose => 0.6,
-        FaceGroup::Neck => 0.8,
-        FaceGroup::Mouth | FaceGroup::JawAndTongue => 1.0,
+        FaceGroup::Eyebrows => (0.0, 1.0),
+        FaceGroup::Eyes => (0.03, 0.7),
+        FaceGroup::CheeksAndNose => (0.1, 1.0),
+        FaceGroup::Neck => (0.14, 1.2),
+        FaceGroup::Mouth | FaceGroup::JawAndTongue => (0.2, 1.2),
+    }
+}
+
+/// The stagger the times in [`stagger_timing`] are for
+/// (ExpressionStagger's default); others scale them.
+const STAGGER_DEFAULT: f64 = 0.25;
+
+/// A transition this short or longer keeps [`stagger_timing`]'s whole
+/// delays; a shorter one (a startle, a flinch) shrinks them with it, down
+/// to [`SHORTEST_DELAYS`] of them.
+const DELAYS_FROM: f64 = 0.25;
+const SHORTEST_DELAYS: f64 = 0.4;
+
+/// How much longer a face takes to let an expression go than to take it
+/// on, at the default stagger: feelings come quickly and fade slowly.
+const LEAVING_SLOWER: f64 = 1.5;
+
+/// The parts' times for one expression's transition of `seconds` at
+/// `stagger`: each group's start and length (seconds), and the time the
+/// whole takes.
+struct Staggered {
+    start: [f64; 5],
+    length: [f64; 5],
+    whole: f64,
+    /// Times the whole takes to go.
+    leaving: f64,
+}
+
+impl Staggered {
+    fn new(seconds: f64, stagger: f64) -> Self {
+        use axcenity_core::face::FaceGroup;
+        let scale = stagger / STAGGER_DEFAULT;
+        let shaped = scale.min(1.0);
+        let delays = (seconds / DELAYS_FROM).clamp(SHORTEST_DELAYS, 1.0);
+        let mut times = Self {
+            start: [0.0; 5],
+            length: [seconds; 5],
+            whole: seconds,
+            leaving: 1.0 + (LEAVING_SLOWER - 1.0) * shaped,
+        };
+        for group in [
+            FaceGroup::Eyebrows,
+            FaceGroup::Eyes,
+            FaceGroup::CheeksAndNose,
+            FaceGroup::Neck,
+            FaceGroup::Mouth,
+        ] {
+            let (start, share) = stagger_timing(group);
+            let slot = Self::slot(group);
+            times.start[slot] = start * scale * delays;
+            times.length[slot] = seconds * (1.0 + (share - 1.0) * shaped);
+            times.whole = times.whole.max(times.start[slot] + times.length[slot]);
+        }
+        times
+    }
+
+    fn slot(group: axcenity_core::face::FaceGroup) -> usize {
+        use axcenity_core::face::FaceGroup;
+        match group {
+            FaceGroup::Eyebrows => 0,
+            FaceGroup::Eyes => 1,
+            FaceGroup::CheeksAndNose => 2,
+            FaceGroup::Neck => 3,
+            FaceGroup::Mouth | FaceGroup::JawAndTongue => 4,
+        }
+    }
+
+    /// How far `group` is in, 0 to 1, when the whole is `presence` of the
+    /// way in.
+    fn presence(&self, group: axcenity_core::face::FaceGroup, presence: f64) -> f64 {
+        let slot = Self::slot(group);
+        if self.length[slot] <= 0.0 {
+            return if presence > 0.0 { 1.0 } else { 0.0 };
+        }
+        ((presence * self.whole - self.start[slot]) / self.length[slot]).clamp(0.0, 1.0)
     }
 }
 
 /// `advance_expressions` with the face's parts out of step by `stagger`
-/// (ExpressionStagger, 0 to 0.5: the share of a transition the mouth
-/// trails the brows by), as a real face's are: each part takes the rest
-/// of the transition, so the whole still takes its transition's time.
+/// (ExpressionStagger, 0 to 0.5; 0.25 is [`stagger_timing`]'s times), as a
+/// real face's are, and letting go slower than they came. 0 moves every
+/// part together, as fast as the transition says (a hit reaction's
+/// flinch).
 pub(crate) fn advance_expressions_staggered(
     state: &mut FaceState,
     project: &FaceExpressions,
@@ -334,8 +415,15 @@ pub(crate) fn advance_expressions_staggered(
     for play in &mut state.expressions {
         let expression = find_expression(project, &play.name).expect("kept above");
         let seconds = play.transition.unwrap_or(expression.transition as f64);
-        let step = if seconds > 0.0 { dt / seconds } else { 1.0 };
+        let times = Staggered::new(seconds, stagger);
+        let whole = if play.target_presence < play.presence {
+            times.whole * times.leaving
+        } else {
+            times.whole
+        };
+        let step = if whole > 0.0 { dt / whole } else { 1.0 };
         play.presence = approach(play.presence, play.target_presence, step);
+        let step = if seconds > 0.0 { dt / seconds } else { 1.0 };
         play.intensity = approach(
             play.intensity,
             play.target_intensity,
@@ -353,13 +441,14 @@ pub(crate) fn advance_expressions_staggered(
         if play.presence <= 0.0 || weight <= 0.0 {
             continue;
         }
+        let seconds = play.transition.unwrap_or(expression.transition as f64);
+        let times = Staggered::new(seconds, stagger);
         let intensity = (play.intensity * expression.intensity as f64) as f32;
         for (name, &value) in &expression.controls {
             let Some(control) = face_control(name) else {
                 continue;
             };
-            let lag = stagger * stagger_share(FACE_CONTROLS[control].group);
-            let presence = (play.presence * (1.0 + stagger) - lag).clamp(0.0, 1.0);
+            let presence = times.presence(FACE_CONTROLS[control].group, play.presence);
             let amount = (smooth(presence) * weight) as f32;
             let side = side_scale(FACE_CONTROLS[control].name, play.asymmetry as f32);
             if side > 0.0 && amount > 0.0 {
@@ -401,6 +490,12 @@ pub(crate) struct Procedural {
     /// Speech's accents over it: brows, and a nod or tilt.
     pub accent: Accent,
 }
+
+/// With nothing to look at, the share of darts that go somewhere else
+/// to rest, and how far that can be (degrees to the side, up or down, at
+/// full idle motion).
+const LOOK_ELSEWHERE: f64 = 0.35;
+const LOOK_SPOT: Vec2 = Vec2::new(28.0, 14.0);
 
 /// Seconds a face takes to be its own again once a performance lets go.
 pub(crate) const CAPTURE_RELEASE: f64 = 0.3;
@@ -842,6 +937,9 @@ pub(crate) struct FaceMotion {
     saccade: Vec2,
     saccade_target: Vec2,
     saccade_wait: f64,
+    /// Where the eyes rest between darts when there's nothing to look at
+    /// (degrees toward the left, up).
+    look_spot: Vec2,
     time: f64,
     /// This blink's length and how far it shuts the eyes (1: all the way).
     blink_length: f64,
@@ -868,6 +966,7 @@ impl FaceMotion {
             saccade: Vec2::ZERO,
             saccade_target: Vec2::ZERO,
             saccade_wait: 0.0,
+            look_spot: Vec2::ZERO,
             time: 0.0,
             blink_length: 0.15,
             blink_depth: 1.0,
@@ -1005,8 +1104,13 @@ impl FaceMotion {
     }
 
     /// Moves the idle motion on by `dt` at `amount` (0 to 1): eye darts in
-    /// degrees, and the brows' drift.
-    pub fn idle(&mut self, amount: f32, dt: f64) -> (Vec2, f32) {
+    /// degrees, and the brows' drift. `looking`: the eyes have something
+    /// to look at (a gaze target, or what the character looks at), so the
+    /// darts stay small, round it; with nothing, now and then the eyes go
+    /// somewhere else and rest there a while, as a person's do looking
+    /// round a room. Darts of a few degrees only, every two seconds, read
+    /// as a stare.
+    pub fn idle(&mut self, amount: f32, looking: bool, dt: f64) -> (Vec2, f32) {
         self.time += dt;
         let amount = amount.clamp(0.0, 1.0);
         if amount == 0.0 {
@@ -1016,10 +1120,21 @@ impl FaceMotion {
         self.saccade_wait -= dt;
         if self.saccade_wait <= 0.0 {
             self.saccade_wait = 0.6 + 1.9 * self.next();
-            self.saccade_target = Vec2::new(
-                (self.next() as f32 * 2.0 - 1.0) * 6.0,
-                (self.next() as f32 * 2.0 - 1.0) * 3.0,
-            );
+            if looking {
+                self.look_spot = Vec2::ZERO;
+            } else if self.next() < LOOK_ELSEWHERE {
+                // Mostly sideways, a little more often down than up.
+                self.look_spot = Vec2::new(
+                    (self.next() as f32 * 2.0 - 1.0) * LOOK_SPOT.x,
+                    (self.next() as f32 * 1.6 - 1.0) * LOOK_SPOT.y,
+                );
+                self.saccade_wait += 1.0 + 2.0 * self.next();
+            }
+            self.saccade_target = self.look_spot
+                + Vec2::new(
+                    (self.next() as f32 * 2.0 - 1.0) * 6.0,
+                    (self.next() as f32 * 2.0 - 1.0) * 3.0,
+                );
         }
         // A dart takes about 40 ms.
         let follow = 1.0 - (-dt as f32 / 0.04).exp();
@@ -1196,11 +1311,14 @@ mod tests {
             brow(&layer),
             mouth(&layer)
         );
-        // The whole still takes its transition (0.5 s).
-        let layer = advance_expressions_staggered(&mut state, &project, 0.4, 0.25, &mut unknown);
+        // The brows take the transition (0.5 s); the mouth, starting 0.2 s
+        // later and a fifth slower, is there at 0.8 s.
+        let layer = advance_expressions_staggered(&mut state, &project, 0.69, 0.25, &mut unknown);
+        assert!(mouth(&layer) < 1.0);
+        let layer = advance_expressions_staggered(&mut state, &project, 0.01, 0.25, &mut unknown);
         assert_eq!((brow(&layer), mouth(&layer)), (1.0, 1.0));
         state.expressions[0].target_presence = 0.0;
-        let layer = advance_expressions_staggered(&mut state, &project, 0.1, 0.25, &mut unknown);
+        let layer = advance_expressions_staggered(&mut state, &project, 0.2, 0.25, &mut unknown);
         assert!(
             mouth(&layer) < brow(&layer) - 0.05,
             "the mouth lets go first"
@@ -1210,6 +1328,97 @@ mod tests {
         together.expressions.push(play("Happy", 0, 0));
         let layer = advance_expressions_staggered(&mut together, &project, 0.1, 0.0, &mut unknown);
         assert_eq!(brow(&layer), mouth(&layer));
+    }
+
+    #[test]
+    fn the_mouth_follows_the_brows_by_a_fifth_of_a_second_and_a_face_lets_go_slower() {
+        let project = FaceExpressions::default();
+        let mut unknown = Vec::new();
+        let brow = |layer: &LayerValues| at(layer, "Brow_Inward_Left").1;
+        let mouth = |layer: &LayerValues| at(layer, "Mouth_Smile_Left").1;
+        // When each part first moves, and when it's all the way, in 10 ms
+        // steps from the start.
+        let run = |stagger: f64, leaving: bool| {
+            let mut state = FaceState::default();
+            let mut happy = play("Happy", 0, 0);
+            if leaving {
+                happy.presence = 1.0;
+                happy.target_presence = 0.0;
+            }
+            state.expressions.push(happy);
+            let (mut brow_moved, mut mouth_moved, mut done) = (None, None, None);
+            for step in 1..=200 {
+                let layer = advance_expressions_staggered(
+                    &mut state,
+                    &project,
+                    0.01,
+                    stagger,
+                    &mut Vec::new(),
+                );
+                let (b, m) = if leaving {
+                    (1.0 - brow(&layer), 1.0 - mouth(&layer))
+                } else {
+                    (brow(&layer), mouth(&layer))
+                };
+                let at = step as f64 * 0.01;
+                if b > 0.01 && brow_moved.is_none() {
+                    brow_moved = Some(at);
+                }
+                if m > 0.01 && mouth_moved.is_none() {
+                    mouth_moved = Some(at);
+                }
+                if b >= 1.0 && m >= 1.0 && done.is_none() {
+                    done = Some(at);
+                }
+            }
+            (brow_moved.unwrap(), mouth_moved.unwrap(), done.unwrap())
+        };
+        // (`play` gives a transition of 0.5 s.)
+        let (brows, mouth_in, arrived) = run(STAGGER_DEFAULT, false);
+        let lag = mouth_in - brows;
+        assert!((0.15..=0.25).contains(&lag), "the mouth {lag:.2} s behind");
+        // Going, the mouth goes first, and it all takes half as long again.
+        let (brows_out, mouth_out, gone) = run(STAGGER_DEFAULT, true);
+        assert!(mouth_out < brows_out, "{mouth_out} {brows_out}");
+        assert!(gone >= arrived * 1.4, "in {arrived:.2} s, out {gone:.2} s");
+        // At 0 (fast, for a flinch) every part moves at once, in the
+        // transition's own time either way.
+        let (brows, mouth, arrived) = run(0.0, false);
+        assert_eq!(brows, mouth);
+        assert!((arrived - 0.5).abs() < 0.015, "{arrived}");
+        let (_, _, gone) = run(0.0, true);
+        assert!((gone - 0.5).abs() < 0.015, "{gone}");
+        // A startle (Surprised, 0.12 s) keeps its mouth close behind.
+        let mut state = FaceState::default();
+        state.expressions.push(play("Surprised", 0, 0));
+        let times = Staggered::new(0.12, STAGGER_DEFAULT);
+        assert!(times.start[4] < 0.1, "{}", times.start[4]);
+        let _ = advance_expressions_staggered(&mut state, &project, 0.05, 0.25, &mut unknown);
+    }
+
+    #[test]
+    fn with_nothing_to_look_at_the_eyes_look_round_and_with_something_they_stay_on_it() {
+        let widest = |looking: bool| {
+            let mut motion = FaceMotion::new(7);
+            let (mut yaw, mut pitch) = (0.0f32, 0.0f32);
+            for _ in 0..(30 * 60) {
+                let (dart, _) = motion.idle(0.5, looking, 1.0 / 60.0);
+                yaw = yaw.max(dart.x.abs());
+                pitch = pitch.max(dart.y.abs());
+            }
+            (yaw, pitch)
+        };
+        // Default idle motion (0.5), half a minute.
+        let (yaw, pitch) = widest(false);
+        assert!(
+            yaw >= 8.0 && pitch >= 3.0,
+            "looking round: {yaw:.1} {pitch:.1}"
+        );
+        let (yaw, pitch) = widest(true);
+        assert!(
+            yaw <= 3.0 && pitch <= 1.5,
+            "on a target: {yaw:.1} {pitch:.1}"
+        );
     }
 
     #[test]

@@ -198,6 +198,14 @@ PlanOpening.Interactive: boolean
 
 Whether players get a prompt in Play to open and close the door or window (true by default). Turn it off for ones only scripts move. The prompt's look comes from the game's PromptStyle.
 
+#### Opens
+
+```luau
+PlanOpening.Opens: any
+```
+
+How an Interactive door or window opens for players: "WhenUsed" (the default) with its prompt, or "WhenNear" by itself as a player's character comes within 8 units of it, closing a second after the last one leaves. A WhenNear one has no prompt; a locked one opens only for a player near it holding its KeyItem.
+
 #### Flip
 
 ```luau

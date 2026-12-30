@@ -101,7 +101,7 @@ pub(crate) fn face_layers(
     // The face's life (`face_life.rs`): Liveliness, shared out by
     // GlanceAway, HeadMotion and Breathing. The face's part only up close,
     // like the idle motion.
-    let liveliness = number("Liveliness", 0.0).clamp(0.0, 1.0) as f32;
+    let liveliness = number("Liveliness", 0.5).clamp(0.0, 1.0) as f32;
     let share = |property: &str| liveliness * number(property, 1.0).clamp(0.0, 1.0) as f32;
     let up_close = if detail.idle { 1.0 } else { 0.0 };
     let life = LifeSettings {
@@ -196,8 +196,9 @@ pub(crate) fn face_layers(
         dialogue = LayerValues::empty();
     }
     let mut unknown = Vec::new();
-    let expression = advance_expressions_staggered(state, &expressions, dt, stagger, &mut unknown);
-    keep_expression_spread(&mut dialogue, &expression);
+    let mut expression =
+        advance_expressions_staggered(state, &expressions, dt, stagger, &mut unknown);
+    speak_over(&mut dialogue, &mut expression);
     for missing in unknown {
         problems.push(format!(
             "The FaceControls `{name}` was given the expression `{missing}`, which isn't built in or a `*.expression.json` file in assets/faces/expressions, so it's skipped."
@@ -210,7 +211,7 @@ pub(crate) fn face_layers(
         .map(|(&control, &value)| (control, value as f32))
         .collect();
 
-    let (saccade, brow) = motion.idle(idle, dt);
+    let (saccade, brow) = motion.idle(idle, gaze_at.is_some(), dt);
     let gaze = motion.gaze(gaze_at, weight, smoothing, dt);
     // Speech's cues, before the life's step so it answers them this frame.
     motion.set_talking(spoken.talking);
@@ -473,26 +474,169 @@ fn wear(
     layer
 }
 
-/// A smile (or any spread of the lips) the Expression layer has stays
-/// while speech moves the mouth: speech's spreading controls take the
-/// larger of their own value and the expression's.
-fn keep_expression_spread(dialogue: &mut LayerValues, expression: &LayerValues) {
-    for name in [
-        "Lip_Corner_Pull_Left",
-        "Lip_Corner_Pull_Right",
-        "Mouth_Smile_Left",
-        "Mouth_Smile_Right",
-        "Mouth_Wide",
-    ] {
-        let Some(control) = axcenity_core::face::face_control(name) else {
-            continue;
-        };
+/// The mouth's own shapes, which speech owns while a line is said: its
+/// opening, rounding and the lips' shape. An expression's values for them
+/// give way to speech's as the line comes in, so a smile's open, thinned
+/// lips don't pull against an "oo" (pucker and narrow at full over a
+/// smile tore the mouth's inside out through the cheeks, and turned the
+/// lower lip into a deep V; the face film, 2026-12-30).
+pub(crate) const SPEECH_OWNS: &[&str] = &[
+    "Jaw_Open",
+    "Jaw_Forward",
+    "Jaw_Left",
+    "Jaw_Right",
+    "Tongue_Out",
+    "Tongue_Up",
+    "Tongue_Down",
+    "Mouth_Open",
+    "Mouth_Narrow",
+    "Mouth_Pucker",
+    "Mouth_Funnel",
+    "Mouth_Press",
+    "Lower_Lip_Lower",
+    "Chin_Raise",
+    "Lip_Roll_Lower",
+    "Lip_Roll_Upper",
+    "Upper_Lip_Thin",
+    "Upper_Lip_Full",
+    "Lower_Lip_Thin",
+    "Lower_Lip_Full",
+    "Upper_Lip_Arc",
+    "Lower_Lip_Arc",
+    "Smile_Corner_Left",
+    "Smile_Corner_Right",
+];
+
+/// The controls that lift the upper lip off the teeth: an expression
+/// keeps them while speech moves the mouth (the larger of the two counts),
+/// and gives them up to lips pressed shut. Owned by speech, a smile's
+/// upper lip dropped back over the teeth whenever it talked, and only its
+/// lower teeth showed under the opening.
+const LIFT: &[&str] = &[
+    "Upper_Lip_Raise",
+    "Upper_Lip_Raise_Left",
+    "Upper_Lip_Raise_Right",
+];
+
+/// The controls that spread the lips' corners: an expression keeps them
+/// while speech moves the mouth, and gives them up to a rounded vowel.
+const SPREAD: &[&str] = &[
+    "Lip_Corner_Pull_Left",
+    "Lip_Corner_Pull_Right",
+    "Mouth_Smile_Left",
+    "Mouth_Smile_Right",
+    "Mouth_Wide",
+    "Dimple_Left",
+    "Dimple_Right",
+];
+
+/// The controls that pull the corners down: they give way as the spread
+/// does (pulled down under pushed-out lips, even a quarter of Sad's frown
+/// turned the mouth's inside out at the corners).
+const CORNERS_DOWN: &[&str] = &["Mouth_Frown_Left", "Mouth_Frown_Right", "Neck_Tense"];
+
+/// How much of an expression a face keeps while it talks, of all but
+/// what speech owns: the corners, cheeks, eyes and brows still say what
+/// it feels, a little quieter, so the mouth's words read.
+pub(crate) const KEPT_WHILE_TALKING: f32 = 0.75;
+
+/// How much of the corners' pull a fully rounded vowel takes back: a
+/// smiling mouth says "oo" with its corners drawn in, as a real one does,
+/// and the cheeks and eyes keep the smile. Kept at 0.7 the feminine
+/// body's mouth inside still showed beside the corners, and even a tenth
+/// of a smile under a full "oo" showed it.
+pub(crate) const ROUNDING_TAKES_SPREAD: f32 = 1.0;
+
+/// How much a smile (its strongest spreading control, as kept while
+/// talking) softens a rounded vowel: smiling, an "oo" is smaller.
+pub(crate) const SMILE_SOFTENS_ROUNDING: f32 = 0.8;
+
+/// How much of the corners' spread lips pressed shut (an M, B or P) take
+/// back: pressed over a broad smile, they turned the lips' inside out at
+/// the corners. The cheeks and eyes keep the smile through the sound.
+pub(crate) const PRESS_TAKES_SPREAD: f32 = 0.7;
+
+/// Speech over the Expression layer, by how much a line is being said
+/// (the Dialogue layer's cover of its opening): what speech owns gives
+/// way to it, the rest of the expression is kept at
+/// [`KEPT_WHILE_TALKING`], a smile's spread stays (speech's spreading
+/// controls take the larger of theirs and the expression's) and a rounded
+/// vowel draws the spread corners in ([`ROUNDING_TAKES_SPREAD`]).
+pub(crate) fn speak_over(dialogue: &mut LayerValues, expression: &mut LayerValues) {
+    let index = |name: &str| axcenity_core::face::face_control(name).expect("a standard control");
+    let talking = dialogue.cover[index("Mouth_Open")].clamp(0.0, 1.0);
+    if talking <= 0.0 {
+        return;
+    }
+    let owned: Vec<usize> = SPEECH_OWNS.iter().map(|name| index(name)).collect();
+    let spread: Vec<usize> = SPREAD.iter().map(|name| index(name)).collect();
+    let kept = 1.0 - (1.0 - KEPT_WHILE_TALKING) * talking;
+    for control in 0..expression.value.len() {
+        if owned.contains(&control) {
+            expression.value[control] *= 1.0 - talking;
+        } else {
+            expression.value[control] *= kept;
+        }
+    }
+    let rounding = ["Mouth_Narrow", "Mouth_Pucker", "Mouth_Funnel"]
+        .into_iter()
+        .map(|name| {
+            let control = index(name);
+            let cover = dialogue.cover[control];
+            if cover > 0.0 {
+                dialogue.value[control] / cover
+            } else {
+                0.0
+            }
+        })
+        .fold(0.0f32, f32::max)
+        .clamp(0.0, 1.0);
+    // A smile softens the rounding: an "oo" said smiling is a smaller one.
+    let smile = SPREAD
+        .iter()
+        .map(|name| expression.value[index(name)])
+        .fold(0.0f32, f32::max)
+        .clamp(0.0, 1.0);
+    let softened = 1.0 - SMILE_SOFTENS_ROUNDING * smile * talking;
+    for name in ["Mouth_Narrow", "Mouth_Pucker", "Mouth_Funnel"] {
+        dialogue.value[index(name)] *= softened;
+    }
+    let rounding = rounding * softened;
+    let press = {
+        let control = index("Mouth_Press");
+        let cover = dialogue.cover[control];
+        if cover > 0.0 {
+            (dialogue.value[control] / cover).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    };
+    let yielded = (1.0
+        - (ROUNDING_TAKES_SPREAD * rounding).max(PRESS_TAKES_SPREAD * press) * talking)
+        .clamp(0.0, 1.0);
+    for name in CORNERS_DOWN {
+        expression.value[index(name)] *= yielded;
+    }
+    for &control in &spread {
         let cover = dialogue.cover[control];
         if cover > 0.0 {
             // The expression's value under full cover, as speech's is.
             let kept = expression.value[control] * cover;
             dialogue.value[control] = dialogue.value[control].max(kept);
         }
+        dialogue.value[control] *= yielded;
+        expression.value[control] *= yielded;
+    }
+    let lifted = (1.0 - press * talking).clamp(0.0, 1.0);
+    for name in LIFT {
+        let control = index(name);
+        let cover = dialogue.cover[control];
+        if cover > 0.0 {
+            let kept = expression.value[control] * cover;
+            dialogue.value[control] = dialogue.value[control].max(kept);
+        }
+        dialogue.value[control] *= lifted;
+        expression.value[control] *= lifted;
     }
 }
 

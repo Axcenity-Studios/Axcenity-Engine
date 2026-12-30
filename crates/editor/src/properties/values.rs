@@ -1535,10 +1535,21 @@ pub(super) fn enum_item_control(
         .copied()
         .find(|n| *n == item.item)
         .unwrap_or(names[0]);
-    choice_control(ui, name, current, &names, |n| n).map(|picked| EnumItem {
+    choice_control(ui, name, current, &names, item_words).map(|picked| EnumItem {
         enum_name: item.enum_name.clone(),
         item: picked.to_owned(),
     })
+}
+
+/// Plain words for an enum item whose code name doesn't read as a choice
+/// (a door's `Opens`: the game jobs walk, 2026-12-30); others show as
+/// they're named.
+fn item_words(item: &'static str) -> &'static str {
+    match item {
+        "WhenUsed" => tr(tr_key("When you press E")),
+        "WhenNear" => tr(tr_key("When you walk up")),
+        other => other,
+    }
 }
 
 /// A color swatch that opens the preset swatches, the saved palettes and a

@@ -63,6 +63,8 @@ pub(crate) enum Situation {
     AddStops {
         bus: bool,
     },
+    /// A ferry route's Pick the slip: a click on a slip is where it sails.
+    PickSlip,
     SurfaceBrush,
     Scatter,
     Terrain(TerrainTool),
@@ -255,6 +257,9 @@ pub(crate) fn sentence(situation: &Situation, keys: &Keys) -> String {
         S::AddStops { bus: false } => {
             tr("Click the track to add a station. Press Esc or Done adding to finish.")
         }
+        S::PickSlip => tr(
+            "Click the slip across the water: the ferry sails there. Cancel in the bar stops picking.",
+        ),
         S::AddStops { bus: true } => tr(
             "Click beside a road to add a stop. Press Esc or Done adding stops to finish.",
         ),
@@ -436,6 +441,11 @@ impl EditorApp {
         }
         if let Some(dragged) = self.viewport.dragged() {
             return Some(S::Dragging(dragged));
+        }
+        // Picking the slip a ferry sails to: what a click does now, over
+        // what the selection would say.
+        if self.transit.ferry.on && self.transit.ferry.picking {
+            return Some(S::PickSlip);
         }
         if let Some(run) = self.copy_run.as_ref().filter(|run| run.ready()) {
             return Some(S::CopyRun {

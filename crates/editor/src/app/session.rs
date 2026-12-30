@@ -705,6 +705,9 @@ impl EditorApp {
                 }
             ));
         }
+        // A character with no ground under it would fall with nothing to
+        // say why (`nothing_under.rs`).
+        self.warn_of_characters_over_nothing();
         self.start_session(None);
         // Play in a window of its own, if the Play menu says so.
         self.open_game_window();

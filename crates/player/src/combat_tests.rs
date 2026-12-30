@@ -306,6 +306,43 @@ fn a_jab_lands_on_the_character_ahead_once_and_hurts_it() {
     assert_eq!(game.animators.take_errors(), Vec::<String>::new());
 }
 
+/// A blow that takes the other's Health to 0 fires the attacker's
+/// `KnockedOut` with the one knocked out, once, after its `Hit`; a blow
+/// that doesn't, and damage from anything else, never fires it (a game's
+/// win or lose message listens for it).
+#[test]
+fn a_knockout_blow_fires_knocked_out_on_the_winner() {
+    let mut game = Game::new("knocked-out", 4.0, false);
+    game.frames(20);
+    let watch = format!(
+        "{WATCH}\nattacker.KnockedOut:Connect(function(model) print(\"knocked out\", model.Name) end)\n\
+         target.KnockedOut:Connect(function(model) print(\"knocked out by target\", model.Name) end)"
+    );
+    game.run(&format!("{watch}\nattacker:Attack()"));
+    game.frames(90);
+    assert_eq!(game.printed_starting("hit"), ["hit Target 6 Light"]);
+    assert_eq!(game.printed_starting("knocked out"), Vec::<String>::new());
+    // Left with less than a jab, the next one knocks it out.
+    let health = game
+        .world
+        .find_first_child(game.character("Target"), "Health")
+        .unwrap();
+    game.world
+        .set_property(health, "Health", Value::Number(4.0))
+        .unwrap();
+    game.printed.clear();
+    game.run("workspace.Attacker.Fighter:Attack()");
+    game.frames(90);
+    assert_eq!(game.health("Target"), 0.0);
+    let order: Vec<&str> = game
+        .printed
+        .iter()
+        .map(String::as_str)
+        .filter(|line| line.starts_with("hit") || line.starts_with("knocked"))
+        .collect();
+    assert_eq!(order, ["hit Target 6 Light", "knocked out Target"]);
+}
+
 /// Pressing during each attack chains the combo: jab, cross, hook, each
 /// landing once with its own damage and weight.
 #[test]

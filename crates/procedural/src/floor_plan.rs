@@ -461,6 +461,9 @@ pub struct Opening {
     pub swing: f32,
     /// Players get a prompt to open and close it.
     pub interactive: bool,
+    /// An interactive one opens by itself as a player walks up
+    /// (`Opens` "WhenNear"), so it has no prompt.
+    pub opens_near: bool,
     pub flip: bool,
     pub leaf_color: Color3,
     /// A material file its leaves are drawn with instead of `leaf_color`'s
@@ -934,6 +937,10 @@ impl Plan {
                         .clamp(0.0, 120.0)
                         .to_radians(),
                     interactive: flag(item, "Interactive", true),
+                    opens_near: matches!(
+                        item.property("Opens"),
+                        Some(Value::EnumItem(opens)) if opens.item == "WhenNear"
+                    ),
                     flip: flag(item, "Flip", false),
                     leaf_color: color(item, "LeafColor", Color3::new(0.45, 0.33, 0.22)),
                     leaf_variant: path(item, "LeafMaterialVariant"),
