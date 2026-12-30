@@ -74,6 +74,11 @@ const NOT_TOOL_MENUS: &[(&str, usize, &str)] = &[
     ),
     ("viewport/wind_dial.rs", 1, "the wind dial in a corner"),
     (
+        "scene_folds.rs",
+        2,
+        "a folded Scene view bar's round button at the edge, and the fold button beside the view cube and the wind dial",
+    ),
+    (
         "viewport/probe_overlay.rs",
         1,
         "the light probe legend in a corner",
