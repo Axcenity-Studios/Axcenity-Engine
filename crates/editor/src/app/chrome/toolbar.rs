@@ -1988,7 +1988,7 @@ impl EditorApp {
             }
             RibbonGroup::Architecture => self.architecture_ribbon(ui, group.hue()),
             RibbonGroup::Terrain => {
-                ribbon::group_tinted(ui, tr("Terrain"), Some(group.hue()), |ui| {
+                ribbon::group_tinted(ui, group.label(), Some(group.hue()), |ui| {
                     // One button: the studio's tools are in its bar over
                     // the Scene View, so there's no Brush menu beside it
                     // as well (2026-12-29 review: it lit up with Terrain).

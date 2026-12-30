@@ -281,3 +281,29 @@ fn platforms_follow_the_train_and_two_stations_need_what_the_click_asks() {
         assert!(station_footprint(&world, line, second, STATION_LENGTH).is_err());
     }
 }
+
+#[test]
+fn every_part_of_a_station_has_some_thickness_so_it_is_drawn() {
+    // The Way out signs of both platforms stand at one place along the
+    // line, so each face lies in one plane: a part squashed flat isn't
+    // drawn at all.
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    railway(&mut world, 1500.0);
+    let id = station(&mut world, 0.0, "West Quay", "Both");
+    Generators::default().update(&mut world, &assets);
+    let mut signs = 0;
+    for &c in world.get(id).unwrap().children() {
+        let part = world.get(c).unwrap();
+        let Some(size) = part.property("Size").and_then(Value::as_vector3) else {
+            continue;
+        };
+        assert!(
+            size.x > 0.0 && size.y > 0.0 && size.z > 0.0,
+            "{} {size:?}",
+            part.name()
+        );
+        signs += usize::from(part.name().starts_with("WayOutSigns"));
+    }
+    assert_eq!(signs, 2);
+}
