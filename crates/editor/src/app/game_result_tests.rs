@@ -285,3 +285,34 @@ fn with_two_players_one_loss_leaves_the_other_playing() {
     assert!(!showing(&app, 0), "Player plays on");
     app.stop();
 }
+
+/// A way to win set by hand stays: coins and an enemy added later change
+/// nothing (only Win or Lose's own insert, and the offer's button, choose).
+#[test]
+fn a_way_to_win_set_by_hand_stays_when_coins_and_an_enemy_come_later() {
+    let folder = new_ground_project("result-by-hand");
+    let mut app = EditorApp::new(Some(&folder));
+    let result = insert(&mut app, Insertable::GameResult);
+    app.apply(
+        result,
+        Edit::Property(
+            "WinWhen",
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: "GameWinWhen".to_owned(),
+                item: "Never".to_owned(),
+            }),
+        ),
+    );
+    app.selected = None;
+    insert(&mut app, Insertable::Coin);
+    app.selected = None;
+    insert(&mut app, Insertable::EnemyFighter);
+    assert_eq!(win_when(&app.world, result), "Never");
+    assert!(
+        !matches!(
+            app.toasts.offer.as_ref().map(|offer| offer.action),
+            Some(crate::toast::OfferAction::WinByEnemies { .. })
+        ),
+        "nothing offers to change it"
+    );
+}
