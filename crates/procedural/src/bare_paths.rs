@@ -33,7 +33,7 @@ const EDGE_TAPER: f64 = 0.4;
 const TILE: f64 = 8.0;
 
 /// The look of a painted path's strip: its material, colour and file.
-fn look(path: &PathSettings) -> (Material, Color3, &'static str) {
+pub(crate) fn look(path: &PathSettings) -> (Material, Color3, &'static str) {
     if path.layer.eq_ignore_ascii_case("gravel") {
         (
             Material::Slate,
