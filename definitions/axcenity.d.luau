@@ -6219,7 +6219,7 @@ declare extern type WaterVolume extends Instance with
 	function GetMass(self): number
 	--- Gives this water one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, its SwellHeight and SwellLength with a SwellDirection turned from its WaveDirection (the seas have a swell; a lake and a river none), and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.
 	function ApplyWaterPreset(self, name: string): ()
-	--- The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean and Stormy Ocean.
+	--- The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean, Stormy Ocean and Pond.
 	function GetWaterPresetNames(self): { string }
 	--- @deprecated Use `Transform`.
 	CFrame: Transform
@@ -6739,7 +6739,7 @@ declare extern type Terrain extends Instance with
 	function IsUnderwater(self, position: Vector3): boolean
 	--- Gives this Terrain's water (its flood and painted water) one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, its SwellHeight and SwellLength with a SwellDirection turned from its WaveDirection (the seas have a swell; a lake and a river none), and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.
 	function ApplyWaterPreset(self, name: string): ()
-	--- The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean and Stormy Ocean.
+	--- The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean, Stormy Ocean and Pond.
 	function GetWaterPresetNames(self): { string }
 	--- Raises the ground round `position` (its X and Z) by `units` at the middle, fading out to `radius` units away: one stamp of the Terrain Studio's Raise brush. A negative `units` lowers it. Edits from server Scripts reach every player; a ClientScript's stay on its device.
 	function Raise(self, position: Vector3, radius: number, units: number): ()

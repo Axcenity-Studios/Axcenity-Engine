@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Two tracks end to end offer to join themselves"
+details = "Two railways drawn apart that meet end to end, or end up to 40 m apart straight on from each other (as on an older build), could only be joined from the Transit panel's first card. Now, with either track selected, a \"Join these two tracks\" button stands at the gap in the Scene View and in the track's Properties, and the Transit card offers it for a gap too. One click makes one track, the stations and trains on both kept, in one undo step. A track laid beside another isn't offered."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

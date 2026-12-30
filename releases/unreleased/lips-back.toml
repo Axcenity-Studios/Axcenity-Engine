@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "Lips sit closer to the teeth"
+details = "The human base's lips stood well in front of its teeth, so from three-quarters an open smile hid its front teeth behind the near lips and the profile showed the lips pushed forward. The lips now sit a third of the way closer to the teeth at rest, in every expression and speech shape, and the moustache and short beard move with them. The teeth further back in the mouth now fall into shadow sooner, so an open laugh's lower teeth no longer read as a pale heap."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

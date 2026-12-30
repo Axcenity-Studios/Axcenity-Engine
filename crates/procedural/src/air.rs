@@ -22,6 +22,8 @@ mod airliner_tests;
 mod cabin;
 #[path = "air/cabin_build.rs"]
 mod cabin_build;
+#[path = "air/cabin_seats.rs"]
+mod cabin_seats;
 #[cfg(test)]
 #[path = "air/cabin_tests.rs"]
 mod cabin_tests;
@@ -30,6 +32,8 @@ pub mod placed;
 #[cfg(test)]
 #[path = "air/placed_tests.rs"]
 mod placed_tests;
+#[path = "air/window_holes.rs"]
+mod window_holes;
 #[path = "air/solid.rs"]
 mod solid;
 
