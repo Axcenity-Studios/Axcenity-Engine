@@ -2198,6 +2198,7 @@ mod global_illumination {
         };
         let exact = crate::renderer::ray_soft::LeftOut {
             small_radius: 0.0,
+            stand_ins_from: None,
             ..Default::default()
         };
         let rough = crate::renderer::ray_soft::LeftOut {
@@ -2207,7 +2208,13 @@ mod global_illumination {
         let (as_itself, itself) = held(&bare, exact);
         let (as_stand_in, stood) = held(&bare, rough);
         let (tufts_kept, kept) = held(&tufted, exact);
-        let (tufts_out, out) = held(&tufted, crate::renderer::ray_soft::LeftOut::default());
+        let (tufts_out, out) = held(
+            &tufted,
+            crate::renderer::ray_soft::LeftOut {
+                stand_ins_from: None,
+                ..Default::default()
+            },
+        );
         // The yard's two blocks and the tree; with the tufts, 16 more kept
         // or 16 left out.
         assert_eq!((itself.items, itself.small_plants), (3, 0), "{itself:?}");

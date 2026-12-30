@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "renderer"
-title = "Bounce light without hardware ray tracing leaves out small plants"
-details = "With hardware ray tracing off, global illumination's rays are traced in software. Small plants (grass tufts, ferns, small bushes, litter and pebbles under about 0.7 m) are now left out of what those rays see, since they add next to no bounce light. Trees, hedges and big rocks stay."
+title = "Bounce light without hardware ray tracing traces plants as simple shapes"
+details = "With hardware ray tracing off, global illumination's rays are traced in software. Trees and bushes are now traced as a simple box over their crown that lets through about as much light as their leaves, instead of every leaf, and small plants (grass tufts, ferns, litter and pebbles under about 0.7 m) are left out, since they add next to no bounce light. On a large forest this makes bounce light about twice as fast, with the shade within a few percent of before."
 features = ["renderer.pbr"]
 fixes = []
 introduces_issues = []

@@ -86,8 +86,9 @@ pub(super) fn is_plant(item: &crate::DrawItem) -> bool {
 /// sets [`SMALL_PLANT_RADIUS`] (0 keeps every plant), and
 /// `AXCENITY_SOFT_GI_PLANT_REACH=<units>` keeps plants only that near the
 /// camera (the ray tracing distance otherwise), and
-/// `AXCENITY_SOFT_GI_STAND_INS_FROM=<units>` traces plants that far and
-/// farther by rough stand-ins ([`stand_in`]; 0 traces every plant so).
+/// `AXCENITY_SOFT_GI_STAND_INS_FROM=<units>` traces plants only that far
+/// and farther by rough stand-ins ([`stand_in`]; every plant by default,
+/// `off` none).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct LeftOut {
     /// Plants with a bounding sphere smaller than this, in units.
@@ -104,7 +105,7 @@ impl Default for LeftOut {
         Self {
             small_radius: SMALL_PLANT_RADIUS,
             plant_reach: None,
-            stand_ins_from: None,
+            stand_ins_from: Some(0.0),
         }
     }
 }
@@ -122,7 +123,10 @@ impl LeftOut {
             Self {
                 small_radius: units("AXCENITY_SOFT_GI_SMALL_RADIUS").unwrap_or(SMALL_PLANT_RADIUS),
                 plant_reach: units("AXCENITY_SOFT_GI_PLANT_REACH"),
-                stand_ins_from: units("AXCENITY_SOFT_GI_STAND_INS_FROM"),
+                stand_ins_from: match std::env::var("AXCENITY_SOFT_GI_STAND_INS_FROM") {
+                    Ok(value) if value.trim() == "off" => None,
+                    _ => units("AXCENITY_SOFT_GI_STAND_INS_FROM").or(Some(0.0)),
+                },
             }
         })
     }
@@ -695,7 +699,7 @@ fn build_mesh(shape: &Shape, version: u64, frame: u64, rough: bool) -> MeshBvh {
         .map(|t| [corner(t[0]), corner(t[1]), corner(t[2])])
         .collect();
     let mut passes = None;
-    if rough && let Some(rough) = stand_in(&triangles) {
+    if rough && let Some(rough) = stand_in(&triangles, stand_in_light()) {
         triangles = rough.triangles;
         passes = Some(rough.passes);
     }
@@ -763,8 +767,9 @@ struct StandIn {
 /// (solid) or half for each it crosses (a cut-out's, as a ray passes one of
 /// its triangles half the time). A ray down through the box crosses its top
 /// and bottom, so each face passes the square root of the columns' average.
+/// Each face then lets through only `light` of that ([`STAND_IN_LIGHT`]).
 /// `None` for a mesh with too few triangles to be worth it.
-fn stand_in(triangles: &[[Vec3; 3]]) -> Option<StandIn> {
+fn stand_in(triangles: &[[Vec3; 3]], light: f32) -> Option<StandIn> {
     if triangles.len() < STAND_IN_FROM {
         return None;
     }
@@ -846,7 +851,7 @@ fn stand_in(triangles: &[[Vec3; 3]]) -> Option<StandIn> {
                 (count, true) => 0.5f32.powi(count.min(64) as i32),
             })
             .sum();
-        let face = (total / crossings.len() as f32).sqrt() * stand_in_light();
+        let face = (total / crossings.len() as f32).sqrt() * light;
         (face * 256.0).round().clamp(0.0, 255.0) as u8
     };
     Some(StandIn {
@@ -855,10 +860,17 @@ fn stand_in(triangles: &[[Vec3; 3]]) -> Option<StandIn> {
     })
 }
 
-/// How much of the light measured through a crown its stand-in lets
-/// through: `AXCENITY_SOFT_GI_STAND_IN_LIGHT=<share>` (read once; 1, all of
-/// it, otherwise), to find on the owner's forest how much darker a box
-/// must be than its leaves straight down to shade as they do from the side.
+/// How much of the light measured straight down through a crown its
+/// stand-in lets through (2026-12-30). A box passes what its leaves do
+/// straight down, but light from the side crosses more of a real crown's
+/// leaves than a box's two faces let on: with all of it the owner's forest
+/// shade came out 3.5% lighter under a tree and 6.5% beside a bush than
+/// with every leaf traced, with 80% 8.4% and 4.9% darker (PC pictures,
+/// `softgi3.sh`, `softgi4.sh`).
+const STAND_IN_LIGHT: f32 = 0.9;
+
+/// [`STAND_IN_LIGHT`], or `AXCENITY_SOFT_GI_STAND_IN_LIGHT=<share>` (read
+/// once), to compare.
 fn stand_in_light() -> f32 {
     static LIGHT: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
     *LIGHT.get_or_init(|| {
@@ -866,7 +878,7 @@ fn stand_in_light() -> f32 {
             .ok()
             .and_then(|value| value.trim().parse::<f32>().ok())
             .filter(|share| share.is_finite() && *share >= 0.0)
-            .map_or(1.0, |share| share.min(1.0))
+            .map_or(STAND_IN_LIGHT, |share| share.min(1.0))
     })
 }
 
@@ -1071,7 +1083,7 @@ mod tests {
                 triangles.extend([[a, b, c], [a, c, d]]);
             }
         }
-        let rough = stand_in(&triangles).expect("a stand-in");
+        let rough = stand_in(&triangles, 1.0).expect("a stand-in");
         assert_eq!(rough.triangles.len(), 12);
         let (mut low, mut high) = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
         for corner in rough.triangles.iter().flatten() {
@@ -1092,7 +1104,7 @@ mod tests {
         // half solid (181 of 256), of three quarters as a cut-out (222).
         assert_eq!(rough.passes, [181, 222]);
         // Too few triangles: traced as it is.
-        assert!(stand_in(&triangles[..40]).is_none());
+        assert!(stand_in(&triangles[..40], 1.0).is_none());
     }
 
     #[test]
