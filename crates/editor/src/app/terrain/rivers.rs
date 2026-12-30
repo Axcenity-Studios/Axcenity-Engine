@@ -12,7 +12,7 @@ use super::grading::{length_label, volume_label};
 use super::water_looks;
 use super::*;
 use crate::terrain_studio::side_text;
-use crate::terrain_studio::{FillPreview, RiverTool, TerrainStudio};
+use crate::terrain_studio::{Drowned, FillPreview, RiverTool, TerrainStudio};
 use crate::viewport::TerrainGhost;
 
 /// A click this near the last point (units, seen from above) finishes the
@@ -348,13 +348,61 @@ impl EditorApp {
                 .and_then(Value::as_number)
                 .unwrap_or(0.0),
         );
+        let drowns = self.drowned_by(terrain, level);
         self.terrain.fill_preview = Some(FillPreview {
             terrain,
             level,
             share,
             before,
+            drowns,
         });
         self.show_fill(terrain, true, f64::from(level));
+    }
+
+    /// What `terrain`'s flood at `level` (world Y) would put under water
+    /// that was made: painted water lower than it, and pieces in the
+    /// Workspace standing on ground under it.
+    pub(in crate::app) fn drowned_by(&self, terrain: InstanceId, level: f32) -> Drowned {
+        let (Some(placement), Some(data)) = (
+            self.world.get(terrain).and_then(Placement::of),
+            self.world.terrain(terrain),
+        ) else {
+            return Drowned::default();
+        };
+        let water = data
+            .water()
+            .iter()
+            .filter(|&&w| w != axcenity_core::NO_WATER && placement.world_y(w) < level)
+            .count();
+        let workspace = self.world.workspace();
+        let pieces = self
+            .world
+            .all_below(workspace, |class| {
+                matches!(
+                    class,
+                    ClassName::Part | ClassName::MeshPart | ClassName::Model
+                )
+            })
+            .into_iter()
+            .filter(|&id| {
+                // Only whole pieces: a model's own parts count once, as it.
+                let parent = self.world.get(id).and_then(|i| i.parent());
+                parent.is_none_or(|p| {
+                    p == workspace
+                        || self
+                            .world
+                            .get(p)
+                            .is_some_and(|i| i.class() == ClassName::Folder)
+                })
+            })
+            .filter_map(|id| piece_spot(&self.world, id))
+            .filter(|at| {
+                placement
+                    .ground_y(data, at.x, at.z)
+                    .is_some_and(|ground| ground < level)
+            })
+            .count();
+        Drowned { water, pieces }
     }
 
     /// Sets `terrain`'s flood without an undo step (the preview's).
@@ -625,3 +673,16 @@ fn river_label(made: &River, planned: &RiverPlan) -> String {
 #[cfg(test)]
 #[path = "rivers_tests.rs"]
 mod tests;
+
+/// Where a piece stands, seen from above: a part's Position, or a model's
+/// first part's.
+fn piece_spot(world: &World, id: InstanceId) -> Option<Vec3> {
+    let instance = world.get(id)?;
+    if let Some(at) = instance.property("Position").and_then(Value::as_vector3) {
+        return Some(Vec3::new(at.x, at.y, at.z));
+    }
+    instance
+        .children()
+        .iter()
+        .find_map(|&child| piece_spot(world, child))
+}

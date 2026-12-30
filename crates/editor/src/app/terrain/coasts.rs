@@ -4,14 +4,21 @@
 //! blue outline shows the band it shapes up to the mouse, land side and
 //! water side, with its kind and size by the cursor; red with the reason
 //! when it can't be made. One undo step each; the tool stays armed.
+//!
+//! On a terrain with no water yet it makes the sea too (`terrain::sea`,
+//! 2026-12-30 beginner's walk: Coast was greyed until Fill the low ground,
+//! which drowned a flat terrain whole): the land on one side of the line
+//! is lowered under a new water level and the flood turned on there, in
+//! the same undo step, the sea's side shown dashed until then.
 
 use axcenity_terrain::coast::{self, Coast, CoastPlan, Shore};
+use axcenity_terrain::sea::{self, NewSea};
 
 use super::grading::{length_label, volume_label};
 use super::rivers::{flood_of, strip_outline, thinned};
 use super::water_looks;
 use super::*;
-use crate::terrain_studio::{CoastTool, TerrainStudio, shore_label};
+use crate::terrain_studio::{CoastTool, TerrainStudio, no_sea, shore_label};
 use crate::viewport::TerrainGhost;
 
 /// A click this near the last point (units, seen from above) finishes the
@@ -88,14 +95,65 @@ impl EditorApp {
     }
 
     /// The Coast tool's coast on `terrain`, through its points and then
-    /// `next`, at the terrain's sea level: `None` while its Water is off.
+    /// `next`, at the terrain's sea level, or at a new sea's when it has
+    /// no water yet ([`EditorApp::new_sea_on`]): `None` with neither.
     pub(super) fn coast_on(&self, terrain: InstanceId, next: Option<Vec3>) -> Option<Coast> {
-        let water = flood_of(&self.world, terrain)?;
+        let water = match self.new_sea_on(terrain, next) {
+            Some(sea) => sea.water,
+            None => flood_of(&self.world, terrain)?,
+        };
         let tool = &self.terrain.coast;
         let mut made = tool.coast_to(next, water);
         made.paint = tool.paint_layer(&self.world, terrain).map(|(slot, _)| slot);
         made.foot_paint = tool.foot_layer(&self.world, terrain);
         Some(made)
+    }
+
+    /// Whether `terrain` has no water yet ([`no_sea`]).
+    pub(super) fn has_no_sea(&self, terrain: InstanceId) -> bool {
+        no_sea(&self.world, terrain)
+    }
+
+    /// The sea the Coast tool's line through its points and `next` makes
+    /// on `terrain` with no water yet, its lowering kept off the land an
+    /// earlier cliff's blocks stand on: `None` when it has water, or the
+    /// line makes none.
+    pub(super) fn new_sea_on(&self, terrain: InstanceId, next: Option<Vec3>) -> Option<NewSea> {
+        if !self.has_no_sea(terrain) {
+            return None;
+        }
+        let placement = self.world.get(terrain).and_then(Placement::of)?;
+        let data = self.world.terrain(terrain)?;
+        let tool = &self.terrain.coast;
+        let line: Vec<Vec2> = tool
+            .points
+            .iter()
+            .chain(next.as_ref())
+            .map(|p| Vec2::new(p.x, p.z))
+            .collect();
+        let mut made = sea::plan(data, &placement, &line, tool.swap_sea)?;
+        let kept = self.kept_cliffs(&line, 0.0);
+        if !kept.is_empty() {
+            let heights = data.heights();
+            made.ground.changes.retain_mut(|(index, height)| {
+                let share = coast::kept_share(data, &placement, &kept, *index);
+                *height += (heights[*index] - *height) * share;
+                share < 1.0
+            });
+        }
+        Some(made)
+    }
+
+    /// Lowers the ground under `made` and turns `terrain`'s flood on at its
+    /// level, without an undo step (the coast's, which follows).
+    fn dig_new_sea(&mut self, terrain: InstanceId, made: &NewSea) {
+        if let Some(data) = self.world.terrain_mut(terrain) {
+            axcenity_terrain::grade::write(data, &made.ground);
+        }
+        let _ = self.world.set_property(terrain, "Water", Value::Bool(true));
+        let _ =
+            self.world
+                .set_property(terrain, "WaterLevel", Value::Number(f64::from(made.water)));
     }
 
     /// Shapes the coast through the points clicked as one undo step, and
@@ -107,8 +165,26 @@ impl EditorApp {
         }
         let adds = self.terrain.coast.layer_to_add(&self.world, terrain);
         let rocks = self.terrain.coast.rocks && self.terrain.coast.shore == Shore::Cliff;
-        if (adds.is_some() || rocks) && flood_of(&self.world, terrain).is_some() {
-            self.finish_coast_in_world(terrain, adds.as_ref(), rocks);
+        let before = self.world.clone();
+        if let Some(made) = self.new_sea_on(terrain, None) {
+            // The sea first, so the coast finds its water on the lowered
+            // side; all of it one step.
+            self.dig_new_sea(terrain, &made);
+            self.finish_coast_in_world(terrain, adds.as_ref(), rocks, before);
+            if self
+                .history
+                .undo_label()
+                .is_some_and(|label| label.starts_with("Shape"))
+            {
+                self.output.info(format!(
+                    "Made a sea at Y {:.1} on {:.0}% of the terrain, the ground there lowered up to {} under it.",
+                    made.water,
+                    made.share * 100.0,
+                    length_label(made.ground.deepest_cut),
+                ));
+            }
+        } else if (adds.is_some() || rocks) && flood_of(&self.world, terrain).is_some() {
+            self.finish_coast_in_world(terrain, adds.as_ref(), rocks, before);
         } else {
             self.finish_coast_shaping(terrain);
         }
@@ -175,15 +251,16 @@ impl EditorApp {
     /// [`EditorApp::finish_coast`] when it changes more than the terrain:
     /// adds `preset`'s layer first (a beach on a terrain with none of its
     /// ground), shapes and paints the coast, stands a cliff's rocks on it
-    /// with `rocks`, and records them all as one step (or puts everything
-    /// back if nothing was shaped).
+    /// with `rocks`, and records them all, with whatever changed since
+    /// `before` (a new sea), as one step (or puts everything back to
+    /// `before` if nothing was shaped).
     fn finish_coast_in_world(
         &mut self,
         terrain: InstanceId,
         preset: Option<&LayerPreset>,
         rocks: bool,
+        before: World,
     ) {
-        let before = self.world.clone();
         let folder = self.project.as_ref().map(|project| project.folder.clone());
         let height = self
             .world
@@ -271,21 +348,60 @@ impl EditorApp {
             return;
         };
         let key = format!(
-            "{:?}{:?}{:?}{}{}",
+            "{:?}{:?}{:?}{}{}{}",
             tool.points,
             made,
             (placement.position, placement.size),
             data.uid(),
-            data.revision()
+            data.revision(),
+            tool.swap_sea,
         );
         if key == self.coast_view.key {
             return;
         }
         self.coast_view.key = key;
-        let ghost = coast_ghost(tool, made.as_ref(), &data, &placement);
+        let new_sea = self.new_sea_on(terrain, self.coast_view.hover);
+        let tool = &self.terrain.coast;
+        let ghost = match new_sea {
+            Some(sea) => sea_ghost(tool, made.as_ref(), &sea, (*data).clone(), &placement),
+            None => coast_ghost(tool, made.as_ref(), &data, &placement),
+        };
         self.terrain.coast.earth = ghost.earth;
         self.coast_view.ghost = Some(ghost);
     }
+}
+
+/// The preview of a coast that makes `sea` first: the coast's band on the
+/// ground with the sea dug, and the sea's side dashed round on the water.
+fn sea_ghost(
+    tool: &CoastTool,
+    made: Option<&Coast>,
+    sea: &NewSea,
+    mut data: TerrainData,
+    placement: &Placement,
+) -> TerrainGhost {
+    axcenity_terrain::grade::write(&mut data, &sea.ground);
+    let mut ghost = coast_ghost(tool, made, &data, placement);
+    let mut reach: Vec<Vec3> = sea
+        .outline
+        .iter()
+        .map(|p| Vec3::new(p.x, sea.water, p.y))
+        .collect();
+    if let Some(&first) = reach.first() {
+        reach.push(first);
+    }
+    ghost.reach = reach;
+    if ghost.fits {
+        ghost.label = format!(
+            "New sea on the dashed side ({:.0}% of the terrain) · {}",
+            sea.share * 100.0,
+            ghost.label
+        );
+        if let Some((cut, fill)) = ghost.earth {
+            ghost.earth = Some((cut + sea.ground.cut, fill));
+        }
+    }
+    ghost
 }
 
 /// The preview of `made` (the Coast tool's points and the mouse; `None`

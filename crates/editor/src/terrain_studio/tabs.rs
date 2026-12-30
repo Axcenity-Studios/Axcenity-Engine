@@ -170,8 +170,34 @@ impl TerrainStudio {
             self.grade.start = None;
             self.river.points.clear();
             self.coast.points.clear();
+            self.swap_brush_size(self.tool, tool);
         }
         self.tool = tool;
+    }
+
+    /// Each step keeps its own brush size: a brush picked in another step
+    /// than the last one held starts at the size it had there (the
+    /// default the first time), and the last one's is kept for it
+    /// (2026-12-30 beginner's walk: the Lake brush took Raise's 28-unit
+    /// size, so the first lake came out 55 units across).
+    fn swap_brush_size(&mut self, from: Option<TerrainTool>, to: Option<TerrainTool>) {
+        let step =
+            |tool: Option<TerrainTool>| tool.filter(|tool| tool.is_brush()).map(StudioTab::of);
+        let slot = |tab: StudioTab| StudioTab::ALL.iter().position(|&t| t == tab).unwrap_or(0);
+        if let Some(tab) = step(from) {
+            self.brush_sizes[slot(tab)] = Some(self.brush.radius);
+            self.last_brush_step = Some(tab);
+        }
+        let Some(tab) = step(to) else {
+            return;
+        };
+        // The first brush held keeps the size the brush has.
+        if self.last_brush_step.is_none_or(|last| last == tab) {
+            self.last_brush_step = Some(tab);
+            return;
+        }
+        self.brush.radius = self.brush_sizes[slot(tab)].unwrap_or(Brush::default().radius);
+        self.last_brush_step = Some(tab);
     }
 
     /// Shows `tab` with no tool held, so its own buttons show (Paint the
