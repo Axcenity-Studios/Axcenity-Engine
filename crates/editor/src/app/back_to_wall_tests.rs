@@ -344,3 +344,39 @@ fn a_piece_dropped_on_a_small_top_stays_under_the_mouse_off_the_grid() {
         "on the grid on the floor: {at}"
     );
 }
+
+#[test]
+fn a_piece_hung_over_a_cabinet_stays_where_its_hung_but_never_goes_into_the_floor() {
+    let mut app = opened("back-to-wall-hung-over");
+    let (floor, wall) = floor_and_wall(&mut app);
+    // A cabinet 3 units tall against the wall's face (at x 10).
+    let cabinet = part(
+        &mut app,
+        "Cabinet",
+        AT + Vec3::new(9.0, 1.5, 0.0),
+        Vec3::new(2.0, 3.0, 2.0),
+    );
+    let hood = part(&mut app, "Curtain", AT, Vec3::new(1.0, 4.0, 0.3));
+    app.selection = vec![hood];
+    app.save_prefab();
+    let path = app.world.get(hood).unwrap().prefab().unwrap().path.clone();
+    app.world.set_parent(hood, None).unwrap();
+    app.history.seal();
+    // Hung with its middle 3 up: its foot (1 up) is below the
+    // cabinet's top, in front of it. It stays there, not lifted onto it.
+    let face = AT + Vec3::new(10.0, 3.0, 0.0);
+    let hung = drop_at(&mut app, &path, face, Vec3::NEG_X, wall);
+    let at = middle(&app, hung);
+    assert!((at.y - (AT.y + 3.0)).abs() < 0.01, "where it's hung: {at}");
+    // Hung low, it stands on the floor.
+    let low = drop_at(
+        &mut app,
+        &path,
+        AT + Vec3::new(10.0, 1.0, 4.0),
+        Vec3::NEG_X,
+        wall,
+    );
+    let at = middle(&app, low);
+    assert!((at.y - (AT.y + 2.0)).abs() < 0.01, "on the floor: {at}");
+    let _ = (floor, cabinet);
+}
