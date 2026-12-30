@@ -485,7 +485,14 @@ impl BodyCapsules {
     /// ([`CapsuleShape::sides`]), or `None` when it has no such part.
     pub fn side_radius(&self, part: BodyPart, along: f32) -> Option<f32> {
         let shape = self.capsules.iter().find(|shape| shape.part == part)?;
-        Some(shape.sides[band(along)])
+        // Between the middles of the bands, so the width doesn't step as
+        // the nearest point moves along (2026-12-30: an arm kept clear of
+        // the thigh jolted 1 to 2 cm where it crossed into the next band).
+        let at =
+            (along.clamp(0.0, 1.0) * SIDE_BANDS as f32 - 0.5).clamp(0.0, (SIDE_BANDS - 1) as f32);
+        let low = (at as usize).min(SIDE_BANDS - 2);
+        let share = at - low as f32;
+        Some(shape.sides[low] + (shape.sides[low + 1] - shape.sides[low]) * share)
     }
 
     /// The capsules where `places` has the bones (each bone's origin, in

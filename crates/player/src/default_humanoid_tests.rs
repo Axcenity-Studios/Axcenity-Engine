@@ -13,6 +13,7 @@ use super::*;
 
 mod description;
 mod description_lua;
+mod on_the_ground;
 
 const MODEL: &str = "assets/models/Humanoid/Humanoid.glb";
 const ANIMATIONS: &str = "assets/models/Humanoid/HumanoidAnimations.glb";
@@ -131,6 +132,16 @@ struct Game {
 
 impl Game {
     fn new(name: &str) -> Self {
+        Self::start(name, false)
+    }
+
+    /// As a new project's player is, in the clothes and body its
+    /// `HumanoidDescription` gives it.
+    fn dressed(name: &str) -> Self {
+        Self::start(name, true)
+    }
+
+    fn start(name: &str, dressed: bool) -> Self {
         let parent = std::env::temp_dir().join(format!(
             "axcenity-player-default-humanoid-{name}-{}",
             axcenity_platform::process_id()
@@ -153,7 +164,7 @@ impl Game {
         // underneath.
         let humanoid = world.find_first_child(starter, "Avatar").unwrap();
         let kept: Vec<InstanceId> = world.get(humanoid).unwrap().children().to_vec();
-        for id in kept {
+        for id in kept.into_iter().filter(|_| !dressed) {
             if world.get(id).map(|i| i.class())
                 == Some(axcenity_core::ClassName::HumanoidDescription)
             {

@@ -91,6 +91,22 @@ const STEP_MOST_WAIT: f32 = 0.3;
 /// waiting on them slid the foot along.
 const STEP_WAIT_SLOWING: f32 = 2.0;
 const STEP_WAIT_STILL: f32 = 1.0;
+/// Standing still, a foot held heel up (`SETTLE_HEEL`) more than this
+/// share of the leg (about 7 cm) from where the animation has it steps
+/// across to it, once the box has gone slower than `SETTLE_SPEED` (units
+/// a second) for `SETTLE_AFTER` seconds, and the animation's foot as long
+/// (so a fighter's footwork and a turn on the spot are left to their own
+/// steps), one foot at a time and low, as a person shuffles a foot in
+/// after stopping. (2026-12-30, Paul: feet off the
+/// ground standing. A foot left behind by a stop, or where it landed,
+/// was held 11 to 27 cm from the idle's for good, its heel raised up to
+/// 6 cm to reach the ground.)
+const SETTLE_SHARE: f32 = 0.08;
+const SETTLE_SPEED: f32 = 0.2;
+const SETTLE_AFTER: f32 = 0.3;
+/// ... and only a foot held with its heel raised more than this (radians)
+/// to reach: a fighter's stance, held a little off the clip's, is its own.
+const SETTLE_HEEL: f32 = 0.05;
 /// A step asked for (`Run::step_foot`: a punch's step-in, say) skims the
 /// floor: lifted by this share of how far it goes, at most
 /// `SKIM_LIFT_SHARE` of the leg (about 2.5 cm).
@@ -353,6 +369,12 @@ pub(crate) struct Run {
     /// How much longer (seconds) the foot behind may still be asked to
     /// step after a landing going along.
     land_step: f32,
+    /// How long (seconds) the box has stood still (`SETTLE_SPEED`), and
+    /// each of the animation's ankles by it, and where those were by the
+    /// box last frame.
+    still: f32,
+    anim_still: [f32; 2],
+    anim_feet: [Option<Vec3>; 2],
 }
 
 impl Run {
@@ -511,6 +533,11 @@ pub(crate) fn plant(
             .box_speed
             .is_some_and(|was| box_speed < was - STEP_WAIT_SLOWING * seconds);
     run.box_speed = box_speed.is_finite().then_some(box_speed);
+    run.still = if box_speed < SETTLE_SPEED {
+        run.still + seconds
+    } else {
+        0.0
+    };
     // The knees give landing, by the clip's hips over the box.
     let give = match (on, middle) {
         (true, Some(now)) => {
@@ -620,6 +647,21 @@ pub(crate) fn plant(
     // the foot once the heel lifts, so the ankle rolls forward over the
     // held ball instead of dragging it.
     let mut targets = [0, 1].map(|side| ankles[side] + Vec3::Y * run.feet[side].lift);
+    // How long each of the animation's feet has kept still by the box
+    // (turning with it counts as moving).
+    for side in [0, 1] {
+        let by_box = middle.map(|middle| ankles[side] - middle);
+        let moved = match (by_box, run.anim_feet[side]) {
+            (Some(now), Some(was)) => now.distance(was) / seconds.max(1e-4),
+            _ => f32::INFINITY,
+        };
+        run.anim_still[side] = if moved < SETTLE_SPEED {
+            run.anim_still[side] + seconds
+        } else {
+            0.0
+        };
+        run.anim_feet[side] = by_box;
+    }
     let mut heels_up = [Quat::IDENTITY; 2];
     let mut tips_up = [Quat::IDENTITY; 2];
     // How much farther than it reaches the hip is from a foot held on its
@@ -654,6 +696,7 @@ pub(crate) fn plant(
         let other_held = other.put.is_some();
         // Asked while the other foot steps, it waits for it to land.
         let asked = step_now[side] && !other_stepping;
+        let settled = run.still >= SETTLE_AFTER && run.anim_still[side] >= SETTLE_AFTER;
         run.step_now[side] |= step_now[side] && other_stepping && run.holds[side].put.is_some();
         let hold = &mut run.holds[side];
         let target = targets[side];
@@ -729,6 +772,16 @@ pub(crate) fn plant(
         hold.stepped |= !down || in_air;
         let was_held = hold.put.is_some();
         let weight_was = hold.weight;
+        // Standing a while with this foot held off the animation's: it
+        // steps in.
+        let settle = settled
+            && hold.heel > SETTLE_HEEL
+            && both_down
+            && !other_stepping
+            && !in_air
+            && put.is_some_and(|put| {
+                Vec3::new(put.x - pivot.x, 0.0, put.z - pivot.z).length() > reach * SETTLE_SHARE
+            });
         hold.put = match (down, ground, put) {
             // Put down where it is now: where the animation has it, or, still
             // easing away from a hold just let go, on the way from there, so
@@ -745,6 +798,7 @@ pub(crate) fn plant(
             (true, Some(_), Some(put))
                 if !asked
                     && !in_air
+                    && !settle
                     && (!both_down
                         || other_stepping
                         || Vec3::new(put.x - pivot.x, 0.0, put.z - pivot.z).length()
@@ -767,6 +821,8 @@ pub(crate) fn plant(
                 (SKIM_RISE, SKIM_LIFT_SHARE)
             } else if other_skims {
                 (FOLLOW_RISE, FOLLOW_LIFT_SHARE)
+            } else if settle {
+                (STEP_RISE, FOLLOW_LIFT_SHARE)
             } else if other_stepping && box_speed < STEP_WAIT_STILL {
                 // One the body, stopped, has left out of reach while the
                 // other foot still steps (a stop's front foot) waits for it
@@ -1192,7 +1248,17 @@ fn goals(
         .and_then(|at| look(at.x, at.z));
     // Something within this of the character's bottom is what it stands on.
     let tolerance = (reach * 0.05).max(0.05);
-    let near = |hit: &&GroundHit| hit.position.y - bottom >= -tolerance;
+    // On a slope a box rests on its uphill edge, its middle above the
+    // ground by its half width times the slope (2026-12-30, Paul: feet off
+    // the ground; on 20 degrees the box rode 10 cm up and the feet found
+    // nothing "near" on most frames, so they hung as the clip had them).
+    let half = half_across(world, owner).unwrap_or(0.0);
+    let near = |hit: &&GroundHit| {
+        let ny = hit.normal.y.max(SHALLOWEST_NORMAL);
+        // (No steeper than 45 degrees counts: past that it's a wall.)
+        let slope = ((1.0 - ny * ny).max(0.0).sqrt() / ny).min(1.0);
+        hit.position.y - bottom >= -(tolerance + half * slope)
+    };
     let standing = hits.iter().chain([&middle]).flatten().any(|hit| near(&hit));
     if !standing {
         return Ground::default();
@@ -1245,6 +1311,15 @@ fn parts_of(world: &World, holder: InstanceId) -> Vec<InstanceId> {
                 .is_some_and(|instance| instance.class().is_base_part())
         })
         .collect()
+}
+
+/// Half the widest way across a part's box, along the ground.
+fn half_across(world: &World, part: InstanceId) -> Option<f32> {
+    let size = world
+        .get(part)?
+        .property("Size")
+        .and_then(Value::as_vector3)?;
+    Some(size.x.abs().max(size.z.abs()) * 0.5)
 }
 
 /// The height of the bottom of a part's box.
