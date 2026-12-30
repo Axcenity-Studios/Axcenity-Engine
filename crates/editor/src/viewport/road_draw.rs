@@ -366,8 +366,9 @@ pub fn curve_points(from: Vec3, bend: Vec3, to: Vec3, step: f32) -> Vec<Vec3> {
 /// points make the whole bend (Paul, 2026-12-30: a curve made "a lot of
 /// sections").
 pub const CURVE_TURN_PER_POINT: f32 = 30.0;
-/// The most units between two of a curve's points, so a long, gentle one
-/// still follows the ground.
+/// The most units between two of a curve's points over uneven ground, so
+/// a long, gentle one still follows it. On even ground the turn alone
+/// says how many ([`curve_stops_over`]).
 pub const CURVE_LONGEST_STRETCH: f32 = 150.0;
 
 /// The points a curve stretch is laid through after `from`, bending
@@ -377,6 +378,12 @@ pub const CURVE_LONGEST_STRETCH: f32 = 150.0;
 /// stretches, none longer than [`CURVE_LONGEST_STRETCH`]), evenly along
 /// it, the last `to` (`from` itself left out).
 pub fn curve_stops(from: Vec3, bend: Vec3, to: Vec3) -> Vec<Vec3> {
+    curve_stops_over(from, bend, to, CURVE_LONGEST_STRETCH)
+}
+
+/// [`curve_stops`] with no stretch longer than `longest` units: infinite
+/// over even ground, where more points would only be more to drag.
+pub fn curve_stops_over(from: Vec3, bend: Vec3, to: Vec3, longest: f32) -> Vec<Vec3> {
     let flat = |v: Vec3| Vec2::new(v.x, v.z);
     let (into, out) = (flat(bend) - flat(from), flat(to) - flat(bend));
     let turn = if into.length() > 1e-3 && out.length() > 1e-3 {
@@ -395,7 +402,7 @@ pub fn curve_stops(from: Vec3, bend: Vec3, to: Vec3) -> Vec<Vec3> {
         last = p;
     }
     let count = ((turn / CURVE_TURN_PER_POINT).ceil() as usize)
-        .max((total / CURVE_LONGEST_STRETCH).ceil() as usize)
+        .max((total / longest).ceil() as usize)
         .clamp(2, 24);
     (1..=count)
         .map(|i| {

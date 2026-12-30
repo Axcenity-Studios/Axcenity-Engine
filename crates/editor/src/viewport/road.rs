@@ -751,7 +751,22 @@ impl RoadToolInput {
         // the last point's height over it to the end's.
         let over = |p: Vec3| p.y - on_ground(world, Vec2::new(p.x, p.z), p.y).y;
         let (from, to) = (over(last), over(at));
-        let curve = road_draw::curve_stops(last, bend, at);
+        // Over even ground (within half a unit of a straight slope from
+        // end to end) the turn alone says how many points: a long, gentle
+        // curve on flat land is a few, not one every 150 units.
+        let ground = |p: Vec3| on_ground(world, Vec2::new(p.x, p.z), p.y).y;
+        let (low, high) = (ground(last), ground(at));
+        let fine = road_draw::curve_points(last, bend, at, 10.0);
+        let even = fine.iter().enumerate().all(|(i, &p)| {
+            let t = (i + 1) as f32 / fine.len().max(1) as f32;
+            (ground(p) - (low + (high - low) * t)).abs() < 0.5
+        });
+        let longest = if even {
+            f32::INFINITY
+        } else {
+            road_draw::CURVE_LONGEST_STRETCH
+        };
+        let curve = road_draw::curve_stops_over(last, bend, at, longest);
         let count = curve.len().max(1) as f32;
         let mut points: Vec<Vec3> = curve
             .into_iter()
@@ -1931,6 +1946,15 @@ mod tests {
         for p in &input.points {
             assert!(p.y.abs() < 1e-3, "{:?}", input.points);
         }
+        // A long, gentle curve on from it on the flat land: a few points,
+        // not one every 150 units (the 2026-12-30 walk's 830 m track had
+        // 18 to drag).
+        let before = input.points.len();
+        let bend = Vec3::new(80.0, 0.0, 300.0);
+        assert_eq!(input.click_line(&world, bend, false, &drawing), None);
+        let end = Vec3::new(0.0, 0.0, 490.0);
+        assert_eq!(input.click_line(&world, end, false, &drawing), None);
+        assert_eq!(input.points.len() - before, 2, "{:?}", input.points);
     }
 
     #[test]
