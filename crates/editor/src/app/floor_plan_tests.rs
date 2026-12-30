@@ -362,7 +362,7 @@ fn the_door_tool_makes_the_preset_picked_in_the_panel() {
     assert_eq!(instance.property("Leaves"), Some(&Value::Number(2.0)));
     assert_eq!(instance.property("Width"), Some(&Value::Number(5.6)));
     // A window tool keeps its own preset.
-    assert_eq!(app.viewport.plan.preset(OpeningKind::Window).name, "Single");
+    assert_eq!(app.viewport.plan.preset(OpeningKind::Window).name, "Double Hung");
 }
 
 #[test]
@@ -1031,7 +1031,8 @@ fn a_style_dresses_every_level_roof_window_and_room_in_one_undo_step() {
     for id in [plan, level] {
         assert_eq!(on(&app, id, "Cladding"), Some(Value::Bool(false)));
     }
-    assert_eq!(item(&app, upper_window, "WindowType"), "Fixed");
+    // As the Window tool placed it: its first preset, Double Hung.
+    assert_eq!(item(&app, upper_window, "WindowType"), "DoubleHung");
     assert_ne!(item(&app, roof, "Shape"), "Hip");
 }
 

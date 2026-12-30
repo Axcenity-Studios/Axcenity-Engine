@@ -40,14 +40,19 @@ const LEAF: f32 = 0.2;
 const STILE: f32 = 0.45;
 /// Units tall: a glazed leaf's bottom rail.
 const BOTTOM_RAIL: f32 = 1.2;
-/// Units wide and deep: the bars between panes of glass.
-const BAR: f32 = 0.12;
+/// Units wide and deep: the bars between panes of glass (muntins). 2.5 cm
+/// across, about a real muntin's 7/8 in; 4.2 cm read as a heavy grid
+/// from the street.
+const BAR: f32 = 0.07;
 const BAR_DEPTH: f32 = 0.2;
 /// Units a leaf clears the floor by.
 const GAP: f32 = 0.05;
 /// Units a window ledge stands out from its wall, and how thick it is.
 const LEDGE: f32 = 0.4;
 const LEDGE_THICKNESS: f32 = 0.15;
+/// Radians a window ledge slopes down outward, to shed the rain: about
+/// 10°, a common sill bevel.
+const LEDGE_SLOPE: f32 = 0.17;
 /// Units up from a leaf's bottom: its handle.
 const HANDLE_HEIGHT: f32 = 3.4;
 /// Units from a leaf's free edge to its handle's spindle (the middle of
@@ -254,6 +259,23 @@ pub const PRESETS: &[Preset] = &[
         )
     },
     preset("Doorway", OpeningKind::Door, DOOR, 0, false, (1, 1)),
+    // Six over six: two sashes, the top one outside the bottom one, their
+    // meeting rails across its middle, each split three across and two up
+    // by muntins. 1.05 m wide and 1.75 m tall, its head 2.45 m up: panes
+    // about 25 cm wide and 30 cm tall, taller than wide as in a real one.
+    // The window most houses have, so the Window tool's first, and Quick
+    // Building's windows.
+    Preset {
+        window: WindowType::DoubleHung,
+        ..preset(
+            "Double Hung",
+            OpeningKind::Window,
+            (3.0, 5.0, 2.0),
+            1,
+            false,
+            (3, 2),
+        )
+    },
     preset(
         "Single",
         OpeningKind::Window,
@@ -718,13 +740,18 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
             // A ledge outside, under it, unless it starts at the floor or
             // has a stone or brick sill instead (`surrounds`).
             if hole.sill > LEDGE_THICKNESS * 2.0 && hole.surround.sill == surrounds::Sill::Ledge {
-                out.extend(on_wall.block(
+                let ledge = on_wall.block(
                     "Ledge",
                     (from - frame / 2.0, to + frame / 2.0),
                     (hole.sill - LEDGE_THICKNESS, hole.sill),
                     (-thickness / 2.0 - LEDGE, -thickness / 2.0),
                     &across_grain(&trim),
-                ));
+                );
+                // Sloped to shed the rain: tipped down outward about its
+                // top edge at the wall, under the frame.
+                let edge = wall.start + d * (from + to) / 2.0 - n * (thickness / 2.0);
+                let pivot = Vec3::new(edge.x, hole.sill, edge.y);
+                out.extend(ledge.map(|ledge| sloped(ledge, pivot, d, -n, LEDGE_SLOPE)));
             }
             shutters::shutter_blocks(&mut out, opening, &hole, wall, side);
         }
@@ -1397,6 +1424,22 @@ impl Leaf {
                 ));
             }
         }
+    }
+}
+
+/// `block` tipped `angle` about the level line through `pivot` along
+/// `along` (on the plan), so its side toward `outward` goes down.
+fn sloped(block: Block, pivot: Vec3, along: Vec2, outward: Vec2, angle: f32) -> Block {
+    let axis = Vec3::new(along.x, 0.0, along.y).normalize_or_zero();
+    let out = Vec3::new(outward.x, 0.0, outward.y);
+    let mut turn = Quat::from_axis_angle(axis, angle);
+    if (turn * out).y > 0.0 {
+        turn = Quat::from_axis_angle(axis, -angle);
+    }
+    Block {
+        center: pivot + turn * (block.center - pivot),
+        rotation: turn * block.rotation,
+        ..block
     }
 }
 

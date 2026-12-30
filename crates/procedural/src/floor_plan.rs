@@ -296,7 +296,10 @@ impl GlassKind {
     /// milky plastic.
     pub fn look(self) -> (Material, Color3, f32) {
         match self {
-            GlassKind::Clear => (Material::Glass, Color3::new(0.62, 0.76, 0.86), 0.6),
+            // Nearly colourless, as window glass is (a little green at its
+            // edge): what's behind it and the sky it reflects show, not a
+            // blue sheet.
+            GlassKind::Clear => (Material::Glass, Color3::new(0.74, 0.8, 0.79), 0.75),
             GlassKind::Tinted => (Material::Glass, Color3::new(0.12, 0.15, 0.17), 0.0),
             GlassKind::Frosted => (Material::SmoothPlastic, Color3::new(0.9, 0.92, 0.94), 0.35),
         }
@@ -334,8 +337,9 @@ impl OpeningKind {
         }
     }
 
-    /// A new one's `Width`, `Height` and `Sill`, in units: its kind's
-    /// first preset ([`PRESETS`]).
+    /// A bare one's `Width`, `Height` and `Sill`, in units, as the class
+    /// has them: a door's and an opening's first preset ([`PRESETS`]), a
+    /// window's the plain Single (the Window tool places Double Hung).
     pub fn defaults(self) -> (f32, f32, f32) {
         match self {
             OpeningKind::Door => (2.95, 6.0, 0.0),
