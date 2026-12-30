@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **The car ferry's outside reads from a distance** (`crates/procedural/src/ferry/outside.rs`, `topside.rs`, `casings.rs`). Matte charcoal-navy hull against the white casings, a teal band along each casing's foot, two rubbing strakes, hull windows and doors; the casings' openings go through the casing (deep sides, a set-back grille, the car deck behind); masts with stays at both ends, radar, dome and antennas on the wheelhouse roof, life rafts, ring buoys, red, green and white navigation lights and deck floodlights. Plates' seams, stays, antennas and buoys are a second model, `FerryDetails` (5 draws, 4,360 triangles), drawn only within 90 m; the seams, stays and antennas are drawn as wires so they don't break into dashes. The main ferry gains 3 draws. Compared with a photo of a real double-ended car ferry in clear daylight, haze and at dusk. `docs/editor/ferries.md`.

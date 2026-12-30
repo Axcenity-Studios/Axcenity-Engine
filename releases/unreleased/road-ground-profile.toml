@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "terrain"
+title = "Terrain: a smooth height line and earthwork for roads and tracks"
+details = "The terrain can now work out how a road or railway drawn over the ground should rise and fall: following the ground where it's gentle enough, and where it's too steep, cutting through the high ground and filling the low at the steepest the kind allows, with crests and dips rounded off. It also works out the cut and fill with natural side slopes, for the road tool to preview and apply when a leg is too steep."
+features = ["terrain.studio"]
+prs = [2158]

@@ -122,6 +122,12 @@ impl EditorApp {
         if editing {
             self.selected_walls_finish(ui);
         }
+        // A line's train selected, or a Station: its card, over its own
+        // groups (`app/transit_train_card.rs`, `transit_station_card.rs`).
+        if editing {
+            self.train_card(ui);
+            self.station_card(ui);
+        }
         // A junction clicked in the Scene view: its intersection card
         // (`app/intersections.rs`), in place of "Nothing selected".
         let junction = editing.then(|| self.shown_junction()).flatten();
@@ -1479,9 +1485,12 @@ impl EditorApp {
         }
         self.refresh_utility_line();
         self.follow_transit_steps();
+        self.follow_ride();
+        self.keep_train_picked();
         self.refresh_transit_view();
         self.follow_ferry_route();
         self.follow_station_ghost();
+        self.follow_station_move();
         self.update_sequence_preview();
         // The junction picked, outlined (`app/intersections.rs`).
         self.viewport.junction_outline = if self.playing() {
@@ -1606,6 +1615,8 @@ impl EditorApp {
             _ => None,
         };
         let spline_editing = self.spline_editing();
+        // Two tracks close end to end: "Join these two tracks" at the gap.
+        let track_join = self.track_join_offer().map(|join| join.middle());
         self.viewport.spline_segments = self.live_segments(spline_editing);
         // A ceiling light or wall fixture goes in the storey a house is
         // opened to (`app/inside_cutaway.rs`), else the plan selected.
@@ -1622,15 +1633,28 @@ impl EditorApp {
         } else {
             Vec::new()
         };
+        // In Play the viewport bar has a strip of its own (below).
+        let strip = self.play_bar_strip(ui.available_width());
         let mut output = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| match render_state {
                 Some(render_state) => {
+                    // In Play the viewport bar has a strip of its own above
+                    // the game's picture, so it covers none of the game's
+                    // own buttons (the game menu's Menu, top left).
+                    if strip > 0.0 {
+                        let (band, _) = ui.allocate_exact_size(
+                            egui::vec2(ui.available_width(), strip),
+                            egui::Sense::hover(),
+                        );
+                        ui.painter()
+                            .rect_filled(band, 0.0, theme::palette(ui.ctx()).panel);
+                    }
                     self.viewport_rect = Some(ui.available_rect_before_wrap());
                     // The game's own window shows only the game: no view
                     // cube, grid, badge or viewport bar.
                     let game_window = self.drawing_game_window;
-                    let top_inset = if game_window {
+                    let top_inset = if game_window || strip > 0.0 {
                         0.0
                     } else {
                         super::viewport_bar::top_inset(self.viewport_bar, ui.available_width())
@@ -1749,7 +1773,8 @@ impl EditorApp {
                             measure: self.measure_tool.as_ref().map(|tool| tool.view()),
                             light_place: (self.tool == Tool::Lighting).then_some(self.build.light),
                             piece_place: self.placing.as_ref().map(|placing| {
-                                super::super::place_browser::item(placing.piece)
+                                self.place
+                                    .item(placing.piece)
                                     .map_or(placing.piece, |item| item.name())
                             }),
                             pull: self.pull_tool.is_some(),
@@ -1770,6 +1795,7 @@ impl EditorApp {
                             clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             section: self.section,
                             spline_editing,
+                            track_join,
                             lane_lines: self.lane_lines.view(),
                             floor_plan,
                             sketch,
@@ -1892,7 +1918,10 @@ impl EditorApp {
                 .and_then(|play| play.cost())
                 .map_or(std::time::Duration::ZERO, |cost| cost.total);
             if !self.drawing_game_window {
-                self.viewport_bar(&ctx, rect, ui.layer_id().order, output.render, play_cpu);
+                // In Play, in its strip above the game's picture.
+                let strip = self.play_bar_strip(rect.width());
+                let bar = rect.with_min_y(rect.top() - strip);
+                self.viewport_bar(&ctx, bar, ui.layer_id().order, output.render, play_cpu);
             }
         }
         if let Some(render) = output.render {

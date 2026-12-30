@@ -249,7 +249,7 @@ fn set_parameters(world: &mut World, root: InstanceId, face: &Face) -> bool {
 }
 
 /// Everything placed in `ids` turned by `turn` about `centre`.
-fn turn_about(world: &mut World, ids: &[InstanceId], centre: Vec3, turn: Quat) {
+pub(super) fn turn_about(world: &mut World, ids: &[InstanceId], centre: Vec3, turn: Quat) {
     for id in placed(world, ids) {
         let Some(instance) = world.get(id) else {
             continue;

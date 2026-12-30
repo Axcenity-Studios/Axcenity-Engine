@@ -42,10 +42,12 @@ pub use axcenity_editor_tools::asset_entry::{AssetEntry, AssetKind, AssetPayload
 
 mod folder_view;
 pub mod look;
+pub mod objects;
 pub mod origin;
 pub mod packages;
 mod panel;
 pub mod pictures;
+mod rescan;
 mod scan;
 pub mod thumbnails;
 
@@ -443,7 +445,10 @@ pub struct AssetBrowser {
     search: String,
     folder: Option<PathBuf>,
     files: Vec<AssetEntry>,
+    /// When the last scan began; `None` asks for one at once.
     scanned_at: Option<Instant>,
+    /// The scan every [`RESCAN`] being read on its thread, if one is.
+    pending_scan: Option<std::sync::mpsc::Receiver<rescan::DiskScan>>,
     thumbnails: Thumbnails,
     dialog: Option<AssetDialog>,
     /// The imported model's folder shown (by its name), if one is open.
@@ -521,6 +526,9 @@ pub struct AssetBrowser {
     /// The editor's GPU, which the app sets each frame: `None` without
     /// the wgpu renderer (tests), when tiles keep their icons.
     pub render_state: Option<eframe::egui_wgpu::RenderState>,
+    /// The objects of model files that hold several, and which are
+    /// unfolded into tiles of their own (`objects.rs`).
+    objects: objects::Objects,
 }
 
 impl AssetBrowser {
@@ -537,6 +545,7 @@ impl AssetBrowser {
         self.open_package = None;
         self.open_custom_folder = None;
         self.show_hidden = false;
+        self.objects.clear();
         self.load_folder_view();
     }
 
@@ -569,7 +578,9 @@ impl AssetBrowser {
     /// The name of the asset library the asset at `path` would be copied
     /// from, if it's one of a library's the project hasn't got.
     pub fn library_of(&self, path: &str) -> Option<&str> {
-        let index = self.shared_from.get(&path.to_lowercase())?;
+        let index = self
+            .shared_from
+            .get(&objects::file_of(path).to_lowercase())?;
         self.libraries
             .get(*index)
             .map(|library| library.name.as_str())
@@ -660,6 +671,7 @@ impl AssetBrowser {
     pub fn file_changed(&mut self, path: &str) {
         self.thumbnails.forget(path);
         self.pictures.forget(path);
+        self.objects.changed(path);
         self.origins_stale = true;
         self.refresh();
     }
@@ -766,6 +778,8 @@ impl AssetBrowser {
         let Some(project) = &self.folder else {
             return Ok(0);
         };
+        // One object of a file (`file.glb#Object`) needs the whole file.
+        let path = objects::file_of(path);
         // A global asset first, then the asset library it's listed from.
         let from_library = self
             .shared_from
@@ -809,15 +823,37 @@ impl AssetBrowser {
         }
     }
 
+    /// A tile for each object of the model file `entry` when they're
+    /// unfolded (`objects.rs`), else none.
+    fn unfolded_objects(&mut self, entry: &AssetEntry) -> Vec<AssetEntry> {
+        if entry.kind != AssetKind::Model || !self.objects.is_unfolded(&entry.path) {
+            return Vec::new();
+        }
+        let Some(root) = self.root_of(entry) else {
+            return Vec::new();
+        };
+        self.objects
+            .of(self.generation, &root.join(&entry.path), &entry.path)
+            .iter()
+            .map(|object| AssetEntry {
+                kind: AssetKind::Model,
+                path: object.path.clone(),
+                name: object.name.clone(),
+            })
+            .collect()
+    }
+
     /// The folder the asset `entry` is read from: the project's, an asset
     /// library's or the global assets'. Empty for a built-in prop.
     fn root_of(&self, entry: &AssetEntry) -> Option<PathBuf> {
         if entry.kind == AssetKind::Prop {
             return Some(PathBuf::new());
         }
-        if self.is_local(&entry.path) {
+        // An object's tile (`file.glb#Object`) is read from its file's folder.
+        let file = objects::file_of(&entry.path);
+        if self.is_local(file) {
             self.folder.clone()
-        } else if let Some(&index) = self.shared_from.get(&entry.path.to_lowercase()) {
+        } else if let Some(&index) = self.shared_from.get(&file.to_lowercase()) {
             self.libraries
                 .get(index)
                 .map(|library| library.folder.clone())
@@ -885,6 +921,31 @@ impl AssetBrowser {
             path: look::piece_path(piece),
             kind: AssetKind::Prop,
             name: name.to_owned(),
+        };
+        let fit = self.pictures.fit(&shown.root, &shown.path);
+        self.look.set_fit(fit);
+        self.look.show(ui.ctx(), &render_state, &shown);
+        if !self.look.ready_to_draw() {
+            return false;
+        }
+        self.look.hover_view(ui, &render_state);
+        true
+    }
+
+    /// The project's model or prefab at `path` live and turning, in a
+    /// tooltip (the Place panel's Furniture): false, with nothing drawn,
+    /// while its view isn't ready or with no GPU.
+    pub fn asset_hover_view(&mut self, ui: &mut egui::Ui, path: &str) -> bool {
+        let Some(render_state) = self.render_state.clone() else {
+            return false;
+        };
+        let Some(shown) = self
+            .listed()
+            .find(|entry| entry.path == path)
+            .cloned()
+            .and_then(|entry| self.look_at(&entry))
+        else {
+            return false;
         };
         let fit = self.pictures.fit(&shown.root, &shown.path);
         self.look.set_fit(fit);
@@ -1043,30 +1104,62 @@ impl AssetBrowser {
         self.thumbnails.get(ctx, path, ThumbnailKind::Image)
     }
 
+    /// The folders a scan reads now.
+    fn scan_of(&self) -> rescan::ScanOf {
+        rescan::ScanOf {
+            folder: self.folder.clone(),
+            library: self.library.clone(),
+            libraries: self
+                .libraries
+                .iter()
+                .map(|library| library.folder.clone())
+                .collect(),
+        }
+    }
+
+    /// Scans the folders again every [`RESCAN`], on a thread of its own
+    /// (`rescan.rs`), and at once when asked (`scanned_at` is `None`: the
+    /// first time, or after the editor changed files itself).
     fn rescan_if_due(&mut self) {
-        if self.scanned_at.is_some_and(|at| at.elapsed() < RESCAN) {
+        let of = self.scan_of();
+        if self.scanned_at.is_none() {
+            // What a scan already on its way read is older than this one.
+            self.pending_scan = None;
+            self.scanned_at = Some(Instant::now());
+            self.take_scan(of.read());
+            return;
+        }
+        if let Some(scan) = rescan::take(&mut self.pending_scan) {
+            if scan.of == of {
+                self.take_scan(scan);
+            }
+            return;
+        }
+        if self.pending_scan.is_some() || self.scanned_at.is_some_and(|at| at.elapsed() < RESCAN) {
             return;
         }
         self.scanned_at = Some(Instant::now());
-        let files = match &self.folder {
-            Some(folder) => scan(folder),
-            None => Vec::new(),
-        };
+        match of.clone().read_in_background() {
+            Some(pending) => self.pending_scan = Some(pending),
+            None => self.take_scan(of.read()),
+        }
+    }
+
+    /// Lists what a scan found.
+    fn take_scan(&mut self, scan: rescan::DiskScan) {
+        let rescan::DiskScan {
+            of: _,
+            files,
+            sources,
+            global,
+            libraries,
+            custom_folders,
+        } = scan;
         let old_shared = std::mem::take(&mut self.shared);
         let files_changed = files != self.files;
         self.files = files;
-        let sources = self
-            .folder
-            .as_deref()
-            .and_then(|folder| axcenity_toolbox::provenance::Snapshot::read(folder).ok())
-            .unwrap_or_default();
         let sources_changed = sources != self.sources;
         self.sources = sources;
-        // Global assets show only with a project open, to use in it.
-        let global = match (&self.folder, &self.library) {
-            (Some(_), Some(library)) => scan(library),
-            _ => Vec::new(),
-        };
         let lower = |entries: &[AssetEntry]| -> HashSet<String> {
             entries
                 .iter()
@@ -1082,19 +1175,17 @@ impl AssetBrowser {
         // Then each asset library's, each asset once: the project's own
         // copy, else the global one, else the first library's.
         self.shared_from.clear();
-        if self.folder.is_some() {
-            for (index, library) in self.libraries.iter().enumerate() {
-                for entry in scan(&library.folder) {
-                    let lower = entry.path.to_lowercase();
-                    if self.local_paths.contains(&lower)
-                        || self.global_paths.contains(&lower)
-                        || self.shared_from.contains_key(&lower)
-                    {
-                        continue;
-                    }
-                    self.shared_from.insert(lower, index);
-                    self.shared.push(entry);
+        for (index, entries) in libraries.into_iter().enumerate() {
+            for entry in entries {
+                let lower = entry.path.to_lowercase();
+                if self.local_paths.contains(&lower)
+                    || self.global_paths.contains(&lower)
+                    || self.shared_from.contains_key(&lower)
+                {
+                    continue;
                 }
+                self.shared_from.insert(lower, index);
+                self.shared.push(entry);
             }
         }
         if files_changed || old_shared != self.shared {
@@ -1126,11 +1217,7 @@ impl AssetBrowser {
                 &self.sources,
             );
         }
-        self.custom_folders = self
-            .folder
-            .as_deref()
-            .map(scan_custom_folders)
-            .unwrap_or_default();
+        self.custom_folders = custom_folders;
         self.thumbnails.forget_missing();
         self.global_thumbnails.forget_missing();
         for library in &mut self.libraries {
@@ -1344,6 +1431,61 @@ pub(super) fn kind_badge(ui: &egui::Ui, picture: egui::Rect, kind: AssetKind) {
         egui::StrokeKind::Inside,
     );
     painter.galley(pill.min + egui::vec2(3.0, 1.0), galley, color);
+}
+
+/// How many objects a model file holds, at the bottom right of its
+/// picture: a button of its own (`id`), true when clicked, so the tile's
+/// click still places the whole file. `open` while they're unfolded.
+pub(super) fn objects_badge(
+    ui: &egui::Ui,
+    picture: egui::Rect,
+    id: egui::Id,
+    count: usize,
+    open: bool,
+) -> bool {
+    let palette = theme::palette(ui.ctx());
+    let caret = if open {
+        icons::CARET_LEFT
+    } else {
+        icons::CARET_RIGHT
+    };
+    let font = egui::FontId::new(theme::type_scale::MICRO, theme::medium_family());
+    let text = format!("{} {count} {caret}", icons::STACK);
+    let galley = ui.painter().layout_no_wrap(text, font, palette.text_strong);
+    let pill = egui::Rect::from_min_size(
+        picture.right_bottom() - galley.size() - egui::vec2(9.0, 7.0),
+        galley.size() + egui::vec2(6.0, 2.0),
+    );
+    let response = ui.interact(pill.expand(2.0), id, egui::Sense::click());
+    let hover = if open {
+        tr("Fold its objects away again.")
+    } else {
+        tr("Show a tile for each of its objects, to place one on its own.")
+    };
+    let response = response.on_hover_text(tr_args(
+        "{hover}\n{count} objects in this file. A click on the tile itself places them all.",
+        &[("hover", &hover), ("count", &count.to_string())],
+    ));
+    let (fill, stroke) = if response.hovered() || open {
+        (palette.accent, palette.accent)
+    } else {
+        (palette.elevated.gamma_multiply(0.92), palette.text_weak)
+    };
+    let text_color = if response.hovered() || open {
+        palette.on_accent
+    } else {
+        palette.text_strong
+    };
+    let painter = ui.painter();
+    painter.rect(
+        pill,
+        3.0,
+        fill,
+        egui::Stroke::new(1.0_f32, stroke),
+        egui::StrokeKind::Inside,
+    );
+    painter.galley(pill.min + egui::vec2(3.0, 1.0), galley, text_color);
+    response.clicked()
 }
 
 /// A warning sign at the top left of a 3D asset's picture when it

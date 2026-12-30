@@ -18,7 +18,7 @@ use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane, Separator};
 use axcenity_procedural::lane_lines;
-use axcenity_procedural::paths::{Line, Railing, Surface};
+use axcenity_procedural::paths::{Edging, Line, Railing, Surface};
 use axcenity_procedural::rail::{self, Canopy, Platforms, StationStyle, Ties};
 use axcenity_procedural::road_props::{
     Barrier, Cushions, Ends, Gantries, LightBase, Lights, Mileposts, Poles, Sides,
@@ -102,6 +102,10 @@ pub(crate) struct RoadOptions {
     /// (`procedural::junction_control`).
     pub junctions: JunctionControl,
     pub follow_ground: bool,
+    /// Steps where a path people walk is steep (`procedural::hill_steps`).
+    pub hill_steps: bool,
+    /// What holds a painted path's edges (`procedural::path_edging`).
+    pub edging: Edging,
     /// What stands along its edges (`procedural::road_props`).
     pub barrier: Barrier,
     pub barrier_sides: Sides,
@@ -275,6 +279,8 @@ impl RoadOptions {
             stop_lines: get("StopLines") != Some(Value::Bool(false)),
             junctions: JunctionControl::from_name(&item("JunctionControl")),
             follow_ground: on("FollowGround"),
+            hill_steps: on("HillSteps"),
+            edging: Edging::from_name(&item("PathEdging")),
             barrier: BARRIERS
                 .into_iter()
                 .find(|b| barrier_name(*b) == item("Barrier"))
@@ -487,6 +493,11 @@ impl RoadOptions {
                 enum_value("TerrainPathJunctionControl", self.junctions.name()),
             ),
             ("FollowGround", Value::Bool(self.follow_ground)),
+            ("HillSteps", Value::Bool(self.hill_steps)),
+            (
+                "PathEdging",
+                enum_value("TerrainPathEdging", self.edging.name()),
+            ),
             (
                 "Barrier",
                 enum_value("TerrainPathBarrier", barrier_name(self.barrier)),
@@ -624,6 +635,18 @@ impl RoadOptions {
     /// a railway's ballast bed isn't.
     pub(super) fn paved(&self) -> bool {
         !matches!(self.surface, Surface::None | Surface::Track)
+    }
+
+    /// Whether it's a path people walk, which lays steps where it's
+    /// steep (`procedural::hill_steps::walked`).
+    pub(super) fn walked(&self) -> bool {
+        self.width > 0.0
+            && self.width <= 8.0
+            && !self.curbs
+            && self.sidewalk <= 0.0
+            && matches!(self.surface, Surface::None | Surface::Concrete)
+            && !self.wheel_tracks
+            && !self.rail()
     }
 
     /// Whether it's a railway (so it has tracks, not lanes).
@@ -933,6 +956,7 @@ impl RoadDrawSettings {
             } else {
                 tr("Click to carry this road on")
             },
+            track: options.kind.surface() == Surface::Track,
         }
     }
 }
@@ -1580,6 +1604,13 @@ pub(crate) fn bridge_label(kind: BridgeKind) -> (&'static str, &'static str) {
             tr("Viaduct"),
             tr("A concrete box deck on tall single columns: a long road high over a valley."),
         ),
+        BridgeKind::Pilings => (
+            tr("Timber piles"),
+            tr(
+                "Round timber piles in pairs about 2.4 m apart under timber beams: a boardwalk \
+                 over a marsh or a footbridge. A boardwalk's girder bridges are built this way.",
+            ),
+        ),
     }
 }
 
@@ -1722,6 +1753,28 @@ fn more_road_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadO
         if options.surface == Surface::Planks {
             boardwalk_options(ui, options, start);
         }
+        if options.walked() {
+            setting(
+                ui,
+                tr("Steps on steep parts"),
+                "HillSteps",
+                tr(
+                    "Lay steps where the path climbs steeper than about 1 in 7. Turn it off for \
+                     a path for bikes or wheelchairs, which keeps its slope.",
+                ),
+                &mut options.hill_steps,
+                &start.hill_steps,
+            );
+            crate::widgets::toggle(ui, &mut options.hill_steps);
+            ui.end_row();
+        }
+        if options.surface == Surface::None
+            && !options.curbs
+            && !options.wheel_tracks
+            && !options.rail()
+        {
+            edging_options(ui, options, start);
+        }
         setting(
             ui,
             tr("Follow the ground"),
@@ -1823,26 +1876,30 @@ fn look_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOption
             &mut options.layer,
             &start.layer,
         );
-        let mut dirt = options.layer == "Dirt";
-        wrapped_in_cell(ui, |ui| {
-            balanced_choices(
-                ui,
-                &mut dirt,
-                &[
-                    (
-                        false,
-                        tr("Gravel"),
-                        tr("Loose gravel, like a footpath or a back road."),
-                    ),
-                    (
-                        true,
-                        tr("Dirt"),
-                        tr("Bare dirt, like a trail or a farm track."),
-                    ),
-                ],
-            );
-        });
-        options.layer = if dirt { "Dirt" } else { "Gravel" }.to_owned();
+        if options.walked() {
+            ground_choices(ui, &mut options.layer);
+        } else {
+            let mut dirt = options.layer == "Dirt";
+            wrapped_in_cell(ui, |ui| {
+                balanced_choices(
+                    ui,
+                    &mut dirt,
+                    &[
+                        (
+                            false,
+                            tr("Gravel"),
+                            tr("Loose gravel, like a footpath or a back road."),
+                        ),
+                        (
+                            true,
+                            tr("Dirt"),
+                            tr("Bare dirt, like a trail or a farm track."),
+                        ),
+                    ],
+                );
+            });
+            options.layer = if dirt { "Dirt" } else { "Gravel" }.to_owned();
+        }
         ui.end_row();
         if options.for_traffic() {
             setting(
@@ -2298,6 +2355,81 @@ fn station_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOpt
             .desired_width(COMPACT_BOX * 2.0)
             .char_limit(40),
     );
+    ui.end_row();
+}
+
+/// What holds a painted path's edges: none, steel, timber or concrete.
+/// The grounds a path people walk is painted with: its `Layer`, one of the
+/// built-in path layers (the editor adds it to the terrain).
+fn ground_choices(ui: &mut egui::Ui, layer: &mut String) {
+    wrapped_in_cell(ui, |ui| {
+        for (name, label, tip) in [
+            (
+                "Path Gravel",
+                tr("Gravel"),
+                tr("Grey angular gravel, its stones 5 to 20 mm, like a park's path."),
+            ),
+            (
+                "Gravel",
+                tr("Sandy gravel"),
+                tr("Fine sandy gravel, like a farm road or an older path."),
+            ),
+            (
+                "Packed Earth",
+                tr("Packed earth"),
+                tr("Firm trodden earth, like a garden or a woodland path."),
+            ),
+            (
+                "Bark Mulch",
+                tr("Bark"),
+                tr("Bark mulch, dark wood chips, like a woodland or play area path."),
+            ),
+            (
+                "Dirt",
+                tr("Dirt"),
+                tr("Bare dirt with stones, like a trail."),
+            ),
+        ] {
+            let on = layer.eq_ignore_ascii_case(name);
+            if ui.selectable_label(on, label).tip(tip).clicked() && !on {
+                *layer = name.to_owned();
+            }
+        }
+    });
+}
+
+fn edging_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOptions) {
+    setting(
+        ui,
+        tr("Edging"),
+        "PathEdging",
+        tr("What holds the path's edges crisp against the grass beside it."),
+        &mut options.edging,
+        &start.edging,
+    );
+    wrapped_in_cell(ui, |ui| {
+        for (kind, name, tip) in [
+            (Edging::None, tr("None"), tr("The path's own soft edge.")),
+            (
+                Edging::Steel,
+                tr("Steel"),
+                tr("A thin weathering steel strip, just showing."),
+            ),
+            (
+                Edging::Timber,
+                tr("Timber"),
+                tr("A treated board on edge, as along a park's gravel path."),
+            ),
+            (
+                Edging::Concrete,
+                tr("Concrete"),
+                tr("A row of rounded precast concrete edgings."),
+            ),
+        ] {
+            ui.selectable_value(&mut options.edging, kind, name)
+                .tip(tip);
+        }
+    });
     ui.end_row();
 }
 

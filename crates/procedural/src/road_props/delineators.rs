@@ -12,7 +12,9 @@ use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
-use super::{StreetLight, add, barrier_anchor, base, on_side, piece, point_at, put, side_cuts};
+use super::{
+    StreetLight, add, barrier_anchor, base, on_side, piece, point_at, put, reflective, side_cuts,
+};
 use crate::junctions::Cuts;
 use crate::paths::PathSettings;
 use crate::roads::{Piece, kept};
@@ -162,7 +164,13 @@ pub(super) fn delineators(
     );
     put(
         out,
-        piece("DelineatorBands", bands, Material::Plastic, band, false),
+        reflective(piece(
+            "DelineatorBands",
+            bands,
+            Material::Plastic,
+            band,
+            false,
+        )),
     );
     put(
         out,

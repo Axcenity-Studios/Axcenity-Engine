@@ -213,3 +213,43 @@ fn the_cabin_walls_keep_a_person_in_and_its_seats_out_of_the_aisle() {
     let at = walker.walk_to(m(1.5), row);
     assert!(at.x < m(0.6), "walked through the seats: {at:?}");
 }
+
+#[test]
+fn a_person_turns_left_inside_the_front_door_and_walks_into_the_cockpit() {
+    let (mut world, assets, _generators) = apron();
+    let (door, _) = axcenity_procedural::air::placed::front_door_spot();
+    let door_z = door.z as f32;
+    // Just inside the front door, on the cabin floor.
+    let body = person(&mut world, 0.0, door_z);
+    set(
+        &mut world,
+        body,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, FLOOR + 2.6, door_z)),
+    );
+    let mut walker = Walker {
+        world,
+        assets,
+        characters: Controllers::default(),
+        body,
+    };
+    let near = |at: Vector3, x: f32, z: f32| (at.x - x).abs() < 0.4 && (at.z - z).abs() < 0.4;
+    // Left (toward the nose) through the cockpit's doorway, to stand
+    // between the pilots' seats behind the pedestal: 3.35 m back from
+    // the nose's tip, 19 m ahead of the plane's middle.
+    let between = m(-19.0 + 3.35);
+    let at = walker.walk_to(0.0, between);
+    assert!(
+        near(at, 0.0, between),
+        "didn't get into the cockpit: {at:?}"
+    );
+    assert!(
+        (walker.feet() - FLOOR).abs() < 0.3,
+        "on the cockpit floor: {} vs {FLOOR}",
+        walker.feet()
+    );
+    // Pushing on for the panel: held back by the pedestal and seats,
+    // never through the nose.
+    let at = walker.walk_to(0.0, m(-19.0 + 1.5));
+    assert!(at.z > m(-19.0 + 3.0), "walked through the pedestal: {at:?}");
+}

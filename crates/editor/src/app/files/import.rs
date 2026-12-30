@@ -55,7 +55,7 @@ pub(in crate::app) fn files_made_since(
 /// The properties of a MeshPart showing `model` from `mesh_id`: it starts
 /// at the model's size in the file. A flat model (a plane) still gets some
 /// thickness, to be seen and picked.
-pub(super) fn mesh_part_properties(
+pub(in crate::app) fn mesh_part_properties(
     mesh_id: String,
     model: &axcenity_assets::Model,
 ) -> Vec<(&'static str, Value)> {

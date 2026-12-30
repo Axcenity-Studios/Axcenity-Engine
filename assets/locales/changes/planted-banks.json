@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Bank plants": "Uferpflanzen",
+    "Not by a sea: its plants would line the beach too": "Nicht am Meer: Die Pflanzen würden auch den Strand säumen",
+    "Plant reeds, tufts and stones (adds 3 scatter rules)": "Schilf, Büschel und Steine pflanzen (fügt 3 Streuregeln hinzu)",
+    "Planted by {rule}": "Bepflanzt von {rule}",
+    "Reeds, sedge tufts and stones along the water's edge, in clumps with open stretches between, so it isn't one clean line. They're scatter rules on the terrain: they follow all its water, and you can change or delete them like any other.": "Schilf, Seggenbüschel und Steine am Wasserrand, in Gruppen mit offenen Stücken dazwischen, damit er keine glatte Linie ist. Es sind Streuregeln am Terrain: Sie folgen all seinem Wasser, und du kannst sie wie jede andere ändern oder löschen."
+  },
+  "es": {
+    "Bank plants": "Plantas de orilla",
+    "Not by a sea: its plants would line the beach too": "No junto a un mar: sus plantas bordearían también la playa",
+    "Plant reeds, tufts and stones (adds 3 scatter rules)": "Plantar juncos, matas y piedras (añade 3 reglas de dispersión)",
+    "Planted by {rule}": "Plantado por {rule}",
+    "Reeds, sedge tufts and stones along the water's edge, in clumps with open stretches between, so it isn't one clean line. They're scatter rules on the terrain: they follow all its water, and you can change or delete them like any other.": "Juncos, matas de juncia y piedras a lo largo de la orilla, en grupos con tramos abiertos entre ellos, para que no sea una línea limpia. Son reglas de dispersión del terreno: siguen toda su agua y puedes cambiarlas o borrarlas como cualquier otra."
+  },
+  "fr": {
+    "Bank plants": "Plantes de berge",
+    "Not by a sea: its plants would line the beach too": "Pas au bord d'une mer : ses plantes borderaient aussi la plage",
+    "Plant reeds, tufts and stones (adds 3 scatter rules)": "Planter roseaux, touffes et pierres (ajoute 3 règles de dispersion)",
+    "Planted by {rule}": "Planté par {rule}",
+    "Reeds, sedge tufts and stones along the water's edge, in clumps with open stretches between, so it isn't one clean line. They're scatter rules on the terrain: they follow all its water, and you can change or delete them like any other.": "Roseaux, touffes de laîche et pierres le long du bord de l'eau, en groupes avec des passages dégagés entre eux, pour qu'il ne soit pas une ligne nette. Ce sont des règles de dispersion du terrain : elles suivent toute son eau, et vous pouvez les modifier ou les supprimer comme les autres."
+  },
+  "it": {
+    "Bank plants": "Piante di riva",
+    "Not by a sea: its plants would line the beach too": "Non vicino a un mare: le sue piante orlerebbero anche la spiaggia",
+    "Plant reeds, tufts and stones (adds 3 scatter rules)": "Pianta canne, ciuffi e pietre (aggiunge 3 regole di distribuzione)",
+    "Planted by {rule}": "Piantato da {rule}",
+    "Reeds, sedge tufts and stones along the water's edge, in clumps with open stretches between, so it isn't one clean line. They're scatter rules on the terrain: they follow all its water, and you can change or delete them like any other.": "Canne, ciuffi di carice e pietre lungo il bordo dell'acqua, a gruppi con tratti liberi in mezzo, così non è una linea netta. Sono regole di distribuzione del terreno: seguono tutta la sua acqua e puoi modificarle o eliminarle come le altre."
+  },
+  "ja": {
+    "Bank plants": "岸の植物",
+    "Not by a sea: its plants would line the beach too": "海のそばでは使えません：植物が浜辺にも並んでしまいます",
+    "Plant reeds, tufts and stones (adds 3 scatter rules)": "葦、株、石を植える（散布ルールを3つ追加）",
+    "Planted by {rule}": "{rule} で植えられています",
+    "Reeds, sedge tufts and stones along the water's edge, in clumps with open stretches between, so it isn't one clean line. They're scatter rules on the terrain: they follow all its water, and you can change or delete them like any other.": "水際に沿って、葦、スゲの株、石を群れにして置き、間に開けた所を残すので、水際が一本のきれいな線になりません。地形の散布ルールなので、地形のすべての水に沿い、他のルールと同じように変更や削除ができます。"
+  },
+  "ko": {
+    "Bank plants": "물가 식물",
+    "Not by a sea: its plants would line the beach too": "바다 옆에서는 안 됨: 식물이 해변에도 늘어섭니다",
+    "Plant reeds, tufts and stones (adds 3 scatter rules)": "갈대, 덤불, 돌 심기 (흩뿌리기 규칙 3개 추가)",
+    "Planted by {rule}": "{rule}(으)로 심어짐",
+    "Reeds, sedge tufts and stones along the water's edge, in clumps with open stretches between, so it isn't one clean line. They're scatter rules on the terrain: they follow all its water, and you can change or delete them like any other.": "물가를 따라 갈대, 사초 덤불, 돌을 무리 지어 두고 그 사이를 비워 두어 물가가 하나의 매끈한 선이 되지 않게 합니다. 지형의 흩뿌리기 규칙이라 지형의 모든 물을 따르며, 다른 규칙처럼 바꾸거나 지울 수 있습니다."
+  },
+  "pl": {
+    "Bank plants": "Rośliny brzegowe",
+    "Not by a sea: its plants would line the beach too": "Nie przy morzu: rośliny obrzeżyłyby też plażę",
+    "Plant reeds, tufts and stones (adds 3 scatter rules)": "Posadź trzciny, kępy i kamienie (dodaje 3 reguły rozmieszczania)",
+    "Planted by {rule}": "Obsadzone przez {rule}",
+    "Reeds, sedge tufts and stones along the water's edge, in clumps with open stretches between, so it isn't one clean line. They're scatter rules on the terrain: they follow all its water, and you can change or delete them like any other.": "Trzciny, kępy turzycy i kamienie wzdłuż brzegu wody, w skupiskach z wolnymi odcinkami pomiędzy, aby brzeg nie był jedną gładką linią. To reguły rozmieszczania terenu: podążają za całą jego wodą i możesz je zmieniać lub usuwać jak każde inne."
+  },
+  "pt-BR": {
+    "Bank plants": "Plantas de margem",
+    "Not by a sea: its plants would line the beach too": "Não junto a um mar: suas plantas margeariam a praia também",
+    "Plant reeds, tufts and stones (adds 3 scatter rules)": "Plantar juncos, touceiras e pedras (adiciona 3 regras de dispersão)",
+    "Planted by {rule}": "Plantado por {rule}",
+    "Reeds, sedge tufts and stones along the water's edge, in clumps with open stretches between, so it isn't one clean line. They're scatter rules on the terrain: they follow all its water, and you can change or delete them like any other.": "Juncos, touceiras de junça e pedras ao longo da margem, em grupos com trechos abertos entre eles, para que não seja uma linha limpa. São regras de dispersão do terreno: seguem toda a sua água, e você pode alterá-las ou excluí-las como qualquer outra."
+  },
+  "ru": {
+    "Bank plants": "Прибрежные растения",
+    "Not by a sea: its plants would line the beach too": "Не у моря: растения окаймили бы и пляж",
+    "Plant reeds, tufts and stones (adds 3 scatter rules)": "Посадить камыш, кочки и камни (добавляет 3 правила разброса)",
+    "Planted by {rule}": "Засажено правилом {rule}",
+    "Reeds, sedge tufts and stones along the water's edge, in clumps with open stretches between, so it isn't one clean line. They're scatter rules on the terrain: they follow all its water, and you can change or delete them like any other.": "Камыш, кочки осоки и камни вдоль кромки воды, группами с открытыми участками между ними, чтобы берег не был одной ровной линией. Это правила разброса ландшафта: они следуют за всей его водой, и их можно менять или удалять, как любые другие."
+  },
+  "tr": {
+    "Bank plants": "Kıyı bitkileri",
+    "Not by a sea: its plants would line the beach too": "Deniz kenarında değil: bitkileri plajı da çevreler",
+    "Plant reeds, tufts and stones (adds 3 scatter rules)": "Kamış, öbek ve taş dik (3 dağıtım kuralı ekler)",
+    "Planted by {rule}": "{rule} tarafından dikildi",
+    "Reeds, sedge tufts and stones along the water's edge, in clumps with open stretches between, so it isn't one clean line. They're scatter rules on the terrain: they follow all its water, and you can change or delete them like any other.": "Su kenarı boyunca kamışlar, saz öbekleri ve taşlar, aralarında açık kısımlar kalan kümeler halinde; böylece kıyı tek düzgün bir çizgi olmaz. Bunlar arazinin dağıtım kurallarıdır: tüm suyunu izlerler ve diğerleri gibi değiştirip silebilirsiniz."
+  },
+  "zh-Hans": {
+    "Bank plants": "岸边植物",
+    "Not by a sea: its plants would line the beach too": "不在海边：植物也会排满海滩",
+    "Plant reeds, tufts and stones (adds 3 scatter rules)": "种植芦苇、草丛和石头（添加 3 条散布规则）",
+    "Planted by {rule}": "由 {rule} 种植",
+    "Reeds, sedge tufts and stones along the water's edge, in clumps with open stretches between, so it isn't one clean line. They're scatter rules on the terrain: they follow all its water, and you can change or delete them like any other.": "沿水边成丛种上芦苇、莎草丛和石头，中间留出空地，让水边不再是一条干净的线。它们是地形上的散布规则：会沿着地形上的所有水，也可以像其他规则一样修改或删除。"
+  }
+}

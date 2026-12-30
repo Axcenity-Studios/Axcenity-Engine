@@ -301,7 +301,10 @@ pub fn show(
             }
             if !playing && instance.class() == ClassName::Mechanism {
                 mechanism::rows(ui, instance, &mut edit);
-            } else if !playing {
+            } else if !playing && instance.class() != ClassName::TransitLine {
+                // Not a transit line's: the doors inside are its buses',
+                // which it makes and opens at each stop itself (they read
+                // as the line's own doors, 2026-12-30).
                 mechanism::assembly(ui, world, id, &mut edit);
             }
             if !playing
@@ -408,6 +411,33 @@ pub fn show(
                     .clicked()
             {
                 edit = Some(Edit::FlattenTerrainAlong);
+            }
+            // A railway (or its Spline, as a click on it selects) whose
+            // end lies close to another's: one track.
+            if !playing
+                && matches!(instance.class(), ClassName::TerrainPath | ClassName::Spline)
+                && let Some(join) = crate::app::railway_of(world, id)
+                    .and_then(|path| crate::app::track_join_for(world, path))
+            {
+                let (_, name) = join.names(world);
+                let words = if join.touching() {
+                    axcenity_locale::tr_args("This track touches {name}.", &[("name", &name)])
+                } else {
+                    axcenity_locale::tr_args(
+                        "This track ends {metres} m from {name}.",
+                        &[("metres", &join.metres().round()), ("name", &name)],
+                    )
+                };
+                ui.label(egui::RichText::new(words).weak());
+                if ui
+                    .button(theme::with_icon(icons::ARROWS_MERGE, tr("Join these two tracks")))
+                    .tip(tr(
+                        "Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step.",
+                    ))
+                    .clicked()
+                {
+                    edit = Some(Edit::JoinTracks);
+                }
             }
             if !playing && instance.class() == ClassName::TerrainPath {
                 // One click sets every road setting (in one undo step);

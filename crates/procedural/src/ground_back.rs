@@ -209,11 +209,24 @@ pub fn lay_back(
     path: &PathSettings,
     kept: &dyn Fn(Vec2) -> bool,
 ) -> LaidBack {
+    lay_back_within(data, placement, line, kept, reach(path))
+}
+
+/// [`lay_back`] out to `reach` from `line`: a raised road's sloped sides
+/// reach farther than its strip and falloff ([`paths::laid_reach`]).
+///
+/// [`paths::laid_reach`]: crate::paths::laid_reach
+pub fn lay_back_within(
+    data: &mut TerrainData,
+    placement: &Placement,
+    line: &[Vec3],
+    kept: &dyn Fn(Vec2) -> bool,
+    reach: f32,
+) -> LaidBack {
     let mut back = LaidBack::default();
     if line.is_empty() || data.kept_ground().is_empty() {
         return back;
     }
-    let reach = reach(path);
     let (size_x, _) = data.size();
     // Most kept samples are other roads': passed over from the line's
     // blocks' boxes, not measured (a whole town's, measured against every
@@ -328,6 +341,31 @@ pub fn lays_ground_at_in(
     path.flatten
         && !blocks.all_farther_than(at, span + 1e-3)
         && plan_index::nearest_on(line, blocks, at).is_some_and(|(away, ..)| away <= span)
+}
+
+/// The ground under each point of `line` as it was before the roads laid
+/// on it (kept, where a road changed it), in world height: for
+/// [`paths::laid_reach`](crate::paths::laid_reach) once the road is laid.
+pub fn ground_before(data: &TerrainData, placement: &Placement, line: &[Vec3]) -> Vec<Option<f32>> {
+    let (size_x, size_z) = data.size();
+    let kept = &data.kept_ground().samples;
+    line.iter()
+        .map(|p| {
+            let grid = placement.to_grid(data, p.x, p.z);
+            let inside = grid.x >= 0.0
+                && grid.y >= 0.0
+                && grid.x <= (size_x - 1) as f32
+                && grid.y <= (size_z - 1) as f32;
+            if !inside {
+                return None;
+            }
+            let index = grid.y.round() as usize * size_x + grid.x.round() as usize;
+            let height = kept
+                .get(&(index as u32))
+                .map_or(data.heights()[index], |sample| sample.before.height);
+            Some(placement.world_y(height))
+        })
+        .collect()
 }
 
 /// How far from `line` `path`'s Apply changes anything (its strip,

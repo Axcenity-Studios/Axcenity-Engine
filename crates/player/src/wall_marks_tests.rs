@@ -808,6 +808,12 @@ fn a_leaf_in_a_closed_room_is_as_dark_as_the_room() {
 /// `closed_room` with an open window 4 wide and 6 high, 1 over the floor,
 /// in its front wall.
 fn room_with_an_opening() -> World {
+    room_with_a_window(1.0, 6.0)
+}
+
+/// [`closed_room`] with an unglazed window 4 wide in its front wall (-Z),
+/// `sill` over the floor and `height` tall.
+fn room_with_a_window(sill: f64, height: f64) -> World {
     let mut world = closed_room();
     let front = world
         .descendants(world.workspace())
@@ -832,8 +838,8 @@ fn room_with_an_opening() -> World {
         ),
         ("Offset", Value::Number(5.0)),
         ("Width", Value::Number(4.0)),
-        ("Height", Value::Number(6.0)),
-        ("Sill", Value::Number(1.0)),
+        ("Height", Value::Number(height)),
+        ("Sill", Value::Number(sill)),
         ("Glazed", Value::Bool(false)),
     ] {
         world.set_property(opening, name, value).unwrap();
@@ -1840,6 +1846,39 @@ fn a_rooms_daylight_bounces_round_it() {
         "{by_window:?} by the window against {back:?}"
     );
     assert_eq!(outside, [0.0; 3], "outside the room: {outside:?}");
+}
+
+/// A window over a desk lights the room as one with nothing under it
+/// does: the desk under the sill is what the cells along the wall find
+/// over their floor, and until 2026-12-30 a room's sides were looked
+/// across only up to that, so the window over it was never seen (a
+/// furnished house's office found 3 units of its windows' 27, and its
+/// floor, its furniture and a grey cube in it took no bounce).
+#[test]
+fn a_window_over_a_desk_lights_the_room() {
+    let plain = filled_room_light(&room_with_a_window(3.0, 4.0));
+    let mut world = room_with_a_window(3.0, 4.0);
+    // A desk along the wall, its top just under the sill (the floor stands
+    // a unit over the ground), two units deep.
+    block(
+        &mut world,
+        Vector3::new(4.0, 0.3, 2.0),
+        Vector3::new(0.0, 3.85, -2.5),
+        [0.5, 0.4, 0.3],
+    );
+    let desk = filled_room_light(&world);
+    for (x, z) in [(0.5, 0.5), (0.5, 2.5), (-3.5, 1.5)] {
+        let (with, without) = (room_light_at(&desk, x, z), room_light_at(&plain, x, z));
+        eprintln!("({x}, {z}): with the desk {with:?}, without {without:?}");
+        assert!(
+            without[0] > 0.004,
+            "the plain room takes no sky at ({x}, {z}): {without:?}"
+        );
+        assert!(
+            with[0] > 0.6 * without[0],
+            "the desk hides the window from ({x}, {z}): {with:?} against {without:?}"
+        );
+    }
 }
 
 /// A closed room's bounce is none: no light comes in.
