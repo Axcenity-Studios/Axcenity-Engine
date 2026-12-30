@@ -76,7 +76,8 @@ mod wall_caps;
 mod wall_fixtures;
 mod wall_sides;
 pub use balconies::{
-    Balcony, BalconyKind, BalconyMisfit, balcony_blocks, balcony_misfit, place_balcony,
+    Balcony, BalconyBrackets, BalconyKind, BalconyMisfit, balcony_blocks, balcony_misfit,
+    place_balcony,
 };
 pub use bays::{Bay, BayBase, BayMisfit, BayPanels, BayRoof, BayShape, bay_blocks, bay_misfit};
 pub use brackets::Brackets;
@@ -1071,6 +1072,7 @@ impl Plan {
                         _ => None,
                     },
                     kind: BalconyKind::of(item.property("Kind")),
+                    brackets: BalconyBrackets::of(item.property("Brackets")),
                     offset: number(item, "Offset", 8.0),
                     width: number(item, "Width", 8.0).clamp(1.0, 100.0),
                     depth: number(item, "Depth", 4.0).clamp(0.5, 50.0),

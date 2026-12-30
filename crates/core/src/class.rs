@@ -5015,6 +5015,9 @@ impl ClassName {
                 // deck hung on steel brackets) or Juliet (no floor: a rail
                 // across the wall a little out from it).
                 ("Kind", enum_item("PlanBalconyKind", "Slab")),
+                // A bracketed deck's brackets: Welded (triangles of square
+                // tube) or Scroll (wrought iron scrolls).
+                ("Brackets", enum_item("PlanBalconyBrackets", "Welded")),
                 // Units along its wall from the wall's Start to its middle.
                 ("Offset", Value::Number(8.0)),
                 // Units along the wall, and out from its face.
