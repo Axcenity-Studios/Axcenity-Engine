@@ -633,6 +633,8 @@ impl EditorApp {
         };
         let summary = if railways > 0 && !bus {
             tr_args("{metres} m", &[("metres", &self.track_metres().round())])
+        } else if railways == 1 {
+            tr("1 road").to_owned()
         } else if railways > 0 {
             tr_args("{count} roads", &[("count", &railways)])
         } else {
@@ -644,7 +646,6 @@ impl EditorApp {
         } else {
             tr("Draw the track")
         };
-        let land_note = !bus && (railways == 0 || drawing) && self.land_too_small();
         // Railways drawn apart whose ends meet, or nearly: one click
         // joins them (the selected track's first).
         let meeting = if bus || railways < 2 {
@@ -689,9 +690,7 @@ impl EditorApp {
                     "Click on the ground where it starts, then at each bend. Double-click or press Enter to finish.",
                 ));
             }
-            // The land note takes the height keys' place, so its buttons
-            // stay in view in the Properties frame.
-            if state == Card::Now && !land_note {
+            if state == Card::Now {
                 ui.label(
                     egui::RichText::new(tr(
                         "Page Up and Page Down raise or lower the next point (with Shift, five steps). A click on another track's end joins it.",
@@ -726,12 +725,8 @@ impl EditorApp {
                     draw = true;
                 }
             });
-            // Under the button, so it stays in view: whether two stations
-            // fit the land, and a curve too tight for the line's speed
-            // (`transit_land.rs`).
-            if land_note {
-                self.land_note(ui, playing);
-            }
+            // Under the button, so it stays in view: a curve too tight for
+            // the line's speed (`transit_land.rs`).
             if !bus && drawing {
                 self.curve_note(ui, playing);
             }
@@ -862,7 +857,11 @@ impl EditorApp {
                     }
                 });
             }
-            if adding {
+            // A track with no room for the next station says so, with the
+            // way to make room, rather than "click again" to be refused.
+            if adding && !bus && stops > 0 && self.no_room_for_next_station() {
+                self.room_note(ui, playing, stops + 1);
+            } else if adding {
                 ui.label(
                     egui::RichText::new(if bus {
                         tr_args("{n}  Click beside a road again…", &[("n", &(stops + 1))])
@@ -871,6 +870,9 @@ impl EditorApp {
                     })
                     .weak(),
                 );
+            }
+            if !bus {
+                self.longer_trains_note(ui, playing);
             }
             if adding {
                 // Ending it is in the bar along the Scene View's bottom,
