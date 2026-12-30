@@ -371,6 +371,8 @@ fn a_thrie_beam_ends_in_extruder_heads_with_chevron_plates() {
     let yellow = named("GuardrailChevrons");
     let black = named("GuardrailChevronsDark");
     assert!(!yellow.body.indices.is_empty() && !black.body.indices.is_empty());
+    // The yellow is reflective sheeting, the black isn't.
+    assert!(yellow.retroreflection > 0.5 && black.retroreflection == 0.0);
     // The impact faces face along the road; the markers on the rail
     // behind them face the road.
     let along: Vec<f32> = yellow
@@ -584,9 +586,34 @@ fn concrete_barriers_are_precast_jersey_segments_pinned_and_flared() {
     assert!((toe(0.0) - 12.0).abs() < 1e-6, "{}", toe(0.0));
     let flare = toe(-99.5) - 12.0;
     assert!((flare - 2.0 * 200.0 / 18.0 / 10.0).abs() < 0.1, "{flare}");
-    // A reflector on each segment's top, its lens facing the road.
+    // A reflector on each segment's top, its lens facing the traffic
+    // coming on in the lane beside it: on the right, back along the line.
     let lenses = find("BarrierReflectors");
-    assert!(lenses.body.normals.iter().all(|n| n[2] < -0.95));
+    assert!(lenses.body.normals.iter().all(|n| n[0] < -0.95));
+    // The lenses shine back at headlights; the concrete and the clips
+    // don't.
+    assert_eq!(lenses.retroreflection, 1.0);
+    assert_eq!(find("ConcreteBarriers").retroreflection, 0.0);
+    assert_eq!(find("BarrierReflectorClips").retroreflection, 0.0);
+    // On the left, the traffic beside it comes on along the line.
+    set(
+        &mut world,
+        path,
+        "BarrierSides",
+        item("TerrainPathSides", "Left"),
+    );
+    let (left_settings, left_props) = settings(&world, path);
+    let left = road_props::pieces(
+        &left_settings,
+        &left_props,
+        &straight(-100.0, 100.0),
+        false,
+        &Cuts::default(),
+        |_| None,
+    )
+    .unwrap();
+    let left_lenses = left.iter().find(|p| p.name == "BarrierReflectors").unwrap();
+    assert!(left_lenses.body.normals.iter().all(|n| n[0] > 0.95));
     assert_eq!(lenses.body.positions.len(), segments * 12);
     let triangles = |name: &str| find(name).body.indices.len() / 3 / segments;
     eprintln!(
@@ -726,6 +753,8 @@ fn concrete_barrier_ends_facing_traffic_get_crash_cushions() {
         (tip + 100.0 + (6.0 * 915.0 + 420.0) * mm).abs() < 0.05,
         "{tip}"
     );
+    // Its nose's sheeting shines back at headlights.
+    assert!(find("CrashCushionNoses").retroreflection > 0.5);
     let triangles = |piece: &str| find(piece).body.indices.len() / 3 / 2;
     eprintln!(
         "triangles a crash cushion: panels {}, frames {}, nose {}, stripes {}",
@@ -948,6 +977,8 @@ fn cable_barriers_string_four_ropes_on_posts_down_to_anchors() {
     for piece in &pieces {
         assert_eq!(backwards(piece), 0, "{} faces inward", piece.name);
     }
+    // Its post bands are reflective sheeting.
+    assert!(find("CableBarrierBands").retroreflection > 0.5);
     let triangles = |name: &str| find(name).body.indices.len() / 3;
     eprintln!(
         "triangles 200 units of cable barrier: ropes {}, posts {}, bands {}, sockets {}, anchors {}",
@@ -2206,6 +2237,8 @@ fn delineators_mark_the_edges_without_a_barrier_closer_on_curves() {
     let find = |name: &str| pieces.iter().find(|p| p.name == name).unwrap();
     let posts = find("DelineatorPosts");
     assert!(!posts.collides && !find("DelineatorBands").collides);
+    // The bands are reflective sheeting; the post is plain plastic.
+    assert!(find("DelineatorBands").retroreflection > 0.5 && posts.retroreflection == 0.0);
     assert_eq!(
         find("DelineatorBases").material,
         axcenity_core::Material::Rubber

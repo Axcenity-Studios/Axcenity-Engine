@@ -6600,6 +6600,27 @@ declare extern type SplineScatter extends Instance with
 	[string]: any
 end
 
+--- Inside a Spline: a clipped hedge grown along the curve, Height tall and Width wide, its foot on the ground under it so it climbs a slope, full and closed at the spline's sharp corners and capped at its ends. Its pieces are anchored MeshParts about 10 units long with simpler copies for distance, made again whenever the spline, its settings or the ground change and when the game starts; they're its children, but never saved.
+declare extern type Hedge extends Instance with
+	--- Which clipped hedge it grows: Privet (the default: small glossy oval leaves), Boxwood (tiny round leaves, for low bed edges) or Yew (flat dark needles, for tall formal hedges).
+	Look: any
+	--- How tall it's clipped, in units, up from the ground under its spline. 5 (about 1.75 m) by default.
+	Height: number
+	--- How wide it's clipped, in units, across its spline. 2.5 (about 0.9 m) by default.
+	Width: number
+	--- The same seed grows the same leaves; another seed, other leaves on the same shape.
+	Seed: number
+	--- How long since it was clipped, from 0 (just now: flat and tight) to 1 (a season's growth: lumpy, with shoots standing out). 0.3 by default.
+	Growth: number
+	--- How round the top's long edges are, from 0 (sharp) to 1 (a half-round top). 0.12 by default: a few centimetres.
+	Round: number
+	--- If true (the default), its pieces block characters and loose parts.
+	CanCollide: boolean
+	--- If true (the default), its pieces cast shadows.
+	CastShadow: boolean
+	[string]: any
+end
+
 --- Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color and faded by Transparency. It's stretched across the face, or repeated every UnitsPerTileU by UnitsPerTileV units. It shows at every graphics quality.
 declare extern type Decal extends Instance with
 	--- The picture, a project path such as "assets/textures/logo.png". Its alpha is its shape. Empty shows a plain square.
@@ -7417,7 +7438,7 @@ declare extern type FaceControls extends Instance with
 	GazeWeight: number
 	--- Small movements a living face makes by itself (the eyes darting, the brows drifting), from 0 (none) to 1.
 	IdleMotion: number
-	--- How alive the character looks by itself, from 0 (only what's played on it, the default) to 1: blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.
+	--- How alive the character looks by itself, from 0 (only what's played on it) to 1 (0.5 by default): blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.
 	Liveliness: number
 	--- The share of Liveliness, 0 to 1, that goes to the eyes glancing away for a moment from what they look at (GazeMode Camera, Target or Position) and coming back, as people do in conversation. A big glance often comes with a blink.
 	GlanceAway: number
@@ -7595,6 +7616,8 @@ declare extern type FaceControls extends Instance with
 	Smile_Corner_Left: number
 	--- Brings the upper lip's edge down to meet the lower lip at the right corner of an open smile, 0 to 1, so the opening ends in a point; Laughing drives it fully.
 	Smile_Corner_Right: number
+	--- Raises both lips together over the teeth, 2.5 mm at 1, so a talking mouth shows its upper teeth and hides its lower ones; speech drives it fully while a line plays.
+	Lips_Up: number
 	[string]: any
 	--- Shows the expression `name` (a built-in one such as `"Happy"`, `"Sad"` or `"Sleepy"`, or a `*.expression.json` file's name or path) at `intensity` (0 to 1, 1 if left out), blending in over `duration` seconds (the expression's own time if left out). `options` may set `Weight` (0 to 1, how much it counts over the expressions under it), `Priority` (higher goes over lower; equal ones go in the order they were set) and `Asymmetry` (-1 shows only the left side, 1 only the right). Setting a shown expression again changes it.
 	function SetExpression(self, name: string, intensity: number?, duration: number?, options: { Weight: number?, Priority: number?, Asymmetry: number? }?): ()
@@ -7801,6 +7824,8 @@ declare extern type Mechanism extends Instance with
 	AutoCloseDelay: number
 	--- On, players open and close it with its Prompt during Play. Off, only scripts move it.
 	Interactive: boolean
+	--- How an Interactive one opens for players: "WhenUsed" (the default) with its Prompt, or "WhenNear" by itself as a player's character comes within 8 units of a part it moves, closing a second after the last one leaves. A WhenNear one makes no Prompt; a locked one opens only for a player near it holding its KeyItem.
+	Opens: any
 	--- The InteractPrompt players use it with. nil: one is made in its part (its Model's PrimaryPart, or first part) when the game starts, saying Open, Close, Locked or Unlock.
 	Prompt: Instance?
 	--- An item name, such as "Cellar Key". While it's locked, a player who holds one (in one of their item containers, or as a Tool of that name) unlocks and opens it with the prompt. Empty: no key unlocks it.
@@ -7828,7 +7853,7 @@ declare extern type Mechanism extends Instance with
 	function Unlock(self): ()
 end
 
---- Inside a character's Model: makes it fight hand to hand. ControlledBy Player: Primary attacks (hold it for a heavy attack) and Block holds the guard up. ControlledBy Computer: it fights by itself as an enemy, as well as its Skill says. Scripts call Attack, HeavyAttack and Block. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked and Parried.
+--- Inside a character's Model: makes it fight hand to hand. ControlledBy Player: Primary attacks (hold it for a heavy attack) and Block holds the guard up. ControlledBy Computer: it fights by itself as an enemy, as well as its Skill says. Scripts call Attack, HeavyAttack and Block. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked, Parried and KnockedOut.
 declare extern type Fighter extends Instance with
 	--- Off, it doesn't attack, block or react, and its character moves as it would without it.
 	Enabled: boolean
@@ -7862,6 +7887,8 @@ declare extern type Fighter extends Instance with
 	Blocked: Signal
 	--- Fires when the guard went up just as a blow arrived: the attacker, this Fighter, reels back. It gets the character that parried.
 	Parried: Signal
+	--- Fires when this Fighter's blow takes the other's Health to 0, with the character knocked out (after its Hit or Blocked): a win. A knockout by anything else (a Damage Zone, a script) fires only that Health's Died.
+	KnockedOut: Signal
 	[string]: any
 	--- Attacks: the next attack of the combo playing, or the moveset's first from rest; `name` starts that attack instead (such as "Hook"). Pressed a little early, it waits for the moment it can. In a ClientScript only the player's own character's Fighter.
 	function Attack(self, name: string?): ()
@@ -9511,6 +9538,8 @@ declare extern type PlanOpening extends Instance with
 	KeyItem: string
 	--- Whether players get a prompt in Play to open and close the door or window (true by default). Turn it off for ones only scripts move. The prompt's look comes from the game's PromptStyle.
 	Interactive: boolean
+	--- How an Interactive door or window opens for players: "WhenUsed" (the default) with its prompt, or "WhenNear" by itself as a player's character comes within 8 units of it, closing a second after the last one leaves. A WhenNear one has no prompt; a locked one opens only for a player near it holding its KeyItem.
+	Opens: any
 	--- Swaps its inside and outside: which way a door opens and which side a window's ledge is on. The inside is otherwise the side its wall closes a room on.
 	Flip: boolean
 	--- The color of a door's leaves.
@@ -10828,6 +10857,7 @@ declare extern type InstanceLibrary with
 		& ((className: "SplineFollower") -> SplineFollower)
 		& ((className: "SplineMesh") -> SplineMesh)
 		& ((className: "SplineScatter") -> SplineScatter)
+		& ((className: "Hedge") -> Hedge)
 		& ((className: "Decal") -> Decal)
 		& ((className: "ProjectedDecal") -> ProjectedDecal)
 		& ((className: "Terrain") -> Terrain)

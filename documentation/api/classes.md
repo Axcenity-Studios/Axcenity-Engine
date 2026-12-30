@@ -102,6 +102,7 @@ Instance classes: everything that can be in the tree.
 | [SplineFollower](classes/SplineFollower.md) | Moves the Part (with the parts welded to it) or the Model it's parented to along its Spline at Speed during Play: moving platforms, trains and gondolas. |
 | [SplineMesh](classes/SplineMesh.md) | Inside a Spline: bends the model MeshId names along the curve, repeated to fill it with no gaps, for roads, pipes, fences and rails. |
 | [SplineScatter](classes/SplineScatter.md) | Inside a Spline: places the models Models names along the curve every Spacing units, or inside a Closed spline at Density, each turned, scaled and moved at random from Seed and stood on the surface below (none where it's steeper than MaxSlope). |
+| [Hedge](classes/Hedge.md) | Inside a Spline: a clipped hedge grown along the curve, Height tall and Width wide, its foot on the ground under it so it climbs a slope, full and closed at the spline's sharp corners and capped at its ends. |
 | [Decal](classes/Decal.md) | Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color and faded by Transparency. |
 | [ProjectedDecal](classes/ProjectedDecal.md) | A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. |
 | [Terrain](classes/Terrain.md) | A landscape: a heightfield shaped in the editor's Terrain Studio, drawn with its TerrainLayers and colliding as its ground. |

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Lake and river banks have a darker wet strip and more stones at the water"
+details = "A lake's or a river's bank used to be one smooth brown band down to the water. Ground with a wet shore now has a wet strip along the water with a clear top edge, clearly darker than the ground above it, and only the ground right at the water shines, so the strip no longer mirrors the sky. Bank Mud is wet further up the bank, and Bank Stones plant more small stones along the edge. Beaches get the same clearer wet band."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
