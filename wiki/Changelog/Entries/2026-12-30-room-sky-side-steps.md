@@ -1,0 +1,5 @@
+---
+date: 2026-12-30
+by: Claude
+---
+- **A room's wall doesn't step to a quarter beside a door** (`scene` `weather/roof_drift.rs` `SIDE_LEVELS` 15, `packed_sky`; `weather/far.rs`; lighting.wgsl `weather_cell_sky`): each cell's sky share toward each side was kept in 3 bits, the square root in sevenths, whose first steps are 2% and 8%. In the architecture thread's furnished house the wall beside a door, where nearer 5% reached it, rounded to 2% while the rest rounded to 8%: a darker band left of the door after 2173's fix for the pale one. The sides now take 4 bits each, fifteenths as the floor's share (0.4%, 1.8%, 4%, 7%...), so the packed code is 20 bits. A cell whose floor takes the whole sky (every cell passed by, open ground) keeps no sides (all open), so its code stays 15 and the prints' depth riding under it in channel 2 keeps its precision; under a roof the depth there is held in quarters (a float's 24 bits), where the fine print map draws the prints' shapes. `docs/rendering/sky.md`.

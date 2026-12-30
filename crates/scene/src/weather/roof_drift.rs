@@ -186,7 +186,7 @@ pub(super) struct RoofDrift {
     /// doesn't stand over the ground round it).
     sky: Vec<u8>,
     /// The same toward each side ([`SIDES`]), for a wall's light: each
-    /// side's share in [`SIDE_LEVELS`] (`side_code`), packed 3 bits a side.
+    /// side's share in [`SIDE_LEVELS`] (`side_code`), packed 4 bits a side.
     sides: Vec<u16>,
     /// Each overhang's floor (units), for its links; NaN for other cells.
     floor: Vec<f32>,
@@ -261,9 +261,9 @@ impl RoofDrift {
 
     /// Each cell's sky code (`sky_of`): the sky its floor sees, 0 to
     /// [`SKY_LEVELS`], then [`SKY_CODES`] times each side's ([`SIDES`],
-    /// 3 bits each, `side_of`), or what's carried round to it through the
-    /// openings ([`FILL_SHARE`]), whichever is more.
-    pub(super) fn sky_codes(&self) -> Vec<u16> {
+    /// 4 bits each, `side_of`), or what's carried round to it through the
+    /// openings ([`FILL_SHARE`]), whichever is more ([`packed_sky`]).
+    pub(super) fn sky_codes(&self) -> Vec<u32> {
         // Each cell's shares: the floor's, then each side's.
         let mut shares: Vec<[f32; 5]> = self
             .sky
@@ -273,7 +273,8 @@ impl RoofDrift {
             .map(|((&sky, &sides), &fill)| {
                 let carried = fill * FILL_SHARE;
                 let up = sky_share(sky.max(sky_code(carried)));
-                let side = |side: usize| side_share(((sides >> (3 * side)) & 7) as u8).max(carried);
+                let side =
+                    |side: usize| side_share(((sides >> (4 * side)) & 15) as u8).max(carried);
                 [up, side(0), side(1), side(2), side(3)].map(|share| share.max(0.0))
             })
             .collect();
@@ -281,11 +282,10 @@ impl RoofDrift {
         shares
             .iter()
             .map(|share| {
-                let up = u16::from(sky_code(share[0]));
                 let sides = (0..SIDES.len()).fold(0, |packed, side| {
-                    packed | u16::from(side_code(share[side + 1])) << (3 * side)
+                    packed | u32::from(side_code(share[side + 1])) << (4 * side)
                 });
-                up + SKY_CODES * sides
+                packed_sky(u32::from(sky_code(share[0])), sides)
             })
             .collect()
     }
@@ -746,7 +746,7 @@ impl RoofDrift {
                         open += weight;
                     }
                 }
-                packed | u16::from(side_code(open / whole.max(1e-6))) << (3 * side)
+                packed | u16::from(side_code(open / whole.max(1e-6))) << (4 * side)
             });
             self.code[index] = drift_code(share * (1.0 - UNDER_ROOF_KEEPS));
         }
@@ -1047,12 +1047,30 @@ fn ring_solid_angle(ring: usize) -> f32 {
 /// it, so until 2026-12-25 it lost that half twice (Paul's new house: its
 /// walls under the eaves nearly black in the shade).
 pub(super) const SIDES: [Vec3; 4] = [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z];
-/// Levels of a side's share: its square root in sevenths (3 bits).
-pub(super) const SIDE_LEVELS: f32 = 7.0;
+/// Levels of a side's share: its square root in fifteenths (4 bits), as
+/// the floor's. Until 2026-12-30 sevenths (3 bits), whose first steps (2%,
+/// then 8%) left a room's wall beside a door a quarter as bright as the
+/// rest of it, where the light toward it was nearer 5% all along (the
+/// architecture thread's furnished house).
+pub(super) const SIDE_LEVELS: f32 = 15.0;
 /// What the floor's code is multiplied past in a packed sky code: the
 /// sides' codes start at this.
-pub(super) const SKY_CODES: u16 = 16;
-const ALL_SIDES_OPEN: u16 = 0o7777;
+pub(super) const SKY_CODES: u32 = 16;
+const ALL_SIDES_OPEN: u16 = 0xffff;
+
+/// A packed sky code: the floor's code `up`, then the sides' `sides` (4
+/// bits each) past [`SKY_CODES`]. Where the floor takes the whole sky
+/// (its last level) every side does too, so the sides are left out: the
+/// code rides over the prints' depth in the field's channel 2, and on
+/// open ground (every cell passed by) the sides' 16 bits would leave the
+/// depth only quarters (a float's 24 bits).
+pub(super) fn packed_sky(up: u32, sides: u32) -> u32 {
+    if up >= SKY_LEVELS as u32 {
+        SKY_LEVELS as u32
+    } else {
+        up + SKY_CODES * sides
+    }
+}
 
 /// A side's share's code, 0 to [`SIDE_LEVELS`]: its square root in steps.
 pub(super) fn side_code(share: f32) -> u8 {

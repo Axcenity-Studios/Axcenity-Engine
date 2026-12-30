@@ -2925,9 +2925,11 @@ fn weather_cell_pressed(cell: vec4<f32>) -> f32 {
 // The share of the sky's light under a cell's roof for a surface facing
 // `weather_sky_facing`: the floor's share (the code's first 4 bits, the
 // square root in fifteenths) for what faces up or down, and for what faces
-// a side, the share of the sky on that side (3 bits a side over those, east
-// +x, west, south +z, north, the square root in sevenths; scene's
-// roof_drift.rs `SIDES`), blended by how much it faces each. A wall under an
+// a side, the share of the sky on that side (4 bits a side over those, east
+// +x, west, south +z, north, the square root in fifteenths, sevenths until
+// 2026-12-30; scene's roof_drift.rs `SIDES`, `packed_sky`: a floor that
+// takes the whole sky keeps no sides, all open), blended by how much it
+// faces each. A wall under an
 // eave sees the sky in front of it, not the floor's, half of which the wall
 // itself hides: until 2026-12-25 it took the floor's and lost that half
 // twice, on top of facing away from it (Paul's new house in Play).
@@ -2940,11 +2942,12 @@ fn weather_cell_sky(cell: vec4<f32>) -> f32 {
     let toward = vec4<f32>(max(n.x, 0.0), max(-n.x, 0.0), max(n.z, 0.0), max(-n.z, 0.0));
     let across = dot(toward, vec4<f32>(1.0));
     let flat = abs(n.y);
-    if across < 1e-3 {
+    if across < 1e-3 || up >= 1.0 {
         return up * up;
     }
-    let packed = vec4<f32>(sides, floor(sides / 8.0), floor(sides / 64.0), floor(sides / 512.0));
-    let side = (packed - 8.0 * floor(packed / 8.0)) / 7.0;
+    let packed = vec4<f32>(sides, floor(sides / 16.0), floor(sides / 256.0),
+        floor(sides / 4096.0));
+    let side = (packed - 16.0 * floor(packed / 16.0)) / 15.0;
     return (flat * up * up + dot(toward, side * side)) / (flat + across);
 }
 
