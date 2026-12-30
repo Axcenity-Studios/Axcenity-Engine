@@ -115,6 +115,7 @@ fn the_roads_panel_shows_the_main_settings_and_folds_the_rest_under_more_options
         "Width",
         "Lanes each way",
         "Sidewalks",
+        "Crosswalks",
         "Condition",
         "Height",
         "Streetlights",
@@ -126,7 +127,6 @@ fn the_roads_panel_shows_the_main_settings_and_folds_the_rest_under_more_options
         "Lay as you go",
         "Snap to",
         "Center line",
-        "Zebra crossings",
         "Tire wear",
         "Retaining walls",
         "Edge posts",
@@ -139,7 +139,6 @@ fn the_roads_panel_shows_the_main_settings_and_folds_the_rest_under_more_options
         "Lay as you go",
         "Snap to",
         "Center line",
-        "Zebra crossings",
         "Tire wear",
         "Retaining walls",
         "Edge posts",
@@ -169,7 +168,7 @@ fn a_changed_road_setting_gets_a_reset_that_takes_it_back_to_the_kinds_own() {
     panel.app.road_options.walls = !own.walls;
     let texts = panel.frame(Vec::new());
     assert_eq!(resets(&texts).len(), 4, "{texts:?}");
-    for name in ["Width", "Zebra crossings", "Retaining walls"] {
+    for name in ["Width", "Crosswalks", "Retaining walls"] {
         let texts = panel.frame(Vec::new());
         let at = reset_by(&texts, name).unwrap_or_else(|| panic!("{name}: {texts:?}"));
         let texts = panel.click(at);
@@ -215,4 +214,71 @@ fn snapshots(out: &std::path::Path) {
             },
         );
     }
+}
+
+/// The town block walk (2026-12-30): with a street picked, Width and the
+/// crosswalks were a long scroll past fifteen kind tiles, and Footpath
+/// the tenth of them. Now the settings most used lead, and the kinds most
+/// used come first with the rest folded.
+#[test]
+fn a_picked_streets_width_and_crosswalks_lead_and_footpath_is_among_the_first_kinds() {
+    let mut app = EditorApp::new(None);
+    let terrain = super::road_edit_buttons_tests::ground(&mut app);
+    let on = |app: &EditorApp, x: f32| {
+        axcenity_render::glam::Vec3::new(
+            x,
+            super::roads_tests::ground_at(app, terrain, x, 0.0),
+            0.0,
+        )
+    };
+    let line = [on(&app, -60.0), on(&app, 60.0)];
+    let path = app.draw_road(PathPreset::Street, &line).expect("a street");
+    let world = app.world.clone();
+    let ctx = crate::theme::test_context();
+    ctx.all_styles_mut(|style| style.animation_time = 0.0);
+    let mut texts = Vec::new();
+    for _ in 0..3 {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(WIDTH, 9000.0),
+            )),
+            ..egui::RawInput::default()
+        };
+        let output = crate::theme::run(&ctx, input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                let _ = crate::properties::show(
+                    ui,
+                    &world,
+                    &Default::default(),
+                    Some(path),
+                    false,
+                    &[],
+                    |_| {},
+                );
+            });
+        });
+        texts = drawn_texts(&output);
+    }
+    let top = |wanted: &str| {
+        texts
+            .iter()
+            .filter(|(text, _)| text == wanted)
+            .map(|(_, at)| at.y)
+            .min_by(f32::total_cmp)
+            .unwrap_or_else(|| panic!("{wanted}: {texts:?}"))
+    };
+    // The kinds' tiles start below the settings most used (the Road
+    // tile: "Street" is the road's own name in the header too).
+    let kinds = top("Road");
+    for wanted in ["Width", "Crosswalks"] {
+        assert!(top(wanted) < kinds, "{wanted} before the kinds: {texts:?}");
+    }
+    assert!(
+        top("Footpath") < kinds + 200.0,
+        "Footpath in the first rows"
+    );
+    // The rest are folded under More kinds.
+    assert!(shown(&texts, "More kinds"));
+    assert!(!shown(&texts, "Boardwalk"), "folded: {texts:?}");
 }

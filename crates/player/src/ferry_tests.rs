@@ -556,3 +556,48 @@ fn a_person_on_the_car_deck_stays_aboard_through_late_frames_as_it_sails() {
         position(&world, hull)
     );
 }
+
+#[test]
+fn with_the_ferry_away_the_slips_gates_stop_a_person_at_the_ramps_tip() {
+    // The rider walk, 2026-12-30: with the ferry away, a player walked
+    // down the slip's ramp, off its tip and into the sea.
+    let (mut world, assets, mut generators, ferry) = crossing();
+    let hull = world.find_first_child(ferry, "Ferry").unwrap();
+    let at = position(&world, hull);
+    let start = 10_000.0;
+    let mut t = 0.0f64;
+    // Away across the water (it sets off 112 s in).
+    while t < 172.0 {
+        generators.run_ferries(&mut world, start + t, true, true);
+        t += 1.0;
+    }
+    assert!(position(&world, hull).z < at.z - m(100.0));
+    let quay = m(200.0);
+    // Down its lanes and down its walkway, from 5 m back on the quay.
+    for x in [0.0, m(5.5)] {
+        let mut world = world.clone();
+        let body = person(&mut world, quay + m(5.0));
+        set(
+            &mut world,
+            body,
+            "Position",
+            Value::Vector3(Vector3::new(x, 4.0 + 2.6, quay + m(5.0))),
+        );
+        let mut characters = Controllers::default();
+        let walk = MoveInput {
+            stick: [0.0, 1.0],
+            ..MoveInput::default()
+        };
+        for _ in 0..(30.0 / FRAME) as usize {
+            characters.step(&mut world, &assets, walk, FRAME);
+            generators.run_ferries(&mut world, start + t, true, true);
+            t += f64::from(FRAME);
+        }
+        let stopped = position(&world, body);
+        assert!(
+            stopped.z > quay - m(22.0) && stopped.y > 4.0 - m(3.5),
+            "walking down from x {x} the person got to {stopped:?}, past the ramp's tip at z {}",
+            quay - m(22.0)
+        );
+    }
+}
