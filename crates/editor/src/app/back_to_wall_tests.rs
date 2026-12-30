@@ -544,3 +544,56 @@ fn a_wall_cabinet_hung_beside_another_lines_up_and_butts_up_and_a_picture_only_l
     );
     assert!((max.z - (AT.z - 1.25)).abs() < 0.01, "its gap kept: {max}");
 }
+
+#[test]
+fn a_picture_dropped_on_a_chimney_breast_hangs_there_and_a_cabinet_doesnt() {
+    let mut app = opened("back-to-wall-breast");
+    floor_and_wall(&mut app);
+    // A chimney breast: 3 across, 10 tall, its face at z -2 facing -Z.
+    // Not long enough to be a wall.
+    let breast = part(
+        &mut app,
+        "Breast",
+        AT + Vec3::new(0.0, 5.0, -1.0),
+        Vec3::new(3.0, 10.0, 2.0),
+    );
+    // Its front is -Z: it faces the room already, its back to the breast.
+    let path = block_prefab(&mut app, "Picture", Vec3::new(2.0, 1.5, 0.1));
+    let face = AT + Vec3::new(0.0, 5.0, -2.0);
+    // The breast's face is toward -Z: the picture's back (+Z) goes to it.
+    let hung = drop_at(&mut app, &path, face, Vec3::NEG_Z, breast);
+    let (min, max) = bounds(&app.world, &[hung]).unwrap();
+    assert!(
+        (max.z - (AT.z - 2.0)).abs() < 0.01,
+        "flush on the breast: {max}"
+    );
+    assert!(
+        ((max.x - min.x) - 2.0).abs() < 0.01,
+        "across it: {min} {max}"
+    );
+    assert!(
+        ((min.y + max.y) / 2.0 - (AT.y + 5.0)).abs() < 0.01,
+        "at the pointer: {min} {max}"
+    );
+    let _ = breast;
+    // Dropped on its side face (toward +X), it turns its back to it.
+    let side = AT + Vec3::new(1.5, 5.0, -1.0);
+    let turned = drop_at(&mut app, &path, side, Vec3::X, breast);
+    let (min, max) = bounds(&app.world, &[turned]).unwrap();
+    assert!(
+        (min.x - (AT.x + 1.5)).abs() < 0.01,
+        "flush on its side: {min}"
+    );
+    assert!(
+        ((max.z - min.z) - 2.0).abs() < 0.01,
+        "turned along it: {min} {max}"
+    );
+    // A cabinet isn't thin: it isn't hung there.
+    let path = block_prefab(&mut app, "Cabinet", Vec3::new(2.0, 2.4, 1.1));
+    let cabinet = drop_at(&mut app, &path, side, Vec3::X, breast);
+    let (min, max) = bounds(&app.world, &[cabinet]).unwrap();
+    assert!(
+        ((max.z - min.z) - 1.1).abs() < 0.01,
+        "not turned: {min} {max}"
+    );
+}
