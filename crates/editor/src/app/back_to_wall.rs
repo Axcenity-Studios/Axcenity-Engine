@@ -424,6 +424,8 @@ pub(in crate::app) fn hang_on_wall(
     against(body, &wall);
     out_of_walls(world, assets, body);
     // Not down into the floor: a bed dropped low on a wall stands on it.
+    // Only the floor: a hood or curtains hung over a cabinet or a chair
+    // stay where they're hung.
     if let Some(up) = floor_under(world, assets, body).map(|top| top - body.bounds().0.y)
         && up > 1e-4
     {
@@ -432,8 +434,10 @@ pub(in crate::app) fn hang_on_wall(
     true
 }
 
-/// The top of what's under `body`: the highest surface rays straight down
-/// from its middle height meet, at its middle and near its corners.
+/// The top of the floor under `body`: the highest floor ([`grid_holds`]:
+/// the ground, a floor plan's piece or a part as big as a floor) rays
+/// straight down from its middle height meet, at its middle and near its
+/// corners. They pass through furniture.
 fn floor_under(world: &World, assets: &Assets, body: &Body) -> Option<f32> {
     let (min, max) = body.bounds();
     let middle = (min + max) / 2.0;
@@ -451,7 +455,9 @@ fn floor_under(world: &World, assets: &Assets, body: &Body) -> Option<f32> {
             origin: middle + offset,
             direction: Vec3::NEG_Y,
         };
-        let hit = axcenity_scene::pick_drawn(world, assets, ray, |id, _| !body.own.contains(&id))?;
+        let hit = axcenity_scene::pick_drawn(world, assets, ray, |id, _| {
+            !body.own.contains(&id) && grid_holds(world, Some(id))
+        })?;
         Some(ray.at(hit.distance).y)
     })
     .max_by(f32::total_cmp)
