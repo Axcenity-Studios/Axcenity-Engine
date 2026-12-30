@@ -349,6 +349,68 @@ pub fn station_click(world: &World, p: DVec3, long: f64) -> Option<StationClick>
     })
 }
 
+/// Where a new Station placed with a click at `p` (units) goes (Insert ▸
+/// Station; Paul, 2026-12-30: a new station "overlaps a pre-existing
+/// station"): on the railway `chosen` (the one selected) or else the one
+/// nearest within [`STOP_REACH`], as near the click as platforms `long`
+/// units long fit clear of its ends and of every other station on it,
+/// either way along it, so never on top of one; or why none fits there,
+/// with where its platforms would have gone. None when no railway is
+/// chosen or that near.
+pub fn station_place(
+    world: &World,
+    p: DVec3,
+    long: f64,
+    chosen: Option<InstanceId>,
+) -> Option<StationClick> {
+    use crate::rail::station::{
+        STATION_GAP, clear_of_the_ends, point_along, railway_near, station_footprint, stations_on,
+    };
+    let (railway, line, along) = railway_near(world, chosen, p)?;
+    if chosen.is_none() && line.nearest(p).1 > STOP_REACH {
+        return None;
+    }
+    let blocked = |why| StationClick::Blocked {
+        why,
+        outline: crate::rail::station::refused_outline(world, railway, along, long),
+    };
+    let along = match clear_of_the_ends(world, railway, along, long) {
+        Ok(along) => along,
+        Err(why) => return Some(blocked(why)),
+    };
+    let first = match station_footprint(world, railway, along, long) {
+        Ok(footprint) => Ok((along, footprint)),
+        Err(why) => Err(why),
+    };
+    let found = first.or_else(|why| {
+        // Just past each station there, either side: the nearest that
+        // fits. A hair more than the gap, so it isn't refused for it.
+        let gap = STATION_GAP / 0.35 + 0.01;
+        stations_on(world, railway)
+            .iter()
+            .flat_map(|s| [s.to + gap + long / 2.0, s.from - gap - long / 2.0])
+            .filter_map(|at| Some((at, station_footprint(world, railway, at, long).ok()?)))
+            .min_by(|a, b| (a.0 - along).abs().total_cmp(&(b.0 - along).abs()))
+            .ok_or(why)
+    });
+    Some(match found {
+        Ok((along, footprint)) => StationClick::New {
+            railway,
+            along,
+            at: point_along(world, railway, along).unwrap_or(p),
+            footprint,
+        },
+        Err(why) => blocked(why),
+    })
+}
+
+/// The railway whose line passes nearest `p` (units, seen from above),
+/// if one passes within `reach` units.
+pub fn railway_within(world: &World, p: DVec3, reach: f64) -> Option<InstanceId> {
+    let (railway, line, _) = crate::rail::station::railway_near(world, None, p)?;
+    (line.nearest(p).1 <= reach).then_some(railway)
+}
+
 /// Where a Station moved to a click at `p` (units) goes: along the railway
 /// nearest within [`STOP_REACH`], as near the click as its platforms fit
 /// clear of the railway's ends, kept clear of every other station; or why

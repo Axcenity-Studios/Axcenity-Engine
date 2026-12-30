@@ -303,6 +303,11 @@ impl EditorApp {
             self.insert_building(near.or(self.selected));
             return;
         }
+        // Placed with a click where it fits (`app/station_place.rs`).
+        if what == Insertable::Station {
+            self.arm_station(axcenity_procedural::PathPreset::Railway);
+            return;
+        }
         // A ferry goes into a free slip's berth or onto the water the
         // camera looks at, never around the camera.
         if what == Insertable::Ferry {
@@ -317,7 +322,6 @@ impl EditorApp {
                 | Insertable::SignalCabinet
                 | Insertable::WorkZoneDevice
                 | Insertable::Train
-                | Insertable::Station
                 | Insertable::Ferry
                 | Insertable::FerrySlip
                 | Insertable::Airliner

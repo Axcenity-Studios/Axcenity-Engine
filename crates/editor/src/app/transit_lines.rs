@@ -68,6 +68,8 @@ pub(in crate::app) struct TransitLines {
     /// The Station whose card's Move was pressed: the Scene view's
     /// clicks put it on a track (`transit_station_card.rs`).
     pub moving_station: Option<InstanceId>,
+    /// Insert ▸ Station being placed (`station_place.rs`).
+    pub placing_station: Option<super::station_place::StationPlacing>,
     /// The panel's More options are open.
     pub more_options: bool,
     /// The step the Console (and so the status bar's message) last said,

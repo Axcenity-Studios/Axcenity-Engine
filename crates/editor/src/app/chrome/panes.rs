@@ -1491,6 +1491,7 @@ impl EditorApp {
         self.refresh_transit_view();
         self.follow_ferry_route();
         self.follow_station_ghost();
+        self.follow_station_placing(&ctx);
         self.follow_station_move();
         self.update_sequence_preview();
         // The junction picked, outlined (`app/intersections.rs`).
@@ -1773,11 +1774,15 @@ impl EditorApp {
                                 .map(|tool| tool.first.map(|first| first.point)),
                             measure: self.measure_tool.as_ref().map(|tool| tool.view()),
                             light_place: (self.tool == Tool::Lighting).then_some(self.build.light),
-                            piece_place: self.placing.as_ref().map(|placing| {
-                                self.place
-                                    .item(placing.piece)
-                                    .map_or(placing.piece, |item| item.name())
-                            }),
+                            piece_place: self
+                                .placing
+                                .as_ref()
+                                .map(|placing| {
+                                    self.place
+                                        .item(placing.piece)
+                                        .map_or(placing.piece, |item| item.name())
+                                })
+                                .or(self.transit.placing_station.as_ref().map(|_| "Station")),
                             pull: self.pull_tool.is_some(),
                             face_tool: self.face_tool.as_ref().map(|tool| tool.kind),
                             guide_tool: self.guide_tool,

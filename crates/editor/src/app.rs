@@ -242,6 +242,7 @@ mod sky;
 mod solid;
 mod spline_content;
 mod splines;
+mod station_place;
 mod street_kit;
 mod surface_brush;
 mod tags;
@@ -1146,6 +1147,8 @@ struct RibbonClicks {
     transit_line: Option<axcenity_procedural::transit::Mode>,
     /// Transport ▸ Metro ▸ Metro train.
     metro_train: bool,
+    /// Transport ▸ Metro ▸ Station: placed with a click, on double track.
+    metro_station: bool,
     /// Transport ▸ Ferries ▸ Ferry route.
     ferry_route: bool,
     /// Shape ▸ Combine: Union, Negate, Intersect or Separate.
@@ -3235,7 +3238,11 @@ impl EditorApp {
             ctx.request_repaint();
         }
         if std::mem::take(&mut output.piece_drop) {
-            self.place_armed_piece(ctx);
+            if self.transit.placing_station.is_some() {
+                self.place_station();
+            } else {
+                self.place_armed_piece(ctx);
+            }
             ctx.request_repaint();
         }
         if let Some(aim) = output.light_aim.take() {
