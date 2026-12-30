@@ -66,6 +66,7 @@ mod shutters;
 mod skylights;
 mod stair_styles;
 mod stairs;
+mod stoops;
 mod structure;
 mod styles;
 mod sweeps;
@@ -753,6 +754,18 @@ pub fn plan_of(world: &World, id: InstanceId) -> Option<InstanceId> {
     }
     let parent = instance.parent()?;
     (world.get(parent)?.class() == ClassName::FloorPlan).then_some(parent)
+}
+
+/// Whether the PlanWall `wall` is one of its plan's outside walls (along
+/// the outline round its rooms), so a door in it opens outdoors.
+pub fn is_outside_wall(world: &World, wall: InstanceId) -> bool {
+    let Some(plan) = plan_of(world, wall).and_then(|id| Plan::of(world, id)) else {
+        return false;
+    };
+    let Some(index) = plan.wall_index(wall) else {
+        return false;
+    };
+    foundation::is_outside(&plan, &Layout::of(&plan), index)
 }
 
 impl Plan {

@@ -542,3 +542,44 @@ fn a_finishs_relief_lays_its_maps_as_the_skin_does_so_each_brick_stands_on_its_p
         assert!(checked >= 4, "{name}: {checked} reliefs");
     }
 }
+
+#[test]
+fn siding_butts_into_a_doors_casing_which_stands_out_past_it() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    room(&mut world, plan, (10.0, 10.0));
+    world
+        .set_property(plan, "OutsideFinish", finish("LapSiding"))
+        .unwrap();
+    let door = opening(&mut world, plan, walls[0], "Door");
+    for (key, value) in [
+        ("Offset", 10.0),
+        ("Width", 3.0),
+        ("Height", 6.0),
+        ("Sill", 0.0),
+    ] {
+        world.set_property(door, key, Value::Number(value)).unwrap();
+    }
+    make(&mut world);
+    // The casing outside (the wall's outer face at Z -0.5) stands out past
+    // the courses (0.01 + 0.085 out of it).
+    let casings = skins(&world, &[door], "Casing");
+    let outside = casings
+        .iter()
+        .find(|(at, ..)| at.z < -0.5)
+        .expect("a casing outside");
+    let (at, size, _) = outside;
+    assert!(at.z - size.z / 2.0 < -0.5 - 0.095 - 0.02, "{at} {size}");
+    // The siding's skin, which its courses are cut to, stops at the
+    // casing's sides and head (0.26 past the hole: 8.24 to 11.76, up to
+    // 6.26) instead of running over it to the hole.
+    let (left, right, head) = (8.5 - 0.26, 11.5 + 0.26, 6.0 + 0.26);
+    for (at, size, _) in skins(&world, &[walls[0]], "Cladding") {
+        let (x0, x1) = (at.x - size.x / 2.0, at.x + size.x / 2.0);
+        let (y0, y1) = (at.y - size.y / 2.0, at.y + size.y / 2.0);
+        // (Under the threshold it runs on down to the wall's foot.)
+        let over = x1 > left + 0.01 && x0 < right - 0.01 && y0 < head - 0.01 && y1 > 0.01;
+        assert!(!over, "{at} {size}");
+    }
+}

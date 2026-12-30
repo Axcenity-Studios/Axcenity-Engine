@@ -124,8 +124,58 @@ pub(super) fn foundation_blocks(plan: &Plan, layout: &Layout, index: usize) -> V
                 } else {
                     quad
                 };
-                out.extend(slab_blocks(name, &quad, low, high - low, false, &look));
+                out.extend(band_blocks(name, quad, (low, high - low), &look));
             }
+        }
+    }
+    out
+}
+
+/// The band `quad` (along one edge and back along the other, the two
+/// parallel), from `low` up `height`: one box where both edges run, and
+/// wedges over each mitred end. Cut into two long thin triangles instead,
+/// each triangle's wedges were boxes that, seen from above, reached far
+/// past the band, and the lawn (which keeps off a part's box) stopped a
+/// unit short of the wall.
+fn band_blocks(
+    name: &'static str,
+    [a, b, c, d]: [Vec2; 4],
+    (low, height): (f32, f32),
+    look: &Look,
+) -> Vec<Block> {
+    let whole = || slab_blocks(name, &[a, b, c, d], low, height, false, look);
+    let u = (b - a).normalize_or_zero();
+    if u == Vec2::ZERO || (c - d).normalize_or_zero().dot(u) < 0.999 {
+        return whole();
+    }
+    let along = |p: Vec2| (p - a).dot(u);
+    // Where both edges run: `a` to `b` on one, `d` to `c` on the other.
+    let (from, to) = (along(d).max(0.0), along(b).min(along(c)));
+    if to - from < 0.05 {
+        return whole();
+    }
+    let one = |t: f32| a + u * t;
+    let other = |t: f32| d + u * (t - along(d));
+    let mut out = slab_blocks(
+        name,
+        &[one(from), one(to), other(to), other(from)],
+        low,
+        height,
+        true,
+        look,
+    );
+    for end in [[a, one(from), other(from), d], [one(to), b, c, other(to)]] {
+        let mut corners: Vec<Vec2> = Vec::new();
+        for p in end {
+            if corners.last().is_none_or(|q| q.distance(p) > 1e-3) {
+                corners.push(p);
+            }
+        }
+        if corners.len() > 3 && corners[0].distance(corners[corners.len() - 1]) <= 1e-3 {
+            corners.pop();
+        }
+        if corners.len() >= 3 && area(&corners).abs() > 1e-4 {
+            out.extend(slab_blocks(name, &corners, low, height, false, look));
         }
     }
     out
