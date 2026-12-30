@@ -42,6 +42,9 @@ pub(super) const HALF_TALL: f64 = 2.05;
 /// tail starts to sweep up.
 pub(super) const NOSE_ENDS: f64 = NOSE + 5.8;
 pub(super) const TAIL_STARTS: f64 = 4.5;
+/// Where the body starts narrowing seen from above (its underside sweeps
+/// up from `TAIL_STARTS`, sooner).
+const WIDE_UNTIL: f64 = 9.0;
 /// The nose's top, chin and half width (over and under BODY_Y) by the
 /// distance back from its tip, metres, traced from a side photo of the
 /// type: a full, short dome from the tip (0.54 m under the middle) up to
@@ -209,7 +212,10 @@ pub(crate) fn fuselage_at(z: f64) -> (f64, f64, f64) {
         let top_t = smooth((t - 0.2) / 0.8);
         let top_y = top + (end_y + 0.28 - top) * top_t.powf(1.3);
         let bottom_y = bottom + (end_y - 0.28 - bottom) * t.powf(1.5);
-        let wide = HALF_WIDE + (0.3 - HALF_WIDE) * t.powf(1.25);
+        // Seen from above it stays full width back to the back doors,
+        // the cabin's six across reaching them, then narrows.
+        let w = ((z - WIDE_UNTIL) / (TAIL - WIDE_UNTIL)).clamp(0.0, 1.0);
+        let wide = HALF_WIDE + (0.3 - HALF_WIDE) * smooth(w);
         // Rounded shut over its last 15 cm.
         let shut = ((TAIL - z) / 0.15).clamp(0.0, 1.0).sqrt();
         let middle = (top_y + bottom_y) / 2.0;
@@ -238,23 +244,59 @@ pub(super) fn round_point(angle: f64, wide: f64, tall: f64) -> (f64, f64) {
     )
 }
 
-/// The fuselage, nose to tail.
-fn fuselage() -> Body {
-    let sides = 48;
-    facing_out(shapes::surface(220, sides, |u, v| {
-        // A third of the rows in the nose, closest at its tip, where it
-        // curves most.
-        let z = if u < 0.3 {
-            NOSE + (NOSE_ENDS - NOSE) * (u / 0.3).powf(1.6)
-        } else if u < 0.7 {
-            NOSE_ENDS + (TAIL_STARTS - NOSE_ENDS) * (u - 0.3) / 0.4
-        } else {
-            TAIL_STARTS + (TAIL - TAIL_STARTS) * (u - 0.7) / 0.3
-        };
-        let (top, bottom, wide) = fuselage_at(z);
-        let (x, y) = round_point(std::f64::consts::TAU * v, wide, (top - bottom) / 2.0);
-        DVec3::new(x, (top + bottom) / 2.0 + y, z)
-    }))
+/// Where the fuselage's rows lie along it, nose to tail: a third of them
+/// in the nose, closest at its tip, where it curves most.
+fn fuselage_rows() -> Vec<f64> {
+    (0..=220)
+        .map(|i| {
+            let u = i as f64 / 220.0;
+            if u < 0.3 {
+                NOSE + (NOSE_ENDS - NOSE) * (u / 0.3).powf(1.6)
+            } else if u < 0.7 {
+                NOSE_ENDS + (TAIL_STARTS - NOSE_ENDS) * (u - 0.3) / 0.4
+            } else {
+                TAIL_STARTS + (TAIL - TAIL_STARTS) * (u - 0.7) / 0.3
+            }
+        })
+        .collect()
+}
+
+/// The fuselage at `z`, `angle` round.
+fn fuselage_point(z: f64, angle: f64) -> DVec3 {
+    let (top, bottom, wide) = fuselage_at(z);
+    let (x, y) = round_point(angle, wide, (top - bottom) / 2.0);
+    DVec3::new(x, (top + bottom) / 2.0 + y, z)
+}
+
+/// The fuselage, nose to tail; with `door_open`, round the open front
+/// door's opening on the left.
+fn fuselage(door_open: bool) -> Body {
+    use super::airliner_door::{opening, rows_within, sheet_on_rows, skin_angles};
+    let tau = std::f64::consts::TAU;
+    let rows = fuselage_rows();
+    let (z0, z1) = if door_open { opening() } else { (TAIL, TAIL) };
+    let mut body = Body::default();
+    for (from, to, round_door) in [(NOSE, z0, false), (z0, z1, true), (z1, TAIL, false)] {
+        if to - from < 1e-6 {
+            continue;
+        }
+        let along = rows_within(&rows, from, to);
+        shapes::add(
+            &mut body,
+            sheet_on_rows(&along, 48, |z, v| {
+                let angle = if round_door {
+                    // From its sill down round the bottom, the right and
+                    // over the top to its top.
+                    let (top, sill) = skin_angles(z);
+                    sill + v * (tau - (sill - top))
+                } else {
+                    tau * v
+                };
+                fuselage_point(z, angle)
+            }),
+        );
+    }
+    facing_out(body)
 }
 
 /// A symmetric aerofoil's half thickness at `x` of its chord (0 at the
@@ -417,16 +459,31 @@ fn tailplane(side: f64) -> Body {
 }
 
 /// The belly fairing where the wings pass under the body: a long, low
-/// bulge.
+/// bulge, drawn up only to just under the cabin floor (where it's well
+/// inside the body), so none of it shows in the cabin.
 fn belly() -> Body {
     let (front, back) = (-8.0, 3.2);
-    facing_out(shapes::surface(40, 32, |u, v| {
+    let middle = BODY_Y - HALF_TALL + 0.85;
+    let top = super::cabin::FLOOR - 0.15;
+    let mut body = shapes::surface(40, 32, |u, v| {
         let z = front + (back - front) * u;
         let t = 2.0 * u - 1.0;
         let fill = (1.0 - t * t).max(0.0).powf(0.45);
-        let (x, y) = round_point(std::f64::consts::TAU * v, 2.15 * fill, 1.2 * fill);
-        DVec3::new(x, BODY_Y - HALF_TALL + 0.85 + y, z)
-    }))
+        // From the right side at the floor's height down round the
+        // bottom and up the left side to it.
+        let c = ((top - middle) / (1.2 * fill).max(1e-6)).clamp(-1.0, 1.0);
+        let reach = c.signum() * c.abs().powf(1.0 / ROUND_POWER).asin();
+        let angle = reach - v * (std::f64::consts::PI + 2.0 * reach);
+        let (x, y) = round_point(angle, 2.15 * fill, 1.2 * fill);
+        DVec3::new(x, middle + y, z)
+    });
+    for (p, n) in body.positions.iter().zip(body.normals.iter_mut()) {
+        let out = DVec3::new(f64::from(p[0]), f64::from(p[1]) - middle, 0.0);
+        if DVec3::from(n.map(f64::from)).dot(out) < 0.0 {
+            *n = n.map(|c| -c);
+        }
+    }
+    super::airliner_skin::wound_to_normals(body)
 }
 
 /// Where the wing's underside is at `s` out and `z` along, roughly.
@@ -456,8 +513,14 @@ pub(super) fn wheel(at: DVec3, radius: f64, width: f64) -> Body {
 pub(super) const WING_GREY: Color3 = Color3::new(0.78, 0.79, 0.8);
 
 /// The airliner, standing on its gear: its shape and its outside detail
-/// (windscreen, windows, doors, gear, engines, flap fairings, lights).
+/// (windscreen, windows, doors, gear, engines, flap fairings, lights)
+/// and its cabin.
 pub fn airliner() -> Fixture {
+    airliner_with(false)
+}
+
+/// The airliner, its front door on the left open with `door_open`.
+pub(super) fn airliner_with(door_open: bool) -> Fixture {
     let mut parts = Vec::new();
     let mut add = |name: &'static str, body: Body, color: Color3| {
         put(
@@ -465,7 +528,7 @@ pub fn airliner() -> Fixture {
             Part::new(name, in_units(body), Material::SmoothPlastic, color),
         )
     };
-    add("Airliner", fuselage(), WHITE);
+    add("Airliner", fuselage(door_open), WHITE);
     add("AirlinerBelly", belly(), BELLY);
     add("Airliner", fin(), WHITE);
     for side in [-1.0, 1.0] {
@@ -476,9 +539,21 @@ pub fn airliner() -> Fixture {
         super::airliner_engines::engine(side, &mut parts);
     }
     super::airliner_gear::gear(&mut parts);
-    super::airliner_skin::skin(&mut parts);
+    super::airliner_skin::skin(&mut parts, door_open);
     super::airliner_skin::wings(&mut parts);
     super::airliner_skin::lights(&mut parts);
+    super::cabin_build::cabin_parts(&mut parts, door_open);
+    if door_open {
+        for (name, body, color) in [
+            ("AirlinerDoorFrame", super::airliner_door::frame(), GREY),
+            ("AirlinerDoors", super::airliner_door::leaf(), WHITE),
+        ] {
+            put(
+                &mut parts,
+                Part::new(name, in_units(body), Material::SmoothPlastic, color),
+            );
+        }
+    }
     Fixture {
         parts,
         ..Fixture::default()

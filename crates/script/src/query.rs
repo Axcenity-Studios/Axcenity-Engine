@@ -59,6 +59,9 @@ impl Params {
             collision_group: Some(self.collision_group.clone()),
             respect_can_collide: self.respect_can_collide,
             respect_can_query: true,
+            // A script's ray is no character's step: a wall only
+            // characters bump into isn't there for it.
+            characters: false,
             max_parts: self.max_parts,
             // A tree's crown is no surface: a script's ray meets its trunk.
             crowns: false,

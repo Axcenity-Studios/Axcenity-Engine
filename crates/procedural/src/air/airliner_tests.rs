@@ -54,6 +54,11 @@ const OPEN: &[&str] = &[
     "AirlinerEngineLips",
     "AirlinerNacelles",
     "AirlinerBelly",
+    "AirlinerCabinFloor",
+    "AirlinerCabinWalls",
+    "AirlinerCabinWindows",
+    "AirlinerCabinExits",
+    "AirlinerCabinCeiling",
 ];
 
 #[test]
@@ -236,4 +241,49 @@ fn no_skin_lies_in_front_of_any_window_or_door() {
             }
         }
     }
+}
+
+#[test]
+fn its_open_front_door_leaves_a_framed_opening_with_the_door_beside_it() {
+    use super::airliner_door::{SILL, TOP, opening};
+    let plane = super::airliner::airliner_with(true);
+    let (z0, z1) = opening();
+    let mut names = Vec::new();
+    for part in &plane.parts {
+        names.push(part.name);
+        let b = &part.body;
+        let at = |i: u32| glam::DVec3::from(b.positions[i as usize].map(f64::from)) * 0.35;
+        for t in b.indices.chunks_exact(3) {
+            let middle = (at(t[0]) + at(t[1]) + at(t[2])) / 3.0;
+            // Nothing of the skin or the cabin's wall in the opening.
+            if matches!(
+                part.name,
+                "Airliner" | "AirlinerCabinWalls" | "AirlinerSeams"
+            ) {
+                let inside = middle.z > z0 + 0.01
+                    && middle.z < z1 - 0.01
+                    && middle.y > SILL + 0.01
+                    && middle.y < TOP - 0.01
+                    && middle.x < -1.5;
+                assert!(!inside, "{} at {middle}", part.name);
+            }
+            // The frame and the door face the way their normals do.
+            if matches!(part.name, "AirlinerDoorFrame" | "AirlinerDoors") {
+                let face = (at(t[1]) - at(t[0])).cross(at(t[2]) - at(t[0]));
+                let n: glam::DVec3 = t
+                    .iter()
+                    .map(|&i| glam::DVec3::from(b.normals[i as usize].map(f64::from)))
+                    .sum();
+                assert!(face.dot(n) >= -1e-12, "{} at {middle}", part.name);
+            }
+        }
+    }
+    assert!(names.contains(&"AirlinerDoorFrame") && names.contains(&"AirlinerDoors"));
+    // Shut, there's no frame or door leaf.
+    assert!(
+        !airliner()
+            .parts
+            .iter()
+            .any(|p| p.name == "AirlinerDoorFrame" || p.name == "AirlinerDoors")
+    );
 }

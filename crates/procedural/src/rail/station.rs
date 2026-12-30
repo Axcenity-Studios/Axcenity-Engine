@@ -581,7 +581,10 @@ fn add_pieces(
             ":runtime/station{}.glb",
             NEXT_MODEL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         );
-        let (center, size) = (Vec3::from(model.center), Vec3::from(model.size));
+        let (center, size) = (
+            Vec3::from(model.center),
+            roads::drawn_size(Vec3::from(model.size)),
+        );
         assets.insert(&model_id, model);
         let mut properties = vec![
             ("Anchored", Value::Bool(true)),

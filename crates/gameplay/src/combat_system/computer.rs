@@ -1,9 +1,14 @@
 //! The computer's fighting: a Fighter whose `ControlledBy` is "Computer"
 //! fights with no script, as the combat sample's `Opponent.server.lua`
 //! does. It walks up to the nearest opponent, circles just out of a jab's
-//! reach (now one way, now the other), steps in to throw a jab, a combo or
-//! a heavy blow when its pause runs out (its Fighter steps it back out
-//! after, `Run::rest`), and sometimes raises its guard as the other swings.
+//! reach (now one way, now the other, now holding), a little in and a
+//! little out, steps in to throw a jab, a combo or a heavy blow when its
+//! pause runs out (its Fighter steps it back out after, `Run::rest`; the
+//! pause counts only once its attack is over, so it moves its feet between
+//! exchanges), and sometimes raises its guard as the other swings,
+//! stepping back behind it. One that knocks its opponent down steps back
+//! with its guard up and waits until they are standing, and a moment
+//! more, rather than punching the air above them.
 //! Its `Skill`, from 0 (easy) to 1 (hard), sets how long it waits between
 //! attacks, how fast it closes in and how often it combos, throws a heavy
 //! blow and guards.
@@ -28,7 +33,7 @@ const CLOSE: f32 = 2.8;
 /// The height distances are given for.
 const DEFAULT_HEIGHT: f32 = 5.0;
 /// How fast it circles, times its walk speed.
-const CIRCLE_SCALE: f32 = 0.3;
+const CIRCLE_SCALE: f32 = 0.4;
 /// Seconds before it circles the other way, at random in this range.
 const CIRCLE_TURN: (f32, f32) = (0.8, 2.2);
 /// Seconds it holds a guard raised against a swing.
@@ -37,6 +42,21 @@ const GUARD_FOR: f32 = 0.6;
 const COMBO_AT: (f32, f32) = (0.3, 0.65);
 /// Seconds before its first attack once it's in reach.
 const FIRST_PAUSE: f32 = 1.5;
+/// Units (for a default-sized pair) it stands back from an opponent on
+/// the floor, guard up: a long step and a half out of reach.
+const WAIT_AT: f32 = 5.5;
+/// Seconds it still waits, guard up, once a downed opponent is standing.
+const WAIT_AFTER: f32 = 0.8;
+/// Seconds after that before it attacks, at the least.
+const AFTER_WAIT_PAUSE: f32 = 0.6;
+/// Units in (less) and out (more) of `REACH` it moves between as it
+/// circles, a new distance every so often (`RANGE_FOR` seconds).
+const RANGE: (f32, f32) = (-0.35, 0.5);
+const RANGE_FOR: (f32, f32) = (0.6, 1.4);
+/// How often, as it changes the way it circles, it holds still instead.
+const HOLD_CHANCE: f32 = 0.25;
+/// How fast it backs off behind a raised guard, times its walk speed.
+const GUARD_BACK: f32 = 0.35;
 
 /// What its `Skill` makes of it, from easy (0) to hard (1).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -78,9 +98,18 @@ struct Mind {
     cooldown: f32,
     /// Seconds its guard stays up.
     guard_for: f32,
-    /// Which way it circles (1 or -1), and for how many more seconds.
+    /// Which way it circles (1 or -1, 0 holding), and for how many more
+    /// seconds; the way it went last.
     circle: f32,
     circle_for: f32,
+    went: f32,
+    /// The distance it keeps (units past `REACH`, for a default-sized
+    /// pair), and for how many more seconds.
+    range: f32,
+    range_for: f32,
+    /// Seconds it still waits, guard up, for a downed opponent; it is
+    /// waiting while this is above zero or they are down.
+    waiting: f32,
     /// Whether the one it fights was swinging last step.
     saw_swing: bool,
     /// Presses still to come in a combo: seconds until each.
@@ -99,6 +128,10 @@ impl Mind {
             guard_for: 0.0,
             circle: 1.0,
             circle_for: 0.0,
+            went: 1.0,
+            range: 0.0,
+            range_for: 0.0,
+            waiting: 0.0,
             saw_swing: false,
             combo: Vec::new(),
             seed: ((bits ^ (bits >> 32)) as u32) | 1,
@@ -133,10 +166,12 @@ pub(super) struct Computers {
 impl Computers {
     /// One step for every computer Fighter in `all` (Fighter, character):
     /// moves their characters and returns what they ask of their Fighters.
+    /// `down` are the Fighters knocked down, on the floor or getting up.
     pub fn step(
         &mut self,
         world: &mut World,
         all: &[(InstanceId, InstanceId)],
+        down: &[InstanceId],
         seconds: f32,
     ) -> Vec<(InstanceId, Ask)> {
         let computers: Vec<(InstanceId, InstanceId)> = all
@@ -162,7 +197,7 @@ impl Computers {
                 .minds
                 .entry(fighter)
                 .or_insert_with(|| Mind::new(fighter));
-            think(world, all, fighter, holder, mind, seconds, &mut asks);
+            think(world, all, down, fighter, holder, mind, seconds, &mut asks);
         }
         asks
     }
@@ -232,6 +267,7 @@ fn opponent(
 fn think(
     world: &mut World,
     all: &[(InstanceId, InstanceId)],
+    down: &[InstanceId],
     fighter: InstanceId,
     holder: InstanceId,
     mind: &mut Mind,
@@ -266,9 +302,14 @@ fn think(
     );
     let distance = offset.length();
     let toward = offset.normalize_or(me.facing);
-    mind.cooldown -= seconds;
     mind.guard_for -= seconds;
     let mine = state(world, fighter);
+    // Its pause between attacks runs only once its own attack is over, so
+    // after an exchange it moves its feet before the next (it still runs
+    // while it's struck or guards, so it can answer back).
+    if mine != "Attacking" {
+        mind.cooldown -= seconds;
+    }
     // A combo's next presses, while its attack plays.
     if !mind.combo.is_empty() {
         let mut pressed = false;
@@ -285,6 +326,37 @@ fn think(
             mind.combo.clear();
         }
     }
+    // The other on the floor: it steps back, guard up, and waits until
+    // they're standing, and a moment more.
+    if down.contains(&theirs) {
+        mind.waiting = WAIT_AFTER;
+    } else if mind.waiting > 0.0 {
+        mind.waiting -= seconds;
+        if mind.waiting <= 0.0 {
+            mind.cooldown = mind.cooldown.max(AFTER_WAIT_PAUSE);
+            if mine == "Blocking" {
+                asks.push((fighter, Ask::Block(false)));
+            }
+            mind.saw_swing = false;
+            walk(world, controller, Vec3::ZERO);
+            return;
+        }
+    }
+    if mind.waiting > 0.0 {
+        mind.combo.clear();
+        if mine == "Ready" {
+            asks.push((fighter, Ask::Block(true)));
+        }
+        let wait_at = WAIT_AT * scale;
+        let back = ((wait_at - distance) / scale).clamp(-0.4, 1.0);
+        let going = if back.abs() < 0.15 {
+            Vec3::ZERO
+        } else {
+            -toward * back
+        };
+        walk(world, controller, going);
+        return;
+    }
     // The other's swing: sometimes it guards, once a swing.
     let swinging = state(world, theirs) == "Attacking";
     if swinging
@@ -297,12 +369,19 @@ fn think(
         mind.guard_for = GUARD_FOR;
         mind.combo.clear();
         mind.saw_swing = swinging;
-        walk(world, controller, Vec3::ZERO);
+        walk(world, controller, -toward * GUARD_BACK);
         return;
     }
     mind.saw_swing = swinging;
     if mine == "Blocking" {
-        walk(world, controller, Vec3::ZERO);
+        // Behind the guard it gives a little ground, up to just out of
+        // reach.
+        let back = if distance < reach {
+            -toward * GUARD_BACK
+        } else {
+            Vec3::ZERO
+        };
+        walk(world, controller, back);
         if mind.guard_for <= 0.0 {
             asks.push((fighter, Ask::Block(false)));
         }
@@ -316,18 +395,30 @@ fn think(
         walk(world, controller, toward * style.walk);
         return;
     }
-    // In reach: round them, a little in and out, now one way, now the
-    // other, keeping just out of their reach; it steps in only to punch.
+    // In reach: round them, now one way, now the other, now holding,
+    // and a little in and a little out about just out of their reach; it
+    // steps in all the way only to punch.
     mind.circle_for -= seconds;
     if mind.circle_for <= 0.0 {
-        mind.circle = -mind.circle;
+        if mind.circle != 0.0 && mind.roll() < HOLD_CHANCE {
+            mind.circle = 0.0;
+        } else {
+            mind.went = -mind.went;
+            mind.circle = mind.went;
+        }
         mind.circle_for = mind.between(CIRCLE_TURN);
     }
+    mind.range_for -= seconds;
+    if mind.range_for <= 0.0 {
+        mind.range = mind.between(RANGE);
+        mind.range_for = mind.between(RANGE_FOR);
+    }
     let round = Vec3::new(-toward.z, 0.0, toward.x) * mind.circle * CIRCLE_SCALE;
+    let keep_at = reach + mind.range * scale;
     let keep = if distance < close {
         -toward * 0.5
     } else {
-        toward * ((distance - reach) * 0.5 / scale).clamp(-0.5, 0.5)
+        toward * ((distance - keep_at) * 0.8 / scale).clamp(-0.5, 0.5)
     };
     walk(world, controller, round + keep);
     if mind.cooldown <= 0.0 {

@@ -2250,7 +2250,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             ":runtime/road{}.glb",
             NEXT_MODEL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         );
-        let (center, size) = (Vec3::from(model.center), Vec3::from(model.size));
+        let (center, size) = (Vec3::from(model.center), drawn_size(Vec3::from(model.size)));
         assets.insert(&model_id, model);
         let mut properties = vec![
             ("Anchored", Value::Bool(true)),
@@ -3742,4 +3742,12 @@ fn add_wear(world: &mut World, generator: InstanceId, placed: &PlacedWear) -> Ve
         ));
     }
     added
+}
+
+/// A piece's Size, never quite flat: a piece that lies in one plane
+/// (the faces of signs that all stand at the same place along a road,
+/// say) keeps that axis at a hair, as the renderer skips a part
+/// squashed flat.
+pub(crate) fn drawn_size(size: Vec3) -> Vec3 {
+    size.max(Vec3::splat(0.001))
 }

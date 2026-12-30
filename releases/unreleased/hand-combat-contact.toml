@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "gameplay"
+title = "Each blow lands its own way"
+details = "A fighter struck now shows what hit it: a jab snaps the head back, a hook turns the head and shoulders, a blow to the body folds it forward, a punch on the guard drives the gloves back toward the face, and a harder blow costs a step back instead of a slide. Punches thrown on the move turn from the hips with the rear heel up, as they do standing."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
