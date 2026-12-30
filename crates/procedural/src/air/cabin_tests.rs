@@ -254,7 +254,7 @@ fn the_way_from_the_front_doors_to_the_cockpit_is_clear() {
 fn every_row_of_seats_is_a_copy_of_one_detailed_model_within_its_budget() {
     let models = super::placed::parked_seats();
     // Leaning rows and the upright rows ahead of the exits' ways out.
-    assert_eq!(models.len(), 2);
+    assert_eq!(models.len(), 4);
     let copies: usize = models.iter().map(|(_, at)| at.len()).sum();
     assert_eq!(
         copies,

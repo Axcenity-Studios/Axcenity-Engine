@@ -68,7 +68,11 @@ fn an_airliner_stands_on_its_wheels_at_its_position_its_nose_along_its_front() {
                 .to_owned()
         })
         .collect();
-    assert_eq!(meshes.len(), 2, "leaning rows and upright rows");
+    assert_eq!(
+        meshes.len(),
+        4,
+        "leaning and upright rows, left and right of the aisle"
+    );
     let part = airliner[0];
     // Each row stands on the cabin floor inside the body, which runs
     // along X here.

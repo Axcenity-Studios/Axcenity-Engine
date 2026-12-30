@@ -50,6 +50,7 @@ fn it_is_an_airliners_size_and_stands_on_its_wheels() {
 /// Parts that are open sheets or hollow stretches, not closed shapes.
 const OPEN: &[&str] = &[
     "AirlinerWindows",
+    "AirlinerWindowGlass",
     "AirlinerSeams",
     "AirlinerEngineLips",
     "AirlinerNacelles",
@@ -228,7 +229,7 @@ fn no_skin_lies_in_front_of_any_window_or_door() {
     // has its corners on that surface and it bulges outwards everywhere,
     // so nothing of it can stand in front of them.
     let plane = airliner();
-    for name in ["AirlinerWindows", "AirlinerSeams"] {
+    for name in ["AirlinerWindows", "AirlinerWindowGlass", "AirlinerSeams"] {
         let body = &plane.parts.iter().find(|p| p.name == name).unwrap().body;
         let at = |i: u32| body.positions[i as usize].map(|c| f64::from(c) * 0.35);
         for t in body.indices.chunks_exact(3) {

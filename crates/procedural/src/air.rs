@@ -32,6 +32,8 @@ pub mod placed;
 #[cfg(test)]
 #[path = "air/placed_tests.rs"]
 mod placed_tests;
+#[path = "air/window_holes.rs"]
+mod window_holes;
 #[path = "air/solid.rs"]
 mod solid;
 

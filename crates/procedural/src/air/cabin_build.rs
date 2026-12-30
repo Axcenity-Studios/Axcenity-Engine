@@ -28,13 +28,16 @@ use crate::street_kit::{Part, put, shapes};
 const LINING_WHITE: Color3 = Color3::new(0.88, 0.87, 0.84);
 const CEILING_WHITE: Color3 = Color3::new(0.93, 0.93, 0.91);
 const BIN_WHITE: Color3 = Color3::new(0.84, 0.84, 0.82);
-const CARPET: Color3 = Color3::new(0.22, 0.26, 0.32);
-const RUNNER: Color3 = Color3::new(0.15, 0.18, 0.23);
+/// The holes through the wall at the lit windows, half along and up:
+/// round each window's glass, inside its frame's outer edge.
+const LINING_HOLE: (f64, f64) = (WINDOW_WIDE / 2.0 + 0.02, WINDOW_TALL / 2.0 + 0.02);
+const CLEAR: Color3 = Color3::new(0.85, 0.9, 0.95);
+const CARPET: Color3 = Color3::new(0.36, 0.4, 0.47);
+const RUNNER: Color3 = Color3::new(0.27, 0.31, 0.38);
 const STEEL: Color3 = Color3::new(0.72, 0.73, 0.74);
 const CARTS: Color3 = Color3::new(0.42, 0.44, 0.47);
 const LAVATORY: Color3 = Color3::new(0.9, 0.9, 0.89);
 const UNIT_DOOR: Color3 = Color3::new(0.76, 0.76, 0.74);
-const SKY: Color3 = Color3::new(0.62, 0.74, 0.86);
 const EXIT_PANEL: Color3 = Color3::new(0.8, 0.8, 0.78);
 const EXIT_RED: Color3 = Color3::new(0.72, 0.1, 0.08);
 const REVEAL: Color3 = Color3::new(0.8, 0.8, 0.78);
@@ -540,20 +543,15 @@ fn exit_letters() -> Vec<Stroke> {
 /// (some drawn part way down); and each overwing exit's panel with its
 /// rim, the cover over its handle with the red handle showing under it,
 /// and an EXIT sign under the bin over it, facing the aisle.
-fn windows_and_exits(cabin: &Cabin) -> Vec<(&'static str, Body, Material, Color3)> {
+fn windows_and_exits() -> Vec<(&'static str, Body, Material, Color3)> {
     let mut made = Vec::new();
-    let behind_unit = |z: f64| {
-        cabin
-            .units
-            .iter()
-            .any(|u| z > u.z0 - WINDOW_WIDE && z < u.z1 + WINDOW_WIDE)
-    };
+    let lit = super::window_holes::lit_windows();
     let y = BODY_Y + WINDOW_Y;
     let pane = ((WINDOW_WIDE / 2.0 + 0.01, WINDOW_TALL / 2.0 + 0.01), 0.09);
     let grow = |by: f64| ((pane.0.0 + by, pane.0.1 + by), pane.1 + by);
     for (side_k, side) in [-1.0, 1.0].into_iter().enumerate() {
         for (k, middle) in window_middles().into_iter().enumerate() {
-            if behind_unit(middle) {
+            if !lit.contains(&middle) {
                 continue;
             }
             let at = (middle, y);
@@ -570,11 +568,12 @@ fn windows_and_exits(cabin: &Cabin) -> Vec<(&'static str, Body, Material, Color3
                 Material::SmoothPlastic,
                 REVEAL,
             ));
+            // Clear: daylight comes in through it and the hole behind.
             made.push((
                 "AirlinerCabinWindows",
                 filled(side, at, pane, 0.012, 0.0),
-                Material::SmoothPlastic,
-                SKY,
+                Material::Glass,
+                CLEAR,
             ));
             // Most shades up; some part way down, a few shut.
             let down = match (k * 7 + side_k * 3) % 11 {
@@ -776,7 +775,7 @@ pub(super) fn cabin_lights() -> Vec<(DVec3, DVec3, f64, f64, f64)> {
                 DVec3::new(-side * 1.2, 1.0, 0.0).normalize(),
                 160.0,
                 2.6,
-                1.3,
+                0.2,
             ));
         }
     }
@@ -787,8 +786,8 @@ pub(super) fn cabin_lights() -> Vec<(DVec3, DVec3, f64, f64, f64)> {
             DVec3::new(0.0, FLOOR + CEILING - 0.1, z),
             DVec3::NEG_Y,
             150.0,
-            3.2,
-            0.6,
+            3.8,
+            1.5,
         ));
     }
     // Over each door's space, where there are no bins, a light down.
@@ -809,7 +808,7 @@ pub(super) fn cabin_lights() -> Vec<(DVec3, DVec3, f64, f64, f64)> {
                 DVec3::new(side * 0.5, -1.0, 0.0).normalize(),
                 150.0,
                 2.2,
-                1.0,
+                0.7,
             ));
         }
     }
@@ -858,6 +857,39 @@ pub(super) fn cabin_parts(parts: &mut Vec<Part>, door_open: bool) {
     } else {
         (BACK_WALL, BACK_WALL)
     };
+    // Square holes at the lit windows, under their frames, so daylight
+    // comes in: rows along their ends, and two columns each side moved
+    // onto their tops and bottoms (eased back to even half a metre beyond).
+    use super::window_holes::{banded, holed_sheet, holes, inside, rows_round};
+    let holes = holes(BODY_Y + WINDOW_Y, LINING_HOLE);
+    let rows = rows_round(&rows, &holes);
+    let edge = |z: f64, y: f64, side: f64| {
+        let a = lining_angle(z, y);
+        if side > 0.0 { a } else { pi - a }
+    };
+    let (first, last) = holes
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), h| {
+            (a.min(h.z0), b.max(h.z1))
+        });
+    let columns = |z: f64| -> Vec<f64> {
+        let floor = lining_angle(z, FLOOR - 0.02);
+        let even: Vec<f64> = (0..=48)
+            .map(|k| floor + (pi - 2.0 * floor) * k as f64 / 48.0)
+            .collect();
+        let (y0, y1) = holes.first().map_or((0.0, 0.0), |h| (h.y0, h.y1));
+        let z_at = z.clamp(first, last);
+        let bands = [
+            (edge(z_at, y0, 1.0), edge(z_at, y1, 1.0)),
+            (edge(z_at, y1, -1.0), edge(z_at, y0, -1.0)),
+        ];
+        let moved = banded(even.clone(), &bands);
+        let w = (1.0 - 2.0 * (first - z).max(z - last).max(0.0)).clamp(0.0, 1.0);
+        even.iter()
+            .zip(&moved)
+            .map(|(a, b)| a + (b - a) * w)
+            .collect()
+    };
     let mut walls = Body::default();
     for (from, to, round_door) in [
         (FRONT_WALL, z0, false),
@@ -868,23 +900,34 @@ pub(super) fn cabin_parts(parts: &mut Vec<Part>, door_open: bool) {
             continue;
         }
         let along = super::airliner_door::rows_within(&rows, from, to);
+        if !round_door {
+            shapes::add(
+                &mut walls,
+                holed_sheet(
+                    &along,
+                    columns,
+                    |z, a| lining_at(z, a, 0.0),
+                    |z, a| holes.iter().any(|h| inside(h, z, a, edge)),
+                ),
+            );
+            continue;
+        }
         shapes::add(
             &mut walls,
             super::airliner_door::sheet_on_rows(&along, 48, |z, v| {
+                // Over the opening from its top round over the top to
+                // the floor on the right. Every stretch steps round the
+                // same angles, so their corners meet where they join;
+                // over the opening, the angles below its top are held at
+                // its top.
                 let floor = lining_angle(z, FLOOR - 0.02);
-                // On the left from the floor, or over the opening from
-                // its top, round over the top to the floor on the right.
-                // Every stretch steps round the same angles, so their
-                // corners meet where they join; over the opening, the
-                // angles below its top are held at its top.
                 let left = pi - floor;
                 let angle = left - (left - floor) * v;
-                let angle = if round_door {
-                    angle.min(pi - lining_angle(z, super::airliner_door::TOP))
-                } else {
-                    angle
-                };
-                lining_at(z, angle, 0.0)
+                lining_at(
+                    z,
+                    angle.min(pi - lining_angle(z, super::airliner_door::TOP)),
+                    0.0,
+                )
             }),
         );
     }
@@ -918,7 +961,7 @@ pub(super) fn cabin_parts(parts: &mut Vec<Part>, door_open: bool) {
     );
     // Each window's frame, pane and shade, and each overwing exit's
     // panel, handle and sign.
-    for (name, body, material, color) in windows_and_exits(&cabin) {
+    for (name, body, material, color) in windows_and_exits() {
         add(name, body, material, color);
     }
     // The seats are models of their own (`cabin_seats.rs`), shared by
