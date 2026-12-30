@@ -78,7 +78,7 @@ fn fight_night(test: &str, latency: Duration) -> (Vec<App>, PathBuf, PathBuf) {
 }
 
 /// The Health of `name`'s character, as `world` has it.
-fn health(world: &World, name: &str) -> f64 {
+pub(super) fn health(world: &World, name: &str) -> f64 {
     let character = character_of(world, player(world, name)).unwrap();
     let health = world.find_first_child(character, "Health").unwrap();
     world
@@ -91,7 +91,7 @@ fn health(world: &World, name: &str) -> f64 {
 
 /// The server puts `attacker` `gap` units behind `target`, facing the
 /// way it does, as a teleport would; every device takes it.
-fn stand_behind(devices: &mut [App], attacker: &str, target: &str, gap: f32) {
+pub(super) fn stand_behind(devices: &mut [App], attacker: &str, target: &str, gap: f32) {
     let world = &mut devices[0].sim.world;
     let (mine, theirs) = (
         character_of(world, player(world, attacker)).unwrap(),
@@ -173,7 +173,7 @@ fn corrections(devices: &[App]) -> Vec<u64> {
 }
 
 /// The controller in `name`'s character, as `world` has it.
-fn controller(world: &World, name: &str) -> InstanceId {
+pub(super) fn controller(world: &World, name: &str) -> InstanceId {
     let character = character_of(world, player(world, name)).unwrap();
     world
         .get(character)
@@ -190,7 +190,7 @@ fn controller(world: &World, name: &str) -> InstanceId {
 }
 
 /// Every device one frame, `events(n)` and `motion(n)` for device `n`.
-fn frame_moving(
+pub(super) fn frame_moving(
     devices: &mut [App],
     events: &dyn Fn(usize) -> Vec<InputEvent>,
     motion: &dyn Fn(usize) -> MoveInput,
@@ -377,7 +377,7 @@ fn tracks_of(world: &World, name: &str) -> Vec<Shown> {
 
 /// One frame on every device, taking at least a frame's real time, so
 /// the emulated latency is as long in the game as on the clock.
-fn paced(devices: &mut [App], events: &dyn Fn(usize) -> Vec<InputEvent>) {
+pub(super) fn paced(devices: &mut [App], events: &dyn Fn(usize) -> Vec<InputEvent>) {
     let start = std::time::Instant::now();
     frame_each(devices, events);
     let frame = Duration::from_secs_f32(FRAME);

@@ -316,6 +316,7 @@ impl App {
     }
 }
 
+mod fight_corrections;
 mod fights;
 mod sparring;
 

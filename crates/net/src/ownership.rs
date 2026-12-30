@@ -969,16 +969,19 @@ impl CharacterCheck {
     /// server has its character. Also due when the server moved it.
     pub fn correction(&mut self, world: &World, player: InstanceId, time: f64) -> Option<Update> {
         let parts = character_parts(world, player);
-        let moved = parts.iter().any(|&id| {
-            let now = PartState::of(world, id);
-            match (self.applied.get(&id), now) {
-                (Some(applied), Some(now)) => server_moved(applied, &now),
-                // Gone from the world: not a move.
-                (Some(_), None) => false,
-                // First seen: the device got it with the character.
-                (None, _) => false,
-            }
-        });
+        let moved = parts
+            .iter()
+            .filter(|&&id| !ragdoll_body(world, id))
+            .any(|&id| {
+                let now = PartState::of(world, id);
+                match (self.applied.get(&id), now) {
+                    (Some(applied), Some(now)) => server_moved(applied, &now),
+                    // Gone from the world: not a move.
+                    (Some(_), None) => false,
+                    // First seen: the device got it with the character.
+                    (None, _) => false,
+                }
+            });
         for &id in &parts {
             if let Some(state) = PartState::of(world, id) {
                 self.applied.insert(id, state);
@@ -1002,6 +1005,23 @@ impl CharacterCheck {
             ..Update::default()
         })
     }
+}
+
+/// Whether `part` is a body of a Ragdoll (`anim` `ragdoll.rs`): each side's
+/// Animators place it on the bones it follows while the ragdoll is off,
+/// and each side's physics moves it while it's on, so the server's own
+/// copy moving is no move of the character. A Fighter that falls when
+/// knocked out (`CharacterFighting`) and an Avatar with `RagdollOnDeath`
+/// get one as they spawn: the server's Animators placed its bodies on the
+/// server's pose every frame, and a joined player was moved back nearly
+/// every frame (the editor's first-game walk, 2026-12-30: 237 times in
+/// 240). Where the character is stays checked by its other parts.
+fn ragdoll_body(world: &World, part: InstanceId) -> bool {
+    world
+        .get(part)
+        .and_then(|part| part.parent())
+        .and_then(|parent| world.get(parent))
+        .is_some_and(|parent| parent.class() == ClassName::Ragdoll)
 }
 
 /// The most a part may differ from what the server last put in its world

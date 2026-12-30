@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **Fighting players aren't moved back by the server** (`net` `ownership.rs` `ragdoll_body`): with StarterPlayer's `CharacterFighting` on, each player's Fighter falls when knocked out, so its character gets a ragdoll as it spawns; the server's Animators placed the ragdoll's bodies on the server's own pose every frame, and the ownership check took that as the server moving the character, so every joined player was told "The server moved your character back" nearly every frame (239 in 240 standing still). A Ragdoll's bodies no longer count as a server move; the character's other parts are checked as before. Tests `two_fighting_players_are_never_moved_back_by_the_server` and `four_…` (standing, walking, blows, knockback, knockdown, knockout). `docs/architecture/networking.md`.
