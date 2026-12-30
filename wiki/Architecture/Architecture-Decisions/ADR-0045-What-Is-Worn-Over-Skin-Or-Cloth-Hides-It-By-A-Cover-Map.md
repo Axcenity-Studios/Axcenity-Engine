@@ -116,6 +116,18 @@ Drawn with the cloth running, the navy shirt over the light jeans on the slim, a
 
 Tests: `assets` `a_covered_corner_sinks_no_deeper_than_its_place_allows`.
 
+## Amended on 2026-12-30: a tucked-in top wears a shape of its own
+
+The tucked T-shirt stood 7 to 19 mm off the skin where it goes into the trousers, outside the light jeans' waistband, and was cut off in ragged drips over the back of it as the navy shirt had been. Laid as close in its file, worn over underwear alone (no bottom, so nothing tucked) it let the briefs through it. A top's close fit inside a waistband is wanted only while it is tucked in.
+
+- A top may have a `Tucked_In` blend shape (`assets` `TUCKED_IN_SHAPE`; the tucked T-shirt's is made by `tucked_in.py`). `avatar` turns it on at full weight for a part with `tucked_into` covers, as it turns `Shrink_Under` on for one with `under` covers (ADR-0046).
+- Hidden whole under a bottom, a garment's covered corners are read with that shape on (`Model::without_covered`'s `worn`), so they sink from where it is drawn to 2 mm off the body, not past it.
+- The cover maps, and what is left out, are as before.
+
+Tests: `assets` `a_covered_corner_sinks_no_deeper_than_its_place_allows` (with the shape), `avatar` `resolving` (tucked in, the tee wears the shape; hung over the skirt, not).
+
+Later the same day: how far a corner stands off the body is now read off the plane of the body's nearest corner, along that corner's normal (`SkinNear::standoff`), not as the distance to that corner. The body's corners lie about a centimetre apart round the waist, so a point 4 mm off the skin could be 6 mm or more from every corner, and sunk by that it went into the body: over the light jeans a speck of skin showed by the middle belt loop of the tucked T-shirt, walking too. Drawn again (both tucked shirts, both jeans for the T-shirt, the light jeans for the navy shirt, three builds, walking, running and crouching): the T-shirt's skin showing at the front 671 to 563 pixels and at the back 338 to 224 (main's were 570 and 240), the shirt over the back of the waistband 251 to 302; the navy shirt's skin at the front 452 to 293, over the back of the waistband 75 to 60.
+
 ## Open (for Paul)
 
 - ~~Whether tucked-in tops are wanted.~~ Decided above: tops that lie on the body are.
