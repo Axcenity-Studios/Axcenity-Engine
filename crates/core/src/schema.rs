@@ -431,6 +431,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanCanopy",
         items: &["None", "Fabric", "Striped", "Metal", "Hood", "Chains"],
     },
+    // What hangs inside a PlanOpening's window (world building).
+    PropertyEnum {
+        name: "PlanWindowDressing",
+        items: &["None", "Curtains", "Blinds", "Mixed"],
+    },
     // How a fabric awning's valance ends (world building).
     PropertyEnum {
         name: "PlanValance",

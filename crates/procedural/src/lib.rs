@@ -1448,10 +1448,12 @@ fn make_plan_item(
     // so a door's casing filled its doorway and nobody could walk through.
     // The frame and the wall either side do the colliding.
     for &id in &results {
-        if world
-            .get(id)
-            .is_some_and(|part| matches!(part.name(), "Relief" | "Casing"))
-        {
+        if world.get(id).is_some_and(|part| {
+            matches!(
+                part.name(),
+                "Relief" | "Casing" | "Curtain" | "CurtainRod" | "Blind" | "BlindBox" | "BlindBar"
+            )
+        }) {
             let _ = world.set_property(id, "CanCollide", Value::Bool(false));
         }
     }

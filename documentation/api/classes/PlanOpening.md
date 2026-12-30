@@ -310,6 +310,22 @@ PlanOpening.Stool: boolean
 
 If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.
 
+#### Dressing
+
+```luau
+PlanOpening.Dressing: any
+```
+
+What hangs inside a window (`PlanWindowDressing`): None (the default), Curtains (a pair in folds on a rod 12 cm over the hole, reaching 14 cm past each side and down to 18 cm under the sill, each drawn some way over the glass), Blinds (a roller blind in the frame, a quarter to three quarters of the way down) or Mixed (each window curtains, a blind or neither). How far each window's are drawn and its cloth's shade differ a little from window to window, the same each time the house is made. Windows placed with the Floor Plan tools in an outside wall are Mixed.
+
+#### DressingColor
+
+```luau
+PlanOpening.DressingColor: Color
+```
+
+The cloth of a window's curtains or blind, each window a shade off it. A white linen by default.
+
 #### Shutters
 
 ```luau

@@ -39,6 +39,7 @@ mod cladding;
 mod door_details;
 mod fixture_shapes;
 mod drawn_roofs;
+mod dressing;
 mod fences;
 mod finish;
 mod foundation;
@@ -91,6 +92,7 @@ pub use drawn_roofs::{
     DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, Reach as RoofReach, can_be_end, drawn_outline,
     drawn_preview, gable_points, gable_points_text, outline_text, roof_ends, roof_reach,
 };
+pub use dressing::{DRESSING_COLOR, Dressing, WindowDressing};
 pub use fences::{
     Fence, FenceLook, Gate as FenceGate, Opening as FenceOpening, Slope as FenceSlope,
     Style as FenceStyle, fence_along, fence_blocks, gate_between,
@@ -490,6 +492,9 @@ pub struct Opening {
     pub sill_style: openings::surrounds::Sill,
     /// What hangs over it outside: an awning or a canopy (`Canopy`).
     pub canopy: Canopy,
+    /// What hangs inside a window: curtains, a blind, either or neither
+    /// (`Dressing`, `DressingColor`).
+    pub dressing: WindowDressing,
     /// How a door's leaves are made when they aren't glazed
     /// (`DoorStyle`).
     pub door_style: DoorStyle,
@@ -950,6 +955,7 @@ impl Plan {
                     head_style: openings::surrounds::Head::of(item.property("HeadStyle")),
                     sill_style: openings::surrounds::Sill::of(item.property("SillStyle")),
                     canopy: Canopy::of(item),
+                    dressing: WindowDressing::of(item),
                     door_style: DoorStyle::of(item.property("DoorStyle")),
                     grille: Grille::of(item.property("Grille")),
                     stained: StainedPattern::of(item.property("StainedPattern")),

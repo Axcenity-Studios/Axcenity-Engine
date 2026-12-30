@@ -6332,6 +6332,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanOpening,
+        "Dressing",
+        "What hangs inside a window (`PlanWindowDressing`): None (the default), Curtains (a pair in folds on a rod 12 cm over the hole, reaching 14 cm past each side and down to 18 cm under the sill, each drawn some way over the glass), Blinds (a roller blind in the frame, a quarter to three quarters of the way down) or Mixed (each window curtains, a blind or neither). How far each window's are drawn and its cloth's shade differ a little from window to window, the same each time the house is made. Windows placed with the Floor Plan tools in an outside wall are Mixed.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "DressingColor",
+        "The cloth of a window's curtains or blind, each window a shade off it. A white linen by default.",
+    ),
+    (
+        ClassName::PlanOpening,
         "Shutters",
         "A model file in the project hung on each side of a window, outside, as tall as the window and half as wide, 0.04 units off its edge and just off the wall's face: the model's `Left` and `Right` objects (as seen from the front) if it has them, else the whole file on both sides. It faces out along its -Z with its back on +Z and Y up. A shutter that would run off its wall is left off. Empty (the default) for none.",
     ),

@@ -177,3 +177,117 @@ fn an_open_window_lets_light_and_sound_through() {
     let opening = plan.openings.iter().find(|o| o.id == window).unwrap();
     assert!(crate::floor_plan::aperture(opening) > 0.3);
 }
+
+/// `window`'s parts named one of `names`: where each is and whether it
+/// collides.
+fn named(world: &World, window: InstanceId, names: &[&str]) -> Vec<(String, Vec3, bool)> {
+    world
+        .get(window)
+        .unwrap()
+        .children()
+        .iter()
+        .map(|&id| world.get(id).unwrap())
+        .filter(|part| names.contains(&part.name()))
+        .map(|part| {
+            let collides = part.property("CanCollide") != Some(&Value::Bool(false));
+            (part.name().to_owned(), v3_of(part, "Position"), collides)
+        })
+        .collect()
+}
+
+#[test]
+fn curtains_hang_inside_in_folds_and_a_blind_in_the_frame_and_neither_collides() {
+    let mut generators = Generators::default();
+    let dressing = |item: &str| [("Dressing", enum_item("PlanWindowDressing", item))];
+    let (world, window) = house(&mut generators, "DoubleHung", &dressing("Curtains"));
+    let curtains = named(&world, window, &["Curtain", "CurtainRod"]);
+    let folds = curtains
+        .iter()
+        .filter(|(name, ..)| name == "Curtain")
+        .count();
+    assert!(folds >= 6, "two curtains in folds: {curtains:?}");
+    // Inside the house (+z), clear of the stool, either side of the
+    // window's middle and over its top.
+    for (name, at, collides) in &curtains {
+        assert!(at.z > 0.9, "{name} {at}");
+        assert!(!collides, "{name}");
+    }
+    assert!(curtains.iter().any(|(_, at, _)| at.x < 9.0));
+    assert!(curtains.iter().any(|(_, at, _)| at.x > 11.0));
+    let rod = curtains
+        .iter()
+        .find(|(name, ..)| name == "CurtainRod")
+        .unwrap();
+    assert!(rod.1.y > 3.0 + 4.0, "the rod over the hole: {rod:?}");
+    // Something stays open between them: no fold over the middle.
+    assert!(
+        curtains
+            .iter()
+            .all(|(name, at, _)| name != "Curtain" || (at.x - 10.0).abs() > 0.5),
+        "{curtains:?}"
+    );
+
+    let (world, window) = house(&mut generators, "DoubleHung", &dressing("Blinds"));
+    let blind = named(&world, window, &["Blind", "BlindBox", "BlindBar"]);
+    assert_eq!(blind.len(), 3, "{blind:?}");
+    for (name, at, collides) in &blind {
+        assert!(at.z > 0.0 && at.z < 0.75, "inside the frame: {name} {at}");
+        assert!((at.x - 10.0).abs() < 0.01, "{name} {at}");
+        assert!(at.y > 3.0 && at.y < 7.0, "{name} {at}");
+        assert!(!collides, "{name}");
+    }
+
+    let (world, window) = house(&mut generators, "DoubleHung", &[]);
+    assert!(
+        named(
+            &world,
+            window,
+            &["Curtain", "CurtainRod", "Blind", "BlindBox"]
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn mixed_windows_each_get_their_own_and_keep_it() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    let mixed = enum_item("PlanWindowDressing", "Mixed");
+    let mut windows = Vec::new();
+    for wall in &walls {
+        for offset in [4.0, 10.0, 16.0] {
+            let window = opening(&mut world, plan, *wall, "Window");
+            for (name, value) in [
+                ("Offset", Value::Number(offset)),
+                ("Width", Value::Number(3.0)),
+                ("Dressing", mixed.clone()),
+            ] {
+                world.set_property(window, name, value).unwrap();
+            }
+            windows.push(window);
+        }
+    }
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets()).is_empty());
+    let what = |world: &World| -> Vec<(usize, usize)> {
+        windows
+            .iter()
+            .map(|&window| {
+                (
+                    named(world, window, &["Curtain"]).len(),
+                    named(world, window, &["Blind"]).len(),
+                )
+            })
+            .collect()
+    };
+    let first = what(&world);
+    let curtained = first.iter().filter(|(c, _)| *c > 0).count();
+    let blinded = first.iter().filter(|(_, b)| *b > 0).count();
+    let bare = first.iter().filter(|(c, b)| *c == 0 && *b == 0).count();
+    assert!(curtained > 0 && blinded > 0 && bare > 0, "{first:?}");
+    // The same each time the house is made: once more, from nothing.
+    let mut fresh = Generators::default();
+    assert!(fresh.update(&mut world, &assets()).is_empty());
+    assert_eq!(what(&world), first);
+}

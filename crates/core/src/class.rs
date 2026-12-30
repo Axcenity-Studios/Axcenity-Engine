@@ -4684,6 +4684,14 @@ impl ClassName {
                 ("Glass", enum_item("PlanGlass", "Clear")),
                 // A window's stool (inside sill) and the apron under it.
                 ("Stool", Value::Bool(true)),
+                // What hangs inside a window: None, Curtains on a rod over
+                // it, a roller Blind in its frame, or Mixed (each window
+                // one, the other or neither), in DressingColor cloth.
+                ("Dressing", enum_item("PlanWindowDressing", "None")),
+                (
+                    "DressingColor",
+                    Value::Color3(Color3::new(0.94, 0.92, 0.87)),
+                ),
                 // A model file of a window's shutters, hung on the outside
                 // beside it (its `Left` and `Right` objects), painted
                 // ShutterColor. "" for none.
