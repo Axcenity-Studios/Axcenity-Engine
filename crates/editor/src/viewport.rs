@@ -2660,6 +2660,7 @@ impl Viewport {
             &response,
             &screen,
             world,
+            assets,
             DragSelection {
                 selected,
                 selection,
@@ -3376,7 +3377,7 @@ impl Viewport {
             }
             box_select::paint(&ui.painter_at(rect), area);
         }
-        let drop = self.drop_target(ui, rect, &screen, world, &ui_scene);
+        let drop = self.drop_target(ui, rect, &screen, world, assets, &ui_scene);
         if let Some(target) = &drop
             && let Some(at) = screen.point(target.point)
         {

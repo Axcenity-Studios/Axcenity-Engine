@@ -134,7 +134,9 @@ fn dragging_a_part_onto_another_stacks_it_in_one_undo_step() {
         direction: Vec3::NEG_Y,
     };
     for (x, z) in [(12.0, 6.0), (8.0, 3.0), (2.0, 1.0)] {
-        let position = place.update(&app.world, down(x, z), &app.snap).unwrap();
+        let position = place
+            .update(&app.world, &app.assets, down(x, z), &app.snap)
+            .unwrap();
         app.apply_drag(DragEdit {
             kind: DragKind::Move,
             parts: vec![(ball, vec![("Position", position)])],

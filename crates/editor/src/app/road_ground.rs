@@ -78,6 +78,8 @@ pub(super) struct RoadDrag {
     /// when it was raised (or lowered) off it: dragged, it stays that high
     /// over the ground it's dragged over rather than dropping onto it.
     raise: Option<f32>,
+    /// How far over the ground its height handle lifted it, once it has.
+    lifted: Option<f32>,
 }
 
 #[cfg(test)]
@@ -184,7 +186,8 @@ impl EditorApp {
         let laid = self.laid_ground(&paths);
         let check = super::road_reshape::ReshapeCheck::of(&self.world, paths[0]);
         let raise = self
-            .point_over_ground(paths[0], point)
+            .pressed_over_ground(paths[0], point)
+            .unwrap_or_else(|| self.point_over_ground(paths[0], point))
             .filter(|raise| raise.abs() > axcenity_procedural::elevation::ON_GROUND_WITHIN);
         self.road_drag = Some(RoadDrag {
             point,
@@ -192,6 +195,7 @@ impl EditorApp {
             laid,
             check,
             raise,
+            lifted: None,
         });
     }
 
@@ -254,19 +258,23 @@ impl EditorApp {
     /// as its `Automatic` height reads it (`paths::ground_under_points`),
     /// when its height isn't held on the ground.
     pub(super) fn point_over_ground(&self, path: InstanceId, point: InstanceId) -> Option<f32> {
-        use axcenity_core::spline::Elevation;
-        use axcenity_procedural::paths;
-        if Elevation::of(&self.world, point) == Elevation::Ground {
+        over_ground_in(&self.world, path, point)
+    }
+
+    /// While `path`'s ground is still coming from drags let go: how far
+    /// `point` is over the ground, where those drags were pressed
+    /// ([`Pressed`]), or as its own drag kept it. `None` when its ground
+    /// is in (read the world as it is).
+    fn pressed_over_ground(&self, path: InstanceId, point: InstanceId) -> Option<Option<f32>> {
+        let job = self.ground_job.as_ref()?;
+        let pressed = job.pressed.as_ref()?;
+        if !job.was.paths.contains(&path) {
             return None;
         }
-        let settings = self.world.get(path).and_then(PathSettings::of)?;
-        let spline = paths::spline_of(&self.world, path)?;
-        let y = self.world.get(point)?.property("Position")?.as_vector3()?.y;
-        let ground = paths::ground_under_points(&self.world, &settings, spline)
-            .into_iter()
-            .find(|(id, _)| *id == point)?
-            .1?;
-        Some(y - ground)
+        Some(match pressed.kept.get(&point) {
+            Some(&kept) => kept,
+            None => over_ground_in(&pressed.world, path, point),
+        })
     }
 
     /// Lifts `point` to about height `y` within a held road drag (its
@@ -304,8 +312,11 @@ impl EditorApp {
         let ground = f64::from(at.y - over);
         let step = self.road_draw.raise_step.max(0.01);
         let most = super::road_panel::RAISE_MOST;
-        let raise = ((f64::from(y) - ground) / step).round() * step;
-        let to_y = ground + raise.clamp(-most, most);
+        let raise = (((f64::from(y) - ground) / step).round() * step).clamp(-most, most);
+        let to_y = ground + raise;
+        if let Some(drag) = self.road_drag.as_mut() {
+            drag.lifted = Some(raise as f32);
+        }
         let to = Vector3::new(at.x, ((to_y * 1000.0).round() / 1000.0) as f32 + 0.0, at.z);
         let _ = self
             .world
@@ -340,8 +351,12 @@ impl EditorApp {
         };
         let path = self.roads_changed_by(point).first().copied()?;
         let at = self.world.get(point)?.property("Position")?.as_vector3()?;
+        // Within a unit, it's on the ground (as an Automatic road takes
+        // it): a point dragged over its road's own levelled strip read
+        // "-0.38 under the ground" (2026-12-30).
         let over = self
             .point_over_ground(path, point)
+            .filter(|over| over.abs() > axcenity_procedural::elevation::ON_GROUND_WITHIN)
             .map(|over| (f64::from(over) * 100.0).round() / 100.0)
             .unwrap_or(0.0);
         Some(crate::viewport::road::LiftHandle {
@@ -430,6 +445,20 @@ impl EditorApp {
         // step's world from before is then without that ground, and says so
         // for undo (`Owed`).
         if self.roads_in_background() && !drag.laid.is_empty() {
+            let mut pressed = self
+                .ground_job
+                .as_mut()
+                .and_then(|job| job.pressed.take())
+                .unwrap_or_else(|| Pressed {
+                    world: drag.before.clone(),
+                    kept: HashMap::new(),
+                });
+            let over = match drag.lifted {
+                Some(lifted) => (lifted.abs() > axcenity_procedural::elevation::ON_GROUND_WITHIN)
+                    .then_some(lifted),
+                None => drag.raise,
+            };
+            pressed.kept.insert(point, over);
             self.history
                 .record_world(&mut self.world, format!("Move {name}"), drag.before);
             let step = self.history.last_number();
@@ -439,6 +468,9 @@ impl EditorApp {
                 self.ground_owed.before.insert(step, earlier);
             }
             self.start_ground(was);
+            if let Some(job) = self.ground_job.as_mut() {
+                job.pressed = Some(pressed);
+            }
             return true;
         }
         self.put_ground_back(&drag.laid);
@@ -620,6 +652,24 @@ impl EditorApp {
     }
 }
 
+/// How far `point` of road `path` is over the ground beside it in `world`
+/// (`paths::ground_under_points`), `None` for a point held on the ground.
+fn over_ground_in(world: &World, path: InstanceId, point: InstanceId) -> Option<f32> {
+    use axcenity_core::spline::Elevation;
+    use axcenity_procedural::paths;
+    if Elevation::of(world, point) == Elevation::Ground {
+        return None;
+    }
+    let settings = world.get(path).and_then(PathSettings::of)?;
+    let spline = paths::spline_of(world, path)?;
+    let y = world.get(point)?.property("Position")?.as_vector3()?.y;
+    let ground = paths::ground_under_points(world, &settings, spline)
+        .into_iter()
+        .find(|(id, _)| *id == point)?
+        .1?;
+    Some(y - ground)
+}
+
 /// Held by a test to keep every ground job under way till it lets go.
 #[cfg(test)]
 pub(super) static GROUND_GATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -648,6 +698,21 @@ pub(super) struct GroundJob {
     made: Receiver<GroundMade>,
     /// Set to stop it: it stops before laying the next road again.
     cancel: Arc<AtomicBool>,
+    /// What the drags whose ground this puts back were pressed on, when
+    /// drags started it.
+    pressed: Option<Pressed>,
+}
+
+/// The world before the first of the drags whose ground is still coming
+/// (its roads' lines and the ground under them still agree), and how far
+/// over the ground each point dragged since was kept. Until the ground is
+/// in, the ground beside a road is still the old line's, so a point's
+/// height over it is read here: read in the world as it is, an unmoved
+/// point next to a moved one read a unit or so off and was taken for a
+/// raised one, and its next drag left it under the ground (2026-12-30).
+pub(super) struct Pressed {
+    world: World,
+    kept: HashMap<InstanceId, Option<f32>>,
 }
 
 impl GroundJob {
@@ -704,6 +769,7 @@ impl GroundJob {
             from,
             made,
             cancel,
+            pressed: None,
         })
     }
 }
