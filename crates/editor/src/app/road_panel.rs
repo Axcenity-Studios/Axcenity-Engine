@@ -1581,6 +1581,13 @@ pub(crate) fn bridge_label(kind: BridgeKind) -> (&'static str, &'static str) {
             tr("Viaduct"),
             tr("A concrete box deck on tall single columns: a long road high over a valley."),
         ),
+        BridgeKind::Pilings => (
+            tr("Timber piles"),
+            tr(
+                "Round timber piles in pairs about 2.4 m apart under timber beams: a boardwalk \
+                 over a marsh or a footbridge. A boardwalk's girder bridges are built this way.",
+            ),
+        ),
     }
 }
 
