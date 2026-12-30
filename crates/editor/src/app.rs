@@ -3518,6 +3518,8 @@ mod opening_grilles_tests;
 #[cfg(test)]
 mod back_to_wall_tests;
 #[cfg(test)]
+mod at_table_tests;
+#[cfg(test)]
 mod place_furniture_tests;
 #[cfg(test)]
 mod drop_to_surface_tests;

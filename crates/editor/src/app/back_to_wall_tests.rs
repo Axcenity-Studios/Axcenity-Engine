@@ -20,7 +20,7 @@ pub(super) fn opened(test: &str) -> EditorApp {
     app
 }
 
-fn part(app: &mut EditorApp, name: &str, position: Vec3, size: Vec3) -> InstanceId {
+pub(super) fn part(app: &mut EditorApp, name: &str, position: Vec3, size: Vec3) -> InstanceId {
     let workspace = app.world.workspace();
     let id = app.world.create(ClassName::Part).unwrap();
     app.world.set_name(id, name).unwrap();
@@ -87,7 +87,7 @@ pub(super) fn bed_prefab(app: &mut EditorApp, front_turn: Option<f64>, headboard
     path
 }
 
-fn drop_at(
+pub(super) fn drop_at(
     app: &mut EditorApp,
     path: &str,
     point: Vec3,
