@@ -261,6 +261,46 @@ fn with_no_project_a_new_floor_plan_keeps_the_classs_trim() {
 }
 
 #[test]
+fn a_new_house_stands_on_its_foundation_and_its_outside_doors_have_a_stoop_and_a_lantern() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    assert_eq!(
+        app.world.get(plan).unwrap().property("Foundation"),
+        Some(&Value::Bool(true))
+    );
+    square(&mut app, plan);
+    app.plan_action(PlanAction::AddWalls {
+        plan,
+        corners: vec![Vec2::new(10.0, 0.0), Vec2::new(10.0, 20.0)],
+        closed: false,
+    });
+    app.history.seal();
+    let walls = children_of(&app, plan, ClassName::PlanWall);
+    let door_in = |app: &mut EditorApp, wall| {
+        app.plan_action(PlanAction::AddOpening {
+            plan,
+            wall,
+            kind: OpeningKind::Door,
+            offset: 5.0,
+        });
+        app.selected.unwrap()
+    };
+    let outside = door_in(&mut app, walls[0]);
+    let inside = door_in(&mut app, walls[4]);
+    let lantern = Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "PlanPorchLight".to_owned(),
+        item: "Lantern".to_owned(),
+    });
+    let door = app.world.get(outside).unwrap();
+    assert_eq!(door.property("Stoop"), Some(&Value::Bool(true)));
+    assert_eq!(door.property("PorchLight"), Some(&lantern));
+    // A door between rooms keeps the class's: no stoop, no light.
+    let door = app.world.get(inside).unwrap();
+    assert_eq!(door.property("Stoop"), Some(&Value::Bool(false)));
+    assert_ne!(door.property("PorchLight"), Some(&lantern));
+}
+
+#[test]
 fn baking_a_weathered_house_saves_its_wear_stains_pictures_in_the_project() {
     let folder = super::tests::copy_of_example("part", "wear-bake");
     let mut app = EditorApp::new(Some(&folder));
@@ -322,7 +362,7 @@ fn the_door_tool_makes_the_preset_picked_in_the_panel() {
     assert_eq!(instance.property("Leaves"), Some(&Value::Number(2.0)));
     assert_eq!(instance.property("Width"), Some(&Value::Number(5.6)));
     // A window tool keeps its own preset.
-    assert_eq!(app.viewport.plan.preset(OpeningKind::Window).name, "Single");
+    assert_eq!(app.viewport.plan.preset(OpeningKind::Window).name, "Double Hung");
 }
 
 #[test]
@@ -611,6 +651,19 @@ fn baking_saves_the_models_trim_sheet_trims_are_drawn_with() {
         kind: OpeningKind::Door,
         offset: 10.0,
     });
+    // Without the lantern an outside door now comes with (its pieces are
+    // models of their own).
+    let door = app.selected.unwrap();
+    app.world
+        .set_property(
+            door,
+            "PorchLight",
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: "PlanPorchLight".to_owned(),
+                item: "None".to_owned(),
+            }),
+        )
+        .unwrap();
     app.generate_frame();
     app.bake_floor_plan(plan);
     let model = app.selected.unwrap();
@@ -978,7 +1031,8 @@ fn a_style_dresses_every_level_roof_window_and_room_in_one_undo_step() {
     for id in [plan, level] {
         assert_eq!(on(&app, id, "Cladding"), Some(Value::Bool(false)));
     }
-    assert_eq!(item(&app, upper_window, "WindowType"), "Fixed");
+    // As the Window tool placed it: its first preset, Double Hung.
+    assert_eq!(item(&app, upper_window, "WindowType"), "DoubleHung");
     assert_ne!(item(&app, roof, "Shape"), "Hip");
 }
 

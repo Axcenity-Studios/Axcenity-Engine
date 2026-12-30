@@ -47,12 +47,53 @@ fn railing_style_value(style: axcenity_procedural::floor_plan::RailingStyle) -> 
 /// floor level with the ground would flicker with it.
 pub(crate) const GROUND_LIFT: f32 = 0.25;
 
+/// Units a new floor plan's floors stand above the ground (56 cm), on a
+/// foundation that shows a band of concrete under the walls, as a house's
+/// does: its outside doors step down to the ground by a stoop
+/// ([`new_door_entry`]). (Saved plans keep their own height.)
+pub(super) const NEW_FLOOR_UP: f32 = 1.6;
+
 /// The architectural material a new floor plan's trims are made of.
 pub(super) const NEW_TRIM: &str = "painted_satin_wood";
 
 /// A new floor plan's TrimColor: white paint, for what's painted in it
 /// rather than drawn from [`NEW_TRIM`].
 pub(super) const NEW_TRIM_COLOR: Color3 = Color3::new(0.95, 0.95, 0.94);
+
+/// What a door placed in `wall` has outside if the wall is an outside
+/// wall: a stoop down to the ground and a lantern on the side it opens
+/// from (none in a wall inside the house).
+pub(super) fn new_door_entry(world: &World, wall: InstanceId) -> Vec<(&'static str, Value)> {
+    if !axcenity_procedural::floor_plan::is_outside_wall(world, wall) {
+        return Vec::new();
+    }
+    vec![
+        ("Stoop", Value::Bool(true)),
+        (
+            "PorchLight",
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: "PlanPorchLight".to_owned(),
+                item: "Lantern".to_owned(),
+            }),
+        ),
+    ]
+}
+
+/// What a window placed in `wall` has inside if the wall is an outside
+/// wall: curtains, a blind or neither, each window its own (`Mixed`), so
+/// a new house's windows look lived in from the street.
+pub(super) fn new_window_dressing(world: &World, wall: InstanceId) -> Vec<(&'static str, Value)> {
+    if !axcenity_procedural::floor_plan::is_outside_wall(world, wall) {
+        return Vec::new();
+    }
+    vec![(
+        "Dressing",
+        Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "PlanWindowDressing".to_owned(),
+            item: "Mixed".to_owned(),
+        }),
+    )]
+}
 
 impl EditorApp {
     /// The FloorPlan the selection edits, outside Play.
@@ -151,9 +192,9 @@ impl EditorApp {
     }
 
     /// Insert > Floor Plan: an empty plan on what the view looks at, its
-    /// floors lifted a step off the ground ([`GROUND_LIFT`]) so the ground
-    /// doesn't flicker through them, selected, with the Wall tool picked so
-    /// the first click starts a wall. Its trims, inside and out, are
+    /// floors [`NEW_FLOOR_UP`] over the ground on its Foundation, selected,
+    /// with the Wall tool picked so the first click starts a wall. Its
+    /// trims, inside and out, are
     /// white painted wood ([`NEW_TRIM`], added to the project): left to
     /// the class's built-in Wood, white paint showed its grain like marble.
     /// With no project open they keep the class's.
@@ -161,10 +202,13 @@ impl EditorApp {
         let spot = self.viewport.spawn_spot(&self.world);
         let at = Vector3::new(
             tidy(self.snap.units(spot.point.x)),
-            tidy(spot.point.y + GROUND_LIFT),
+            tidy(spot.point.y + NEW_FLOOR_UP),
             tidy(self.snap.units(spot.point.z)),
         );
-        let mut properties = vec![("Position", Value::Vector3(at))];
+        let mut properties = vec![
+            ("Position", Value::Vector3(at)),
+            ("Foundation", Value::Bool(true)),
+        ];
         if let Some(file) = super::architectural_materials::entry(NEW_TRIM)
             .and_then(|entry| self.install_architectural_material(entry))
         {
@@ -954,6 +998,22 @@ impl EditorApp {
         let looks = self.new_looks.properties(preset);
         properties.retain(|(key, _)| looks.iter().all(|(set, _)| set != key));
         properties.extend(looks);
+        // A door outdoors steps down to the ground, with a lantern by it.
+        if kind == OpeningKind::Door && !preset.operation.rises() {
+            for (key, value) in new_door_entry(&self.world, wall) {
+                if properties.iter().all(|(set, _)| *set != key) {
+                    properties.push((key, value));
+                }
+            }
+        }
+        // A window outdoors has curtains or a blind in some, as lived in.
+        if kind == OpeningKind::Window {
+            for (key, value) in new_window_dressing(&self.world, wall) {
+                if properties.iter().all(|(set, _)| *set != key) {
+                    properties.push((key, value));
+                }
+            }
+        }
         // Your own preset, when one is picked for the tool.
         let kind_of = super::plan_presets::SavedKind::of_opening(kind);
         properties.extend(self.plan_presets.for_new(kind_of));

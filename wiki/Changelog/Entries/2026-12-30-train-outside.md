@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **The regional train's roof, underfloor and wheel frames, and its far copies** (`crates/procedural/src/rail/stock/roof_gear.rs`, `bogies.rs`, `running_gear.rs`, `layers.rs`). Low air-conditioning units that follow the roof's curve with guarded fans, an exhaust stack, vents, aerials and roof seams; the underfloor packed to axle height between the bogies; deep grey-brown bogie frames with fat air springs, horn guides, brake discs, sandpipes and lifeguards; a yellow plow under each cab with the coupler in a gap. Performance: a car is now four models (body, under, inside drawn within 40 m, finest pieces within 70 m) and trim the simplifier can't shrink is left out of the far copies, so two cars draw about 94,000 triangles at 50 m and 31,000 at 200 m, where they drew about 700,000 at any distance. Up close the seats are still about 282,000 triangles a car. Compared with photos of a real regional diesel unit. `docs/architecture/splines.md`.

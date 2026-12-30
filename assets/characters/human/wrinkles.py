@@ -48,7 +48,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 PARTS = "HumanParts.glb"
-MARK, VERSION = "axcenity_wrinkles", 1
+MARK, VERSION = "axcenity_wrinkles", 2
 #: The heights' texels a side, and the map's.
 WORK, SIZE = 4096, 2048
 
@@ -134,8 +134,8 @@ MIDDLE, SIDE = 0.012, 0.024
 FOREHEAD_BEAT = 0.045
 #: How much stronger each kind's slope is than its height says, and how
 #: much of its depth darkens its crease.
-GAIN = {"forehead": 9.0, "glabella": 5.5, "nose": 5.5, "fold": 3.0}
-CREASE = {"glabella": 1.2, "fold": 0.12, "forehead": 0.45, "nose": 0.7}
+GAIN = {"forehead": 9.0, "glabella": 5.5, "nose": 7.0, "fold": 3.0}
+CREASE = {"glabella": 1.2, "fold": 0.12, "forehead": 0.45, "nose": 1.0}
 #: Height (mm, below the skin) to the crease's darkness: full from
 #: `CREASE_FULL` deep, blurred `CREASE_BLUR` texels at `WORK`.
 CREASE_FULL, CREASE_BLUR = 2.4, 4
@@ -149,7 +149,7 @@ SIDE_TERMS = {
     "forehead_side": [(0.3, [("Brow_Raise_{s}", 1)]), (0.6, [("Brow_Outer_Raise_{s}", 1)]),
                       (0.5, [("Brow_Inward_{s}", 1)])],
     "glabella": [(1.0, [("Brow_Lower_{s}", 1.6)]), (0.05, [("Brow_Inward_{s}", 1)])],
-    "nose": [(1.0, [("Nose_Sneer_{s}", 2)])],
+    "nose": [(1.5, [("Nose_Sneer_{s}", 2)])],
     "fold": [(0.7, [("Nose_Sneer_{s}", 1)]), (0.2, [("Upper_Lip_Raise", 1)]),
              (0.2, [("Upper_Lip_Raise_{s}", 1)]), (0.45, [("Mouth_Smile_{s}", 1)]),
              (0.2, [("Cheek_Raise_{s}", 1)]), (1.4, [("Jaw_Open", 1), ("Mouth_Smile_{s}", 1)])],
@@ -368,6 +368,7 @@ def main():
     parser.add_argument("--folder", default=HERE)
     parser.add_argument("--check", action="store_true", help="fail if the Body has no wrinkle map yet")
     parser.add_argument("--map", help="write the map alone to this PNG, leaving the model as it is")
+    parser.add_argument("--again", action="store_true", help="bake the map again over an earlier version's")
     args = parser.parse_args()
     path = os.path.join(args.folder, PARTS)
     model = Glb(path)
@@ -378,7 +379,7 @@ def main():
         if not ok:
             print(f"{PARTS}'s Body has no wrinkle map of version {VERSION}")
         raise SystemExit(0 if ok else 1)
-    if done and not args.map:
+    if done and not args.map and not (args.again and done.get("version") != VERSION):
         raise SystemExit(f"{PARTS}'s Body already has a wrinkle map: build it again first")
     rows, columns, place, mm = texels(model)
     found, left = heights(rows, place)
@@ -391,16 +392,23 @@ def main():
     Image.fromarray(rgba, "RGBA").save(out, "PNG", optimize=True)
     writer = Writer(model)
     images = model.json.setdefault("images", [])
-    images.append({"name": "Body_wrinkles", "bufferView": writer._view(out.getvalue()), "mimeType": "image/png"})
-    writer.done()
     textures = model.json.setdefault("textures", [])
-    colour = textures[material["pbrMetallicRoughness"]["baseColorTexture"]["index"]]
-    texture = {"source": len(images) - 1}
-    if "sampler" in colour:
-        texture["sampler"] = colour["sampler"]
-    textures.append(texture)
+    view = writer._view(out.getvalue())
+    if done:
+        # Baked again: the earlier map's image takes the new one.
+        images[textures[done["index"]]["source"]]["bufferView"] = view
+        index = done["index"]
+    else:
+        images.append({"name": "Body_wrinkles", "bufferView": view, "mimeType": "image/png"})
+        colour = textures[material["pbrMetallicRoughness"]["baseColorTexture"]["index"]]
+        texture = {"source": len(images) - 1}
+        if "sampler" in colour:
+            texture["sampler"] = colour["sampler"]
+        textures.append(texture)
+        index = len(textures) - 1
+    writer.done()
     material.setdefault("extras", {})[MARK] = {
-        "version": VERSION, "index": len(textures) - 1, "slope": round(slope, 4), "regions": terms()}
+        "version": VERSION, "index": index, "slope": round(slope, 4), "regions": terms()}
     model.write(path)
     print(f"wrinkles: {len(REGIONS)} regions a side, map {SIZE} texels, {len(out.getvalue()) // 1024} KB")
 

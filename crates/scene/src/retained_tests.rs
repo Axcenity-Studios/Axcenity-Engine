@@ -858,6 +858,44 @@ fn a_hot_reloaded_model_is_drawn_new() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// A road made again replaces its pieces with new MeshParts: their meshes
+/// are named for the host to put on the GPU at once, as are those of an
+/// undo's other World, but not those of a host's first frame, of frames
+/// with nothing edited, or of everything made again for the assets.
+#[test]
+fn what_an_edit_made_again_names_its_meshes_for_the_gpu_at_once() {
+    let hello_mesh = examples().join("mesh");
+    let folder = project_with("replaced", &hello_mesh, PYRAMID);
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let old = mesh_part(&mut world, workspace, PYRAMID);
+    part(&mut world, workspace);
+    let assets = Assets::new(&folder);
+    let mut cache = retained();
+    let pyramid = mesh_key(&draw_checked(&world, &assets, &mut cache, "first")[0]);
+    assert!(cache.replaced_meshes().is_empty(), "the first frame's");
+    draw_checked(&world, &assets, &mut cache, "nothing changed");
+    assert!(cache.replaced_meshes().is_empty(), "nothing edited");
+
+    world.destroy(old).unwrap();
+    mesh_part(&mut world, workspace, PYRAMID);
+    draw_checked(&world, &assets, &mut cache, "replaced");
+    assert_eq!(cache.replaced_meshes(), [pyramid], "the new piece's");
+    draw_checked(&world, &assets, &mut cache, "after");
+    assert!(cache.replaced_meshes().is_empty(), "only the frame it's made");
+
+    let undone = world.clone();
+    draw_checked(&undone, &assets, &mut cache, "another World");
+    assert_eq!(cache.replaced_meshes(), [pyramid], "an undo's");
+
+    let file = std::fs::read(folder.join(PYRAMID)).unwrap();
+    std::fs::write(folder.join(PYRAMID), [&file[..], b"\n"].concat()).unwrap();
+    assert_eq!(assets.reload(PYRAMID), Reload::Reloaded);
+    draw_checked(&undone, &assets, &mut cache, "reloaded");
+    assert!(cache.replaced_meshes().is_empty(), "made again for the assets");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 #[test]
 fn a_model_finishing_loading_on_a_worker_is_drawn() {
     let hello_mesh = examples().join("mesh");

@@ -26,6 +26,7 @@ use axcenity_core::{InstanceId, Value, Vector3, World};
 use axcenity_render::glam::Vec3;
 use axcenity_scene::Ray;
 
+use crate::app::back_to_wall;
 use crate::gizmo::{Pose, Snap};
 use crate::snapping::points::{self, DragReport, Freedom, Sites};
 use crate::snapping::{self, Obb, Obstacle, edges};
@@ -52,6 +53,9 @@ pub struct PlaceDrag {
     pub reach: f32,
     /// Where it last fit, with Collisions on.
     last_free: Option<Vec3>,
+    /// The `obstacles` that aren't walls, which a snap mustn't nudge it
+    /// into (walls have their own, as drawn); found on the first move.
+    neighbours: Option<Vec<Obstacle>>,
     /// The Attachments it can click to.
     pub sites: Box<Sites>,
     /// How far it has come and what it can click to, for drawing.
@@ -75,6 +79,7 @@ impl PlaceDrag {
             obstacles: Vec::new(),
             reach: 0.0,
             last_free: None,
+            neighbours: None,
             sites: Box::default(),
             report: None,
             group: Vec::new(),
@@ -163,6 +168,33 @@ impl PlaceDrag {
                 guides.clear();
             }
         }
+        // Across a floor, near a wall it goes back against it, from
+        // further than the faces above line up, and never into a wall.
+        if snap.surfaces
+            && normal.y > 0.5
+            && let Some(moved) = self.against_a_wall(world, assets, position)
+        {
+            position = moved;
+            link = None;
+        }
+        // Nor did the grid or a line-up nudge it into a neighbour the mouse
+        // had it clear of: it sits flush against it instead.
+        if snap.surfaces && normal.y > 0.5 {
+            let (free_boxes, to_boxes) = (self.boxes_at(free, pose), self.boxes_at(position, pose));
+            let obstacles = &self.obstacles;
+            let neighbours = self.neighbours.get_or_insert_with(|| {
+                obstacles
+                    .iter()
+                    .filter(|other| !back_to_wall::is_a_wall(world, other.id))
+                    .copied()
+                    .collect()
+            });
+            let back = snapping::out_of_neighbours(&free_boxes, &to_boxes, neighbours);
+            if back != Vec3::ZERO {
+                position += back;
+                link = None;
+            }
+        }
         if snap.collisions {
             let from = self.boxes_at(self.start, pose);
             let to = self.boxes_at(position, pose);
@@ -182,6 +214,20 @@ impl PlaceDrag {
         Some(Value::Vector3(Vector3::new(
             position.x, position.y, position.z,
         )))
+    }
+
+    /// Where the part goes, put at `position`, for what's dragged to sit
+    /// back against a wall within [`back_to_wall::DRAG_REACH`] and out of
+    /// every wall (`app/back_to_wall.rs`); `None` with none near.
+    fn against_a_wall(&self, world: &World, assets: &Assets, position: Vec3) -> Option<Vec3> {
+        let now = world.get(self.part)?.property("Position")?.as_vector3()?;
+        let mut ids = vec![self.part];
+        ids.extend(&self.skip);
+        let mut body = back_to_wall::Body::of(world, &ids)?;
+        body.shift(position - Vec3::new(now.x, now.y, now.z));
+        let before = body.origin;
+        back_to_wall::snap_to_wall(world, assets, &mut body, back_to_wall::DRAG_REACH)
+            .then(|| position + body.origin - before)
     }
 
     /// The one box around everything being dragged with the part at
@@ -354,6 +400,34 @@ mod tests {
             .unwrap();
         let v = Vec3::new(v.x, v.y, v.z);
         assert!(v.abs_diff_eq(expected, 1e-4), "{v} is not {expected}");
+    }
+
+    #[test]
+    fn the_grid_never_nudges_a_dragged_part_into_the_neighbour_it_was_let_go_beside() {
+        let (mut world, block) = scene();
+        // A bed whose side is at x -8.75, well away from the wall.
+        part(
+            &mut world,
+            Vec3::new(-10.75, 1.0, 0.0),
+            Vec3::new(4.0, 2.0, 6.0),
+        );
+        let mut drag = PlaceDrag::start(&world, block, Vec3::new(0.0, 1.0, 0.0)).unwrap();
+        drag.obstacles = snapping::obstacles(&world, &[block]);
+        let snap = Snap {
+            move_on: true,
+            surfaces: true,
+            ..NO_SNAP
+        };
+        // Let go with its side 0.15 off the bed's: the grid's -7 would put
+        // it 0.25 in, so it sits flush instead.
+        let position = drag.update(&world, &no_models(), straight_down(-6.6, 0.0), &snap);
+        assert_at(position, Vec3::new(-6.75, 0.5, 0.0));
+        // Clear of it on the grid, the grid holds.
+        let position = drag.update(&world, &no_models(), straight_down(-5.8, 0.0), &snap);
+        assert_at(position, Vec3::new(-6.0, 0.5, 0.0));
+        // On top of the bed it stands on it, off the grid's nudge too.
+        let position = drag.update(&world, &no_models(), straight_down(-10.6, 0.3), &snap);
+        assert_at(position, Vec3::new(-11.0, 2.5, 0.0));
     }
 
     #[test]

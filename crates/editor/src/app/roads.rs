@@ -483,6 +483,12 @@ static GRAVEL_GROUND_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
     std::sync::LazyLock::new(|| ground_maps("gravel"));
 static DIRT_GROUND_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
     std::sync::LazyLock::new(|| ground_maps("dirt"));
+static PATH_GRAVEL_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
+    std::sync::LazyLock::new(|| ground_maps("path_gravel"));
+static PACKED_EARTH_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
+    std::sync::LazyLock::new(|| ground_maps("packed_earth"));
+static BARK_MULCH_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
+    std::sync::LazyLock::new(|| ground_maps("bark_mulch"));
 
 /// A ground texture's material file: its maps (height in red, roughness in
 /// green, occlusion in blue) cover `covers` units each way, as its terrain
@@ -504,9 +510,12 @@ fn ground_material(maps: &[(&str, &[u8]); 3], covers: f32) -> axcenity_assets::M
 }
 
 /// The gravel and earth a painted path lays where there's no terrain.
-fn ground_materials() -> [Photographed; 2] {
-    use crate::terrain_studio::{DIRT, GRAVEL};
-    use axcenity_procedural::bare_paths::{DIRT_PATH_MATERIAL, GRAVEL_PATH_MATERIAL};
+fn ground_materials() -> [Photographed; 5] {
+    use crate::terrain_studio::{BARK_MULCH, DIRT, GRAVEL, PACKED_EARTH, PATH_GRAVEL};
+    use axcenity_procedural::bare_paths::{
+        BARK_MULCH_MATERIAL, DIRT_PATH_MATERIAL, GRAVEL_PATH_MATERIAL, PACKED_EARTH_MATERIAL,
+        PATH_GRAVEL_MATERIAL,
+    };
     [
         (
             &GRAVEL_GROUND_MAPS,
@@ -517,6 +526,21 @@ fn ground_materials() -> [Photographed; 2] {
             &DIRT_GROUND_MAPS,
             DIRT_PATH_MATERIAL,
             ground_material(&DIRT_GROUND_MAPS, DIRT.tile as f32),
+        ),
+        (
+            &PATH_GRAVEL_MAPS,
+            PATH_GRAVEL_MATERIAL,
+            ground_material(&PATH_GRAVEL_MAPS, PATH_GRAVEL.tile as f32),
+        ),
+        (
+            &PACKED_EARTH_MAPS,
+            PACKED_EARTH_MATERIAL,
+            ground_material(&PACKED_EARTH_MAPS, PACKED_EARTH.tile as f32),
+        ),
+        (
+            &BARK_MULCH_MAPS,
+            BARK_MULCH_MATERIAL,
+            ground_material(&BARK_MULCH_MAPS, BARK_MULCH.tile as f32),
         ),
     ]
 }
@@ -1032,40 +1056,60 @@ impl EditorApp {
     /// Dirt grow by themselves across the whole terrain (in patches, on
     /// slopes), so a road added them all over it until 2026-12-24.
     pub(super) fn add_path_layers(&mut self, preset: PathPreset) {
-        let folder = self.project.as_ref().map(|project| project.folder.clone());
         for wanted in preset.layers() {
-            let layer_preset = match *wanted {
-                "Dirt" => crate::terrain_studio::DIRT,
-                "Gravel" => crate::terrain_studio::GRAVEL,
-                _ => continue,
-            };
-            let layer_preset = crate::terrain_studio::LayerPreset {
-                rule: crate::terrain_studio::LayerRule::None,
-                ..layer_preset
-            };
-            for (terrain, _) in self.terrains() {
-                let layers = axcenity_terrain::materials::layers(&self.world, terrain);
-                let has = layers
-                    .iter()
-                    .any(|&layer| self.world.get(layer).is_some_and(|l| l.name() == *wanted));
-                if has || layers.len() >= axcenity_core::MAX_TERRAIN_LAYERS {
-                    continue;
-                }
-                let height = self
+            self.add_path_layer(wanted);
+        }
+    }
+
+    /// Adds the built-in ground layer named `wanted` (Gravel, Dirt, Path
+    /// Gravel, Packed Earth, Bark Mulch) to every terrain in the Workspace
+    /// that hasn't got a layer of that name, painted only. A terrain with
+    /// no room left for another layer is said in Output.
+    pub(super) fn add_path_layer(&mut self, wanted: &str) {
+        let Some(layer_preset) = crate::terrain_studio::path_layer(wanted) else {
+            return;
+        };
+        let folder = self.project.as_ref().map(|project| project.folder.clone());
+        let layer_preset = crate::terrain_studio::LayerPreset {
+            rule: crate::terrain_studio::LayerRule::None,
+            ..layer_preset
+        };
+        for (terrain, _) in self.terrains() {
+            let layers = axcenity_terrain::materials::layers(&self.world, terrain);
+            let has = layers.iter().any(|&layer| {
+                self.world
+                    .get(layer)
+                    .is_some_and(|l| l.name().eq_ignore_ascii_case(layer_preset.name))
+            });
+            if has {
+                continue;
+            }
+            if layers.len() >= axcenity_core::MAX_TERRAIN_LAYERS {
+                let name = self
                     .world
                     .get(terrain)
-                    .and_then(|t| t.property("Size"))
-                    .and_then(Value::as_vector3)
-                    .map_or(128.0, |size| size.y);
-                if let Some(layer) = super::terrain::new_layer(
-                    &mut self.world,
-                    folder.as_deref(),
-                    terrain,
-                    &layer_preset,
-                    height,
-                ) {
-                    let _ = self.world.set_parent(layer, Some(terrain));
-                }
+                    .map(|t| t.name().to_owned())
+                    .unwrap_or_default();
+                self.output.warning(tr_args(
+                    "{terrain} has no room for another layer, so the path's {layer} isn't painted on it. Remove a layer it doesn't use in the Terrain Studio.",
+                    &[("terrain", &name), ("layer", &layer_preset.name)],
+                ));
+                continue;
+            }
+            let height = self
+                .world
+                .get(terrain)
+                .and_then(|t| t.property("Size"))
+                .and_then(Value::as_vector3)
+                .map_or(128.0, |size| size.y);
+            if let Some(layer) = super::terrain::new_layer(
+                &mut self.world,
+                folder.as_deref(),
+                terrain,
+                &layer_preset,
+                height,
+            ) {
+                let _ = self.world.set_parent(layer, Some(terrain));
             }
         }
     }
@@ -1080,7 +1124,10 @@ impl EditorApp {
             return;
         };
         let before = self.world.clone();
+        let laid = self.laid_ground(&[path]);
         self.set_up_path(path, preset);
+        // Its old kind's ground goes back and the new kind's is laid.
+        self.lay_changed_ground(&laid);
         self.history.record_world(
             &mut self.world,
             format!("Make {name} a {}", preset.name()),
@@ -1118,24 +1165,17 @@ impl EditorApp {
         }
         // A railway's words say track, not road.
         let kind = [("kind", &preset_label(preset) as &dyn std::fmt::Display)];
+        // One short sentence: it shows in the status bar, where a longer
+        // one was cut off; the Roads options and the bar's hint have the
+        // rest (raising points, typed lengths, snapping).
         let how = if preset.rail() {
             tr_args(
-                "Draw {kind}: click points on the ground. Each leg is laid as you click its end \
-                 (Lay as you go, in the Roads panel); a click on another track's end joins it, and \
-                 double-click, Enter or Esc ends the track. Turns snap to whole angles (Shift draws \
-                 freely); type a length for an exact leg. Backspace takes a point back. Page Up \
-                 and Page Down raise and lower the next point: high enough over a dip or a road it \
-                 becomes a bridge, deep enough under the ground a tunnel.",
+                "Draw {kind}: click where the track starts, then at each bend; double-click or Enter ends it.",
                 &kind,
             )
         } else {
             tr_args(
-                "Draw {kind}: click points on the ground. Each leg is laid as you click its end \
-                 (Lay as you go, in the Roads panel); a click on another road joins it, and \
-                 double-click, Enter or Esc ends the road. Turns snap to whole angles (Shift draws \
-                 freely); type a length for an exact leg. Backspace takes a point back. Page Up \
-                 and Page Down raise and lower the next point: high enough over a dip or a road it \
-                 becomes a bridge, deep enough under the ground a tunnel.",
+                "Draw {kind}: click where the road starts, then at each bend; double-click or Enter ends it.",
                 &kind,
             )
         };
@@ -1153,9 +1193,12 @@ impl EditorApp {
                 self.viewport.road_tool.stop();
             }
             RoadAction::Pick(at) => self.pick_road_kind(at),
-            RoadAction::Refused(why) => self.toasts.warning(axcenity_locale::tr_args(
+            RoadAction::Refused(why) => self.toasts.refused(axcenity_locale::tr_args(
                 "The next point can't go there. {why}",
                 &[("why", &why.text())],
+            )),
+            RoadAction::OnePoint => self.toasts.warning(tr(
+                "A road needs at least two points. Click where it goes next, then press Enter.",
             )),
             RoadAction::Lay(points) => {
                 if let Some(preset) = self.road_tool {
@@ -1242,7 +1285,7 @@ impl EditorApp {
         self.generate_frame();
         self.select_from_viewport(Some(path));
         let length: f32 = points.windows(2).map(|p| p[0].distance(p[1])).sum();
-        let length = axcenity_editor_kit::lengths::text(f64::from(length));
+        let length = road_length_text(f64::from(length));
         let template = if shaped {
             tr(
                 "Drew {name}, {length}, and shaped the ground under it. Drag its points to \
@@ -1620,7 +1663,7 @@ impl EditorApp {
     ) -> Option<(InstanceId, String, bool)> {
         let workspace = self.world.workspace();
         let spline = self.world.create(ClassName::Spline).ok()?;
-        let spline_name = tree::unique_name(&self.world, workspace, preset.name());
+        let spline_name = road_name(&self.world, workspace, preset.name());
         let _ = self.world.set_name(spline, spline_name.clone());
         if closed {
             let _ = self.world.set_property(spline, "Closed", Value::Bool(true));
@@ -2307,5 +2350,33 @@ impl EditorApp {
         self.toasts.success(tr("Joined into one track"));
         self.generate_frame();
         true
+    }
+}
+
+/// A new road's name: `wanted` if no road in `parent` has it, else with
+/// the first free number from 2 after a space ("Double Track 2"), which
+/// reads better than "Double Track2" for a name of words.
+fn road_name(world: &World, parent: InstanceId, wanted: &str) -> String {
+    if !wanted.contains(' ') {
+        return tree::unique_name(world, parent, wanted);
+    }
+    std::iter::once(wanted.to_owned())
+        .chain((2u64..).map(|n| format!("{wanted} {n}")))
+        .find(|name| world.find_first_child(parent, name).is_none())
+        .expect("some number is always free")
+}
+
+/// A drawn road's length (`units`) for the Console: in the unit chosen in
+/// Settings > Units, and in whole metres while that is world units, as the
+/// Transit panel says how long a track is (a bare "180" next to its "63 m"
+/// was two lengths for one track).
+fn road_length_text(units: f64) -> String {
+    use axcenity_core::units::{LengthUnit, UNITS_PER_METRE};
+    match axcenity_editor_kit::lengths::shown() {
+        LengthUnit::Units => axcenity_locale::tr_args(
+            "{metres} m",
+            &[("metres", &(units / UNITS_PER_METRE).round())],
+        ),
+        _ => axcenity_editor_kit::lengths::text(units),
     }
 }
