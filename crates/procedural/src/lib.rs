@@ -1455,10 +1455,10 @@ fn make_plan_item(
     // so a door's casing filled its doorway and nobody could walk through.
     // The frame and the wall either side do the colliding.
     for &id in &results {
-        if world
-            .get(id)
-            .is_some_and(|part| matches!(part.name(), "Relief" | "Casing"))
-        {
+        if world.get(id).is_some_and(|part| {
+            matches!(part.name(), "Relief" | "Casing")
+                || floor_plan::DRESSING_PARTS.contains(&part.name())
+        }) {
             let _ = world.set_property(id, "CanCollide", Value::Bool(false));
         }
     }
@@ -1529,12 +1529,19 @@ fn swept_models(
         // A finish's relief is drawn near only: simplifying it first would
         // be thrown away.
         let relief = block.name == "Relief";
-        match swept_model(&swept, !relief) {
+        let dressing = floor_plan::DRESSING_PARTS.contains(&block.name);
+        match swept_model(&swept, !relief && !dressing) {
             Ok(mut model) => {
                 if relief {
                     drawn_near_only(&mut model);
                     model.drawn_within =
                         floor_plan::relief_drawn_within(swept.variant.as_deref());
+                }
+                // A window's curtains and blinds: in folds near, one flat
+                // piece from about 25 m, nothing past 120 m.
+                if dressing {
+                    dress_far(&mut model, &swept.body);
+                    model.drawn_within = floor_plan::DRESSING_DRAWN;
                 }
                 let id = format!(
                     ":runtime/swept{}.glb",
@@ -1959,6 +1966,19 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
         }
     }
     Ok(model)
+}
+
+/// A window dressing sheet's simpler copies: itself while it's more than
+/// a twentieth of the screen high, then [`floor_plan::flat_sheet`].
+fn dress_far(model: &mut axcenity_assets::Model, body: &axcenity_mesh_edit::profile::Body) {
+    let Some(flat) = floor_plan::flat_sheet(body) else {
+        return;
+    };
+    let (center, size) = (model.center, model.size);
+    let full = &mut model.primitives[0];
+    let near = || fitted_copy(body, &center, &size, &full.material);
+    let far = fitted_copy(&flat, &center, &size, &full.material);
+    full.lods = vec![near(), near(), far];
 }
 
 /// One triangle with no area in `primitive`'s material: nothing drawn,
