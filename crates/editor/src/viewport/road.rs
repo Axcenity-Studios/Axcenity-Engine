@@ -1126,9 +1126,15 @@ impl RoadToolInput {
                     finish = true;
                 }
                 // Laying as it's drawn: each leg goes down when it's
-                // clicked, and one ending on a road joins it and finishes.
+                // clicked. One ending on another road's end carries that
+                // road on, so it finishes there. One clicked on a street
+                // carries on through it, a crossing there (the town block
+                // walk, 2026-12-30: a street drawn across two others was
+                // left as stubs, the stretch between never laid); Enter
+                // or a double-click there ends it at a T instead. A track
+                // clicked onto another still ends there.
                 if drawing.lay_as_you_go && !finish && self.points.len() > had.max(1) {
-                    if self.snapped.is_some_and(Snapped::joins) {
+                    if self.snapped.is_some_and(|kind| ends_drawing(kind, drawing.track)) {
                         finish = true;
                     } else {
                         return Some(RoadAction::Lay(self.points.clone()));
@@ -1154,6 +1160,14 @@ impl RoadToolInput {
         }
         None
     }
+}
+
+/// Whether a leg clicked to a spot that snapped as `kind` ends the drawing
+/// there: another road's end, which the road carries on (or a track's
+/// spot on another track, `track`). On a street's middle, a point or a
+/// junction, a road carries on through, crossing it.
+fn ends_drawing(kind: Snapped, track: bool) -> bool {
+    kind.joins() && (track || kind == Snapped::End)
 }
 
 /// Where `ray` first meets a part or the ground (`true`), or the plane at

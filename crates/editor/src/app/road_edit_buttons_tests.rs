@@ -746,3 +746,59 @@ fn a_road_end_dragged_near_another_roads_end_snaps_onto_it_and_joins_it() {
     assert_eq!(crate::splines::points(&app.world, spline).len(), 3);
     assert_eq!(app.history.undo_label(), Some("Join roads"));
 }
+
+/// The town block walk (2026-12-30): a street drawn across two others
+/// was left as stubs, because a click on a street ended the drawing
+/// there and the next click began a new road. Now it carries on through,
+/// a crossing at each street, and Enter ends it.
+#[test]
+fn a_street_clicked_across_two_others_carries_on_through_both_as_one_road() {
+    let Some(mut drive) = Drive::open("a_street_clicked_across_two_others") else {
+        return;
+    };
+    let terrain = {
+        let mut app = drive.app.borrow_mut();
+        let terrain = ground(&mut app);
+        for z in [0.0, 80.0] {
+            let line = [
+                Vec3::new(-100.0, ground_at(&app, terrain, -100.0, z), z),
+                Vec3::new(100.0, ground_at(&app, terrain, 100.0, z), z),
+            ];
+            app.draw_road(PathPreset::Street, &line).expect("a street");
+            app.history.seal();
+        }
+        app.finish_roads();
+        app.select_from_viewport(None);
+        app.toggle_road_tool(PathPreset::Street);
+        app.viewport
+            .look_at(Vec3::new(0.0, 260.0, 150.0), Vec3::new(0.0, 0.0, 40.0));
+        terrain
+    };
+    drive.idle(3);
+    let roads_before = drive
+        .app
+        .borrow()
+        .world
+        .all_of(ClassName::TerrainPath)
+        .count();
+    for z in [-40.0, 0.0, 80.0, 120.0] {
+        let at = Vec3::new(0.0, ground_at(&drive.app.borrow(), terrain, 0.0, z), z);
+        let on_screen = drive.on_screen(at);
+        drive.click(on_screen);
+    }
+    drive.key(egui::Key::Enter);
+    let mut app = drive.app.borrow_mut();
+    app.finish_roads();
+    let paths: Vec<InstanceId> = app.world.all_of(ClassName::TerrainPath).collect();
+    assert_eq!(paths.len(), roads_before + 1, "one new road, not stubs");
+    let new = *paths.last().unwrap();
+    let spline = app.world.get(new).unwrap().parent().unwrap();
+    let points = crate::splines::points(&app.world, spline);
+    assert_eq!(points.len(), 4, "through both streets to the last click");
+    // A crossing at each street: stop lines both sides of each.
+    let stops: usize = paths
+        .iter()
+        .map(|&path| axcenity_procedural::junctions::stop_lines(&app.world, path).len())
+        .sum();
+    assert!(stops >= 4, "{stops} stop lines");
+}
