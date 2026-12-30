@@ -979,7 +979,32 @@ pub(crate) struct LevelCrossings {
     /// Each crossing's track, and how far either side of its middle line
     /// its bed and panels reach: where a bank stops.
     beds: Vec<(Across, f64)>,
+    /// A flashing-light signal with its gate for the traffic coming to
+    /// each crossing each way ([`Signal`]).
+    pub signals: Vec<Signal>,
 }
+
+/// Where a level crossing's flashing-light signal stands (the street kit's
+/// [`crossing_signal`](crate::street_kit::railroad)): its mast's foot, the
+/// way to the road it stands beside (its own X), and how long its gate's
+/// arm is (metres), reaching across the lanes coming in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Signal {
+    pub foot: DVec3,
+    pub toward_road: DVec3,
+    pub arm: f64,
+}
+
+/// Units a level crossing's signal stands back from the track's nearest
+/// rail (4 m: between the sidewalk's ramp and the stop line), out past a
+/// road's curb (on the sidewalk's road side) or its edge, and how near
+/// the road's middle its gate's arm reaches (metres).
+const SIGNAL_FROM_RAIL: f64 = 4.0 / 0.35;
+const SIGNAL_PAST_CURB: f64 = 0.45 / 0.35;
+const SIGNAL_PAST_EDGE: f64 = 0.8 / 0.35;
+const ARM_SHORT_OF_MIDDLE: f64 = 0.3;
+/// The kit signal's gate pivot, metres out from its mast toward the road.
+const ARM_PIVOT: f64 = 0.3;
 
 /// The panels' tones: each panel's, from a hash of where it is, a little
 /// paler or deeper, as worn panels are.
@@ -1133,6 +1158,37 @@ pub(crate) fn level_crossings(
                 );
             }
             out.paint.push((at + coming, at + going));
+            // A signal for the lanes coming in each way, on their right.
+            let half = f64::from(settings.width) / 2.0;
+            let mast = if band.is_some() {
+                half + f64::from(crate::paths::CURB_WIDTH) + SIGNAL_PAST_CURB
+            } else {
+                half + SIGNAL_PAST_EDGE
+            };
+            let rise = if band.is_some() {
+                f64::from(settings.curb_height)
+            } else {
+                0.0
+            };
+            let back = nearest_rail + SIGNAL_FROM_RAIL;
+            let ways: &[f64] = if one_way { &[1.0] } else { &[1.0, -1.0] };
+            for &way_sign in ways {
+                let x = way_sign * mast;
+                let (lo, hi) = across.within(x, x, back);
+                let s = at + if way_sign > 0.0 { lo } else { hi };
+                let (plan_at, right) = road_frame(&plan, &along, s);
+                let y = f64::from(height_along(line, &along, s) + road_top()) + rise;
+                let foot = DVec3::new(plan_at.x + right.x * x, y, plan_at.y + right.y * x);
+                let toward_road = -DVec3::new(right.x, 0.0, right.y) * way_sign;
+                // To just short of the middle, or across a one-way road.
+                let far = if one_way { half } else { 0.0 };
+                let arm = ((mast + far) * 0.35 - ARM_PIVOT - ARM_SHORT_OF_MIDDLE).max(2.0);
+                out.signals.push(Signal {
+                    foot,
+                    toward_road,
+                    arm,
+                });
+            }
             let kerbs = out.kerb.iter().filter_map(|k| k.last());
             let from = kerbs
                 .clone()

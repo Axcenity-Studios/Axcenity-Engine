@@ -1159,3 +1159,75 @@ fn on_a_plain_part_a_level_crossing_stands_on_its_own_bank() {
         assert!(collides, "{case}: the bank doesn't collide");
     }
 }
+
+#[test]
+fn a_level_crossing_stands_a_signal_with_its_gate_for_the_lanes_coming_in_each_way() {
+    for preset in [PathPreset::Railway, PathPreset::DoubleTrack] {
+        for degrees in [90.0_f32, 60.0, 30.5] {
+            let (world, assets, _generators, track, street) = street_at(preset, degrees);
+            let case = format!("{preset:?} at {degrees}°");
+            let nearest_rail = rail::rail_offsets(&settings(&world, track))
+                .into_iter()
+                .flatten()
+                .fold(0.0_f64, |most, x| most.max(x.abs())) as f32;
+            let u = |m: f32| m / 0.35;
+            let street_settings = settings(&world, street);
+            let half = street_settings.width / 2.0;
+            let (sin, cos) = degrees.to_radians().sin_cos();
+            // Right of the street's middle line (it runs toward +Z).
+            let across = |p: Vec3| -p.x * sin + p.z * cos;
+            // One signal each side of the track (the track is along X).
+            let feet = corners(&world, &assets, street, "CrossingSignalFoundations");
+            for side in [1.0_f32, -1.0] {
+                let mine: Vec<Vec3> = feet.iter().copied().filter(|p| p.z * side > 0.0).collect();
+                assert!(!mine.is_empty(), "{case}: no signal on side {side}");
+                // Back from the nearest rail between the ramps and the stop
+                // line, off the road on the right of the lanes coming in.
+                let near = mine.iter().fold(f32::MAX, |n, p| n.min(p.z.abs()));
+                let far = mine.iter().fold(0.0_f32, |n, p| n.max(p.z.abs()));
+                assert!(
+                    near > nearest_rail + u(3.4),
+                    "{case}: mast {near} near the track"
+                );
+                assert!(
+                    far < nearest_rail + u(4.6),
+                    "{case}: mast {far} past the stop line"
+                );
+                for p in &mine {
+                    assert!(across(*p).abs() > half, "{case}: mast on the road at {p}");
+                    // On the right of the lanes coming toward the track
+                    // from this side.
+                    assert!(across(*p) * side < 0.0, "{case}: mast on the left at {p}");
+                }
+                // Its gate stands raised by its mast, reaching (lowered) to
+                // just short of the road's middle.
+                let foot = mine.iter().fold(f32::MIN, |m, p| m.max(p.y)) - u(0.15);
+                let middle = mine.iter().fold(Vec3::ZERO, |m, p| m + *p) / mine.len() as f32;
+                let arm: Vec<Vec3> = ["CrossingGateRed", "CrossingGateWhite"]
+                    .iter()
+                    .flat_map(|name| corners(&world, &assets, street, name))
+                    .filter(|p| p.z * side > 0.0)
+                    .collect();
+                assert!(!arm.is_empty(), "{case}: no gate on side {side}");
+                for p in &arm {
+                    assert!(
+                        across(*p).abs() > half - 0.01,
+                        "{case}: a raised gate over the road at {p}"
+                    );
+                }
+                let top = arm.iter().fold(f32::MIN, |m, p| m.max(p.y));
+                let long = (top - foot) * 0.35 - 1.2 - 0.1;
+                let wanted = across(middle).abs() * 0.35 - 0.3 - 0.3;
+                assert!(
+                    (long - wanted).abs() < 0.25,
+                    "{case}: arm {long} m, the middle {wanted} m off"
+                );
+            }
+            // Its lamps dark with no train.
+            assert!(
+                corners(&world, &assets, street, "CrossingLampsLit").is_empty(),
+                "{case}: lamps lit with no train"
+            );
+        }
+    }
+}

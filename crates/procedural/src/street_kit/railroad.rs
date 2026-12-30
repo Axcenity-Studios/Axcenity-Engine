@@ -468,6 +468,14 @@ fn crossbuck(centre: DVec3, metal: &mut Body, parts: &mut Vec<Part>) {
 /// (one pair to each way along the road), and the gate mechanism with
 /// its arm, 5.5 m across the road toward +X, raised or lowered.
 fn crossing_signal(down: bool) -> Fixture {
+    crossing_signal_reaching(down, 5.5)
+}
+
+/// The flashing-light signal, its gate's arm `reach` metres long (from its
+/// pivot), raised or `down` across the road with its lamps lit: as a level
+/// crossing stands one for the lanes coming in
+/// ([`rail_crossings`](crate::rail_crossings)).
+pub(crate) fn crossing_signal_reaching(down: bool, reach: f64) -> Fixture {
     let mut parts = Vec::new();
     let mut metal = Body::default();
     put(
@@ -559,7 +567,6 @@ fn crossing_signal(down: bool) -> Fixture {
     );
     let along = if down { DVec3::X } else { DVec3::Y };
     let across = if down { DVec3::Y } else { -DVec3::X };
-    let reach: f64 = 5.5;
     let mut red = Body::default();
     let mut arm_white = Body::default();
     let stripe = 0.4;
