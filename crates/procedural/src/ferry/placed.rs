@@ -59,6 +59,12 @@ fn water_under(world: &World, point: DVec3) -> Option<f64> {
 /// How far under a Ferry or a slip's ramp tip water is looked for, units.
 const LOOK_DOWN: f64 = 40.0;
 
+/// The attribute a sailing ferry's hull and ramps carry, so a character
+/// standing on them goes with them however far they sailed in one frame:
+/// the character crate's `CARRIES_RIDERS` (this crate doesn't depend on
+/// that one).
+const CARRIES_RIDERS: &str = "CarriesRiders";
+
 /// How near a slip's berth a Ferry must be put to lie in it, units
 /// (30 m): it then lies end on to the ramp, its car deck under the apron.
 pub const DOCK_REACH: f64 = 30.0 / 0.35;
@@ -230,6 +236,12 @@ pub(crate) fn make_ferry(
         part(world, "FerryRamp2", super::ferry_ramp(), 0.0),
     ];
     if let (Some(hull), [Some(r1), Some(r2)]) = (hull, ramps) {
+        // It sails by the clock, so after a slow frame it's further on
+        // than a part that was put somewhere: what stands on its decks and
+        // ramps still goes with it (`axcenity_character::CARRIES_RIDERS`).
+        for part in [hull.0, r1.0, r2.0] {
+            let _ = world.set_attribute(part, CARRIES_RIDERS, Some(Value::Bool(true)));
+        }
         super::sounds::keep(assets);
         let speakers = super::sounds::Speakers::on(world, hull.0, [r1.0, r2.0]);
         let rig = Rig {
