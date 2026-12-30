@@ -88,6 +88,7 @@ pub fn vehicle_in_memory(
                 assets.insert_file(&path, bytes);
             }
         }
+        place::put_line_maps(assets, &folder);
     }
     folder
 }

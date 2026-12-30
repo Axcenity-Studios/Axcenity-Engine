@@ -90,16 +90,17 @@ pub fn drawn_of(world: &World, id: InstanceId) -> InstanceId {
     maker
 }
 
-/// Whether `id` is a piece a road or a SplineMesh made: a press on it
-/// picks the road or Spline it was made from rather than carrying the
-/// piece off (it'd be made again where it was).
+/// Whether `id` is a piece a road or a SplineMesh made, or a transit
+/// line's (its trains, buses and signs): a press on it picks what it's
+/// part of rather than carrying the piece off (it'd be made again where
+/// it was).
 pub fn made_by_a_line(world: &World, id: InstanceId) -> bool {
     axcenity_core::spline::generator_of(world, id)
         .and_then(|maker| world.get(maker))
         .is_some_and(|maker| {
             matches!(
                 maker.class(),
-                ClassName::SplineMesh | ClassName::TerrainPath
+                ClassName::SplineMesh | ClassName::TerrainPath | ClassName::TransitLine
             )
         })
 }

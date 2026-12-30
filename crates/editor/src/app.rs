@@ -262,6 +262,8 @@ mod transit_land;
 mod transit_lines;
 mod transit_pill;
 mod transit_steps;
+mod transit_station_card;
+mod transit_train_card;
 mod transit_voices;
 mod vehicles;
 mod wall_finishes;
@@ -281,6 +283,7 @@ pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use debris::debris_model_in_memory;
 pub(crate) use road_panel::{KIND_TILES_SHOWN, kind_tile};
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
+pub(crate) use roads::{railway_of, track_join_for};
 pub(crate) use version_history::local_when;
 mod scene_pill;
 mod viewport_bar;
@@ -3182,6 +3185,10 @@ impl EditorApp {
         if let Some(action) = output.line_tool.take() {
             self.line_tool_action(action);
         }
+        if let Some(station) = output.station_drag.take() {
+            self.drag_station(station);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.utility_line.take() {
             self.utility_line_action(action);
             ctx.request_repaint();
@@ -3696,6 +3703,10 @@ mod transit_pill_tests;
 mod transit_land_tests;
 #[cfg(test)]
 mod transit_extend_tests;
+#[cfg(test)]
+mod transit_station_card_tests;
+#[cfg(test)]
+mod transit_train_card_tests;
 #[cfg(test)]
 mod transit_ferry_tests;
 #[cfg(test)]

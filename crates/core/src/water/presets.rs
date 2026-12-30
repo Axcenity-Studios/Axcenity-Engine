@@ -1,6 +1,6 @@
 //! One-click looks for water (2026-12-20): a calm lake, a sheltered
-//! harbor, a river, a coastal sea (2026-12-21), the open ocean and a
-//! stormy one, each a set of a
+//! harbor, a river, a coastal sea (2026-12-21), the open ocean, a
+//! stormy one and a pond (2026-12-30), each a set of a
 //! Terrain's or WaterVolume's water properties (`docs/rendering/water.md`).
 //! The editor's Water section and scripts (`ApplyWaterPreset`) apply the
 //! same ones.
@@ -46,7 +46,7 @@ pub struct WaterPreset {
 }
 
 /// The presets, in the order the editor shows them.
-pub const WATER_PRESETS: [WaterPreset; 6] = [
+pub const WATER_PRESETS: [WaterPreset; 7] = [
     WaterPreset {
         name: "Calm Lake",
         about: "Still, clear water: low ripples, glassy slicks between the wind's cat's paws",
@@ -156,6 +156,30 @@ pub const WATER_PRESETS: [WaterPreset; 6] = [
         depth_tint: 0.5,
         disturbance: 0.0,
     },
+    // A pond or a small lake: dark green-brown over a soft bottom, its
+    // colour mostly the sky's, the bank showing through only near the
+    // edge. What a new terrain's painted lakes and rivers get while their
+    // look is the default (`editor` app/terrain/water_looks.rs): beside it
+    // the default's steel blue read as the least natural thing on a new
+    // lake (2026-12-30 review).
+    WaterPreset {
+        name: "Pond",
+        about: "Dark, still green-brown water over a soft bottom: the sky in it, the bank seen only at the edge",
+        color: [0.03, 0.07, 0.04],
+        clarity: 3.0,
+        wave_height: 0.03,
+        wave_length: 3.0,
+        wave_speed: 0.6,
+        wave_variation: 0.9,
+        current: 0.0,
+        swell_height: 0.0,
+        swell_length: 160.0,
+        swell_turn: 0.0,
+        turbidity: 0.15,
+        turbidity_color: [0.32, 0.3, 0.2],
+        depth_tint: 0.7,
+        disturbance: 0.5,
+    },
 ];
 
 /// The preset called `name`, ignoring case and spaces ("openocean" is
@@ -174,6 +198,36 @@ pub fn water_preset(name: &str) -> Option<&'static WaterPreset> {
 }
 
 impl WaterPreset {
+    /// Whether `water`'s colour, clarity, silt and depth tint are this
+    /// preset's (its waves aside): what it was given by a tool or a click.
+    pub fn look_matches(&self, water: &crate::Instance) -> bool {
+        let [r, g, b] = self.color;
+        let number = |name: &str, value: f64| {
+            water
+                .property(name)
+                .and_then(Value::as_number)
+                .is_some_and(|have| (have - value).abs() < 1e-6)
+        };
+        water.property("WaterColor") == Some(&Value::Color3(Color3::new(r, g, b)))
+            && number("WaterClarity", self.clarity)
+            && number("WaterTurbidity", self.turbidity)
+            && number("DepthTint", self.depth_tint)
+    }
+
+    /// The look properties a terrain's tools set from it: colour, silt and
+    /// its colour, clarity and depth tint, not the waves.
+    pub fn look(&self) -> [(&'static str, Value); 5] {
+        let [r, g, b] = self.color;
+        let [tr, tg, tb] = self.turbidity_color;
+        [
+            ("WaterColor", Value::Color3(Color3::new(r, g, b))),
+            ("TurbidityColor", Value::Color3(Color3::new(tr, tg, tb))),
+            ("WaterClarity", Value::Number(self.clarity)),
+            ("WaterTurbidity", Value::Number(self.turbidity)),
+            ("DepthTint", Value::Number(self.depth_tint)),
+        ]
+    }
+
     /// Sets `water`'s (a Terrain's or a WaterVolume's) look to this preset.
     /// Its WaveDirection stays, and its `WaterCurrent` flows along it at
     /// the preset's speed (none for still water).

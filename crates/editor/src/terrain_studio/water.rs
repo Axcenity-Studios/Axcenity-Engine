@@ -9,6 +9,7 @@
 //! each folded under a plain title.
 
 use super::*;
+use axcenity_core::water::presets::water_preset;
 use axcenity_locale::{tr, tr_args};
 
 /// What a terrain's water covers, looked at again every half second (a big
@@ -538,5 +539,57 @@ impl TerrainStudio {
                 set(name, Value::Bool(on));
             }
         }
+    }
+}
+
+impl TerrainStudio {
+    /// Under the Coast tool's options, when the terrain's water has the
+    /// Pond look its lakes or rivers gave it, a line saying so and a
+    /// button for the sea's look; under the Lake brush's and the River
+    /// tool's, the same the other way round. A terrain's flood, lakes and
+    /// rivers share one look, set by whichever came first, so a coast
+    /// after a lake was a green-brown sea with no word why (2026-12-30
+    /// review).
+    pub(super) fn water_look_hint(
+        &self,
+        ui: &mut egui::Ui,
+        world: &World,
+        terrain: InstanceId,
+        tool: TerrainTool,
+        actions: &mut Vec<TerrainAction>,
+    ) {
+        let (has, offer, text, button) = match tool {
+            TerrainTool::Coast => (
+                "Pond",
+                "Coastal Sea",
+                tr(
+                    "The sea has the Pond look your lake or river gave the water: a terrain's lakes and sea share one look.",
+                ),
+                tr("Use the sea look"),
+            ),
+            TerrainTool::Water | TerrainTool::River => (
+                "Coastal Sea",
+                "Pond",
+                tr(
+                    "This water has the Coastal Sea look your coast gave it: a terrain's lakes and sea share one look.",
+                ),
+                tr("Use the pond look"),
+            ),
+            _ => return,
+        };
+        let Some(instance) = world.get(terrain) else {
+            return;
+        };
+        let matches = water_preset(has).is_some_and(|preset| preset.look_matches(instance));
+        if !matches {
+            return;
+        }
+        ui.add_space(theme::space::S);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(text);
+            if ui.button(button).clicked() {
+                actions.push(TerrainAction::WaterLook(terrain, offer));
+            }
+        });
     }
 }

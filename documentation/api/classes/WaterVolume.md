@@ -664,5 +664,5 @@ Gives this water one of the editor's water presets (see GetWaterPresetNames): it
 WaterVolume:GetWaterPresetNames(): { string }
 ```
 
-The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean and Stormy Ocean.
+The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean, Stormy Ocean and Pond.
 
