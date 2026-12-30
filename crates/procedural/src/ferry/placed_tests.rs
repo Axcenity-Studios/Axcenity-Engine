@@ -205,3 +205,37 @@ fn a_ferry_put_near_a_slip_lies_in_its_berth_end_on_to_the_ramp() {
         "{away:?}"
     );
 }
+
+/// Insert ▸ Ferry puts a new ferry in a slip's berth: the nearest slip
+/// no ferry lies at yet, so a second ferry goes to the other slip.
+#[test]
+fn a_free_berth_is_the_nearest_slip_no_ferry_lies_at() {
+    let mut world = World::new();
+    sea(&mut world, 4.0);
+    let near = place(
+        &mut world,
+        ClassName::FerrySlip,
+        Vector3::new(0.0, 10.0, 0.0),
+        0.0,
+    );
+    let far = place(
+        &mut world,
+        ClassName::FerrySlip,
+        Vector3::new(0.0, 10.0, -500.0),
+        180.0,
+    );
+    let (slip, at, turn) = super::free_berth(&world, glam::DVec3::new(0.0, 0.0, 50.0)).unwrap();
+    assert_eq!(slip, near);
+    assert!((turn.y - 0.0).abs() < 0.01, "{turn:?}");
+    // A ferry put there lies in it, so that slip is taken.
+    place(
+        &mut world,
+        ClassName::Ferry,
+        Vector3::new(at.x as f32, at.y as f32, at.z as f32),
+        turn.y,
+    );
+    let (slip, ..) = super::free_berth(&world, glam::DVec3::new(0.0, 0.0, 50.0)).unwrap();
+    assert_eq!(slip, far, "the other slip");
+    let ferry = world.all_of(ClassName::Ferry).next().unwrap();
+    assert_eq!(super::docked_at(&world, ferry), Some(near));
+}

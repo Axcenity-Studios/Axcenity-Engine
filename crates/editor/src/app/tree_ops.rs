@@ -303,6 +303,12 @@ impl EditorApp {
             self.insert_building(near.or(self.selected));
             return;
         }
+        // A ferry goes into a free slip's berth or onto the water the
+        // camera looks at, never around the camera.
+        if what == Insertable::Ferry {
+            self.insert_ferry();
+            return;
+        }
         if matches!(
             what,
             Insertable::RoadSign

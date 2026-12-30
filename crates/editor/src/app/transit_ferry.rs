@@ -36,6 +36,11 @@ pub(in crate::app) struct FerryRoute {
     checked: Option<(u64, InstanceId, Option<RouteCheck>)>,
     /// What the Scene view draws for it.
     pub view: Option<LineView>,
+    /// The Ferries page put the panel on the route (nothing selected):
+    /// leaving the page puts it back.
+    pub by_page: bool,
+    /// The step the Console last said, so it speaks once a step.
+    pub said: Option<(usize, bool, usize, bool, bool)>,
 }
 
 /// The Ferry or FerrySlip `id` is, or is inside (a part one made).
@@ -146,7 +151,9 @@ impl EditorApp {
     /// a slip selected becomes its Destination; a line selected takes
     /// the panel back to lines. Then what the Scene view draws for it.
     pub(in crate::app) fn follow_ferry_route(&mut self) {
+        self.follow_ferry_page();
         self.follow_ferry_selection();
+        self.say_ferry_step();
         self.transit.ferry.view = if self.transit.ferry.on && !self.playing() {
             self.ferry_view()
         } else {
@@ -189,6 +196,11 @@ impl EditorApp {
             );
             self.select_from_viewport(Some(ferry));
         }
+    }
+
+    /// Whether the current ferry has a route it can sail.
+    pub(in crate::app) fn ferry_route_clear(&mut self) -> bool {
+        self.ferry_check().is_some_and(|c| c.problem.is_none())
     }
 
     /// The route of the current ferry to its Destination, kept while the
@@ -297,6 +309,19 @@ impl EditorApp {
         let check = self.ferry_check();
         let mut insert = None;
         let mut play = false;
+        let water = !axcenity_core::water::WaterBodies::of(&self.world).is_empty();
+        let mut add_water = false;
+        let mut dock = false;
+        // A slip no ferry lies at, nearest the ferry, for Dock it at.
+        let free = ferry
+            .filter(|_| docked.is_none())
+            .and_then(|f| self.world.get(f)?.property("Position")?.as_vector3())
+            .and_then(|p| {
+                let near = axcenity_render::glam::DVec3::new(p.x.into(), p.y.into(), p.z.into());
+                let (slip, at, turn) = placed::free_berth(&self.world, near)?;
+                let name = self.world.get(slip)?.name().to_owned();
+                Some((slip, name, at, turn))
+            });
 
         // 1. A ferry at a slip.
         let state = if docked.is_some() {
@@ -324,7 +349,20 @@ impl EditorApp {
                 return;
             }
             ui.add_enabled_ui(!playing, |ui| {
-                if slip_count == 0 {
+                if !water {
+                    ui.label(tr(
+                        "A ferry needs water to sail on, and there's none here yet. Add a lake or the sea, then put a slip on its shore.",
+                    ));
+                    if ui
+                        .button(tr("Add water"))
+                        .tip(tr(
+                            "Opens the Terrain Studio's Water brush to paint a pond, lake or sea on the land (with no terrain, inserts a block of water).",
+                        ))
+                        .clicked()
+                    {
+                        add_water = true;
+                    }
+                } else if slip_count == 0 {
                     ui.label(tr(
                         "Put a slip on a quay, its ramp reaching out over the water.",
                     ));
@@ -333,7 +371,7 @@ impl EditorApp {
                     }
                 } else if ferry.is_none() {
                     ui.label(tr(
-                        "Insert a ferry near a slip and it docks there. Or click a ferry in the Scene view.",
+                        "Insert a ferry: it goes straight into the slip's berth. Or click a ferry in the Scene view.",
                     ));
                     if ui.button(tr("Insert a ferry")).clicked() {
                         insert = Some(Insertable::Ferry);
@@ -342,6 +380,13 @@ impl EditorApp {
                     ui.label(tr(
                         "Move the ferry within 30 m of a slip, out over the water in front of its ramp, and it docks there.",
                     ));
+                    if let Some(slip) = &free
+                        && ui
+                            .button(tr_args("Dock it at {slip}", &[("slip", &slip.1)]))
+                            .clicked()
+                    {
+                        dock = true;
+                    }
                 }
             });
         });
@@ -455,6 +500,27 @@ impl EditorApp {
         if let Some(what) = insert {
             let near = self.selected;
             self.act(Action::Insert { what, near });
+        }
+        if add_water {
+            self.open_water_tool();
+        }
+        if let (true, Some(f), Some((_, _, at, turn))) = (dock, ferry, &free) {
+            let vector = |x: f64, y: f64, z: f64| {
+                Value::Vector3(axcenity_core::Vector3::new(x as f32, y as f32, z as f32))
+            };
+            self.change(
+                f,
+                Field::Property("Position"),
+                tr("Dock a ferry").to_owned(),
+                vec![
+                    Edit::Property("Position", vector(at.x, at.y, at.z)),
+                    Edit::Property(
+                        "Orientation",
+                        vector(turn.x.into(), turn.y.into(), turn.z.into()),
+                    ),
+                ],
+            );
+            self.history.seal();
         }
         if play {
             self.play();

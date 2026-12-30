@@ -66,7 +66,7 @@ pub const DOCK_REACH: f64 = 30.0 / 0.35;
 /// Where a ferry lies docked at the FerrySlip `slip`: its middle (level
 /// with the slip's hinge; the water decides its height) and its turn,
 /// the same as the slip's, so its -X end is under the apron.
-fn berth(world: &World, slip: InstanceId) -> Option<(DVec3, Vec3)> {
+pub fn berth(world: &World, slip: InstanceId) -> Option<(DVec3, Vec3)> {
     let (hinge, orientation) = placement(world, slip)?;
     let out =
         super::slip::RAMP_LENGTH + super::slip::APRON - APRON_ON_DECK + super::FERRY_LENGTH / 2.0;
@@ -89,6 +89,28 @@ fn nearest_berth(world: &World, position: DVec3) -> Option<(InstanceId, DVec3, V
         .filter(|(away, ..)| *away <= DOCK_REACH)
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, slip, at, turn)| (slip, at, turn))
+}
+
+/// The berth of the FerrySlip nearest `near` that no Ferry lies at yet:
+/// that slip, where a Ferry put there lies (units) and its Orientation.
+/// What Insert ▸ Ferry puts a new ferry in, so it docks at once.
+pub fn free_berth(world: &World, near: DVec3) -> Option<(InstanceId, DVec3, Vec3)> {
+    let taken: Vec<InstanceId> = world
+        .all_below(world.workspace(), |class| class == ClassName::Ferry)
+        .into_iter()
+        .filter_map(|ferry| docked_at(world, ferry))
+        .collect();
+    let flat = |p: DVec3| p.with_y(0.0);
+    world
+        .all_below(world.workspace(), |class| class == ClassName::FerrySlip)
+        .into_iter()
+        .filter(|slip| !taken.contains(slip))
+        .filter_map(|slip| berth(world, slip).map(|(at, turn)| (slip, at, turn)))
+        .min_by(|a, b| {
+            flat(a.1)
+                .distance(flat(near))
+                .total_cmp(&flat(b.1).distance(flat(near)))
+        })
 }
 
 /// The FerrySlip the Ferry `ferry` lies at: one whose berth is within
