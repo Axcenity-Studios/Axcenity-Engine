@@ -194,6 +194,12 @@ impl CompiledVisemes {
             viseme("U").expect("standard"),
             viseme("WQ").expect("standard"),
         );
+        let (tdn, kg) = (
+            viseme("TDN").expect("standard"),
+            viseme("KG").expect("standard"),
+        );
+        // How much an S, T, D or N, and a K or G, hold the teeth together now.
+        let (mut teeth_tdn, mut teeth_kg) = (0.0f32, 0.0f32);
         // How much an "oo" and a "w" hold the lips round now.
         let (mut round_u, mut round_wq) = (0.0f32, 0.0f32);
         let mut sums = vec![0.0f32; self.controls.len()];
@@ -239,6 +245,17 @@ impl CompiledVisemes {
             }
             // How shut a closing sound holds the mouth: fully through the
             // middle of its stretch, easing off over 25 ms either side.
+            if said == tdn || said == kg {
+                let length = end - start;
+                let (core_from, core_to) = (start + length * 0.2, end - length * 0.2);
+                let outside = (core_from - time).max(time - core_to).max(0.0);
+                let held = (-(outside / 0.03).powi(2)).exp() as f32 * weight;
+                if said == tdn {
+                    teeth_tdn = teeth_tdn.max(held);
+                } else {
+                    teeth_kg = teeth_kg.max(held);
+                }
+            }
             if said == mbp || said == fv || said == u || said == wq {
                 let length = end - start;
                 let (core_from, core_to) = (start + length * 0.15, end - length * 0.15);
@@ -263,6 +280,10 @@ impl CompiledVisemes {
             let name = FACE_CONTROLS[self.controls[slot]].name;
             if groups[slot] == Articulator::Jaw.slot() {
                 *value *= (1.0 - 0.92 * closed) * (1.0 - 0.6 * nearly_closed);
+                // An S, T, D or N brings the teeth nearly together in its
+                // own stretch, a K or G partly, between open vowels too.
+                *value *=
+                    (1.0 - TEETH_TOGETHER.0 * teeth_tdn) * (1.0 - TEETH_TOGETHER.1 * teeth_kg);
                 // An "oo" or a "w" is said through a small round hole, the
                 // jaw nearly shut whatever the vowels around it open.
                 let round = round_u.max(round_wq);
@@ -410,7 +431,10 @@ impl Articulator {
 /// spreading, lips, tongue), in `VISEMES` order: an M, B or P must close
 /// the lips, an "oo" must round them, an L or TH needs only the tongue and
 /// leaves the lips to the vowels around it (after Cohen and Massaro's
-/// dominance model of coarticulation).
+/// dominance model of coarticulation). An S, T, D or N holds the jaw
+/// nearly shut (the teeth all but meet for an S), a K or G a little less:
+/// at a third of their pull on the jaw, the vowels around them held the
+/// mouth open from one word to the next.
 const DOMINANCE: [[f32; 5]; 12] = [
     [0.35, 0.35, 0.35, 0.35, 0.35], // Silence
     [1.0, 0.4, 0.6, 0.5, 0.2],      // AI
@@ -418,13 +442,19 @@ const DOMINANCE: [[f32; 5]; 12] = [
     [0.8, 0.9, 0.5, 0.5, 0.2],      // O
     [0.5, 1.0, 0.9, 0.5, 0.2],      // U
     [0.6, 0.2, 0.3, 1.0, 0.1],      // FV
-    [0.4, 0.15, 0.2, 0.2, 1.0],     // L
+    [0.5, 0.15, 0.2, 0.2, 1.0],     // L
     [0.9, 0.3, 0.3, 1.0, 0.1],      // MBP
     [0.5, 1.0, 0.9, 0.6, 0.2],      // WQ
-    [0.5, 0.15, 0.2, 0.4, 1.0],     // TH
-    [0.3, 0.1, 0.15, 0.15, 0.8],    // TDN
-    [0.3, 0.1, 0.15, 0.15, 0.6],    // KG
+    [0.6, 0.15, 0.2, 0.4, 1.0],     // TH
+    [0.7, 0.1, 0.15, 0.15, 0.8],    // TDN
+    [0.5, 0.1, 0.15, 0.15, 0.6],    // KG
 ];
+
+/// How much of the jaw's opening an S, T, D or N, and a K or G, take
+/// back in the middle of their own stretch (as an M, B or P closes it):
+/// the dominance alone left the jaw at three quarters open for an S
+/// between two open vowels.
+const TEETH_TOGETHER: (f32, f32) = (0.5, 0.3);
 
 /// How long (seconds, at the default 0.06 s smoothing) each articulator
 /// moves toward a sound before it (anticipation) and lingers after it:
@@ -850,6 +880,33 @@ mod tests {
         // Open again for the vowels either side.
         let vowel = natural_at(&lip, 0.15);
         assert!(control(&vowel, "Jaw_Open") + control(&vowel, "Mouth_Open") > 0.6);
+    }
+
+    #[test]
+    fn natural_jaw_nearly_shuts_for_an_s_between_open_vowels() {
+        // "a-s-a" and "a-k-a", the consonant 90 ms long, as a typed line
+        // times them.
+        for consonant in ["TDN", "KG"] {
+            let lip = line(
+                &[
+                    (0.0, "AI"),
+                    (0.25, consonant),
+                    (0.34, "AI"),
+                    (0.6, "Silence"),
+                ],
+                0.7,
+            );
+            let open = |at: f64| {
+                let controls = natural_at(&lip, at);
+                control(&controls, "Jaw_Open") + control(&controls, "Mouth_Open")
+            };
+            let (vowel, middle) = (open(0.12), open(0.295 - 0.04));
+            let most = if consonant == "TDN" { 0.45 } else { 0.6 };
+            assert!(
+                middle < vowel * most,
+                "{consonant}: {middle:.2} between vowels open {vowel:.2}"
+            );
+        }
     }
 
     #[test]

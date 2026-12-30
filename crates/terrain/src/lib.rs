@@ -37,6 +37,7 @@ pub mod mesh;
 pub mod mouth;
 pub mod noise;
 pub mod pools;
+pub mod profile;
 pub mod raycast;
 pub mod river;
 pub mod shore;
