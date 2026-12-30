@@ -69,7 +69,13 @@ pub(super) fn trestle(
     for side in [-1.0, 1.0] {
         let (a, b) = (side * half, side * (half + RIM_THICK));
         let section = rect(a.min(b), a.max(b), deck_foot, rim_top);
-        add(&mut rims, loft(run, &vec![section; run.len()], 0.0));
+        let mut rim = loft(run, &vec![section; run.len()], 0.0);
+        // Its grain along the board, not up it (a loft's texture runs
+        // round its section first).
+        for uv in &mut rim.uvs {
+            uv.swap(0, 1);
+        }
+        add(&mut rims, rim);
     }
     put(out, piece("TrestleRims", rims, Material::Wood, BEAM_WOOD));
     // Bents: one at each end, and evenly between, none more than
