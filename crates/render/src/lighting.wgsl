@@ -1622,7 +1622,12 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
         let cell = clamp((local / (2.0 * half_size) + 0.5) * counts - 0.5, vec3<f32>(0.0), counts - 1.0);
         let low = vec3<u32>(floor(cell));
         let high = min(low + 1u, volume.grid.xyz - 1u);
-        let t = cell - floor(cell);
+        // EXPERIMENT (claude/probe-read-cost, never merged): bit 1 reads
+        // only the nearest probe of the eight.
+        let read_mode = frame.light_probes.w;
+        let nearest_only = (read_mode & 1u) != 0u;
+        let t = select(cell - floor(cell), step(vec3<f32>(0.5), cell - floor(cell)), nearest_only);
+        let nearest = u32(t.x) + 2u * u32(t.y) + 4u * u32(t.z);
         // The surface's facing in the box's own space, and its probes'
         // spacing, for their visibility.
         let local_n = vec3<f32>(dot(volume.to_box[0].xyz, n), dot(volume.to_box[1].xyz, n),
@@ -1642,6 +1647,9 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
         var seen_share = 0.0;
         var whole_share = 0.0;
         for (var corner = 0u; corner < 8u; corner++) {
+            if nearest_only && corner != nearest {
+                continue;
+            }
             let far = vec3<bool>((corner & 1u) != 0u, (corner & 2u) != 0u, (corner & 4u) != 0u);
             let at = select(low, high, far);
             let shares = select(1.0 - t, t, far);
@@ -1680,7 +1688,7 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
             c3 += share * light_probes[probe + 3u].rgb;
             // The sky's share follows the sky drawn now, unless real-time
             // or ray traced GI traced the probe again (its second w is 1).
-            if volume.sky.w > 0.5 && second.w < 0.5 {
+            if volume.sky.w > 0.5 && second.w < 0.5 && (read_mode & 2u) == 0u {
                 let sky = 4u * (volume.sky_first.x + index);
                 let scaled = share * volume.sky.xyz;
                 c0 += scaled * light_probes[sky].rgb;
@@ -1716,6 +1724,10 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
             doubted += weight;
         }
         left -= weight;
+        // EXPERIMENT: bit 4 reads only the first volume that covers it.
+        if (read_mode & 4u) != 0u {
+            break;
+        }
         if left <= 0.001 {
             break;
         }

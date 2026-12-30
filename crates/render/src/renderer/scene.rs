@@ -1224,7 +1224,7 @@ impl ScenePipeline {
             volume_count,
             u32::from(!self.sun_disc),
             self.light_probes.visibility_first(),
-            0,
+            probe_read_mode(),
         ];
         let (scene_width, scene_height) = self.frame_targets.size;
         frame_uniform.ambient_occlusion[2] = 1.0 / scene_width as f32;
@@ -5588,4 +5588,18 @@ fn scene_shader_override() -> Option<String> {
             None
         }
     }
+}
+
+/// EXPERIMENT (claude/probe-read-cost, never merged): which of the light
+/// probes' reads `surrounding_parts_seen` leaves out, to time what they
+/// cost: `AXCENITY_PROBE_READS=<bits>`, 1 the nearest probe of eight only,
+/// 2 no sky share reads, 4 the first volume covering a point only.
+fn probe_read_mode() -> u32 {
+    static MODE: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *MODE.get_or_init(|| {
+        std::env::var("AXCENITY_PROBE_READS")
+            .ok()
+            .and_then(|value| value.trim().parse().ok())
+            .unwrap_or(0)
+    })
 }
