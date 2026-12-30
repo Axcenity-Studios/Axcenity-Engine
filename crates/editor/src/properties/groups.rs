@@ -289,6 +289,7 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
         &[
             "SunMode",
             "ClockTime",
+            "Moonlight",
             "SunDeclination",
             "Date",
             "GeographicLatitude",

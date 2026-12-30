@@ -766,6 +766,7 @@
       "LocalExposure": 0,
       "MaxExposure": 2,
       "MinExposure": -2,
+      "Moonlight": "Moonlight.Bright",
       "NorthOffset": 0,
       "PostProcessingEnabled": true,
       "RoomBounce": true,

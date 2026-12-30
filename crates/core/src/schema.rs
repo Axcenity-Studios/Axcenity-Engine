@@ -812,6 +812,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "SunMode",
         items: &["Simple", "Geographic"],
     },
+    // How bright Lighting's night is (`scene::time_of_day`).
+    PropertyEnum {
+        name: "Moonlight",
+        items: &["Bright", "Natural", "Moonless"],
+    },
     // A Camera's lens (engineering toolkit M5, `optics.rs`).
     PropertyEnum {
         name: "CameraLensMode",
