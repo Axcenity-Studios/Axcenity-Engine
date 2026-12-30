@@ -3522,6 +3522,8 @@ mod at_table_tests;
 #[cfg(test)]
 mod place_furniture_tests;
 #[cfg(test)]
+mod set_objects_tests;
+#[cfg(test)]
 mod drop_to_surface_tests;
 #[cfg(test)]
 mod exact_tests;

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Place one object of a model set on its own from the Assets panel"
+details = "A model file that holds several objects, such as a set of vases or baskets, now shows how many on a badge on its tile. Click the badge to show a tile for each object, with the file's name under its own, and drag or double-click one to place that object alone. A click on the file's tile still places the whole set."
+features = ["editor.asset-browser"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
