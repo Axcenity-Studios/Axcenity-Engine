@@ -1,0 +1,112 @@
+{
+  "de": {
+    "Draw {kind}: click where the road starts, then at each bend; double-click or Enter ends it.": "{kind} zeichnen: Klicke, wo die Straße beginnt, dann an jeder Biegung; Doppelklick oder Enter beendet sie.",
+    "Draw {kind}: click where the track starts, then at each bend; double-click or Enter ends it.": "{kind} zeichnen: Klicke, wo das Gleis beginnt, dann an jeder Biegung; Doppelklick oder Enter beendet es.",
+    "Draws on from the end of the track. Stations need 30 m between them and 10 m from the track's ends.": "Zeichnet vom Ende des Gleises weiter. Bahnhöfe brauchen 30 m Abstand zueinander und 10 m zu den Gleisenden.",
+    "Its stations' platforms get longer to match. A station slides along the track only as far as it needs to.": "Die Bahnsteige ihrer Bahnhöfe werden passend länger. Ein Bahnhof rückt nur so weit am Gleis entlang, wie er muss.",
+    "The track is longer now, so this line's trains can be {cars} cars.": "Das Gleis ist jetzt länger, also können die Züge dieser Linie {cars} Wagen haben.",
+    "There isn't room on this land for that much track.": "Auf diesem Land ist nicht genug Platz für so viel Gleis.",
+    "Trains on this line are now 1 car long, so the stations fit": "Die Züge dieser Linie sind jetzt 1 Wagen lang, damit die Bahnhöfe passen",
+    "{n}  The track has no room for station {n}. Draw more track for it.": "{n}  Auf dem Gleis ist kein Platz für Bahnhof {n}. Zeichne mehr Gleis dafür."
+  },
+  "es": {
+    "Draw {kind}: click where the road starts, then at each bend; double-click or Enter ends it.": "Dibujar {kind}: haz clic donde empieza la calle y luego en cada curva; doble clic o Intro la termina.",
+    "Draw {kind}: click where the track starts, then at each bend; double-click or Enter ends it.": "Dibujar {kind}: haz clic donde empieza la vía y luego en cada curva; doble clic o Intro la termina.",
+    "Draws on from the end of the track. Stations need 30 m between them and 10 m from the track's ends.": "Sigue dibujando desde el final de la vía. Las estaciones necesitan 30 m entre ellas y 10 m hasta los extremos de la vía.",
+    "Its stations' platforms get longer to match. A station slides along the track only as far as it needs to.": "Los andenes de sus estaciones se alargan a juego. Una estación se desliza por la vía solo lo que necesita.",
+    "The track is longer now, so this line's trains can be {cars} cars.": "La vía es más larga ahora, así que los trenes de esta línea pueden tener {cars} coches.",
+    "There isn't room on this land for that much track.": "En este terreno no cabe tanta vía.",
+    "Trains on this line are now 1 car long, so the stations fit": "Los trenes de esta línea ahora tienen 1 coche, para que quepan las estaciones",
+    "{n}  The track has no room for station {n}. Draw more track for it.": "{n}  La vía no tiene sitio para la estación {n}. Dibuja más vía para ella."
+  },
+  "fr": {
+    "Draw {kind}: click where the road starts, then at each bend; double-click or Enter ends it.": "Tracer {kind} : clique là où la route commence, puis à chaque virage ; double-clic ou Entrée la termine.",
+    "Draw {kind}: click where the track starts, then at each bend; double-click or Enter ends it.": "Tracer {kind} : clique là où la voie commence, puis à chaque virage ; double-clic ou Entrée la termine.",
+    "Draws on from the end of the track. Stations need 30 m between them and 10 m from the track's ends.": "Continue le tracé depuis le bout de la voie. Les gares ont besoin de 30 m entre elles et de 10 m jusqu'aux bouts de la voie.",
+    "Its stations' platforms get longer to match. A station slides along the track only as far as it needs to.": "Les quais de ses gares s'allongent en conséquence. Une gare ne glisse le long de la voie que du nécessaire.",
+    "The track is longer now, so this line's trains can be {cars} cars.": "La voie est plus longue maintenant : les trains de cette ligne peuvent avoir {cars} voitures.",
+    "There isn't room on this land for that much track.": "Ce terrain n'a pas la place pour autant de voie.",
+    "Trains on this line are now 1 car long, so the stations fit": "Les trains de cette ligne ont maintenant 1 voiture, pour que les gares tiennent",
+    "{n}  The track has no room for station {n}. Draw more track for it.": "{n}  La voie n'a pas de place pour la gare {n}. Trace plus de voie pour elle."
+  },
+  "it": {
+    "Draw {kind}: click where the road starts, then at each bend; double-click or Enter ends it.": "Disegna {kind}: fai clic dove inizia la strada, poi a ogni curva; doppio clic o Invio la termina.",
+    "Draw {kind}: click where the track starts, then at each bend; double-click or Enter ends it.": "Disegna {kind}: fai clic dove inizia il binario, poi a ogni curva; doppio clic o Invio lo termina.",
+    "Draws on from the end of the track. Stations need 30 m between them and 10 m from the track's ends.": "Continua a disegnare dalla fine del binario. Le stazioni hanno bisogno di 30 m tra loro e di 10 m dalle estremità del binario.",
+    "Its stations' platforms get longer to match. A station slides along the track only as far as it needs to.": "I marciapiedi delle sue stazioni si allungano di conseguenza. Una stazione scivola lungo il binario solo quanto serve.",
+    "The track is longer now, so this line's trains can be {cars} cars.": "Il binario ora è più lungo, quindi i treni di questa linea possono avere {cars} carrozze.",
+    "There isn't room on this land for that much track.": "Su questo terreno non c'è posto per tanto binario.",
+    "Trains on this line are now 1 car long, so the stations fit": "I treni di questa linea ora hanno 1 carrozza, così le stazioni ci stanno",
+    "{n}  The track has no room for station {n}. Draw more track for it.": "{n}  Sul binario non c'è posto per la stazione {n}. Disegna altro binario per lei."
+  },
+  "ja": {
+    "Draw {kind}: click where the road starts, then at each bend; double-click or Enter ends it.": "{kind}を描く：道路の始まりをクリックし、曲がる所ごとにクリック。ダブルクリックかEnterで終わります。",
+    "Draw {kind}: click where the track starts, then at each bend; double-click or Enter ends it.": "{kind}を描く：線路の始まりをクリックし、曲がる所ごとにクリック。ダブルクリックかEnterで終わります。",
+    "Draws on from the end of the track. Stations need 30 m between them and 10 m from the track's ends.": "線路の端から続けて描きます。駅どうしは30 m、線路の端からは10 m離す必要があります。",
+    "Its stations' platforms get longer to match. A station slides along the track only as far as it needs to.": "駅のホームもそれに合わせて長くなります。駅は必要な分だけ線路に沿って動きます。",
+    "The track is longer now, so this line's trains can be {cars} cars.": "線路が長くなったので、この路線の列車を{cars}両にできます。",
+    "There isn't room on this land for that much track.": "この土地にはそれだけの線路を敷く余地がありません。",
+    "Trains on this line are now 1 car long, so the stations fit": "駅が収まるように、この路線の列車は1両になりました",
+    "{n}  The track has no room for station {n}. Draw more track for it.": "{n}  線路に駅{n}を置く余地がありません。線路を延ばしてください。"
+  },
+  "ko": {
+    "Draw {kind}: click where the road starts, then at each bend; double-click or Enter ends it.": "{kind} 그리기: 도로가 시작하는 곳을 클릭한 뒤 굽는 곳마다 클릭하세요. 더블클릭이나 Enter로 끝냅니다.",
+    "Draw {kind}: click where the track starts, then at each bend; double-click or Enter ends it.": "{kind} 그리기: 선로가 시작하는 곳을 클릭한 뒤 굽는 곳마다 클릭하세요. 더블클릭이나 Enter로 끝냅니다.",
+    "Draws on from the end of the track. Stations need 30 m between them and 10 m from the track's ends.": "선로 끝에서 이어 그립니다. 역 사이는 30 m, 선로 끝에서는 10 m 떨어져야 합니다.",
+    "Its stations' platforms get longer to match. A station slides along the track only as far as it needs to.": "역 승강장도 그에 맞게 길어집니다. 역은 필요한 만큼만 선로를 따라 옮겨집니다.",
+    "The track is longer now, so this line's trains can be {cars} cars.": "선로가 길어졌으니 이 노선의 열차를 {cars}량으로 할 수 있습니다.",
+    "There isn't room on this land for that much track.": "이 땅에는 그만큼의 선로를 깔 자리가 없습니다.",
+    "Trains on this line are now 1 car long, so the stations fit": "역이 들어가도록 이 노선의 열차가 이제 1량입니다",
+    "{n}  The track has no room for station {n}. Draw more track for it.": "{n}  선로에 역 {n}을(를) 둘 자리가 없습니다. 선로를 더 그리세요."
+  },
+  "pl": {
+    "Draw {kind}: click where the road starts, then at each bend; double-click or Enter ends it.": "Rysuj {kind}: kliknij, gdzie zaczyna się droga, potem na każdym zakręcie; dwuklik lub Enter ją kończy.",
+    "Draw {kind}: click where the track starts, then at each bend; double-click or Enter ends it.": "Rysuj {kind}: kliknij, gdzie zaczyna się tor, potem na każdym zakręcie; dwuklik lub Enter go kończy.",
+    "Draws on from the end of the track. Stations need 30 m between them and 10 m from the track's ends.": "Rysuje dalej od końca toru. Stacje potrzebują 30 m odstępu między sobą i 10 m od końców toru.",
+    "Its stations' platforms get longer to match. A station slides along the track only as far as it needs to.": "Perony jej stacji wydłużą się odpowiednio. Stacja przesunie się wzdłuż toru tylko tyle, ile musi.",
+    "The track is longer now, so this line's trains can be {cars} cars.": "Tor jest teraz dłuższy, więc pociągi tej linii mogą mieć {cars} wagonów.",
+    "There isn't room on this land for that much track.": "Na tym terenie nie zmieści się tyle toru.",
+    "Trains on this line are now 1 car long, so the stations fit": "Pociągi tej linii mają teraz 1 wagon, żeby stacje się zmieściły",
+    "{n}  The track has no room for station {n}. Draw more track for it.": "{n}  Na torze nie ma miejsca na stację {n}. Dorysuj dla niej tor."
+  },
+  "pt-BR": {
+    "Draw {kind}: click where the road starts, then at each bend; double-click or Enter ends it.": "Desenhar {kind}: clique onde a rua começa e depois em cada curva; clique duplo ou Enter termina.",
+    "Draw {kind}: click where the track starts, then at each bend; double-click or Enter ends it.": "Desenhar {kind}: clique onde o trilho começa e depois em cada curva; clique duplo ou Enter termina.",
+    "Draws on from the end of the track. Stations need 30 m between them and 10 m from the track's ends.": "Continua desenhando do fim do trilho. As estações precisam de 30 m entre si e de 10 m das pontas do trilho.",
+    "Its stations' platforms get longer to match. A station slides along the track only as far as it needs to.": "As plataformas das estações ficam mais longas para combinar. Uma estação desliza pelo trilho só o quanto precisa.",
+    "The track is longer now, so this line's trains can be {cars} cars.": "O trilho está mais longo agora, então os trens desta linha podem ter {cars} carros.",
+    "There isn't room on this land for that much track.": "Não cabe tanto trilho neste terreno.",
+    "Trains on this line are now 1 car long, so the stations fit": "Os trens desta linha agora têm 1 carro, para que as estações caibam",
+    "{n}  The track has no room for station {n}. Draw more track for it.": "{n}  O trilho não tem espaço para a estação {n}. Desenhe mais trilho para ela."
+  },
+  "ru": {
+    "Draw {kind}: click where the road starts, then at each bend; double-click or Enter ends it.": "Нарисовать {kind}: щёлкните, где дорога начинается, затем на каждом изгибе; двойной щелчок или Enter завершает её.",
+    "Draw {kind}: click where the track starts, then at each bend; double-click or Enter ends it.": "Нарисовать {kind}: щёлкните, где путь начинается, затем на каждом изгибе; двойной щелчок или Enter завершает его.",
+    "Draws on from the end of the track. Stations need 30 m between them and 10 m from the track's ends.": "Продолжает путь от его конца. Станциям нужно 30 м между собой и 10 м до концов пути.",
+    "Its stations' platforms get longer to match. A station slides along the track only as far as it needs to.": "Платформы её станций станут длиннее под них. Станция сдвинется вдоль пути, только насколько нужно.",
+    "The track is longer now, so this line's trains can be {cars} cars.": "Путь стал длиннее, поэтому поезда этой линии могут быть из {cars} вагонов.",
+    "There isn't room on this land for that much track.": "На этой земле нет места для такого пути.",
+    "Trains on this line are now 1 car long, so the stations fit": "Поезда этой линии теперь из 1 вагона, чтобы станции поместились",
+    "{n}  The track has no room for station {n}. Draw more track for it.": "{n}  На пути нет места для станции {n}. Дорисуйте для неё путь."
+  },
+  "tr": {
+    "Draw {kind}: click where the road starts, then at each bend; double-click or Enter ends it.": "{kind} çiz: yolun başladığı yere, sonra her dönemece tıkla; çift tıklama ya da Enter bitirir.",
+    "Draw {kind}: click where the track starts, then at each bend; double-click or Enter ends it.": "{kind} çiz: rayın başladığı yere, sonra her dönemece tıkla; çift tıklama ya da Enter bitirir.",
+    "Draws on from the end of the track. Stations need 30 m between them and 10 m from the track's ends.": "Rayın ucundan çizmeye devam eder. İstasyonlar arasında 30 m, rayın uçlarına 10 m olmalı.",
+    "Its stations' platforms get longer to match. A station slides along the track only as far as it needs to.": "İstasyonlarının peronları da buna göre uzar. Bir istasyon ray boyunca yalnızca gerektiği kadar kayar.",
+    "The track is longer now, so this line's trains can be {cars} cars.": "Ray artık daha uzun, bu hattın trenleri {cars} vagon olabilir.",
+    "There isn't room on this land for that much track.": "Bu arazide o kadar ray için yer yok.",
+    "Trains on this line are now 1 car long, so the stations fit": "İstasyonlar sığsın diye bu hattın trenleri artık 1 vagon",
+    "{n}  The track has no room for station {n}. Draw more track for it.": "{n}  Rayda {n}. istasyon için yer yok. Onun için daha fazla ray çiz."
+  },
+  "zh-Hans": {
+    "Draw {kind}: click where the road starts, then at each bend; double-click or Enter ends it.": "绘制{kind}：点击道路的起点，再在每个转弯处点击；双击或按Enter结束。",
+    "Draw {kind}: click where the track starts, then at each bend; double-click or Enter ends it.": "绘制{kind}：点击轨道的起点，再在每个转弯处点击；双击或按Enter结束。",
+    "Draws on from the end of the track. Stations need 30 m between them and 10 m from the track's ends.": "从轨道末端继续画。车站之间需相隔30 m，离轨道两端需10 m。",
+    "Its stations' platforms get longer to match. A station slides along the track only as far as it needs to.": "车站的站台会相应变长。车站只会沿轨道移动所需的距离。",
+    "The track is longer now, so this line's trains can be {cars} cars.": "轨道变长了，这条线路的列车可以有{cars}节车厢。",
+    "There isn't room on this land for that much track.": "这片土地放不下那么长的轨道。",
+    "Trains on this line are now 1 car long, so the stations fit": "为了放下车站，这条线路的列车现在只有1节车厢",
+    "{n}  The track has no room for station {n}. Draw more track for it.": "{n}  轨道上没有放置车站{n}的空间。请为它画更多轨道。"
+  }
+}

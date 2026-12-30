@@ -553,7 +553,7 @@ impl EditorApp {
                 // Never silently: the click says why, as the ghost does.
                 Some(transit::StationClick::Blocked { why, .. }) => {
                     let words = super::transit_steps::refusal_words(why, self.line_platform());
-                    self.toasts.warning(words);
+                    self.toasts.refused(words);
                     if let Some((before, _)) = fitted {
                         self.world = before;
                     }
@@ -561,7 +561,7 @@ impl EditorApp {
                 }
                 // Open ground: no track near enough to put a station on.
                 None => {
-                    self.toasts.warning(tr("Click on a track to add a station"));
+                    self.toasts.refused(tr("Click on a track to add a station"));
                     return None;
                 }
             }
@@ -632,10 +632,14 @@ impl EditorApp {
             self.history
                 .record_world(&mut self.world, label.to_owned(), before);
             self.history.seal();
-            self.toasts.success(tr_args(
-                "Trains on this line are now {cars} cars, so the stations fit",
-                &[("cars", &cars)],
-            ));
+            self.toasts.success(if cars == 1 {
+                tr("Trains on this line are now 1 car long, so the stations fit").to_owned()
+            } else {
+                tr_args(
+                    "Trains on this line are now {cars} cars, so the stations fit",
+                    &[("cars", &cars)],
+                )
+            });
             self.generate_frame();
         } else if !self.put_all(places, label.to_owned()) {
             return None;

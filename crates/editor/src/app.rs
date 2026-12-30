@@ -3714,6 +3714,8 @@ mod transit_extend_tests;
 #[cfg(test)]
 mod transit_station_card_tests;
 #[cfg(test)]
+mod transit_room_tests;
+#[cfg(test)]
 mod transit_train_card_tests;
 #[cfg(test)]
 mod transit_ferry_tests;

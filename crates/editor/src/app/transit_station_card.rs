@@ -257,12 +257,12 @@ impl EditorApp {
             }
             Some(StationMove::Blocked { why, .. }) => {
                 self.toasts
-                    .warning(super::transit_steps::refusal_words(why, long));
+                    .refused(super::transit_steps::refusal_words(why, long));
                 false
             }
             None => {
                 self.toasts
-                    .warning(tr("Click on a track: a station stands beside one."));
+                    .refused(tr("Click on a track: a station stands beside one."));
                 false
             }
         }

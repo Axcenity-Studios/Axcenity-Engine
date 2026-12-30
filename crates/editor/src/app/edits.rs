@@ -2125,6 +2125,14 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
                 set(world, id, Edit::Property(name, value))?;
             }
         }
+        // Set here too for edits made many at once (`change_many`): a
+        // line's FittedCars was dropped, so the panel took the length it
+        // fitted for one picked by hand (2026-12-30).
+        Edit::Attribute(name, value) => {
+            if instance.attribute(&name) != value.as_ref() {
+                world.set_attribute(id, &name, value)?;
+            }
+        }
         // Turned into a property edit, or done, by `apply`.
         Edit::Adjust { .. }
         | Edit::WeatherPreset(_)
@@ -2172,7 +2180,6 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::OpenInTreeStudio
         | Edit::PreviewSound(_)
         | Edit::Keep(..)
-        | Edit::Attribute(..)
         | Edit::AddTag(_)
         | Edit::RemoveTag(_)
         | Edit::Reset(_) => {}

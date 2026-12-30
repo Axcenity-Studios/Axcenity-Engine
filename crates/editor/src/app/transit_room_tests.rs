@@ -1,0 +1,167 @@
+//! What the beginner path stopped on (2026-12-30): a short track takes
+//! one station but the panel said "click the track again"; trains fitted
+//! short stayed short once the track was longer; a refused click's warning
+//! stayed on screen through Play.
+
+use axcenity_procedural::transit;
+use axcenity_render::glam::Vec3;
+
+use super::transit_pill_tests::{adding_on_a_track, cars_of};
+use super::transit_train_card_tests::card_texts_of;
+use super::*;
+use crate::viewport::road::RoadAction;
+
+/// The Transit panel's steps, as text.
+fn steps_texts(app: &mut EditorApp) -> Vec<String> {
+    card_texts_of(app, |app, ui| {
+        let line = app.edited_line();
+        app.transit_steps(ui, line);
+    })
+}
+
+/// The walk's track: 63 m, straight. Its first station fits 1-car trains,
+/// and then there is no room for a second: the card says to draw more
+/// track, with the button, instead of "Click the track again…".
+#[test]
+fn a_short_track_with_one_station_says_to_draw_more_track_for_the_next() {
+    let end = 63.0 / 0.35;
+    let mut app = adding_on_a_track(end, "room-next-station");
+    let line = app.edited_line().unwrap();
+    assert!(!app.no_room_for_next_station(), "room for the first");
+    app.add_transit_stop(Vec3::new(end / 2.0, 0.0, 0.0))
+        .expect("the first station");
+    assert_eq!(cars_of(&app, line), 1, "fitted to the short track");
+    assert!(app.no_room_for_next_station());
+    let texts = steps_texts(&mut app);
+    assert!(
+        texts
+            .iter()
+            .any(|t| t.contains("The track has no room for station 2")),
+        "{texts:?}"
+    );
+    assert!(
+        texts.iter().any(|t| t.contains("Draw more track")),
+        "{texts:?}"
+    );
+    assert!(
+        !texts.iter().any(|t| t.contains("Click the track again")),
+        "{texts:?}"
+    );
+    // A click there anyway is refused, and its note goes on its own.
+    assert!(
+        app.add_transit_stop(Vec3::new(end * 0.8, 0.0, 0.0))
+            .is_none()
+    );
+    let refused = |app: &EditorApp| {
+        app.toasts
+            .texts()
+            .iter()
+            .filter(|t| t.contains("would overlap"))
+            .count()
+    };
+    assert_eq!(refused(&app), 1, "{:?}", app.toasts.texts());
+    let _ = app.add_transit_stop(Vec3::new(end * 0.8, 0.0, 0.0));
+    assert_eq!(refused(&app), 1, "not stacked: {:?}", app.toasts.texts());
+}
+
+/// Once the track under trains the panel fitted short is longer, the
+/// panel offers their length back in one click (never changing them
+/// unasked), its station slid along only as far as it needs: one undo.
+#[test]
+fn a_longer_track_offers_the_fitted_trains_their_length_back_in_one_click() {
+    let end = 63.0 / 0.35;
+    let mut app = adding_on_a_track(end, "longer-trains-back");
+    let line = app.edited_line().unwrap();
+    app.add_transit_stop(Vec3::new(end / 2.0, 0.0, 0.0))
+        .expect("the first station");
+    assert_eq!(cars_of(&app, line), 1);
+    assert_eq!(app.longer_trains_fit(line), None, "no room yet");
+
+    // Draw more track: on from the end, 300 m further.
+    app.transit.adding = false;
+    app.start_drawing_track();
+    let start = app.viewport.road_tool.points.clone();
+    assert_eq!(start.len(), 1, "{start:?}");
+    let further = start[0] + Vec3::new(300.0 / 0.35, 0.0, 0.0);
+    app.road_action(RoadAction::Lay(vec![start[0], further]));
+    app.road_action(RoadAction::Finish(vec![start[0], further]));
+    app.follow_transit_steps();
+    app.history.seal();
+    assert_eq!(cars_of(&app, line), 1, "not changed unasked");
+
+    let station = app.line_stations(line)[0];
+    let on = axcenity_procedural::rail::station::station_on(&app.world, station);
+    let railways: Vec<_> = transit::railways(&app.world)
+        .iter()
+        .map(|(id, piece, _)| (*id, piece.line.len()))
+        .collect();
+    let (cars, at) = app.longer_trains_fit(line).unwrap_or_else(|| {
+        panic!(
+            "longer trains fit now: {on:?} {railways:?} cars {} by hand {} fitted {:?}",
+            cars_of(&app, line),
+            app.cars_by_hand(line),
+            app.world.get(line).unwrap().attribute("FittedCars")
+        )
+    });
+    assert_eq!(cars, 6, "a new metro line's length");
+    let texts = steps_texts(&mut app);
+    assert!(
+        texts
+            .iter()
+            .any(|t| t.contains("this line's trains can be 6 cars")),
+        "{texts:?}"
+    );
+    assert!(texts.iter().any(|t| t == "Use 6-car trains"), "{texts:?}");
+
+    app.use_longer_trains(line, cars, &at);
+    assert_eq!(cars_of(&app, line), 6);
+    let on = axcenity_procedural::rail::station::station_on(&app.world, station).unwrap();
+    let long = axcenity_procedural::rail::station::platform_for(6);
+    assert!((on.to - on.from - long).abs() < 1.0, "{on:?}");
+    assert!(on.from >= 10.0 / 0.35 - 0.01, "clear of the start: {on:?}");
+    assert_eq!(app.longer_trains_fit(line), None, "offered no more");
+    let found = transit::line_route(&app.world, line);
+    assert!(found.stops[0].on.is_some(), "its stop moved with it");
+    app.undo();
+    assert_eq!(cars_of(&app, line), 1, "one undo step");
+}
+
+/// A length picked by hand is never offered back.
+#[test]
+fn a_hand_picked_train_length_is_never_offered_longer() {
+    let end = 400.0 / 0.35;
+    let mut app = adding_on_a_track(end, "longer-by-hand");
+    let line = app.edited_line().unwrap();
+    app.world
+        .set_property(line, "Cars", axcenity_core::Value::Number(2.0))
+        .unwrap();
+    app.add_transit_stop(Vec3::new(end / 4.0, 0.0, 0.0))
+        .expect("the first station");
+    assert_eq!(cars_of(&app, line), 2);
+    assert_eq!(app.longer_trains_fit(line), None);
+}
+
+/// Step 1 says nothing about the land before a track is drawn: the
+/// first station fits the trains to whatever track there is.
+#[test]
+fn no_land_warning_before_a_track_is_drawn() {
+    let project = super::tests::copy_of_example("part", "no-land-warning");
+    let mut app = EditorApp::new(Some(&project));
+    app.insert_transit_line(transit::Mode::Metro);
+    app.transit.in_properties = true;
+    let texts = steps_texts(&mut app);
+    assert!(
+        texts
+            .iter()
+            .any(|t| t.contains("Click on the ground where it starts")),
+        "{texts:?}"
+    );
+    assert!(
+        !texts.iter().any(|t| t.contains("This land is")),
+        "{texts:?}"
+    );
+    assert!(
+        !texts.iter().any(|t| t.contains("Make the land bigger")),
+        "{texts:?}"
+    );
+}

@@ -199,7 +199,7 @@ fn the_transit_bar_ends_each_step_where_the_pointer_is() {
 
 /// A new line with a straight double track from x = 0 to `long` units,
 /// adding stations.
-fn adding_on_a_track(long: f32, name: &str) -> EditorApp {
+pub(super) fn adding_on_a_track(long: f32, name: &str) -> EditorApp {
     let project = super::tests::copy_of_example("roads", name);
     let mut app = EditorApp::new(Some(&project));
     app.insert_transit_line(Mode::Metro);
@@ -271,7 +271,7 @@ fn a_track_too_short_for_the_trains_offers_shorter_ones_in_one_click() {
     assert_eq!(transit::stops_of(&app.world, line).len(), 1);
 }
 
-fn cars_of(app: &EditorApp, line: InstanceId) -> usize {
+pub(super) fn cars_of(app: &EditorApp, line: InstanceId) -> usize {
     transit::LineSettings::of(&app.world, line).unwrap().cars
 }
 
