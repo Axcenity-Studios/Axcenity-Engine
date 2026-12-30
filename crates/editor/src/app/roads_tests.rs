@@ -15,6 +15,12 @@ use crate::properties::Edit;
 /// sloping 0.1 a unit along X from 20 high at the middle, with one layer.
 pub(super) fn sloped_ground() -> (EditorApp, InstanceId) {
     let mut app = EditorApp::new(None);
+    let terrain = add_slope(&mut app);
+    (app, terrain)
+}
+
+/// Adds `sloped_ground`'s Terrain to `app`'s world, as a step of its own.
+pub(super) fn add_slope(app: &mut EditorApp) -> InstanceId {
     let workspace = app.world.workspace();
     let terrain = app.world.create(ClassName::Terrain).unwrap();
     app.world.set_parent(terrain, Some(workspace)).unwrap();
@@ -39,7 +45,7 @@ pub(super) fn sloped_ground() -> (EditorApp, InstanceId) {
     app.world.set_name(layer, "Grass".to_owned()).unwrap();
     app.world.set_parent(layer, Some(terrain)).unwrap();
     app.history.seal();
-    (app, terrain)
+    terrain
 }
 
 pub(super) fn ground_at(app: &EditorApp, terrain: InstanceId, x: f32, z: f32) -> f32 {
