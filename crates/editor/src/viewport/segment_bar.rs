@@ -372,14 +372,15 @@ pub(super) fn show(
     action
 }
 
-/// "Join these two tracks", standing at the gap `at` between the selected
-/// railway's end and another's (`app/roads.rs` `track_join_for`): what a
-/// click on it does.
+/// "Join these two tracks" (or roads, not `railway`), standing at the gap
+/// `at` between the selected road's end and another's (`app/roads.rs`
+/// `track_join_for`): what a click on it does.
 pub(super) fn join_tracks_button(
     ui: &egui::Ui,
     rect: egui::Rect,
     screen: &Screen,
     at: axcenity_render::glam::Vec3,
+    railway: bool,
 ) -> Option<SplineAction> {
     let at = screen.point(at)?;
     if !rect.contains(at) {
@@ -397,12 +398,18 @@ pub(super) fn join_tracks_button(
         .interactable(true)
         .show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
-                if ui
-                    .button(tr("Join these two tracks"))
-                    .tip(tr(
-                        "Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step.",
-                    ))
-                    .clicked()
+                let (text, tip) = if railway {
+                    (
+                        tr("Join these two tracks"),
+                        tr("Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step."),
+                    )
+                } else {
+                    (
+                        tr("Join these two roads"),
+                        tr("Make the two roads one: the gap closes and one road runs through, with this road's settings. One undo step."),
+                    )
+                };
+                if ui.button(text).tip(tip).clicked()
                 {
                     action = Some(SplineAction::JoinTracks);
                 }

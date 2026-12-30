@@ -677,9 +677,10 @@ pub struct ViewportScene<'a> {
     /// The Spline whose points are being edited: the one selected, or the
     /// one a selected SplinePoint is in.
     pub spline_editing: Option<InstanceId>,
-    /// Where the selected railway's end and another's lie close (the
-    /// gap's middle): a "Join these two tracks" button stands there.
-    pub track_join: Option<Vec3>,
+    /// Where the selected road's end and another's lie close (the gap's
+    /// middle), and whether they're railways: a "Join these two tracks"
+    /// (or roads) button stands there.
+    pub track_join: Option<(Vec3, bool)>,
     /// The selected road's painted lines, to pick and change one by one
     /// (`lane_lines.rs`).
     pub lane_lines: Option<lane_lines::LaneView<'a>>,
@@ -1375,6 +1376,10 @@ pub struct Viewport {
     /// The up and down handle on the selected road point, set by the app
     /// each frame (`app/road_ground.rs`).
     pub lift_handle: Option<road::LiftHandle>,
+    /// Where a road end being dragged could join another road (that
+    /// road's ends), set by the app each frame (`app/road_join_drag.rs`):
+    /// rings show there, and the point snaps onto one near the mouse.
+    pub road_join_ends: Vec<Vec3>,
     /// The outline of the junction picked (`app/intersections.rs`), drawn
     /// in the selection's blue.
     pub junction_outline: Vec<Vec3>,
@@ -1595,6 +1600,7 @@ impl Viewport {
             guide_tool: guide_tool::GuideToolInput::default(),
             road_tool: road::RoadToolInput::default(),
             lift_handle: None,
+            road_join_ends: Vec::new(),
             junction_outline: Vec::new(),
             lane_lines: lane_lines::LaneState::default(),
             utility_line: utility_line::UtilityLineInput::default(),
@@ -3096,6 +3102,12 @@ impl Viewport {
             for being in &self.roads_being_made {
                 road::paint_reshaping(&ui.painter_at(rect), &screen, &being.outline);
             }
+            road::paint_join_ends(
+                &ui.painter_at(rect),
+                &screen,
+                &self.road_join_ends,
+                self.spline_drag.and_then(|drag| drag.at),
+            );
             if let Some(handle) = &self.lift_handle {
                 road::paint_lift_handle(&ui.painter_at(rect), &screen, handle);
             }
@@ -3399,7 +3411,9 @@ impl Viewport {
         // Two tracks close end to end: join them, right at the gap.
         let join_button = track_join
             .filter(|_| editing)
-            .and_then(|at| segment_bar::join_tracks_button(ui, rect, &screen, at));
+            .and_then(|(at, railway)| {
+                segment_bar::join_tracks_button(ui, rect, &screen, at, railway)
+            });
         if let Some(area) = self.box_being_dragged(ui) {
             if let Some(preview) = &self.box_preview {
                 box_select::paint_preview(ui, rect, &screen, &occluders, eye, preview, selection);

@@ -1337,6 +1337,37 @@ pub struct LiftHandle {
     pub label: String,
 }
 
+/// How near on screen (points) the mouse must come to another road's end
+/// for a dragged road end to snap onto it ([`join_end_near`]).
+const JOIN_SNAP: f32 = 18.0;
+
+/// The end of `ends` (another road's, that a dragged road end can join)
+/// within [`JOIN_SNAP`] of `pointer` on screen, the nearest.
+pub fn join_end_near(screen: &Screen, ends: &[Vec3], pointer: egui::Pos2) -> Option<Vec3> {
+    ends.iter()
+        .filter_map(|&end| Some((screen.point(end)?.distance(pointer), end)))
+        .filter(|&(away, _)| away <= JOIN_SNAP)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, end)| end)
+}
+
+/// A ring round each road end a dragged road end can join (`ends`), the
+/// one it's on (`at`) filled: where to let go to make two roads one.
+pub fn paint_join_ends(painter: &egui::Painter, screen: &Screen, ends: &[Vec3], at: Option<Vec3>) {
+    for &end in ends {
+        let Some(spot) = screen.point(end) else {
+            continue;
+        };
+        let on = at.is_some_and(|at| {
+            axcenity_render::glam::Vec2::new(at.x - end.x, at.z - end.z).length() < 0.05
+        });
+        if on {
+            painter.circle_filled(spot, JOIN_SNAP * 0.6, LINE_COLOR.gamma_multiply(0.5));
+        }
+        painter.circle_stroke(spot, JOIN_SNAP * 0.6, Stroke::new(2.0, LINE_COLOR));
+    }
+}
+
 /// Screen points from a road point up to its height handle's knob.
 const LIFT_REACH: f32 = 56.0;
 /// How near on screen (points) the mouse must be to the knob to take it.

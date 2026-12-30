@@ -143,6 +143,7 @@ mod project_upgrade;
 mod point_keys;
 mod road_changes;
 mod road_ground;
+mod road_join_drag;
 mod road_ghost;
 mod road_laying;
 mod road_reshape;
@@ -285,7 +286,7 @@ pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use debris::debris_model_in_memory;
 pub(crate) use road_panel::{KIND_TILES_SHOWN, kind_tile};
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
-pub(crate) use roads::{railway_of, track_join_for};
+pub(crate) use roads::{road_of, track_join_for};
 pub(crate) use version_history::local_when;
 mod scene_pill;
 mod viewport_bar;
@@ -3658,6 +3659,8 @@ mod intersections_tests;
 mod road_change_ground_tests;
 #[cfg(test)]
 mod undo_pieces_tests;
+#[cfg(test)]
+mod road_join_drag_tests;
 #[cfg(test)]
 mod road_ground_tests;
 #[cfg(test)]

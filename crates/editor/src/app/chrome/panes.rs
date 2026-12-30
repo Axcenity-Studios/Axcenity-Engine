@@ -1513,6 +1513,7 @@ impl EditorApp {
         self.update_scatter_ghost();
         // The road the Draw Road tool would lay, or one being reshaped.
         self.viewport.lift_handle = self.road_lift_handle();
+        self.viewport.road_join_ends = self.road_join_ends();
         if let Some(wait) = self.update_road_ghost() {
             ctx.request_repaint_after(wait);
         }
@@ -1615,8 +1616,11 @@ impl EditorApp {
             _ => None,
         };
         let spline_editing = self.spline_editing();
-        // Two tracks close end to end: "Join these two tracks" at the gap.
-        let track_join = self.track_join_offer().map(|join| join.middle());
+        // Two tracks (or roads) close end to end: "Join these two tracks"
+        // at the gap.
+        let track_join = self
+            .track_join_offer()
+            .map(|join| (join.middle(), join.railway(&self.world)));
         self.viewport.spline_segments = self.live_segments(spline_editing);
         // A ceiling light or wall fixture goes in the storey a house is
         // opened to (`app/inside_cutaway.rs`), else the plan selected.
