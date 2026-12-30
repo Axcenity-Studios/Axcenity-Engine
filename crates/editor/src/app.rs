@@ -64,9 +64,6 @@ mod dialogues;
 mod documents;
 mod door_details;
 mod door_styles;
-mod garage_doors;
-mod glass_finishes;
-mod opening_grilles;
 mod drop_to_surface;
 mod edit_characters;
 mod edits;
@@ -84,6 +81,8 @@ mod fold;
 mod game_menu_kit;
 mod game_tests;
 mod game_window;
+mod garage_doors;
+mod glass_finishes;
 mod graphics_benchmark;
 mod guides;
 mod headset_play;
@@ -114,6 +113,7 @@ mod openers;
 mod opening_canopies;
 #[cfg(test)]
 mod opening_canopies_tests;
+mod opening_grilles;
 mod opening_surrounds;
 #[cfg(test)]
 mod opening_surrounds_tests;
@@ -129,27 +129,29 @@ mod phases;
 mod photo_match;
 mod plan_pick;
 mod plan_tool_icons;
+mod plan_vents;
 mod plant_selection;
 mod plugins;
+mod point_keys;
 mod prefabs;
 mod probe_bake;
 mod probe_fill;
 mod probes;
 mod project_materials;
 mod project_upgrade;
-mod point_keys;
-mod road_ground;
+mod pull;
+mod quantities;
+mod quick_house_menu;
+mod quick_houses;
+mod review_kit;
 mod road_ghost;
+mod road_ground;
 mod road_laying;
 mod road_reshape;
 mod road_segments;
-mod pull;
-mod quantities;
-mod review_kit;
 mod roadside_materials;
 mod roof_coverings;
 mod roof_trim_rows;
-mod plan_vents;
 mod save_template;
 mod scatter_pane;
 mod search;
@@ -159,8 +161,6 @@ mod session;
 pub(crate) mod settings;
 mod shaping;
 mod status_bar;
-mod quick_house_menu;
-mod quick_houses;
 mod studios;
 mod style_pictures;
 mod update_scripts;
@@ -178,6 +178,7 @@ mod collab_repo;
 mod collab_repo_ui;
 mod collab_setup;
 pub(crate) mod debris;
+pub(crate) mod edge_weeds;
 mod export_model;
 #[cfg(test)]
 mod export_model_tests;
@@ -188,7 +189,6 @@ mod floor_plan_underlay_tests;
 mod floor_plans;
 mod group_mesh;
 mod inventory;
-pub(crate) mod edge_weeds;
 pub(crate) mod ivy;
 mod physics_drop;
 mod plan_drawing;
@@ -196,42 +196,41 @@ mod plan_drawn_roofs;
 mod stair_pictures;
 mod stair_styles;
 // Stair handles and railings at creation.
+mod bay_windows;
+mod building_lamps;
+mod ceiling_lights;
+mod intersections;
 mod new_railings;
-mod stair_handles;
-mod plan_elevations;
-mod plan_ghost;
+mod place_browser;
 mod place_building;
 mod place_debris;
 mod place_lights;
-mod place_vehicles;
 mod place_parts;
 mod place_plants;
-mod place_browser;
-mod plan_gutters;
+mod place_vehicles;
+mod plan_elevations;
+mod plan_ghost;
 mod plan_gutter_pieces;
+mod plan_gutters;
 mod plan_materials;
-mod quick_tiles;
 mod plan_presets;
 mod plan_print;
 mod plan_sheet;
 mod porch_options;
-mod wall_fixtures;
-mod building_lamps;
-mod ceiling_lights;
-mod bay_windows;
-mod intersections;
+mod quick_tiles;
+pub(crate) mod ribbon_pictures;
 mod road_kinds;
 mod road_panel;
 mod road_pick;
 mod road_pictures;
 mod road_preview;
-pub(crate) mod ribbon_pictures;
 mod roads;
 mod sketches;
 mod sky;
 mod solid;
 mod spline_content;
 mod splines;
+mod stair_handles;
 mod street_kit;
 mod surface_brush;
 mod tags;
@@ -249,17 +248,18 @@ mod texture_set;
 mod to_terrain;
 mod tool_panel;
 mod toolbox;
-mod tree_ops;
-mod trees;
-mod utility_line;
 mod transit_ferry;
 mod transit_land;
 mod transit_lines;
 mod transit_pill;
 mod transit_steps;
 mod transit_voices;
+mod tree_ops;
+mod trees;
+mod utility_line;
 mod vehicles;
 mod wall_finishes;
+mod wall_fixtures;
 pub(crate) use organize::{PUT_BACK_FLAG, put_back_from_command_line};
 pub(crate) use trees::{GROW_FLAG as GROW_TREES_FLAG, grow_trees_from_command_line};
 mod ui_graphs;
@@ -272,8 +272,8 @@ mod updates;
 mod version_history;
 mod voice_settings;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
-pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use debris::debris_model_in_memory;
+pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use road_panel::{KIND_TILES_SHOWN, kind_tile};
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
@@ -3204,6 +3204,12 @@ impl EditorApp {
             self.aim_light(aim);
             ctx.request_repaint();
         }
+        if output.clicked_grass {
+            self.output.info(axcenity_locale::tr(
+                "Grass grows here as a layer, so it isn't picked blade by blade. Right-click \
+                 it to thin it or take it away here.",
+            ));
+        }
         if let Some(pick) = output.grass.take() {
             self.grass_picked(pick);
             ctx.request_repaint();
@@ -3489,11 +3495,9 @@ mod door_details_tests;
 #[cfg(test)]
 mod door_styles_tests;
 #[cfg(test)]
-mod garage_doors_tests;
-#[cfg(test)]
-mod opening_grilles_tests;
-#[cfg(test)]
 mod drop_to_surface_tests;
+#[cfg(test)]
+mod editor_overview;
 #[cfg(test)]
 mod exact_tests;
 #[cfg(test)]
@@ -3505,13 +3509,13 @@ mod feedback_tests;
 #[cfg(test)]
 mod find_tests;
 #[cfg(test)]
+mod first_jobs_walk;
+#[cfg(test)]
 mod fit_to_face_tests;
 #[cfg(test)]
 mod floor_plan_panel_tests;
 #[cfg(test)]
 mod floor_plan_tests;
-#[cfg(test)]
-mod plan_pick_tests;
 #[cfg(test)]
 mod fracture_tests;
 #[cfg(test)]
@@ -3519,11 +3523,13 @@ mod game_tests_tests;
 #[cfg(test)]
 mod game_ui_tests;
 #[cfg(test)]
-mod grass_edge_tests;
+mod garage_doors_tests;
 #[cfg(test)]
 mod graph_zoom_tests;
 #[cfg(test)]
 mod graphics_benchmark_tests;
+#[cfg(test)]
+mod grass_edge_tests;
 #[cfg(test)]
 mod guide_snapshots;
 #[cfg(test)]
@@ -3532,6 +3538,8 @@ mod guide_steps;
 mod guides_tests;
 #[cfg(test)]
 mod health_tests;
+#[cfg(test)]
+mod hover_steady_tests;
 #[cfg(test)]
 mod ik_tests;
 #[cfg(test)]
@@ -3543,7 +3551,11 @@ mod insert_place_tests;
 #[cfg(test)]
 mod inspector_tests;
 #[cfg(test)]
+mod intersections_tests;
+#[cfg(test)]
 mod joint_tests;
+#[cfg(test)]
+mod lane_lines_tests;
 #[cfg(test)]
 mod layers_tests;
 #[cfg(test)]
@@ -3565,15 +3577,13 @@ mod open_tests;
 #[cfg(test)]
 mod opener_tests;
 #[cfg(test)]
+mod opening_grilles_tests;
+#[cfg(test)]
 mod option_picture_tests;
 #[cfg(test)]
 mod organize_tests;
 #[cfg(test)]
 mod palette_tests;
-#[cfg(test)]
-mod editor_overview;
-#[cfg(test)]
-mod first_jobs_walk;
 #[cfg(test)]
 mod panel_gallery;
 #[cfg(test)]
@@ -3587,9 +3597,7 @@ mod plan_drawn_roof_tests;
 #[cfg(test)]
 mod plan_materials_tests;
 #[cfg(test)]
-mod roof_trim_rows_tests;
-#[cfg(test)]
-mod plan_vents_tests;
+mod plan_pick_tests;
 #[cfg(test)]
 mod plan_presets_tests;
 #[cfg(test)]
@@ -3599,6 +3607,8 @@ mod plan_sketch_tests;
 #[cfg(test)]
 mod plan_tool_icon_tests;
 #[cfg(test)]
+mod plan_vents_tests;
+#[cfg(test)]
 mod plant_selection_tests;
 #[cfg(test)]
 mod play_tests;
@@ -3606,6 +3616,8 @@ mod play_tests;
 mod plugin_api3_tests;
 #[cfg(test)]
 mod plugin_tests;
+#[cfg(test)]
+mod point_keys_tests;
 #[cfg(test)]
 mod porch_options_tests;
 #[cfg(test)]
@@ -3615,37 +3627,35 @@ mod prefab_tests;
 #[cfg(test)]
 mod pull_tests;
 #[cfg(test)]
+mod quick_house_tests;
+#[cfg(test)]
 mod ribbon_editor_tests;
 #[cfg(test)]
 mod ribbon_picture_tests;
 #[cfg(test)]
-mod intersections_tests;
+mod road_ghost_tests;
 #[cfg(test)]
 mod road_ground_tests;
-#[cfg(test)]
-mod road_laying_tests;
-#[cfg(test)]
-mod road_segments_tests;
-#[cfg(test)]
-mod point_keys_tests;
-#[cfg(test)]
-mod road_structures_project_tests;
-#[cfg(test)]
-mod road_ghost_tests;
 #[cfg(test)]
 mod road_join_tests;
 #[cfg(test)]
 mod road_kinds_ground_tests;
 #[cfg(test)]
-mod road_lift_tests;
+mod road_laying_tests;
 #[cfg(test)]
-mod road_pick_tests;
+mod road_lift_tests;
 #[cfg(test)]
 mod road_panel_tests;
 #[cfg(test)]
+mod road_pick_tests;
+#[cfg(test)]
+mod road_segments_tests;
+#[cfg(test)]
+mod road_structures_project_tests;
+#[cfg(test)]
 mod roads_tests;
 #[cfg(test)]
-mod lane_lines_tests;
+mod roof_trim_rows_tests;
 #[cfg(test)]
 mod round_trip_tests;
 #[cfg(test)]
@@ -3655,8 +3665,6 @@ mod search_tests;
 #[cfg(test)]
 mod sketch_make_tests;
 #[cfg(test)]
-mod tool_panel_tests;
-#[cfg(test)]
 mod sketch_tests;
 #[cfg(test)]
 mod spline_content_tests;
@@ -3664,20 +3672,6 @@ mod spline_content_tests;
 mod spline_tests;
 #[cfg(test)]
 mod street_kit_tests;
-#[cfg(test)]
-mod utility_line_tests;
-#[cfg(test)]
-mod transit_lines_tests;
-#[cfg(test)]
-mod transit_pill_tests;
-#[cfg(test)]
-mod transit_land_tests;
-#[cfg(test)]
-mod transit_extend_tests;
-#[cfg(test)]
-mod transit_ferry_tests;
-#[cfg(test)]
-mod quick_house_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]
@@ -3689,16 +3683,34 @@ mod terrain_object_tests;
 #[cfg(test)]
 mod terrain_path_tests;
 #[cfg(test)]
-mod hover_steady_tests;
+mod tool_panel_tests;
 #[cfg(test)]
 mod tool_window_tests;
 #[cfg(test)]
 mod tour_snapshots;
 #[cfg(test)]
+mod transit_extend_tests;
+#[cfg(test)]
+mod transit_ferry_tests;
+#[cfg(test)]
+mod transit_land_tests;
+#[cfg(test)]
+mod transit_lines_tests;
+#[cfg(test)]
+mod transit_pill_tests;
+#[cfg(test)]
+mod utility_line_tests;
+#[cfg(test)]
 mod welcome_tests;
 
 #[cfg(test)]
+mod bay_windows_tests;
+#[cfg(test)]
 mod breakable_tests;
+#[cfg(test)]
+mod building_lamps_tests;
+#[cfg(test)]
+mod ceiling_lights_tests;
 #[cfg(test)]
 mod collab_handoff_tests;
 #[cfg(test)]
@@ -3787,9 +3799,3 @@ mod vehicle_tests;
 mod version_history_tests;
 #[cfg(test)]
 mod wall_fixtures_tests;
-#[cfg(test)]
-mod building_lamps_tests;
-#[cfg(test)]
-mod ceiling_lights_tests;
-#[cfg(test)]
-mod bay_windows_tests;

@@ -2,9 +2,11 @@
 //! grass here, which pick the Terrain Studio's Grass brush in its Thin
 //! mode and thin the grass under the click with it, so dragging goes on
 //! with the same brush (`app/terrain/grass.rs`). A plain left click on a
-//! terrain's grass opens the same menu, saying why the grass can't be
-//! picked blade by blade (the plant walk, 2026-12-29: a grass layer is
-//! what people click in a forest).
+//! terrain's grass only says, in the bottom bar, why the grass can't be
+//! picked blade by blade and that a right click thins it there (the plant
+//! walk, 2026-12-29: a grass layer is what people click in a forest; a
+//! menu there on every click covered where the next click went). The
+//! menu closes on a click, Esc, a drag or the camera moving.
 
 use axcenity_core::{ClassName, InstanceId, World};
 use axcenity_locale::tr;
@@ -46,10 +48,10 @@ fn floor_cover(
 
 impl Viewport {
     /// A right click (not a drag, which looks round) on a terrain that
-    /// grows grass opens the grass menu, and so does a plain left click
-    /// that selected such a terrain (`clicked`, with no plant or part in
-    /// front); returns the pick on the frame it's made. Gives way to a
-    /// selected light's Point at Here.
+    /// grows grass opens the grass menu; returns the pick on the frame
+    /// it's made, and whether a plain left click landed on grass (on such
+    /// a terrain or the low floor plants on it, `clicked`), for the bottom
+    /// bar's hint. Gives way to a selected light's Point at Here.
     pub(super) fn grass_menu(
         &mut self,
         response: &egui::Response,
@@ -57,7 +59,7 @@ impl Viewport {
         world: &World,
         assets: &axcenity_assets::Assets,
         clicked: Option<&super::Clicked>,
-    ) -> Option<GrassPick> {
+    ) -> (Option<GrassPick>, bool) {
         let left = clicked
             .filter(|click| {
                 click.scattered.is_none() && !click.modifiers.shift && !click.modifiers.command
@@ -75,13 +77,9 @@ impl Viewport {
                 world.get(*part).map(|i| i.class()) == Some(ClassName::Terrain)
                     && grows_grass(world, *part)
             });
+        let on_grass = left.is_some();
         let mut opened = false;
-        if let Some(at) = left {
-            self.grass_menu_at = Some(at);
-            self.grass_menu_left = true;
-            opened = true;
-        } else if response.secondary_clicked() {
-            self.grass_menu_left = false;
+        if response.secondary_clicked() {
             self.grass_menu_at = None;
             if self.light_aim_at.is_none()
                 && let Some(pointer) = response.interact_pointer_pos()
@@ -96,27 +94,32 @@ impl Viewport {
                 opened = self.grass_menu_at.is_some();
             }
         }
-        let (terrain, point) = self.grass_menu_at?;
-        let left = self.grass_menu_left;
+        let Some((terrain, point)) = self.grass_menu_at else {
+            return (None, on_grass);
+        };
+        // Where its spot is on the screen: the camera moving closes it,
+        // as a drag in the view does.
+        let seen = screen.point(point);
+        if opened {
+            self.grass_menu_seen = seen;
+        }
+        let moved = match (seen, self.grass_menu_seen) {
+            (Some(now), Some(then)) => now.distance(then) > 2.0,
+            _ => true,
+        };
+        let close = !opened && (moved || response.drag_started());
         let mut picked = None;
         let open = egui::Popup::menu(response)
             .open_memory(if opened {
                 Some(egui::SetOpenCommand::Bool(true))
+            } else if close {
+                Some(egui::SetOpenCommand::Bool(false))
             } else {
                 None
             })
             .at_pointer_fixed()
             .width(260.0)
             .show(|ui| {
-                if left {
-                    ui.label(
-                        egui::RichText::new(tr(
-                            "Grass grows here as a layer, so it isn't picked blade by \
-                            blade. Thin it or take it away where you clicked:",
-                        ))
-                        .small(),
-                    );
-                }
                 for (remove, name, tip) in [
                     (
                         true,
@@ -146,9 +149,9 @@ impl Viewport {
                 }
             })
             .is_some();
-        if picked.is_some() || !open {
+        if picked.is_some() || !open || close {
             self.grass_menu_at = None;
         }
-        picked
+        (picked, on_grass)
     }
 }

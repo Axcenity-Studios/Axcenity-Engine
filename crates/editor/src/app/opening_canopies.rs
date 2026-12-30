@@ -53,10 +53,7 @@ impl EditorApp {
                 ui.label("Valance");
                 for valance in Valance::ALL {
                     let on = fabric.iter().all(|o| o.canopy.valance == valance);
-                    if valance_button(ui, on, valance)
-                        .tip(valance.tip())
-                        .clicked()
-                    {
+                    if valance_button(ui, on, valance).tip(valance.tip()).clicked() {
                         valance_pick = Some(valance);
                     }
                 }
@@ -103,7 +100,11 @@ impl EditorApp {
             self.set_opening_canopies(&chosen, style);
         }
         if let Some(valance) = valance_pick {
-            let what = format!("Give {} a {} valance", self.canopy_name(&fabric), valance.name().to_lowercase());
+            let what = format!(
+                "Give {} a {} valance",
+                self.canopy_name(&fabric),
+                valance.name().to_lowercase()
+            );
             let value = item("PlanValance", valance.name());
             self.set_canopy_property(&fabric, "CanopyValance", value, what);
         }
@@ -138,12 +139,7 @@ impl EditorApp {
             CanopyStyle::None => format!("Take the awning off {who}"),
             style => format!("Hang {} over {who}", canopy_words(style)),
         };
-        self.set_canopy_property(
-            &changed,
-            "Canopy",
-            item("PlanCanopy", style.name()),
-            what,
-        );
+        self.set_canopy_property(&changed, "Canopy", item("PlanCanopy", style.name()), what);
     }
 
     /// Sets `property` to `value` on `openings`, as one undo step named
@@ -270,7 +266,12 @@ fn draw_fabric(painter: &Painter, window: Rect, valance: Valance, striped: bool)
         if striped && k % 2 == 1 {
             let t = |x: f32| left + 2.0 + (x - left) * (right - left - 4.0) / (right - left);
             painter.add(Shape::convex_polygon(
-                vec![pos2(t(x0), top), pos2(t(x1), top), pos2(x1, front), pos2(x0, front)],
+                vec![
+                    pos2(t(x0), top),
+                    pos2(t(x1), top),
+                    pos2(x1, front),
+                    pos2(x0, front),
+                ],
                 fill,
                 Stroke::NONE,
             ));
@@ -309,7 +310,11 @@ fn draw_canopy(painter: &Painter, window: Rect, style: CanopyStyle) {
             } else {
                 STEEL
             };
-            let low = if style == CanopyStyle::Metal { front } else { top + 3.0 };
+            let low = if style == CanopyStyle::Metal {
+                front
+            } else {
+                top + 3.0
+            };
             // Rods or chains from high on the wall to the front.
             for x in [left + 3.0, right - 3.0] {
                 let from = pos2(x, top - 8.0);
