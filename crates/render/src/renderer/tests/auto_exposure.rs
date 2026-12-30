@@ -447,8 +447,9 @@ fn balanced(
 /// Automatic white balance takes the light's warmth out of a grey lit by
 /// a 2,700 K lamp in a room, about half of it at 0.5 and all of it at 1
 /// (up to 1.5 stops on red or blue),
-/// and leaves the picture alone outdoors and when off. A green that's no
-/// grey at all (a lawn) isn't taken for the light's colour.
+/// and leaves the picture alone outdoors, when off, and in a room whose
+/// light is near white already. A green that's no grey at all (a lawn)
+/// isn't taken for the light's colour.
 #[test]
 fn white_balance_takes_out_the_lights_warmth_indoors_only() {
     let Some((device, queue)) = test_device() else {
@@ -482,6 +483,17 @@ fn white_balance_takes_out_the_lights_warmth_indoors_only() {
         );
         assert!((half[c] - want(0.5)[c]).abs() < 0.12, "half: {half:?}");
         assert!((full[c] - want(1.0)[c]).abs() < 0.15, "all: {full:?}");
+    }
+    // A room by day, a little warm from its wood and cream walls (0.47
+    // stops along the warm line): left as it is, not turned blue.
+    let day = [0.14, 0.12, 0.09];
+    let day_drawn = [(0.14f32 / 0.12).log2(), (0.09f32 / 0.12).log2()];
+    let daylit = balanced(&device, &queue, day, 1.0, true);
+    for c in 0..2 {
+        assert!(
+            (daylit[c] - day_drawn[c]).abs() < 0.08,
+            "day: {daylit:?} drawn {day_drawn:?}"
+        );
     }
     let lawn = [0.03, 0.3, 0.03];
     let green = balanced(&device, &queue, lawn, 1.0, true);

@@ -13,7 +13,7 @@ fn result_of(app: &EditorApp) -> Option<(InstanceId, World)> {
     Some((result, world.clone()))
 }
 
-fn showing(app: &EditorApp) -> (bool, String, f64) {
+pub(super) fn showing(app: &EditorApp) -> (bool, String, f64) {
     let Some((result, world)) = result_of(app) else {
         return (false, String::new(), 0.0);
     };
@@ -35,7 +35,7 @@ fn showing(app: &EditorApp) -> (bool, String, f64) {
 }
 
 /// Moves `thing` (a part) to the local player's character in Play.
-fn bring_to_player(app: &mut EditorApp, thing: InstanceId, below: f32) {
+pub(super) fn bring_to_player(app: &mut EditorApp, thing: InstanceId, below: f32) {
     let play = app.play.as_mut().unwrap();
     let world = play.world_mut();
     let player = world.get(world.players()).unwrap().children()[0];
