@@ -61,6 +61,14 @@ const NEAR: f32 = 2.0;
 const OPEN_SIDES: [f32; 2] = [0.3, 0.5];
 /// How many cells from the grid's edge a room's light fades out over.
 const EDGE_FADE: f32 = 4.0;
+/// How much of the light worked out as bounced round a room it's given,
+/// so a room is about as bright with ray traced GI off as on. In full
+/// (`E = Φρ / (A(1 − ρ))`, the split-flux daylighting estimate, every
+/// bounce kept) the player test's two-window room took 27% more light
+/// with GI off than with nothing, where ray traced GI adds 11%; at half
+/// it's 3% over GI's, at a third 2% under (2026-12-30): half, within the
+/// test's 5%, keeps the more of it.
+const STRENGTH: f32 = 0.5;
 /// How many times the light through openings between rooms is passed on.
 const ROOM_TO_ROOM: usize = 3;
 /// A lamp's light that bounces is taken as coming from points this far
@@ -514,7 +522,7 @@ impl RoomBounce {
                 let edge = x.min(z).min((side - 1) as f32 - x.max(z));
                 let fade = closed * smoothstep(0.0, EDGE_FADE, edge);
                 let first = [near[c][0] + spread[r], near[c][1], near[c][2]];
-                light[index] = [0, 1, 2].map(|k| (first[k] / area + even[k]) * fade);
+                light[index] = [0, 1, 2].map(|k| (first[k] / area + even[k]) * fade * STRENGTH);
             }
         }
         light

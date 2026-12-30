@@ -1135,11 +1135,15 @@ fn a_closed_attic_is_dark_with_ray_traced_gi_on_and_off() {
 
 /// A room with two windows is lit by what comes in through them, and with
 /// ray traced GI off it's no brighter than with it on: GI adds the light
-/// that comes in a window and bounces round the room, and nothing stands
-/// in for it (Paul's ablation audit, 2026-12-24: with GI off it was
-/// brighter everywhere, a flat 15% of the sky under any roof). Runs out of
-/// memory in the cloud container's software renderer (about 14 GB); run
-/// it on a desktop GPU.
+/// that comes in a window and bounces round the room, and with it off only
+/// the room's bounce (`Lighting.RoomBounce`, matched to GI's) stands in
+/// for it (Paul's ablation audit, 2026-12-24: with GI off it was brighter
+/// everywhere, a flat 15% of the sky under any roof). Both are drawn at one
+/// exposure: a test's clock doesn't move, so auto exposure keeps its first
+/// metering, and with GI on that's before its probes are traced, when the
+/// room's bounce fills in for them (2026-12-30: the GI picture was drawn
+/// half a stop darker for it). Runs out of memory in some cloud
+/// containers' software renderer; run it on a desktop GPU if so.
 #[test]
 fn a_two_window_room_is_no_brighter_with_ray_traced_gi_off() {
     if super::tests::test_gpu().is_none() {
@@ -1147,6 +1151,13 @@ fn a_two_window_room_is_no_brighter_with_ray_traced_gi_off() {
         return;
     }
     let (mut world, camera) = house(true);
+    let lighting = world.lighting();
+    world
+        .set_property(lighting, "AutoExposure", Value::Bool(false))
+        .unwrap();
+    world
+        .set_property(lighting, "Exposure", Value::Number(12.0))
+        .unwrap();
     generate(&mut world);
     let off = lit_pixels(&world, &camera, RayTracedGlobalIllumination::Off);
     let on = lit_pixels(&world, &camera, RayTracedGlobalIllumination::High);

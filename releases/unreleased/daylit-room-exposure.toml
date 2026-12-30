@@ -1,7 +1,7 @@
 category = "fix"
 subsystem = "renderer"
 title = "New projects' rooms by day aren't held dark by the exposure limit"
-details = "A room lit through its windows is 5 to 6 stops darker than the street outside. New projects' automatic exposure keeps half of that darkness, but could brighten by at most 2 stops, so every daylit room stopped at that limit and read grey-blue, with white cupboards dark grey. New projects now allow 4 stops (Lighting's Max Exposure): a daylit kitchen's walls come out about twice as bright, still darker than the street, and a room lit by its lamps at night, which needs under 2 stops, looks as before. Existing worlds keep their own setting."
+details = "A room lit through its windows is 5 to 6 stops darker than the street outside. New projects' automatic exposure keeps half of that darkness, but could brighten by at most 2 stops, so every daylit room stopped at that limit and read grey-blue, with white cupboards dark grey. New projects now allow 4 stops (Lighting's Max Exposure) and keep a third of a dark scene's darkness, not half: a daylit bathroom averages about 87 of 255 where it was 55, its darkest parts are no longer black, and it is still darker than the street; a room lit by its lamps at night, which needs under 2 stops, looks as before. Existing worlds keep their own settings; choosing the Natural exposure preset gives them the new ones in one click."
 features = ["renderer.sky"]
 fixes = []
 introduces_issues = []

@@ -55,6 +55,19 @@ const OPEN_REACH: i32 = 4;
 /// unit over the ground, and the cells along its walls, whose middles
 /// are past the floor's edge, find the ground under it.
 const SAME_FLOOR: f32 = 1.25;
+/// A gap across a side opens into the room past it when that room's floor
+/// is within this of this one's (units): a step, or what stands in a room
+/// (a bath's, a vanity's or a bed's top, which the field takes for a floor
+/// of its own, a room of a cell or two) and the room round it. Until
+/// 2026-12-30 it was 1.5, and in a furnished house a bath and a vanity
+/// were sealed rooms of their own, black beside the sunlit window.
+const STEP_INTO: f32 = 4.0;
+/// Past an opening that leads to no room, the ground at most this open for
+/// a few cells on ([`OPEN_REACH`]) is all under the roof: no way out.
+/// Until 2026-12-30 such a gap (over a wardrobe in a furnished house's
+/// bathroom, office and laundry) counted as open to the outside, and those
+/// rooms, read as more than half open, took no bounce.
+const INDOORS: f32 = 0.05;
 
 /// An opening in a room's side to the outside.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -404,7 +417,7 @@ impl Rooms {
                 let room = |cell: usize| {
                     drift
                         .overhang_floor(cell)
-                        .is_some_and(|other| (other - floor).abs() < 1.5)
+                        .is_some_and(|other| (other - floor).abs() < STEP_INTO)
                 };
                 let clear = patch.far.is_some() && forth[p] && back[p];
                 let index = look[patch.cell].0;
@@ -422,7 +435,14 @@ impl Rooms {
                     open,
                 };
                 let cell = &mut found[patch.cell];
-                if !clear {
+                let into_room = patch.next.filter(|&next| room(next)).or(patch
+                    .far
+                    .filter(|&far| room(far) && Some(far) != patch.next));
+                if !clear || (into_room.is_none() && open < INDOORS) {
+                    // A wall; or a gap over what stands in the room (a
+                    // wardrobe's or a shelf's top, which the field takes for
+                    // another floor) or into a stairwell, with only roofed
+                    // ground past it: no way out, its light kept in.
                     let part = met[p].as_ref().and_then(|hit: &SurfaceHit| hit.part);
                     cell.walls.push((part, patch.area));
                 } else if let Some(next) = patch.next.filter(|&next| room(next)) {

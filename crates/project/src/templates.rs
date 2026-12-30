@@ -223,7 +223,7 @@ pub(super) const EMPTY_WORLD: &str = r#"{
     "properties": {
       "ToneMapping": "Neutral",
       "AutoExposure": true,
-      "ExposureDarkKeep": 0.5,
+      "ExposureDarkKeep": 0.33,
       "ExposureBrightenSpeed": 0.5,
       "MaxExposure": 4,
       "GroundFromWorld": true,
@@ -283,7 +283,7 @@ pub(super) const GROUND_WORLD: &str = r#"{
     "properties": {
       "ToneMapping": "Neutral",
       "AutoExposure": true,
-      "ExposureDarkKeep": 0.5,
+      "ExposureDarkKeep": 0.33,
       "ExposureBrightenSpeed": 0.5,
       "MaxExposure": 4,
       "GroundFromWorld": true,
