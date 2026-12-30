@@ -83,8 +83,9 @@ const STEP_TIME_TAKEN: f32 = 0.22;
 const STEP_WAIT_SPEED: f32 = 0.5;
 /// The longest a step waits so, in seconds.
 const STEP_MOST_WAIT: f32 = 0.3;
-/// It waits only while the body is stopping, the box slowing by more than
-/// `STEP_WAIT_SLOWING` (units a second, each second), or has stopped,
+/// It waits only while the other foot stays planted (else both were off
+/// the ground at once), and while the body is stopping, the box slowing by
+/// more than `STEP_WAIT_SLOWING` (units a second, each second), or stopped,
 /// slower than `STEP_WAIT_STILL` (units a second): setting off, the
 /// animation's feet slip along the ground as the body speeds up, and
 /// waiting on them slid the foot along.
@@ -531,6 +532,7 @@ pub(crate) fn plant(
         let other = run.holds[1 - side];
         let other_stepping = other.put.is_none() && other.step_left > 0.0;
         let other_skims = other_stepping && other.skim;
+        let other_held = other.put.is_some();
         // Asked while the other foot steps, it waits for it to land.
         let asked = step_now[side] && !other_stepping;
         run.step_now[side] |= step_now[side] && other_stepping && run.holds[side].put.is_some();
@@ -673,7 +675,12 @@ pub(crate) fn plant(
                 Vec3::new(ball.x - was.x, 0.0, ball.z - was.z).length() / seconds.max(1e-4)
             });
             let mut pace = 1.0;
-            if !hold.skim && stopping && hold.step_left < 0.5 && hold.waited < STEP_MOST_WAIT {
+            if !hold.skim
+                && stopping
+                && other_held
+                && hold.step_left < 0.5
+                && hold.waited < STEP_MOST_WAIT
+            {
                 pace = STEP_WAIT_SPEED / (STEP_WAIT_SPEED + speed);
                 hold.waited += seconds * (1.0 - pace);
             }
