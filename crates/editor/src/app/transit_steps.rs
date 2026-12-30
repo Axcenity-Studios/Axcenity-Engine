@@ -838,8 +838,10 @@ impl EditorApp {
         }
         if draw {
             if drawing {
-                self.road_tool = None;
-                self.viewport.road_tool.stop();
+                // Done drawing: what's drawn is laid, not lost.
+                if let Some(preset) = self.road_tool {
+                    self.put_road_tool_down(preset);
+                }
             } else {
                 self.start_drawing_track();
             }
