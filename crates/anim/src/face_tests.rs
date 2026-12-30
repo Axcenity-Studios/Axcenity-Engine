@@ -430,6 +430,59 @@ fn humanoid() -> (Assets, &'static str) {
     (assets, mesh)
 }
 
+/// Found in play (2026-12-30): a player's character, lively and reacting
+/// to its body as a spawned one is, moved its mouth as if talking, without
+/// a sound or a line: riding a metro train read as a sprint, and it
+/// panted. A face nobody asked to speak keeps its lips together, standing
+/// or carried along (by what its movement record says), with its own
+/// small movements, blinks and glances going on.
+#[test]
+fn a_face_nobody_told_to_speak_keeps_its_lips_still() {
+    let (assets, mesh) = humanoid();
+    let mut world = World::new();
+    let part = mesh_part(&mut world, mesh);
+    let face = face_controls(&mut world, part, &[("Liveliness", 0.7), ("Reactions", 1.0)]);
+    let animator = world.create(ClassName::Animator).unwrap();
+    world.set_parent(animator, Some(part)).unwrap();
+    let mut animators = Animators::new();
+    let opening = ["Jaw_Open", "Mouth_Open", "Mouth_Funnel", "Mouth_Pucker"]
+        .map(|name| face_control(name).unwrap());
+    let mut most = [0.0_f32; 4];
+    let mut position = Vec3::new(0.0, 3.0, 0.0);
+    for frame in 0..(40.0 / FRAME) as usize {
+        // Twenty seconds standing, then twenty riding a train at 40
+        // units a second, standing in it.
+        if frame as f64 * FRAME >= 20.0 {
+            position.x += (40.0 * FRAME) as f32;
+        }
+        world
+            .set_property(
+                part,
+                "Position",
+                Value::Vector3(axcenity_core::Vector3::new(
+                    position.x, position.y, position.z,
+                )),
+            )
+            .unwrap();
+        world.animator_mut(animator).unwrap().movement =
+            Some(axcenity_core::locomotion::MoveFrame {
+                grounded: true,
+                ..Default::default()
+            });
+        animators.update(&mut world, &assets, FRAME);
+        let shown = animators.shown_face(part).expect("a face");
+        for (most, &control) in most.iter_mut().zip(&opening) {
+            *most = most.max(shown[control]);
+        }
+    }
+    assert_eq!(animators.take_errors(), Vec::<String>::new());
+    assert!(
+        most.iter().all(|&most| most < 0.02),
+        "Jaw, Open, Funnel, Pucker at most {most:?}"
+    );
+    assert!(world.face(face).unwrap().lip_sync.is_none());
+}
+
 #[test]
 fn face_controls_turn_a_skinned_characters_eyes() {
     // The character example's default humanoid has LeftEye and
