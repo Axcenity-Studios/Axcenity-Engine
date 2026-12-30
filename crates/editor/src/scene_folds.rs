@@ -87,7 +87,7 @@ pub fn fold_button(ui: &mut egui::Ui, name: &str, tip: impl Into<egui::WidgetTex
     let palette = theme::palette(ui.ctx());
     let button = egui::Button::new(
         egui::RichText::new(icons::MINUS)
-            .size(12.0)
+            .size(theme::size::ICON_SMALL)
             .color(palette.text_weak),
     )
     .frame(false)
@@ -162,7 +162,7 @@ pub fn tab(ctx: &egui::Context, tab: Tab<'_>) -> egui::Rect {
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 tab.icon,
-                egui::FontId::proportional(14.0),
+                egui::FontId::proportional(theme::size::ICON_MEDIUM),
                 if lit { palette.text } else { palette.text_weak },
             );
             response.on_hover_text(tab.tip)
