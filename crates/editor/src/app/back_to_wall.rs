@@ -20,6 +20,8 @@ use super::assets::{bounds, shift, with_descendants};
 use super::*;
 use crate::gizmo::Pose;
 
+pub(super) mod at_table;
+
 /// The number attribute on a piece's top object that turns its front to
 /// -Z: the degrees about Y, for a model made facing another way.
 pub(crate) const FRONT_TURN: &str = "FrontTurn";
@@ -335,7 +337,9 @@ fn yaw_toward(toward: Vec3) -> f32 {
     (-toward.x).atan2(-toward.z)
 }
 
-/// `body`, resting on an upward surface, goes back against the nearest
+/// `body`, resting on an upward surface, goes to a table there first
+/// ([`at_table`]: a chair beside it turns to it and tucks in, a setting
+/// on it faces out over its edge). Else it goes back against the nearest
 /// wall within reach: turned so its back (+Z, after `front`, its
 /// `FrontTurn` in radians) faces it, then by `turn` more (`,` and `.` on
 /// the Place panel's ghost), then moved straight back onto the wall's face
@@ -350,6 +354,9 @@ pub(in crate::app) fn back_to_wall(
     front: f32,
     turn: f32,
 ) -> bool {
+    if at_table::at_table(world, assets, body, support, front, turn) {
+        return true;
+    }
     let Some(wall) = walls_around(world, assets, body, NEAR).first().copied() else {
         return false;
     };
