@@ -1877,6 +1877,9 @@ pub(super) struct ScenePipeline {
     pub(super) freed_for_budget: u64,
     /// While streaming: the thread that uploads what comes into range.
     pub(super) uploader: Option<super::uploads::Uploader>,
+    /// Meshes the next frame uploads itself all the same
+    /// (`Renderer::upload_at_once`).
+    pub(super) at_once: rustc_hash::FxHashSet<u64>,
     /// Snow skirts made on a worker while frames are shown
     /// (`one_frame_ahead`; `snow_caps.rs`).
     pub(super) skirts: super::snow_caps::Skirts,
