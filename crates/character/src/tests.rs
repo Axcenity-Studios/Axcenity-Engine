@@ -1842,3 +1842,20 @@ fn wading_through_deep_snow_is_slower_and_a_roof_or_shallow_snow_isnt() {
     });
     assert!((unbothered - 16.0).abs() < 1e-2, "{unbothered}");
 }
+
+/// The editor's Ride it puts the player on a platform facing the track:
+/// the camera turns to look the way asked, and walking goes that way.
+#[test]
+fn look_along_turns_the_camera_the_way_asked() {
+    let (mut world, _controller, body) = standing();
+    let mut controllers = Controllers::default();
+    assert!(controllers.look_along(&world, 1.0, 0.0));
+    let camera = controllers.view(&world).expect("a camera");
+    assert!((camera.orientation.y + 90.0).abs() < 1e-3, "{camera:?}");
+    let from = pos(&world, body);
+    run(&mut world, &mut controllers, forward(), 30);
+    let to = pos(&world, body);
+    assert!(to.x - from.x > 1.0 && (to.z - from.z).abs() < 0.5, "{from:?} to {to:?}");
+    assert!(!controllers.look_along(&world, 0.0, 0.0));
+    assert!(!Controllers::default().look_along(&World::new(), 1.0, 0.0));
+}
