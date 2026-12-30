@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **Transit: what the beginner path stopped on** (`editor/src/app/transit_land.rs`: `no_room_for_next_station`, `room_note`, `longer_trains_fit`, `use_longer_trains`; procedural `rail::station::room_for_one_more`, `longer_platforms`; `toast.rs` `Toasts::refused`): step 1's land note before any track is gone (the first station fits the trains anyway). A track with no room for the next station says to draw more track, with the button. Trains the panel fitted short are offered their length back once the track is longer, stations slid only as far as they need, one undo step. A refused click's note fades after 5 s instead of staying through Play. `edits::set` now sets attributes, so a line's FittedCars is kept and a fitted length no longer counts as picked by hand. Track names "Double Track 2", lengths in metres, "1 road", a one-sentence drawing hint.

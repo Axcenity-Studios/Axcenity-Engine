@@ -15,6 +15,20 @@ use parking_lot::{Mutex, RwLock};
 use super::{conv, descriptor::DescriptorCounts, RawTlasInstance};
 use crate::TlasInstance;
 
+/// AXCENITY PATCH: whether SPIR-V carries the WGSL source's lines, for a
+/// shader debugger (RenderDoc) to step through. wgpu asks for them whenever
+/// `InstanceFlags::DEBUG` is set, which debug builds set, and naga finds
+/// each statement's line by counting the source's line breaks from its start,
+/// so a shader's time grows with the square of its length: building the
+/// editor's pipelines on opening a forest spent about 20 s of the CPU on it
+/// (cloud, lavapipe, 2026-12-30). `AXCENITY_SHADER_DEBUG_INFO=1` keeps them.
+fn keep_shader_debug_info() -> bool {
+    static KEEP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *KEEP.get_or_init(|| {
+        std::env::var_os("AXCENITY_SHADER_DEBUG_INFO").is_some_and(|value| value != "0")
+    })
+}
+
 impl super::DeviceShared {
     /// Set the name of `object` to `name`.
     ///
@@ -744,7 +758,13 @@ impl super::Device {
                         temp_options.binding_map = binding_map.clone();
                     }
 
-                    if let Some(ref debug) = naga_shader.debug_source {
+                    // AXCENITY PATCH: source lines only when asked for
+                    // (`keep_shader_debug_info`).
+                    if let Some(debug) = naga_shader
+                        .debug_source
+                        .as_ref()
+                        .filter(|_| keep_shader_debug_info())
+                    {
                         temp_options.debug_info = Some(naga::back::spv::DebugInfo {
                             source_code: &debug.source_code,
                             file_name: debug.file_name.as_ref(),
@@ -1872,10 +1892,13 @@ impl crate::Device for super::Device {
             }
             crate::ShaderInput::Naga(naga_shader) => {
                 let mut naga_options = self.naga_options.clone();
+                // AXCENITY PATCH: source lines only when asked for
+                // (`keep_shader_debug_info`).
                 naga_options.debug_info =
                     naga_shader
                         .debug_source
                         .as_ref()
+                        .filter(|_| keep_shader_debug_info())
                         .map(|d| naga::back::spv::DebugInfo {
                             source_code: d.source_code.as_ref(),
                             file_name: d.file_name.as_ref(),

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Let players fight back from the Enemy Fighter's card"
+details = "Inserting the first Enemy Fighter offers \"Let players fight too\", which turns on hand-to-hand fighting for every player in one click. Play warns when a character has no ground under it, so one placed past the edge of the ground no longer falls with nothing to say why. A Fighter fires KnockedOut when its blow takes the other's Health to 0, for a game's win message."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

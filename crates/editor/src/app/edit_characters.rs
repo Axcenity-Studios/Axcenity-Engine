@@ -13,14 +13,19 @@
 //!    world, so nothing becomes unsaved. Like the parts' placement below
 //!    it's done unrecorded, so Collaborate doesn't send it: each computer
 //!    shows a kept description itself;
-//! 2. the described characters are posed **at rest** (the A-pose, as the
-//!    studio's Still), with their identity worn live (ADR-0041): a copy of
-//!    each in a World of its own, its Animators emptied so nothing plays,
-//!    is posed by `anim`'s Animators, and the poses are drawn on the
-//!    editor's own Instances. The parts that follow the body are placed on
-//!    it as Play would place them. Posing runs again only when one of
-//!    those characters changes (or a model, the body's or a part's, is still
-//!    loading).
+//! 2. the described characters are posed **standing** (since 2026-12-30;
+//!    before, at rest in the A-pose, which reads as broken to a newcomer),
+//!    with their identity worn live (ADR-0041): a copy of each in a World
+//!    of its own, where nothing plays but each Animator's state machine,
+//!    is posed by `anim`'s Animators in the first frame of the state it
+//!    starts in (Idle), a Fighter with bare hands in the first frame of its
+//!    boxing stance (`FightStance`), and the poses are drawn on the
+//!    editor's own Instances. Nothing moves and nothing is saved: the
+//!    rig and animation tools and Character Studio pose their own previews
+//!    (at rest where they need it). The parts that follow the body are
+//!    placed on it as Play would place them. Posing runs again only when
+//!    one of those characters changes (or a model, the body's or a part's,
+//!    is still loading).
 //!
 //! Two things keep that showing honest under the Game Editor's own edits:
 //!
@@ -124,7 +129,7 @@ impl EditCharacters {
         if self.complete && stamp(world, &characters) == self.made_from {
             return errors;
         }
-        let (poses, complete) = pose_at_rest(world, assets, &characters);
+        let (poses, complete) = pose_standing(world, assets, &characters);
         self.poses = poses;
         self.complete = complete;
         // Taken after the parts were placed, so placing them doesn't
@@ -217,7 +222,7 @@ fn showing(world: &World, character: InstanceId) -> Showing {
 }
 
 /// `source` as edit mode shows a copy of it: its described characters
-/// applied and posed at rest, in memory. `None` while a model it needs is
+/// applied and posed standing, in memory. `None` while a model it needs is
 /// still loading.
 fn shown_source(source: &Arc<PrefabSource>, assets: &Assets) -> Option<Arc<PrefabSource>> {
     let characters = described_characters(&source.world);
@@ -227,15 +232,15 @@ fn shown_source(source: &Arc<PrefabSource>, assets: &Assets) -> Option<Arc<Prefa
     let mut shown = (**source).clone();
     // Errors are the copy's to say (it's applied from the same description).
     let _ = DescriptionSync::default().step(&mut shown.world, assets);
-    let (_, complete) = pose_at_rest(&mut shown.world, assets, &characters);
+    let (_, complete) = pose_standing(&mut shown.world, assets, &characters);
     complete.then(|| Arc::new(shown))
 }
 
-/// Poses `characters` at rest in a World of their own and takes the
+/// Poses `characters` standing in a World of their own and takes the
 /// placement of the parts that follow each body back to `world`'s
 /// Instances. Returns the poses, by `world`'s Instances, and whether every
 /// body was posed (or its model can't be read).
-fn pose_at_rest(world: &mut World, assets: &Assets, characters: &[InstanceId]) -> (Poses, bool) {
+fn pose_standing(world: &mut World, assets: &Assets, characters: &[InstanceId]) -> (Poses, bool) {
     // Whether any part is still loading, taken before posing: a part whose
     // model comes in while the others are posed (it loads on its own
     // thread) isn't posed this time, so this pose isn't complete even
@@ -256,27 +261,38 @@ fn pose_at_rest(world: &mut World, assets: &Assets, characters: &[InstanceId]) -
         let _ = shadow.set_parent(copy, Some(shadow_workspace));
         pair(world, character, &shadow, copy, &mut back);
     }
-    // Nothing plays in edit mode: an Animator with no state machine
-    // poses its body at rest, and nothing else animates.
+    // Nothing plays in edit mode: each Animator keeps its state machine,
+    // which stands its body in the first frame of its starting state (a
+    // Fighter's in its boxing stance), and nothing else animates.
     let animated = shadow.all_below(shadow_workspace, |class| {
         matches!(
             class,
-            ClassName::Animator
-                | ClassName::Animation
+            ClassName::Animation
                 | ClassName::IKControl
                 | ClassName::Ragdoll
                 | ClassName::FaceControls
         )
     });
     for id in animated {
-        if shadow.get(id).map(|i| i.class()) == Some(ClassName::Animator) {
-            let _ = shadow.set_property(id, "StateMachine", Value::String(String::new()));
-        } else {
-            let _ = shadow.destroy(id);
-        }
+        let _ = shadow.destroy(id);
     }
-    // A fresh Animators each time: the shadow's IDs are new.
+    let fighters: Vec<InstanceId> = back
+        .keys()
+        .copied()
+        .filter(|&copy| {
+            shadow
+                .get(copy)
+                .is_some_and(|i| i.class() == ClassName::Fighter)
+        })
+        .collect();
+    for fighter in fighters {
+        stand_in_stance(&mut shadow, assets, fighter);
+    }
+    // A fresh Animators each time: the shadow's IDs are new. The first
+    // step takes each state machine into its starting state; the second,
+    // of no time, poses the bodies there at its full weight.
     let mut animators = Animators::new();
+    animators.update(&mut shadow, assets, 0.0);
     animators.update(&mut shadow, assets, 0.0);
     let poses: Poses = animators
         .poses()
@@ -375,6 +391,73 @@ fn described_characters(world: &World) -> Vec<InstanceId> {
         }
     }
     found
+}
+
+/// The boxing stance's state, as the Fighter plays it between blows
+/// (`gameplay` `combat_system.rs`).
+const STANCE_STATE: &str = "FightStance";
+
+/// Stands the character of `fighter` (in the shadow) in the first frame of
+/// its state machine's boxing stance, at full weight, when it fights with
+/// bare hands and its state machine has one: a Fighter reads as one before
+/// Play. Else it stands as its state machine starts.
+fn stand_in_stance(shadow: &mut World, assets: &Assets, fighter: InstanceId) {
+    let unarmed = shadow
+        .get(fighter)
+        .and_then(|f| f.property("Moveset"))
+        .is_none_or(|moveset| matches!(moveset, Value::EnumItem(item) if item.item == "Unarmed"));
+    let Some(model) = shadow.get(fighter).and_then(|f| f.parent()) else {
+        return;
+    };
+    if !unarmed {
+        return;
+    }
+    let animator = shadow.descendants(model).into_iter().find_map(|id| {
+        let instance = shadow.get(id)?;
+        let machine = match instance.property("StateMachine") {
+            Some(Value::String(machine)) if instance.class() == ClassName::Animator => machine,
+            _ => return None,
+        };
+        (!machine.is_empty()).then(|| (id, machine.clone()))
+    });
+    let Some((animator, machine)) = animator else {
+        return;
+    };
+    let Some(clip) = axcenity_anim::read_state_machine(assets, &machine)
+        .ok()
+        .and_then(|file| {
+            file.states
+                .into_iter()
+                .find(|state| state.name == STANCE_STATE)
+                .and_then(|state| match state.motion {
+                    axcenity_anim::files::Motion::Clip(path) => Some(path),
+                    _ => None,
+                })
+        })
+    else {
+        return;
+    };
+    let Ok(animation) = shadow.create(ClassName::Animation) else {
+        return;
+    };
+    let _ = shadow.set_property(animation, "Clip", Value::String(clip));
+    let _ = shadow.set_parent(animation, Some(animator));
+    let Some(track) = shadow.load_animation(animator, animation) else {
+        return;
+    };
+    let order = shadow.animator_mut(animator).map(|a| a.start_order());
+    if let Some(state) = shadow.animation_track_mut(track) {
+        state.playing = true;
+        state.looped = Some(true);
+        state.time = 0.0;
+        state.speed = 0.0;
+        state.weight = 1.0;
+        state.target_weight = 1.0;
+        state.fade = 0.0;
+        if let Some(order) = order {
+            state.order = order;
+        }
+    }
 }
 
 /// A hash of `characters` and everything in them, with each Instance's

@@ -39,6 +39,7 @@ mod cladding;
 mod door_details;
 mod fixture_shapes;
 mod drawn_roofs;
+mod dressing;
 mod fences;
 mod finish;
 mod foundation;
@@ -90,6 +91,10 @@ pub use door_details::{DoorDetails, DoorLight, Doorbell, PorchLight, door_lights
 pub use drawn_roofs::{
     DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, Reach as RoofReach, can_be_end, drawn_outline,
     drawn_preview, gable_points, gable_points_text, outline_text, roof_ends, roof_reach,
+};
+pub(crate) use dressing::flat_sheet;
+pub use dressing::{
+    CURTAIN_CLOTH, DRESSING_COLOR, DRESSING_DRAWN, DRESSING_PARTS, Dressing, WindowDressing,
 };
 pub use fences::{
     Fence, FenceLook, Gate as FenceGate, Opening as FenceOpening, Slope as FenceSlope,
@@ -456,6 +461,9 @@ pub struct Opening {
     pub swing: f32,
     /// Players get a prompt to open and close it.
     pub interactive: bool,
+    /// An interactive one opens by itself as a player walks up
+    /// (`Opens` "WhenNear"), so it has no prompt.
+    pub opens_near: bool,
     pub flip: bool,
     pub leaf_color: Color3,
     /// A material file its leaves are drawn with instead of `leaf_color`'s
@@ -490,6 +498,9 @@ pub struct Opening {
     pub sill_style: openings::surrounds::Sill,
     /// What hangs over it outside: an awning or a canopy (`Canopy`).
     pub canopy: Canopy,
+    /// What hangs inside a window: curtains, a blind, either or neither
+    /// (`Dressing`, `DressingColor`).
+    pub dressing: WindowDressing,
     /// How a door's leaves are made when they aren't glazed
     /// (`DoorStyle`).
     pub door_style: DoorStyle,
@@ -926,6 +937,10 @@ impl Plan {
                         .clamp(0.0, 120.0)
                         .to_radians(),
                     interactive: flag(item, "Interactive", true),
+                    opens_near: matches!(
+                        item.property("Opens"),
+                        Some(Value::EnumItem(opens)) if opens.item == "WhenNear"
+                    ),
                     flip: flag(item, "Flip", false),
                     leaf_color: color(item, "LeafColor", Color3::new(0.45, 0.33, 0.22)),
                     leaf_variant: path(item, "LeafMaterialVariant"),
@@ -950,6 +965,7 @@ impl Plan {
                     head_style: openings::surrounds::Head::of(item.property("HeadStyle")),
                     sill_style: openings::surrounds::Sill::of(item.property("SillStyle")),
                     canopy: Canopy::of(item),
+                    dressing: WindowDressing::of(item),
                     door_style: DoorStyle::of(item.property("DoorStyle")),
                     grille: Grille::of(item.property("Grille")),
                     stained: StainedPattern::of(item.property("StainedPattern")),
