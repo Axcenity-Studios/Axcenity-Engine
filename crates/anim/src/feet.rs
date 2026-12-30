@@ -528,6 +528,19 @@ pub(crate) fn plant(
     for (side, (foot, goal)) in run.feet.iter_mut().zip(goals).enumerate() {
         let hold = &mut run.holds[side];
         foot.lift += (goal.lift - foot.lift) * follow;
+        // Never eased into the ground: a foot whose ground rises faster than
+        // that (running up stairs, the box climbs a step every 0.05 s) goes
+        // up with it, as far as the animation has it down.
+        let up = (ankles[side].y - rest_ankles[side].y)
+            .min(
+                toes[side]
+                    .zip(rest_toes[side])
+                    .map_or(f32::INFINITY, |(toe, rest)| toe.y - rest.y),
+            )
+            .max(0.0);
+        if goal.ground.is_some() {
+            foot.lift = foot.lift.max(goal.lift - up);
+        }
         hold.ahead = if stepping[side] {
             let was = hold.ahead - stepped;
             was + (ahead[side].lift - was) * follow
