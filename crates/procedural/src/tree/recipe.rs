@@ -1600,10 +1600,15 @@ impl TreeRecipe {
                 let sink = recipe.trunk.sink;
                 recipe.set_height(MAPLE_HEIGHT);
                 recipe.trunk.sink = sink;
-                recipe.trunk.radius = 1.6;
-                // Its foot swells over a couple of metres, not just where it
-                // meets the ground.
-                (recipe.trunk.flare, recipe.trunk.flare_height) = (0.5, 6.0);
+                // About 0.73 m across at chest height and 1.1 m at the
+                // ground, as a 20 m street sugar maple is (0.6 to 0.8 m; the
+                // forest's 27 to 37 m ones are 0.8 to 0.9, Silvics of North
+                // America): it was 1.2 m, reading as a baobab beside a road
+                // (the street review, 2026-12-30).
+                recipe.trunk.radius = 0.95;
+                // Its foot swells modestly, over a couple of metres, not
+                // just where it meets the ground.
+                (recipe.trunk.flare, recipe.trunk.flare_height) = (0.4, 5.0);
                 // Four strong limbs (a steeper pipe rule keeps them thick)
                 // leaving the trunk a metre or so apart from about 3 m up,
                 // rather than all from one point (the review after).

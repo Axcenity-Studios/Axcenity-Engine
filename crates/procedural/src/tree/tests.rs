@@ -2364,3 +2364,29 @@ fn a_foots_bark_isnt_smeared_over_its_ridges() {
         );
     }
 }
+
+#[test]
+fn the_maples_trunk_is_as_thick_as_a_real_ones() {
+    // A 20 m street sugar maple is 0.6 to 0.8 m across at chest height,
+    // with a modest flare; ours was 1.24 m, reading as a baobab beside a
+    // 14 m road (the street review, 2026-12-30).
+    let metres = 0.35;
+    let recipe = TreeRecipe::preset(Preset::Maple);
+    let tree = generate(&recipe, 0);
+    let trunk = &tree.skeleton.stems[0];
+    let across = |m: f32| {
+        2.0 * trunk
+            .at((m / metres + recipe.trunk.sink) / trunk.length())
+            .2
+            * metres
+    };
+    let (chest, ground) = (across(1.3), across(0.0));
+    assert!(
+        (0.6..0.8).contains(&chest),
+        "{chest:.2} m across at chest height"
+    );
+    assert!(
+        (1.2..1.8).contains(&(ground / chest)),
+        "its foot {ground:.2} m across against {chest:.2} m at chest height"
+    );
+}
