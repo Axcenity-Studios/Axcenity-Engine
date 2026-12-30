@@ -6,8 +6,8 @@ use crate::GridPlane;
 
 const SIZE: u32 = 128;
 
-fn floor_list(with_cover: bool) -> DrawList {
-    let block = |size: Vec3, position: Vec3| DrawItem {
+fn block(size: Vec3, position: Vec3) -> DrawItem {
+    DrawItem {
         transform: Mat4::from_scale_rotation_translation(size, glam::Quat::IDENTITY, position),
         material: Material {
             base_color: [0.8; 3],
@@ -15,7 +15,10 @@ fn floor_list(with_cover: bool) -> DrawList {
             ..Material::default()
         },
         ..big_block()
-    };
+    }
+}
+
+fn floor_list(with_cover: bool) -> DrawList {
     let mut items = vec![block(
         Vec3::new(200.0, 1.0, 200.0),
         Vec3::new(0.0, -0.5, 0.0),
@@ -114,6 +117,61 @@ fn a_grid_stops_at_its_edges() {
         differing(
             &pixels(&device, &queue, &plain),
             &pixels(&device, &queue, &with_grid)
+        ),
+        0
+    );
+}
+
+/// A low view down the grid's middle, at a person's eye height, with a
+/// slab `thick` units thick lying on the floor all over it if `thick` is
+/// above 0.
+fn low_view(thick: f32) -> DrawList {
+    let mut items = vec![block(
+        Vec3::new(400.0, 1.0, 400.0),
+        Vec3::new(0.0, -0.5, 0.0),
+    )];
+    if thick > 0.0 {
+        items.push(block(
+            Vec3::new(400.0, thick, 400.0),
+            Vec3::new(0.0, thick / 2.0, 0.0),
+        ));
+    }
+    let mut list = list_of(items);
+    list.camera = Camera {
+        position: Vec3::new(0.0, 1.7, 0.0),
+        look_at: Vec3::new(0.0, 0.0, 60.0),
+        fov_y_degrees: 70.0,
+    };
+    list.sun.intensity = 0.0;
+    list.ambient.intensity = 0.6;
+    list.shadows.enabled = false;
+    list
+}
+
+#[test]
+fn seen_low_a_grid_shows_on_its_surface_but_not_over_a_road_lying_on_it() {
+    let Some((device, queue)) = test_device() else {
+        return;
+    };
+    let with_grid = |mut list: DrawList| {
+        list.grid = Some(grid());
+        list
+    };
+    // On its own surface the lines win, from near to far.
+    let plain = low_view(0.0);
+    let total = (SIZE * SIZE) as usize;
+    let changed = differing(
+        &pixels(&device, &queue, &plain),
+        &pixels(&device, &queue, &with_grid(plain.clone())),
+    );
+    assert!(changed > total / 100, "only {changed} pixels show lines");
+    // A road's asphalt stands 0.06 over its ground: no line shows on it.
+    // A pull toward the camera that grew with the slope drew them there.
+    let road = low_view(0.06);
+    assert_eq!(
+        differing(
+            &pixels(&device, &queue, &road),
+            &pixels(&device, &queue, &with_grid(road.clone()))
         ),
         0
     );

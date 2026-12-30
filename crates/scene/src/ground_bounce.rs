@@ -199,6 +199,46 @@ impl GroundBounce {
         self.last
     }
 
+    /// The albedo (linear) of each of `wanted`'s parts or terrains as drawn
+    /// in `list` at its cell (`GroundCell::cell`, its top unused), or
+    /// `None` while that isn't known (a texture still being worked out).
+    /// What each was drawn as is forgotten now and then, as for the
+    /// ground ([`FORGET_COLOURS`]).
+    pub(crate) fn albedos_of(
+        &mut self,
+        wanted: &[GroundCell],
+        list: &DrawList,
+        world: &World,
+    ) -> Vec<Option<Vec3>> {
+        self.updates = self.updates.wrapping_add(1);
+        if self.updates.is_multiple_of(FORGET_COLOURS) {
+            self.drawn.clear();
+        }
+        let middle = |cell: &GroundCell| [cell.cell[0] as f32 + 0.5, cell.cell[1] as f32 + 0.5];
+        let unmet: Vec<GroundCell> = wanted
+            .iter()
+            .filter(|cell| {
+                self.drawn
+                    .get(&cell.part)
+                    .and_then(|drawn| drawn.at(middle(cell)))
+                    .is_none()
+            })
+            .take(CELLS_A_FRAME)
+            .copied()
+            .collect();
+        if !unmet.is_empty() {
+            self.meet(&unmet, list, world);
+        }
+        wanted
+            .iter()
+            .map(|cell| {
+                self.drawn
+                    .get(&cell.part)
+                    .and_then(|drawn| drawn.at(middle(cell)))
+            })
+            .collect()
+    }
+
     /// Finds what the parts and terrains topping `wanted` are drawn as, in
     /// one pass over `list`: a part's first item, or a terrain's chunks
     /// under the cells wanted.

@@ -98,6 +98,7 @@ fn materials_and_rules_only_keeps_the_shape_as_one_undo_step() {
             "Grass",
             "Dirt",
             "Rock",
+            "Bank Mud",
             "Forest Floor",
             "Lowland Forest",
             "Meadow Grass",
@@ -253,7 +254,8 @@ fn the_desert_stays_sand_however_steep_the_ground_is_cut() {
         // Across the noise that moves the layers' edges.
         for i in 0..100 {
             let at = axcenity_render::glam::Vec2::new((i % 10) as f32 * 7.3, (i / 10) as f32 * 7.3);
-            let weights = rules.auto_weights(10.0, slope, at);
+            let weights =
+                rules.auto_weights(10.0, slope, axcenity_terrain::shore::FAR_FROM_WATER, at);
             assert!(
                 weights[sand] > 0.99,
                 "{slope} degrees at {at}: {names:?} {weights:?}"

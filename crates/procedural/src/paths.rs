@@ -543,6 +543,14 @@ pub enum Line {
     DoubleSolid,
 }
 
+/// Units of a sidewalk `walk` deep behind its curb that a curb ramp may
+/// slope down over (its run takes at most
+/// [`RAMP_MOST`](crate::streetscape::RAMP_MOST) of the walk), and a little
+/// more: Apply keeps the ground low under it.
+pub fn ramp_reach(walk: f32) -> f32 {
+    (walk * crate::streetscape::RAMP_MOST as f32 + 0.1).min(walk)
+}
+
 /// Units across a curb's top (about 15 cm).
 pub const CURB_WIDTH: f32 = 0.45;
 /// Units of concrete gutter pan in front of a curb, inside the road's
@@ -755,6 +763,25 @@ impl PathSettings {
         self.span() + if self.builds() { LEVEL_MARGIN } else { 0.0 }
     }
 
+    /// Units from the curve Apply keeps the ground low out to behind a
+    /// curb (under the gutter pan's height, [`UNDER_PAN`]): the curb, and
+    /// as much of the sidewalk behind it as a curb ramp may slope down
+    /// over ([`ramp_reach`]), so no terrain cell stands up in front of
+    /// the curb or through a ramp. Past that it's a hair under the
+    /// sidewalk's top, inside its slab, so the ground comes up to the
+    /// sidewalk's back edge. It was low under the whole sidewalk, and the
+    /// terrain's cells (2 units on a new terrain) sloped back up behind it
+    /// from there, leaving the slab's back standing out of the grass as a
+    /// dark edge (2026-12-30).
+    pub fn low_behind_curb(&self) -> f32 {
+        let curb = self.width / 2.0 + CURB_WIDTH;
+        let solid = self.solid_behind_curb();
+        if solid <= curb {
+            return solid;
+        }
+        curb + ramp_reach(solid - curb)
+    }
+
     /// Units from the curve to where the solid pieces behind a curb end
     /// (all of them reach down under the ground): the curb, then a
     /// paved or mulched planting strip and the sidewalk behind it. A
@@ -803,7 +830,7 @@ impl PathSettings {
     /// top past them, so a grass strip or the ground meets them.
     pub fn ground_offset(&self, away: f32) -> f32 {
         let half = self.width / 2.0;
-        if self.curbs && away > half && away < self.solid_behind_curb() - 0.01 {
+        if self.curbs && away > half && away < self.low_behind_curb() - 0.01 {
             return UNDER_PAN;
         }
         if self.curbs && away > half {

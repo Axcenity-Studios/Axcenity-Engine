@@ -641,6 +641,16 @@ fn applying_curbed_roads_that_meet_keeps_their_corners_and_each_others_asphalt_a
     assert!(under < road + SURFACE_RISE, "under the sidewalk at {under}");
     let block = ground(60.0, avenue.level_span() + 1.0);
     assert!(block > road + 0.3, "block at {block}");
+    // The ground comes up to the sidewalk's back edge, low only as far as
+    // a curb ramp may slope down: it was low under the whole sidewalk and
+    // sloped back up behind it, leaving the slab's back standing out of
+    // the grass.
+    let back = avenue.width / 2.0 + crate::paths::CURB_WIDTH + avenue.sidewalk;
+    let at_back = ground(60.0, back);
+    assert!(
+        at_back > road + 0.4,
+        "the sidewalk's back edge at {at_back}"
+    );
 }
 
 #[test]

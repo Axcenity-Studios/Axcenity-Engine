@@ -95,9 +95,9 @@ pub const EXPOSURE: &[Preset] = &[
     Preset {
         name: tr_key("Natural"),
         about: tr_key(
-            "Follows the light as eyes do, keeping half of a dark room's darkness. New projects start here.",
+            "Follows the light as eyes do, keeping a third of a dark room's darkness. New projects start here.",
         ),
-        values: auto![0.0, -2.0, 2.0, 1.5, 0.5, 0.5, 0.0],
+        values: auto![0.0, -2.0, 4.0, 1.5, 0.5, 0.33, 0.0],
     },
     Preset {
         name: tr_key("Even"),

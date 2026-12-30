@@ -355,6 +355,7 @@ impl ScenePipeline {
             cascades_drawn: [None; SHADOW_CASCADES],
             casters_planned: 0,
             far_cascades: FarCascadeCost::default(),
+            keep_still_cascades: !lamp_shadows::sun_redrawn_every_frame(),
             eye: EyeTurn::Whole,
             eye_lamps: Vec::new(),
             eye_exposure: 1.0,
@@ -495,6 +496,7 @@ impl ScenePipeline {
             weather_prints_uploaded: None,
             weather_far_uploaded: None,
             wind_shelter_uploaded: None,
+            room_light_uploaded: None,
             weather_print_bytes: 0,
             ray_ao: None,
             ray_gi: None,
@@ -1448,7 +1450,10 @@ impl ScenePipeline {
                 .as_ref()
                 .filter(|shelter| shelter.cells.len() * 2 == field.cells.len());
             let shelter_first = far_first + far.map_or(0, |far| far.cells.len());
-            let entries = shelter_first + shelter.map_or(0, |shelter| shelter.cells.len());
+            // And the light bounced round the rooms after that.
+            let rooms = list.room_light.as_ref().filter(|rooms| rooms.is_valid());
+            let rooms_first = shelter_first + shelter.map_or(0, |shelter| shelter.cells.len());
+            let entries = rooms_first + rooms.map_or(0, |rooms| rooms.cells.len());
             if entries > self.weather_field_capacity {
                 self.weather_field_capacity = entries;
                 self.weather_field = self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -1460,6 +1465,7 @@ impl ScenePipeline {
                 self.weather_prints_uploaded = None;
                 self.weather_far_uploaded = None;
                 self.wind_shelter_uploaded = None;
+                self.room_light_uploaded = None;
                 self.bind_frame();
             }
             self.queue
@@ -1517,8 +1523,28 @@ impl ScenePipeline {
                 }
                 None => self.wind_shelter_uploaded = None,
             }
+            match rooms {
+                Some(rooms) => {
+                    let holds = Some((rooms.key, rooms.version, rooms_first));
+                    if self.room_light_uploaded != holds {
+                        self.queue.write_buffer(
+                            &self.weather_field,
+                            (rooms_first * size_of::<[f32; 4]>()) as u64,
+                            bytemuck::cast_slice(rooms.cells.as_slice()),
+                        );
+                        self.room_light_uploaded = holds;
+                    }
+                    frame_uniform.room_light = [
+                        rooms_first as f32,
+                        rooms.size as f32,
+                        rooms.origin[0],
+                        rooms.origin[1],
+                    ];
+                }
+                None => self.room_light_uploaded = None,
+            }
         }
-        let cascade_drawn = self.schedule_cascades(list, &mut frame_uniform, aspect);
+        let mut cascade_drawn = self.schedule_cascades(list, &mut frame_uniform, aspect);
         self.queue
             .write_buffer(&self.frame_buffer, 0, bytemuck::bytes_of(&frame_uniform));
         // Each face of the camera's reflection probe drawn this frame sees
@@ -2474,6 +2500,43 @@ impl ScenePipeline {
         let (cascade_casters, lamp_casters) = casters_by_view.split_at(cascades);
         let (spot_casters, point_casters) =
             lamp_casters.split_at(planned_lights.spot_shadows.len());
+        // A cascade to be drawn whose view and casters are as they were
+        // when its layer was drawn, with none of them moving, keeps that
+        // layer (renderer/lamp_shadows.rs): under a still sun, a camera
+        // that stays put draws no cascade again.
+        let touched = !list.plant_touches.is_empty();
+        let sun_prints: Vec<Option<u64>> = (view_casters[..cascades].iter().enumerate())
+            .map(|(index, view)| {
+                let asked = cascade_drawn[index] && self.keep_still_cascades;
+                asked
+                    .then(|| {
+                        lamp_shadows::sun_cascade_print(
+                            glam::Mat4::from_cols_array_2d(&frame_uniform.cascades[index]),
+                            view,
+                            (windy, touched),
+                            |mesh| self.gpu_mesh(mesh).map(|mesh| mesh.version),
+                            |material| self.cut_out_material(&uses, material).serial,
+                        )
+                    })
+                    .flatten()
+            })
+            .collect();
+        let mut sun_cascades_kept = 0;
+        if let Some(map) = self.shadow_map.as_mut() {
+            for (index, print) in sun_prints.into_iter().enumerate() {
+                if !cascade_drawn[index] {
+                    // Waiting its turn, or left to ray traced shadows: its
+                    // layer holds what it last drew.
+                    continue;
+                }
+                if print.is_some() && map.drawn_from[index] == print {
+                    cascade_drawn[index] = false;
+                    sun_cascades_kept += 1;
+                } else {
+                    map.drawn_from[index] = print;
+                }
+            }
+        }
         // Each lamp view keeps its layer, draws it, or draws its moving
         // casters over its kept still ones (renderer/lamp_shadows.rs).
         let lamp_views = &view_casters[cascades..];
@@ -3410,6 +3473,7 @@ impl ScenePipeline {
         counts.cascade_draws = cascade_counts.map(|(_, _, draws)| draws);
         counts.lamp_shadow_draws = lamp_shadow_draws;
         counts.lamp_views_kept = lamp_views_kept as u32;
+        counts.sun_cascades_kept = sun_cascades_kept;
         self.counts = counts;
         match &self.frame_targets.temporal {
             Some(temporal) => {
@@ -4110,6 +4174,7 @@ impl ScenePipeline {
             cascade_draws: counts.cascade_draws,
             lamp_shadow_draws: counts.lamp_shadow_draws,
             lamp_views_kept: counts.lamp_views_kept,
+            sun_cascades_kept: counts.sun_cascades_kept,
             pass_times: self
                 .gpu_timer
                 .as_ref()

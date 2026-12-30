@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Other kinds of material are built in the background in every Scene View"
+details = "A Scene View made as the editor opened, rather than while a project loaded, built skin, hair, cloth, toon and leaf lighting in the frame that first drew them instead of in the background, so the first Play or the first tree could pause. Every shown view now builds them in the background, lit as plain materials for those few frames."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

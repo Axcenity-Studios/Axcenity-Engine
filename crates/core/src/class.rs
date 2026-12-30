@@ -1848,6 +1848,9 @@ impl ClassName {
                 // round the camera (what's drawn there), not GroundColor.
                 // Off for worlds made before it; new projects turn it on.
                 ("GroundFromWorld", Value::Bool(false)),
+                // Daylight through a room's openings and its lamps' light
+                // bounce round it (where ray traced GI doesn't light it).
+                ("RoomBounce", Value::Bool(true)),
                 ("EnvironmentIntensity", Value::Number(0.6)),
                 // Under a roof, the sky's light (and the flat ambient light)
                 // is dimmed, so rooms aren't lit as if they stood in the open.
@@ -3906,6 +3909,14 @@ impl ClassName {
                 ("MinSlope", Value::Number(0.0)),
                 ("MaxSlope", Value::Number(90.0)),
                 ("SlopeFade", Value::Number(5.0)),
+                // Units from the terrain's water across the ground (its
+                // flood and painted water; 0 in it), fading over
+                // WaterDistanceFade: a Max keeps it to the water (mud along
+                // a lake's bank), a Min keeps it back (rock off the shore).
+                // 0 and 10000 cover anywhere.
+                ("MinWaterDistance", Value::Number(0.0)),
+                ("MaxWaterDistance", Value::Number(10000.0)),
+                ("WaterDistanceFade", Value::Number(2.0)),
                 // 0 to 1: how fully it covers where the rule holds.
                 ("RuleStrength", Value::Number(1.0)),
                 // 0 to 1: breaks the rule's edges up with noise NoiseScale units across.
