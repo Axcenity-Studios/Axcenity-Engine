@@ -58,7 +58,7 @@ const DOWN_SHARE: f32 = 0.06;
 /// Going faster than this along the ground (units a second), a foot the
 /// animation carries forward from the box faster than this share of the
 /// box's speed is swinging through the air, never down.
-const SWINGING_FROM: f32 = 1.0;
+const SWINGING_FROM: f32 = 3.0;
 const SWINGING_PACE: f32 = 0.25;
 /// A held foot the animation would carry farther than this share of the
 /// leg from where it was put (along the ground) is let go: the step the
@@ -666,7 +666,8 @@ pub(crate) fn plant(
             .zip(rest_toes[side])
             .map(|(toe, rest)| toe.y - rest.y);
         // A foot the animation swings forward faster than `SWINGING_PACE`
-        // of the box's speed is in the air, however low: a brisk walk's
+        // of the box's speed, as it walks on (`SWINGING_FROM`; a fighter's
+        // lunge is slower), is in the air, however low: a brisk walk's
         // toes pass a few centimetres off the ground (2026-12-30), and taken
         // as down mid-swing the foot was put down and stepped again.
         let from_box =
