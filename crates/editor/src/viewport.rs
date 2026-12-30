@@ -464,6 +464,9 @@ pub struct RouteView {
     pub at: Vec3,
     pub name: String,
     pub outline: Option<road::Reshaping>,
+    /// A track's route bending tighter than its line's speed takes: the
+    /// speed (km/h) trains slow to on it.
+    pub slower: Option<f32>,
 }
 
 /// What a button along the road does to its stretch.
@@ -3438,7 +3441,7 @@ impl Viewport {
         // A route to another road's end: offered, or shown to build.
         let route_button = route.as_ref().filter(|_| editing).and_then(|route| {
             if let Some(outline) = &route.outline {
-                road::paint_reshaping(&ui.painter_at(rect), &screen, outline);
+                road::paint_reshaping_strip(&ui.painter_at(rect), &screen, outline);
             }
             segment_bar::route_buttons(ui, rect, &screen, route)
         });

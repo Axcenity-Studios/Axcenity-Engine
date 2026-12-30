@@ -15,7 +15,14 @@ use crate::viewport::road::Blocked;
 
 /// Where `pieces` end, and heading which way, from `from` heading `way`.
 fn ends_at(from: Vec2, way: Vec2, pieces: &[Piece], radius: f32) -> (Vec2, f32) {
-    let points = points_along(from, way, pieces, radius);
+    let points = points_along(
+        from,
+        way,
+        pieces,
+        radius,
+        super::road_route::spacing(radius, 1e6),
+        false,
+    );
     let mut heading = way.y.atan2(way.x);
     for piece in pieces {
         match *piece {
@@ -54,7 +61,14 @@ fn the_shortest_way_leaves_and_arrives_the_ways_asked_round_its_radius() {
     }
     // Straight on, it's one straight.
     let pieces = shortest_way(Vec2::ZERO, Vec2::X, Vec2::new(50.0, 0.0), Vec2::X, radius).unwrap();
-    let points = points_along(Vec2::ZERO, Vec2::X, &pieces, radius);
+    let points = points_along(
+        Vec2::ZERO,
+        Vec2::X,
+        &pieces,
+        radius,
+        super::road_route::spacing(radius, 1e6),
+        false,
+    );
     assert!(points.len() <= 4, "{points:?}");
     let (last, before) = points.split_last().unwrap();
     assert!(
@@ -68,7 +82,14 @@ fn the_shortest_way_leaves_and_arrives_the_ways_asked_round_its_radius() {
         Piece::Left(PI / 2.0),
         Piece::Straight(40.0),
     ];
-    let points = points_along(Vec2::ZERO, Vec2::X, &pieces, radius);
+    let points = points_along(
+        Vec2::ZERO,
+        Vec2::X,
+        &pieces,
+        radius,
+        super::road_route::spacing(radius, 1e6),
+        false,
+    );
     let gaps: Vec<f32> = points.windows(2).map(|w| w[0].0.distance(w[1].0)).collect();
     let near: Vec<f32> = gaps
         .windows(3)
@@ -244,4 +265,136 @@ fn a_route_too_steep_for_its_road_is_shown_red_with_why_and_not_built() {
     app.spline_action(SplineAction::BuildRoute);
     assert_eq!(app.history.undo_labels().len(), steps, "nothing built");
     assert!(app.world.get(other).is_some());
+}
+
+/// Flat ground 3000 across round the origin, for tracks' wide curves.
+fn wide_ground() -> EditorApp {
+    let mut app = EditorApp::new(None);
+    let workspace = app.world.workspace();
+    let terrain = app.world.create(ClassName::Terrain).unwrap();
+    app.world.set_parent(terrain, Some(workspace)).unwrap();
+    for (name, value) in [
+        ("Position", Value::Vector3(Vector3::default())),
+        ("Size", Value::Vector3(Vector3::new(3000.0, 100.0, 3000.0))),
+    ] {
+        app.world.set_property(terrain, name, value).unwrap();
+    }
+    let data = axcenity_core::TerrainData::flat(301, 301, 0.05).unwrap();
+    app.world.set_terrain(terrain, std::sync::Arc::new(data));
+    app
+}
+
+/// A track of `preset` laid for `speed` km/h from `from` to `to`.
+fn track(app: &mut EditorApp, preset: PathPreset, speed: f32, from: Vec2, to: Vec2) -> InstanceId {
+    let on = |p: Vec2| Vec3::new(p.x, 5.0, p.y);
+    let path = app.draw_road(preset, &[on(from), on(to)]).expect("a track");
+    app.world
+        .set_property(path, "LineSpeed", Value::Number(f64::from(speed)))
+        .unwrap();
+    app.history.seal();
+    app.world.get(path).unwrap().parent().unwrap()
+}
+
+/// Finishes the route from the selected `spline`'s road and gives its
+/// card's view.
+fn shown(app: &mut EditorApp, spline: InstanceId) -> crate::viewport::RouteView {
+    app.finish_roads();
+    let path = super::roads::road_of(&app.world, spline).unwrap();
+    app.select_from_viewport(Some(path));
+    assert!(app.route_view().is_some(), "offered");
+    app.spline_action(SplineAction::FinishRoute);
+    app.route_view()
+        .filter(|v| v.outline.is_some())
+        .expect("shown")
+}
+
+#[test]
+fn a_railways_route_with_room_keeps_to_its_line_speeds_curves_and_builds() {
+    let mut app = wide_ground();
+    // Two tracks end to end, 700 apart and 30 to the side: a gentle S.
+    let spline = track(
+        &mut app,
+        PathPreset::Railway,
+        100.0,
+        Vec2::new(-900.0, 0.0),
+        Vec2::new(-350.0, 0.0),
+    );
+    let other = track(
+        &mut app,
+        PathPreset::Railway,
+        100.0,
+        Vec2::new(900.0, 30.0),
+        Vec2::new(350.0, 30.0),
+    );
+    let view = shown(&mut app, spline);
+    let outline = view.outline.unwrap();
+    assert_eq!(outline.blocked, None);
+    assert_eq!(view.slower, None, "laid for its own 100 km/h");
+    let least = (axcenity_procedural::rail::tightest_radius(100.0) / 0.35) as f32;
+    let tightest = axcenity_procedural::road_shape::tightest_bend(&outline.line);
+    assert!(
+        tightest >= least * 0.95,
+        "bends round {tightest}, 100 km/h takes {least}"
+    );
+    app.spline_action(SplineAction::BuildRoute);
+    app.finish_roads();
+    assert!(app.world.get(other).is_none(), "one track now");
+}
+
+#[test]
+fn a_metro_route_without_room_for_its_speeds_curves_slows_its_trains_and_says_so() {
+    let mut app = wide_ground();
+    // A right angle 300 out each way: no room for 90 km/h's curve.
+    let spline = track(
+        &mut app,
+        PathPreset::DoubleTrack,
+        90.0,
+        Vec2::new(-700.0, 0.0),
+        Vec2::new(-300.0, 0.0),
+    );
+    track(
+        &mut app,
+        PathPreset::DoubleTrack,
+        90.0,
+        Vec2::new(0.0, 700.0),
+        Vec2::new(0.0, 300.0),
+    );
+    let view = shown(&mut app, spline);
+    let outline = view.outline.unwrap();
+    assert_eq!(outline.blocked, None, "it fits slower");
+    let speed = view.slower.expect("slower than 90 km/h");
+    assert!((25.0..90.0).contains(&speed), "{speed}");
+    let least = (axcenity_procedural::rail::tightest_radius(f64::from(speed)) / 0.35) as f32;
+    let tightest = axcenity_procedural::road_shape::tightest_bend(&outline.line);
+    assert!(
+        tightest >= least * 0.95,
+        "bends round {tightest}, {speed} km/h takes {least}"
+    );
+    // Not a loop round: about as short as the corner allows (the line is
+    // both tracks' and the route's).
+    let length: f32 = outline.line.windows(2).map(|w| w[0].distance(w[1])).sum();
+    assert!(length - 800.0 < 1.2 * 600.0, "{length}");
+}
+
+#[test]
+fn a_track_route_too_steep_for_trains_is_red_with_why() {
+    let (mut app, terrain) = super::roads_tests::sloped_ground();
+    // 0.1 a unit along X: four times what a railway climbs.
+    let spline = road(
+        &mut app,
+        terrain,
+        PathPreset::Siding,
+        Vec2::new(-120.0, -40.0),
+        Vec2::new(-100.0, 0.0),
+    );
+    road(
+        &mut app,
+        terrain,
+        PathPreset::Siding,
+        Vec2::new(120.0, 40.0),
+        Vec2::new(100.0, 0.0),
+    );
+    let view = shown(&mut app, spline);
+    let why = view.outline.unwrap().blocked.expect("too steep");
+    assert!(matches!(why, Blocked::Steep { .. }), "{why:?}");
 }

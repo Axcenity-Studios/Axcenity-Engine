@@ -7,6 +7,7 @@
     "No route fits between these two ends.": "Zwischen diesen zwei Enden passt keine Route.",
     "Route finished: one road now. Drag its points to change it.": "Route fertig: jetzt eine Straße. Zieh ihre Punkte, um sie zu ändern.",
     "This route can't be built: {why}": "Diese Route lässt sich nicht bauen: {why}",
+    "Trains slow to {speed} km/h on this route's curves.": "Züge fahren in den Kurven dieser Route langsamer, mit {speed} km/h.",
     "Work out the shortest way on to that end that this kind of road can take, and show it first.": "Findet den kürzesten Weg zu diesem Ende, den diese Straßenart nehmen kann, und zeigt ihn zuerst."
   },
   "es": {
@@ -17,6 +18,7 @@
     "No route fits between these two ends.": "No cabe ninguna ruta entre estos dos extremos.",
     "Route finished: one road now. Drag its points to change it.": "Ruta completada: ahora es una sola carretera. Arrastra sus puntos para cambiarla.",
     "This route can't be built: {why}": "Esta ruta no se puede construir: {why}",
+    "Trains slow to {speed} km/h on this route's curves.": "Los trenes bajan a {speed} km/h en las curvas de esta ruta.",
     "Work out the shortest way on to that end that this kind of road can take, and show it first.": "Calcula el camino más corto hasta ese extremo que puede tomar este tipo de carretera, y lo muestra primero."
   },
   "fr": {
@@ -27,6 +29,7 @@
     "No route fits between these two ends.": "Aucun tracé ne tient entre ces deux extrémités.",
     "Route finished: one road now. Drag its points to change it.": "Tracé terminé : une seule route maintenant. Faites glisser ses points pour la modifier.",
     "This route can't be built: {why}": "Ce tracé ne peut pas être construit : {why}",
+    "Trains slow to {speed} km/h on this route's curves.": "Les trains ralentissent à {speed} km/h dans les courbes de ce tracé.",
     "Work out the shortest way on to that end that this kind of road can take, and show it first.": "Calcule le chemin le plus court jusqu'à cette extrémité que ce type de route peut prendre, et le montre d'abord."
   },
   "it": {
@@ -37,6 +40,7 @@
     "No route fits between these two ends.": "Nessun percorso sta tra queste due estremità.",
     "Route finished: one road now. Drag its points to change it.": "Percorso completato: ora è una sola strada. Trascina i suoi punti per cambiarla.",
     "This route can't be built: {why}": "Questo percorso non si può costruire: {why}",
+    "Trains slow to {speed} km/h on this route's curves.": "I treni rallentano a {speed} km/h nelle curve di questo percorso.",
     "Work out the shortest way on to that end that this kind of road can take, and show it first.": "Trova il percorso più breve fino a quell'estremità che questo tipo di strada può seguire, e lo mostra prima."
   },
   "ja": {
@@ -47,6 +51,7 @@
     "No route fits between these two ends.": "この 2 つの端の間に収まるルートがありません。",
     "Route finished: one road now. Drag its points to change it.": "ルートができました。1 本の道路になりました。点をドラッグして変更できます。",
     "This route can't be built: {why}": "このルートは作れません: {why}",
+    "Trains slow to {speed} km/h on this route's curves.": "このルートのカーブでは列車は時速 {speed} km まで減速します。",
     "Work out the shortest way on to that end that this kind of road can take, and show it first.": "この種類の道路が通れる、その端までの最短ルートを求めて、まず表示します。"
   },
   "ko": {
@@ -57,6 +62,7 @@
     "No route fits between these two ends.": "이 두 끝 사이에 맞는 경로가 없습니다.",
     "Route finished: one road now. Drag its points to change it.": "경로를 완성했습니다. 이제 하나의 도로입니다. 점을 끌어 바꿀 수 있습니다.",
     "This route can't be built: {why}": "이 경로는 만들 수 없습니다: {why}",
+    "Trains slow to {speed} km/h on this route's curves.": "이 경로의 곡선에서 열차는 시속 {speed} km로 느려집니다.",
     "Work out the shortest way on to that end that this kind of road can take, and show it first.": "이 종류의 도로가 갈 수 있는 그 끝까지의 가장 짧은 길을 찾아 먼저 보여 줍니다."
   },
   "pl": {
@@ -67,6 +73,7 @@
     "No route fits between these two ends.": "Między tymi dwoma końcami nie mieści się żadna trasa.",
     "Route finished: one road now. Drag its points to change it.": "Trasa gotowa: teraz to jedna droga. Przeciągnij jej punkty, aby ją zmienić.",
     "This route can't be built: {why}": "Tej trasy nie da się zbudować: {why}",
+    "Trains slow to {speed} km/h on this route's curves.": "Na łukach tej trasy pociągi zwalniają do {speed} km/h.",
     "Work out the shortest way on to that end that this kind of road can take, and show it first.": "Wyznacza najkrótszą drogę do tego końca, jaką może pójść ten rodzaj drogi, i najpierw ją pokazuje."
   },
   "pt-BR": {
@@ -77,6 +84,7 @@
     "No route fits between these two ends.": "Nenhuma rota cabe entre essas duas pontas.",
     "Route finished: one road now. Drag its points to change it.": "Rota completa: agora é uma só estrada. Arraste os pontos para mudá-la.",
     "This route can't be built: {why}": "Esta rota não pode ser construída: {why}",
+    "Trains slow to {speed} km/h on this route's curves.": "Os trens reduzem para {speed} km/h nas curvas desta rota.",
     "Work out the shortest way on to that end that this kind of road can take, and show it first.": "Calcula o caminho mais curto até essa ponta que este tipo de estrada pode seguir, e mostra primeiro."
   },
   "ru": {
@@ -87,6 +95,7 @@
     "No route fits between these two ends.": "Между этими двумя концами не помещается ни один маршрут.",
     "Route finished: one road now. Drag its points to change it.": "Маршрут готов: теперь это одна дорога. Перетащите её точки, чтобы изменить.",
     "This route can't be built: {why}": "Этот маршрут нельзя построить: {why}",
+    "Trains slow to {speed} km/h on this route's curves.": "На кривых этого маршрута поезда замедляются до {speed} км/ч.",
     "Work out the shortest way on to that end that this kind of road can take, and show it first.": "Находит кратчайший путь до этого конца, доступный для дороги этого вида, и сначала показывает его."
   },
   "tr": {
@@ -97,6 +106,7 @@
     "No route fits between these two ends.": "Bu iki uç arasına sığan bir güzergâh yok.",
     "Route finished: one road now. Drag its points to change it.": "Güzergâh tamam: artık tek yol. Değiştirmek için noktalarını sürükleyin.",
     "This route can't be built: {why}": "Bu güzergâh yapılamaz: {why}",
+    "Trains slow to {speed} km/h on this route's curves.": "Trenler bu güzergâhın virajlarında {speed} km/sa hıza yavaşlar.",
     "Work out the shortest way on to that end that this kind of road can take, and show it first.": "Bu tür yolun gidebileceği, o uca en kısa yolu bulur ve önce gösterir."
   },
   "zh-Hans": {
@@ -107,6 +117,7 @@
     "No route fits between these two ends.": "这两端之间放不下任何路线。",
     "Route finished: one road now. Drag its points to change it.": "路线已接通：现在是一条路。拖动它的点即可修改。",
     "This route can't be built: {why}": "这条路线无法建造：{why}",
+    "Trains slow to {speed} km/h on this route's curves.": "列车在这条路线的弯道上减速到每小时 {speed} 公里。",
     "Work out the shortest way on to that end that this kind of road can take, and show it first.": "算出这种道路能走的、到那一端的最短路线，并先显示出来。"
   }
 }

@@ -121,9 +121,10 @@ pub(super) fn shortest_way(
         .map(|(_, pieces)| pieces)
 }
 
-/// The points along `pieces` from `from` heading `way`, each with whether
-/// the stretch on from it is straight. Every point is about the same way
-/// from the next ([`spacing`]), round a bend and beside it, so the road's
+/// The points along `pieces` from `from` heading `way`, turning round
+/// `radius`, each with whether the stretch on from it is straight. Every
+/// point is about `gap` from the next ([`spacing`]), round a bend and
+/// beside it, so the road's
 /// curve through them (each point's handles from its two neighbours)
 /// keeps to the bend's radius: a far neighbour would give a point long
 /// handles and kink the curve there. So a straight gets a point that far
@@ -134,8 +135,21 @@ pub(super) fn points_along(
     way: Vec2,
     pieces: &[Piece],
     radius: f32,
+    gap: f32,
+    gentle: bool,
 ) -> Vec<(Vec2, bool)> {
-    let gap = spacing(radius);
+    // On a `gentle` route (a track's, judged to its bends' radius), every
+    // bend gets three points round it at least and the rest are spaced to
+    // match: two round a gentle bend between straights make the curve
+    // through them a third tighter than the bend.
+    let gap = pieces
+        .iter()
+        .filter(|_| gentle)
+        .filter_map(|piece| match *piece {
+            Piece::Left(angle) | Piece::Right(angle) if angle >= 1e-3 => Some(angle * radius / 3.0),
+            _ => None,
+        })
+        .fold(gap, |gap, third| gap.min(third.max(gap / 3.0)));
     let mut at = from;
     let mut heading = way.y.atan2(way.x);
     let mut out = vec![(from, false)];
@@ -175,7 +189,7 @@ pub(super) fn points_along(
                 } else {
                     -1.0
                 };
-                let steps = (angle * radius / gap).round().max(1.0) as usize;
+                let steps = (angle * radius / gap).ceil().max(1.0) as usize;
                 let step = angle / steps as f32;
                 for _ in 0..steps {
                     let next = heading + turn * step;
@@ -196,10 +210,12 @@ pub(super) fn points_along(
     out
 }
 
-/// How far apart a route's points are round a bend of `radius`: an
-/// [`ARC_STEP`] of it.
-pub(super) fn spacing(radius: f32) -> f32 {
-    radius * ARC_STEP
+/// How far apart a route's points are round a bend of `radius` between
+/// ends `apart`: an [`ARC_STEP`] of the bend, or on a wide bend (a
+/// track's) a sixth of the way at most, so the first point out of an end
+/// doesn't overshoot the other.
+pub(super) fn spacing(radius: f32, apart: f32) -> f32 {
+    (radius * ARC_STEP).min(apart / 6.0).max(1.0)
 }
 
 /// Another road's end a road could be routed on to: the road and its end,
@@ -220,6 +236,9 @@ pub(super) struct RouteEnds {
 /// this road's end), and its strip with why it can't be built, if not.
 pub(super) struct RoutePreview {
     pub(super) ends: RouteEnds,
+    /// A track's route bending tighter than its line's speed takes: the
+    /// speed (km/h) trains slow to on it.
+    pub(super) slower: Option<f32>,
     pub(super) points: Vec<(Vec3, bool)>,
     pub(super) outline: Reshaping,
 }
@@ -286,11 +305,94 @@ pub(super) fn least_radius(settings: &PathSettings) -> f32 {
     let road = settings.span() + axcenity_procedural::road_shape::BEND_MARGIN;
     if settings.surface == Surface::Track {
         let rail = (axcenity_procedural::rail::tightest_radius(f64::from(settings.line_speed))
-            / 0.35) as f32;
+            * UNITS_PER_METRE) as f32;
         road.max(rail)
     } else {
         road
     }
+}
+
+/// The length (units) of the [`shortest_way`] `pieces` round `radius`.
+fn way_length(pieces: &[Piece], radius: f32) -> f32 {
+    pieces
+        .iter()
+        .map(|piece| match *piece {
+            Piece::Left(angle) | Piece::Right(angle) => angle * radius,
+            Piece::Straight(length) => length,
+        })
+        .sum()
+}
+
+/// A route's curve keeps to its least radius when it's no tighter than
+/// this share of it (the bend measured over a few units wanders a little).
+const KEPT_TO: f32 = 0.95;
+
+/// A route's pieces from `ends.at` to `ends.theirs` round `radius`, a
+/// point's spacing straight out of each end first, so the ends' points
+/// have neighbours as near as the rest; and that spacing.
+fn route_way(ends: &RouteEnds, radius: f32) -> Option<(Vec<Piece>, f32)> {
+    let flat = |v: Vec3| Vec2::new(v.x, v.z);
+    let lead = spacing(radius, flat(ends.at).distance(flat(ends.theirs)));
+    let (out, their_in) = (flat(ends.out), -flat(ends.their_out));
+    let way = shortest_way(
+        flat(ends.at) + out * lead,
+        out,
+        flat(ends.theirs) - their_in * lead,
+        their_in,
+        radius,
+    )?;
+    let mut pieces = vec![Piece::Straight(lead)];
+    pieces.extend(way);
+    pieces.push(Piece::Straight(lead));
+    Some((pieces, lead))
+}
+
+/// Units in a metre, for a track's radius in metres (`rail::u`).
+const UNITS_PER_METRE: f64 = 1.0 / 0.35;
+/// A track's route may be this much longer than the shortest at the
+/// tightest bend any track takes, and this many units more, before it's
+/// laid tighter than its line's speed takes.
+const LONGER_AT_MOST: f32 = 1.25;
+const LONGER_BY: f32 = 30.0;
+
+/// The radius a route from `ends` bends round, before room is made for
+/// the curve, and for a track bending tighter than its line's speed
+/// takes, the speed it's then laid for. A road's is its least. A track's
+/// is the tightest its line's speed takes, unless that route would be
+/// much longer than one round the tightest bend any track takes (light
+/// rail's): then it steps down 10 km/h at a time till it isn't, as a real
+/// line slows for a curve where there's no room for a wide one.
+fn route_radius(settings: &PathSettings, ends: &RouteEnds) -> (f32, Option<f32>) {
+    let least = least_radius(settings);
+    if settings.surface != Surface::Track {
+        return (least, None);
+    }
+    let road = settings.span() + axcenity_procedural::road_shape::BEND_MARGIN;
+    let at_speed = |speed: f64| {
+        road.max((axcenity_procedural::rail::tightest_radius(speed) * UNITS_PER_METRE) as f32)
+    };
+    let length = |radius: f32| {
+        route_way(ends, radius * ROOM).map(|(way, _)| way_length(&way, radius * ROOM))
+    };
+    let Some(shortest) = length(at_speed(0.0)) else {
+        return (least, None);
+    };
+    let room = shortest * LONGER_AT_MOST + LONGER_BY;
+    let line_speed = f64::from(settings.line_speed);
+    let mut speed = line_speed;
+    while speed > 0.0 {
+        let radius = at_speed(speed);
+        if length(radius).is_some_and(|l| l <= room) {
+            let slower = (speed < line_speed).then_some(speed as f32);
+            return (radius, slower);
+        }
+        speed = (speed - 10.0).floor();
+    }
+    let radius = at_speed(0.0);
+    (
+        radius,
+        Some(axcenity_procedural::rail::fastest_for(f64::from(radius) / UNITS_PER_METRE) as f32),
+    )
 }
 
 /// The highest ground of the terrains in `world` at world `x`, `z`.
@@ -405,28 +507,22 @@ impl EditorApp {
     /// `ends.theirs`, its bends widened till its shape can be built.
     fn plan_route(&self, ends: RouteEnds) -> Option<RoutePreview> {
         let settings = PathSettings::of(self.world.get(ends.path)?)?;
-        let least = least_radius(&settings);
+        let (least, slower) = route_radius(&settings, &ends);
         let flat = |v: Vec3| Vec2::new(v.x, v.z);
         let mut last = None;
         for widen in [1.0, 1.25, 1.6, 2.0] {
             let radius = least * ROOM * widen;
-            // A point's way straight out of each end first, so the ends'
-            // points have neighbours as near as the rest.
-            let lead = spacing(radius);
-            let (out, their_in) = (flat(ends.out), -flat(ends.their_out));
-            let Some(way) = shortest_way(
-                flat(ends.at) + out * lead,
-                out,
-                flat(ends.theirs) - their_in * lead,
-                their_in,
-                radius,
-            ) else {
+            let Some((pieces, lead)) = route_way(&ends, radius) else {
                 continue;
             };
-            let mut pieces = vec![Piece::Straight(lead)];
-            pieces.extend(way);
-            pieces.push(Piece::Straight(lead));
-            let flat_points = points_along(flat(ends.at), out, &pieces, radius);
+            let flat_points = points_along(
+                flat(ends.at),
+                flat(ends.out),
+                &pieces,
+                radius,
+                lead,
+                settings.surface == Surface::Track,
+            );
             let count = flat_points.len();
             let points: Vec<(Vec3, bool)> = flat_points
                 .into_iter()
@@ -453,6 +549,7 @@ impl EditorApp {
             let middle = points[points.len() / 2].0;
             let preview = RoutePreview {
                 ends,
+                slower,
                 points,
                 outline: Reshaping {
                     line,
@@ -461,12 +558,26 @@ impl EditorApp {
                     blocked,
                 },
             };
-            if !matches!(preview.outline.blocked, Some(Blocked::Tight { .. })) {
+            // The curve through the points comes out a little tighter than
+            // the bend where a bend meets a straight: wider till it keeps
+            // to the least too.
+            let tightest = axcenity_procedural::road_shape::tightest_bend(&preview.outline.line);
+            if !matches!(preview.outline.blocked, Some(Blocked::Tight { .. }))
+                && tightest >= least * KEPT_TO
+            {
                 return Some(preview);
             }
-            last = Some(preview);
+            last = Some((preview, tightest));
         }
-        last
+        // Still tighter: a track's trains slow to what its curve takes.
+        let (mut preview, tightest) = last?;
+        if settings.surface == Surface::Track && tightest < least * KEPT_TO {
+            let takes =
+                axcenity_procedural::rail::fastest_for(f64::from(tightest) / UNITS_PER_METRE)
+                    as f32;
+            preview.slower = Some(preview.slower.map_or(takes, |s| s.min(takes)));
+        }
+        Some(preview)
     }
 
     /// Builds the route shown: its points go into the road and the other
@@ -527,6 +638,7 @@ impl EditorApp {
                 at: preview.outline.point,
                 name: String::new(),
                 outline: Some(preview.outline.clone()),
+                slower: preview.slower,
             });
         }
         let ends = self.route_offer()?;
@@ -541,6 +653,7 @@ impl EditorApp {
             at: (ends.at + ends.theirs) * 0.5,
             name,
             outline: None,
+            slower: None,
         })
     }
 }

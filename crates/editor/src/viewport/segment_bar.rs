@@ -462,6 +462,12 @@ pub(super) fn route_buttons(
                     if let Some(why) = outline.blocked {
                         ui.label(tr_args("This route can't be built: {why}", &[("why", &why.text())]));
                     }
+                    if let Some(speed) = route.slower {
+                        ui.label(tr_args(
+                            "Trains slow to {speed} km/h on this route's curves.",
+                            &[("speed", &format!("{speed:.0}"))],
+                        ));
+                    }
                     ui.horizontal(|ui| {
                         if ui
                             .add_enabled(outline.blocked.is_none(), egui::Button::new(tr("Build this route")))

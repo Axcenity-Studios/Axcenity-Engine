@@ -1448,6 +1448,15 @@ pub struct BeingMade {
 /// colours every ghost of what a tool would make shares (`ghost::FITS`
 /// and `ghost::BLOCKED`), its edges fainter.
 pub fn paint_reshaping(painter: &egui::Painter, screen: &Screen, reshaping: &Reshaping) {
+    paint_reshaping_strip(painter, screen, reshaping);
+    if let (Some(blocked), Some(at)) = (reshaping.blocked, screen.point(reshaping.point)) {
+        paint_card(painter, at, blocked.text(), true);
+    }
+}
+
+/// [`paint_reshaping`]'s strip alone, for a route whose card says why
+/// itself (`segment_bar::route_buttons`).
+pub fn paint_reshaping_strip(painter: &egui::Painter, screen: &Screen, reshaping: &Reshaping) {
     let line_color = if reshaping.blocked.is_some() {
         super::ghost::BLOCKED
     } else {
@@ -1466,9 +1475,6 @@ pub fn paint_reshaping(painter: &egui::Painter, screen: &Screen, reshaping: &Res
         if let (Some(p), Some(q)) = (screen.point(a), screen.point(b)) {
             painter.line_segment([p, q], Stroke::new(2.0, line_color));
         }
-    }
-    if let (Some(blocked), Some(at)) = (reshaping.blocked, screen.point(reshaping.point)) {
-        paint_card(painter, at, blocked.text(), true);
     }
 }
 
