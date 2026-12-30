@@ -45,7 +45,7 @@ fn blocks(rocks: &[CoastRock]) -> Vec<&CoastRock> {
 }
 
 #[test]
-fn blocks_build_a_cliffs_face_in_columns_from_its_top_down_to_the_water() {
+fn fins_build_a_cliffs_face_its_whole_height_from_its_top_down_to_the_water() {
     let (data, placement, made, planned) = cliff(20.0);
     let rocks = cliff_rocks(&data, &placement, &made, &planned);
     let tops: Vec<_> = rocks.iter().filter(|r| r.place == RockPlace::Top).collect();
@@ -97,17 +97,23 @@ fn blocks_build_a_cliffs_face_in_columns_from_its_top_down_to_the_water() {
         }
     }
     assert!(covered * 10 >= all * 9, "{covered} of {all}");
-    // A wet block along the waterline in front of most columns.
+    // A wet block along the waterline in front of many columns, and
+    // slabs fallen on the strips of beach in front of the rest.
     let feet: Vec<_> = rocks
         .iter()
         .filter(|r| r.place == RockPlace::Foot)
         .collect();
     assert!(
-        feet.len() * 2 >= tops.len(),
+        feet.len() * 3 >= tops.len(),
         "{} {}",
         feet.len(),
         tops.len()
     );
+    let slabs = rocks
+        .iter()
+        .filter(|r| r.place == RockPlace::Rubble && r.size.y < r.size.x * 0.4)
+        .count();
+    assert!(slabs >= 3, "{slabs}");
     for foot in feet {
         assert_eq!(foot.stone, WET_STONE);
         assert!(foot.top() > WATER && foot.top() < WATER + 3.0, "{foot:?}");
@@ -116,13 +122,43 @@ fn blocks_build_a_cliffs_face_in_columns_from_its_top_down_to_the_water() {
     let widths = tops.iter().map(|r| r.size.x);
     let (narrowest, widest) = widths.fold((f32::MAX, 0.0f32), |(a, b), w| (a.min(w), b.max(w)));
     assert!(widest > narrowest * 1.8, "{narrowest} {widest}");
-    // No block the face's whole height: two to four a column, some split
-    // in two, every one cut out of its box.
+    // Fins, not stacked blocks: most tops run down the face's whole
+    // height to just over the wet band, a few from a break across part way
+    // up (the piece under it, standing out, a ledge); every one cut out of
+    // its box (its joints and its front at least: a stone wedged across
+    // a narrow recess's top has no more).
     for rock in blocks(&rocks) {
-        assert!(rock.size.y < 20.0 * 0.6, "{rock:?}");
-        assert!(rock.cuts.len() >= 4, "{rock:?}");
+        assert!(rock.cuts.len() >= 3, "{rock:?}");
     }
-    assert!(blocks(&rocks).len() >= tops.len() * 2);
+    let fins: Vec<_> = tops.iter().filter(|r| r.size.y > 3.0).collect();
+    let whole = fins
+        .iter()
+        .filter(|r| r.middle.y - r.size.y * 0.5 < WATER + 3.0)
+        .count();
+    assert!(
+        whole * 3 >= fins.len() * 2,
+        "{whole} of {} ({} tops)",
+        fins.len(),
+        tops.len()
+    );
+    let ledges = rocks.iter().filter(|r| r.place == RockPlace::Lower).count();
+    assert!(ledges >= 1 && ledges * 2 < tops.len(), "{ledges}");
+    // Some fins stand out, some are set back into recesses: their fronts
+    // a little under the top lie over a unit apart.
+    let fronts: Vec<f32> = tops
+        .iter()
+        .filter(|r| r.middle.z.abs() < 40.0)
+        .filter_map(|r| {
+            let y = r.top() - 2.0;
+            (-80..80)
+                .map(|i| i as f32 * 0.25)
+                .find(|&x| r.holds(Vec3::new(x, y, r.middle.z)))
+        })
+        .collect();
+    let (nearest, furthest) = fronts
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(a, b), &x| (a.min(x), b.max(x)));
+    assert!(furthest - nearest > 1.0, "{fronts:?}");
     // The colour drifts from grey to tan along it: several stones, the
     // next top's never far from this one's.
     let mut stones: Vec<usize> = tops.iter().map(|r| r.stone).collect();
@@ -180,7 +216,7 @@ fn the_soil_is_laid_over_the_top_blocks_to_a_ragged_edge_and_eased_back_to_the_l
     let (mut data, placement, made, planned) = cliff(20.0);
     let rocks = cliff_rocks(&data, &placement, &made, &planned);
     let before = data.clone();
-    assert!(lay_soil(&mut data, &placement, &rocks).is_some());
+    assert!(lay_soil(&mut data, &placement, &rocks, WATER).is_some());
     let ground = |data: &TerrainData, p: Vec2| placement.ground_y(data, p.x, p.y).unwrap();
     let highest_soil = rocks
         .iter()
@@ -203,9 +239,33 @@ fn the_soil_is_laid_over_the_top_blocks_to_a_ragged_edge_and_eased_back_to_the_l
         );
         // At its very front, here and there under its top: rock showing.
         let front = middle + rock.facing * (rock.size.z * 0.5 - 0.5);
-        showing += usize::from(ground(&data, front) < rock.top());
+        // (Or cut out of the terrain: the rock's the surface there.)
+        showing += usize::from(
+            placement
+                .ground_y(&data, front.x, front.y)
+                .is_none_or(|g| g < rock.top()),
+        );
     }
     assert!(showing > 0);
+    // Cells that would hang as a wall of soil down a rock's front or side
+    // cut out, and only beside the rocks.
+    let (size_x, _) = data.size();
+    let holes: Vec<usize> = (0..data.holes().len())
+        .filter(|&i| data.holes()[i])
+        .collect();
+    assert!(!holes.is_empty());
+    for i in holes {
+        let p = placement.to_world_xz(
+            &data,
+            Vec2::new((i % size_x) as f32 + 0.5, (i / size_x) as f32 + 0.5),
+        );
+        assert!(
+            rocks
+                .iter()
+                .any(|r| (p - Vec2::new(r.middle.x, r.middle.z)).length() < r.size.x.max(r.size.z)),
+            "{p}"
+        );
+    }
     // Away from the blocks, the land is untouched; next to them it's only
     // lowered.
     for z in (-56..56).step_by(4) {
@@ -248,7 +308,7 @@ fn the_soil_slopes_from_a_higher_top_block_over_a_lower_neighbour_with_no_step()
         soil: 0.0,
     };
     let rocks = [block(-6.0, 11.0), block(6.0, 9.5)];
-    assert!(lay_soil(&mut data, &placement, &rocks).is_some());
+    assert!(lay_soil(&mut data, &placement, &rocks, WATER).is_some());
     // Across both, well back from their fronts: no step a character
     // would stop at (one of 1.5 did, as one of 2 on a coast).
     let ground = |z: f32| placement.ground_y(&data, 3.0, z).unwrap();
@@ -267,6 +327,39 @@ fn the_soil_slopes_from_a_higher_top_block_over_a_lower_neighbour_with_no_step()
             -10.0 + i as f32 * 0.5
         );
         last = here;
+    }
+}
+
+#[test]
+fn the_soils_edge_over_a_top_block_runs_straight_back_from_its_front() {
+    // One top block facing -X, its top at 11, on flat land at 10.
+    let mut data = TerrainData::flat(129, 129, 0.5).unwrap();
+    let placement = Placement {
+        position: Vec3::new(0.0, -10.0, 0.0),
+        size: Vec3::new(128.0, 40.0, 128.0),
+    };
+    let rocks = [CoastRock {
+        place: RockPlace::Top,
+        middle: Vec3::new(0.0, 8.0, 0.0),
+        facing: Vec2::new(-1.0, 0.0),
+        turn: 0.0,
+        lean: 0.0,
+        roll: 0.0,
+        size: Vec3::new(30.0, 6.0, 10.0),
+        cuts: Vec::new(),
+        stone: 0,
+        soil: 0.0,
+    }];
+    assert!(lay_soil(&mut data, &placement, &rocks, WATER).is_some());
+    // Along each line in from its front, the rock shows and then the soil
+    // starts and goes on: none standing alone in front of the rock (one
+    // held a character up).
+    let heights = data.heights();
+    for z in -14..=14 {
+        let at = |x: i32| placement.world_y(heights[((z + 64) * 129 + x + 64) as usize]);
+        let soiled: Vec<bool> = (-5..=4).map(|x| at(x) > 11.2).collect();
+        let first = soiled.iter().position(|&s| s).unwrap_or(soiled.len());
+        assert!(soiled[first..].iter().all(|&s| s), "z {z}: {soiled:?}");
     }
 }
 
@@ -300,4 +393,160 @@ fn a_beach_or_a_low_cliff_gets_no_rocks() {
     assert!(cliff_rocks(&data, &placement, &beach, &planned).is_empty());
     let (data, placement, made, planned) = cliff(2.0);
     assert!(cliff_rocks(&data, &placement, &made, &planned).is_empty());
+}
+
+#[test]
+fn soil_along_a_faces_edge_lies_level_over_its_top_and_is_cut_under_it_in_front() {
+    let (mut data, placement, made, planned) = cliff(20.0);
+    let rocks = cliff_rocks(&data, &placement, &made, &planned);
+    // A straight edge along the cliff's top, its soil edge a metre back
+    // here and right at the front there.
+    let top = rocks
+        .iter()
+        .filter(|r| r.place == RockPlace::Top)
+        .map(|r| r.top())
+        .fold(f32::MIN, f32::max);
+    // The face's front stands on the coast's line.
+    let front = -4.0;
+    let edge: Vec<SoilEdge> = (0..60)
+        .map(|k| SoilEdge {
+            at: Vec3::new(front, top, -30.0 + k as f32),
+            out: Vec2::new(-1.0, 0.0),
+            lip: if k < 30 { 1.0 } else { 0.0 },
+            beyond: match k {
+                0 => Vec2::new(0.0, -1.0),
+                59 => Vec2::new(0.0, 1.0),
+                _ => Vec2::ZERO,
+            },
+        })
+        .collect();
+    let land = data.clone();
+    assert!(lay_soil_along(&mut data, &placement, &edge, &rocks, WATER).is_some());
+    let ground = |data: &TerrainData, x: f32, z: f32| placement.ground_y(data, x, z).unwrap();
+    for z in [-20.0, -5.0, 10.0, 25.0] {
+        // Just behind the soil's edge: one level over the top, easing
+        // from there to the land (lower here: the shaped ground slopes
+        // down behind a cliff), never with a step.
+        let lip = if z < 0.0 { 1.0 } else { 0.0 };
+        let at = ground(&data, front + lip + 0.5, z);
+        assert!((at - (top + SOIL_OVER)).abs() < 0.1, "{z} {at}");
+        let mut last = at;
+        for back in 1..30 {
+            let x = front + lip + 0.5 + back as f32;
+            let on = ground(&data, x, z);
+            assert!((on - last).abs() < 0.45, "{z} {back} {last} {on}");
+            // Past where it eases from the top, built up over the land
+            // behind, never dug into it.
+            if back > 6 {
+                assert!(on >= ground(&land, x, z) - 1e-3, "{z} {back} {on}");
+            }
+            last = on;
+        }
+    }
+    // In front of the soil's edge, under the top (the rock rolls over
+    // there; a cell cut out is fine too).
+    let under = placement.ground_y(&data, front + 0.2, -20.0);
+    assert!(under.is_none_or(|y| y <= top - 1.0), "{under:?}");
+}
+
+#[test]
+fn soil_along_a_faces_edge_leaves_higher_land_past_its_end_as_it_is() {
+    let (mut data, placement, made, planned) = cliff(20.0);
+    let rocks = cliff_rocks(&data, &placement, &made, &planned);
+    let top = rocks
+        .iter()
+        .filter(|r| r.place == RockPlace::Top)
+        .map(|r| r.top())
+        .fold(f32::MIN, f32::max);
+    // An edge that ends at Z 0, and an earlier, higher cliff's top past
+    // its end, from Z 8 on, out to just behind this one's front.
+    let front = -4.0;
+    let edge: Vec<SoilEdge> = (0..30)
+        .map(|k| SoilEdge {
+            at: Vec3::new(front, top, -29.0 + k as f32),
+            out: Vec2::new(-1.0, 0.0),
+            lip: 0.5,
+            beyond: match k {
+                0 => Vec2::new(0.0, -1.0),
+                29 => Vec2::new(0.0, 1.0),
+                _ => Vec2::ZERO,
+            },
+        })
+        .collect();
+    let (size_x, size_z) = data.size();
+    let high = placement.height_of(top + 12.0);
+    let mut raised = Vec::new();
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let at = placement.to_world_xz(&data, Vec2::new(x as f32, z as f32));
+            if at.y >= 8.0 && at.x >= front + 1.0 {
+                raised.push(z * size_x + x);
+            }
+        }
+    }
+    let heights = data.heights_mut_in(SampleRect::new(0, 0, size_x, size_z));
+    for &i in &raised {
+        heights[i] = high;
+    }
+    let land = data.clone();
+    lay_soil_along(&mut data, &placement, &edge, &rocks, WATER);
+    let ground = |data: &TerrainData, x: f32, z: f32| placement.ground_y(data, x, z).unwrap();
+    for z in [12.0, 20.0, 30.0] {
+        for x in [front + 1.5, front + 3.0, front + 8.0, front + 20.0] {
+            let (was, now) = (ground(&land, x, z), ground(&data, x, z));
+            assert!(now >= was - 0.05, "{x} {z}: {was} -> {now}");
+        }
+    }
+}
+
+#[test]
+fn soil_along_a_faces_edge_rises_to_higher_land_behind_a_dip_with_no_bank() {
+    let (mut data, placement, made, planned) = cliff(20.0);
+    let rocks = cliff_rocks(&data, &placement, &made, &planned);
+    let top = rocks
+        .iter()
+        .filter(|r| r.place == RockPlace::Top)
+        .map(|r| r.top())
+        .fold(f32::MIN, f32::max);
+    let front = -4.0;
+    let edge: Vec<SoilEdge> = (0..60)
+        .map(|k| SoilEdge {
+            at: Vec3::new(front, top, -30.0 + k as f32),
+            out: Vec2::new(-1.0, 0.0),
+            lip: 0.5,
+            beyond: match k {
+                0 => Vec2::new(0.0, -1.0),
+                59 => Vec2::new(0.0, 1.0),
+                _ => Vec2::ZERO,
+            },
+        })
+        .collect();
+    // A dip 3 under the top from 8 to 18 behind it, and land 3 over it
+    // from there on.
+    let (size_x, size_z) = data.size();
+    let mut set = Vec::new();
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let at = placement.to_world_xz(&data, Vec2::new(x as f32, z as f32));
+            let back = at.x - front;
+            if back >= 8.0 {
+                let y = if back < 18.0 { top - 3.0 } else { top + 3.0 };
+                set.push((z * size_x + x, placement.height_of(y)));
+            }
+        }
+    }
+    let heights = data.heights_mut_in(SampleRect::new(0, 0, size_x, size_z));
+    for (i, h) in set {
+        heights[i] = h;
+    }
+    lay_soil_along(&mut data, &placement, &edge, &rocks, WATER);
+    let ground = |x: f32, z: f32| placement.ground_y(&data, x, z).unwrap();
+    for z in [-20.0, 0.0, 20.0] {
+        let mut last = ground(front + 1.0, z);
+        for back in 2..30 {
+            let on = ground(front + back as f32, z);
+            assert!((on - last).abs() < 0.6, "{z} {back}: {last} -> {on}");
+            last = on;
+        }
+    }
 }

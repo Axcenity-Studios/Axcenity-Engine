@@ -284,3 +284,79 @@ fn a_leaf_lit_as_standard_meanwhile_keeps_its_green_not_a_frosty_grey() {
         "the stand-in {stand_in} is about as bright as the leaf's own {own}"
     );
 }
+
+/// The editor's Scene View is made two ways: on a thread while a project
+/// loads, its standard pipelines built there (`prepare_pipelines`), or,
+/// without that, in the frame that first draws it. And its settings can
+/// change the samples per pixel before its first frame, which lets every
+/// pipeline go. Until 2026-12-30 the background only started once the
+/// standard kind's plain `Opaque` pipeline was built, which a scene of
+/// solid items never draws with (they're `Whole`): a view made in its
+/// frame, or whose samples changed, built every other kind in the frame
+/// that first drew it, and nothing quietly (the reference PC's timing of
+/// the terrain tools: no pipeline built in the background in a minute).
+#[test]
+fn a_shown_view_builds_in_the_background_however_it_was_made() {
+    use crate::draw_list::{ClothShading, Shading};
+    use crate::graphics::{AntiAliasing, Quality};
+    use crate::renderer::lit_pipelines::{LitSlot, ShadingKind};
+    let Some((device, queue)) = test_device() else {
+        return;
+    };
+    let at = Vec3::new(0.0, 0.0, -4.0);
+    let lit = |items| DrawList {
+        ambient: AmbientLight {
+            intensity: 1.0,
+            ..list_of(Vec::new()).ambient
+        },
+        ..list_of(items)
+    };
+    let solid = lit(vec![item(Shape::Block, at, 1.0)]);
+    let mut cloth = item(Shape::Block, at + Vec3::X, 1.0);
+    cloth.material.shading = Shading::Cloth(ClothShading::default());
+    let with_cloth = lit(vec![item(Shape::Block, at, 1.0), cloth]);
+    let made_in_its_frame = || TextureRenderer::new(&device, &queue, 64, 64);
+    let samples_changed = || {
+        let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+        renderer.prepare_pipelines();
+        renderer.set_graphics(&GraphicsSettings {
+            anti_aliasing: Some(AntiAliasing::Msaa4),
+            ..msaa_preset(Quality::High)
+        });
+        renderer
+    };
+    for (how, mut renderer) in [
+        ("made in its first frame", made_in_its_frame()),
+        ("samples changed before its first frame", samples_changed()),
+    ] {
+        renderer.scene.lit_pipelines_as_shown = true;
+        // A few frames of solid items, as a project opens.
+        for _ in 0..3 {
+            renderer.render(&solid).unwrap();
+        }
+        // Then cloth appears: lit as standard in that frame, its own
+        // built in the background.
+        renderer.render(&with_cloth).unwrap();
+        let cloth_built = |renderer: &TextureRenderer| {
+            LitSlot::ALL.into_iter().any(|slot| {
+                renderer
+                    .scene
+                    .lit_pipelines
+                    .is_built(ShadingKind::Cloth, slot)
+            })
+        };
+        assert!(
+            !cloth_built(&renderer),
+            "{how}: the cloth's pipeline was built in the frame that first drew it"
+        );
+        let started = std::time::Instant::now();
+        while !cloth_built(&renderer) {
+            assert!(
+                started.elapsed().as_secs() < 900,
+                "{how}: the cloth's pipeline never came"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            renderer.render(&with_cloth).unwrap();
+        }
+    }
+}

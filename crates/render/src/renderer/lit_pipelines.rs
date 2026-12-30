@@ -684,7 +684,13 @@ impl LitPipelines {
             pipelines.built[ShadingKind::Standard as usize][slot.index()].is_some()
         };
         let shown = shown && !one_shader();
-        if shown && self.background.is_none() && standard(self, LitSlot::Opaque) {
+        // Started once the view is drawing with any of the standard kind's
+        // pipelines, so the thread has its shader. Until 2026-12-30 only
+        // once its plain `Opaque` one was, which a scene of solid items
+        // never draws with: a view made without `prepare`, or whose samples
+        // changed before its first frame, never built in the background.
+        let drawing = LitSlot::ALL.into_iter().any(|slot| standard(self, slot));
+        if shown && self.background.is_none() && drawing {
             self.background = Background::start(
                 device,
                 layouts,

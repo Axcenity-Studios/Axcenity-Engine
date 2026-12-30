@@ -327,8 +327,9 @@ fn side_column(shape: &Shape, z: f64) -> [DVec3; ROWS] {
     let w = side_half_width(z);
     let b = shape.belt(z);
     // The lower side swells out a little round each wheel
-    // (half as much at the back, or the rear quarter looks swollen).
-    let flare = [(FRONT_AXLE, 0.016), (REAR_AXLE, 0.008)]
+    // (a quarter as much at the back, or the rear quarter looks swollen
+    // and stands out past the bumper from behind).
+    let flare = [(FRONT_AXLE, 0.016), (REAR_AXLE, 0.004)]
         .iter()
         .fold(0.0f64, |f, (axle, out)| {
             f.max(out * (1.0 - smoothstep(ARCH * 0.6, ARCH + 0.4, (z - axle).abs())))
@@ -498,21 +499,23 @@ const REAR_KICK: f64 = 0.06;
 /// Round the tail, rows 3 to 10: the lower lip, the bumper's face and
 /// shelf, the tail panel leaning in, the boot lid's back and top edges.
 const REAR_FACE: [DVec2; 8] = [
-    DVec2::new(-0.12, 0.30),
+    DVec2::new(-0.07, 0.30),
     DVec2::new(-0.02, 0.37),
     DVec2::new(0.0, 0.55),
     DVec2::new(-0.012, 0.60),
-    DVec2::new(-0.055, 0.65),
-    DVec2::new(-0.085, 0.87),
+    DVec2::new(-0.072, 0.62),
+    DVec2::new(-0.072, 0.87),
     DVec2::new(-0.13, 1.03),
     DVec2::new(-0.17, 1.118),
 ];
 
 fn column(shape: &Shape, st: Station) -> [DVec3; ROWS] {
-    let blend = |face: [DVec3; ROWS], side: [DVec3; ROWS], a: f64, from: f64| {
+    // `low` rows from the bottom keep the face's profile all the way
+    // round (see the tail's).
+    let blend = |face: [DVec3; ROWS], side: [DVec3; ROWS], a: f64, from: f64, low: usize| {
         let w = smoothstep(from, 1.0, a);
         let mut out = face;
-        for k in 0..ROWS {
+        for k in low..ROWS {
             out[k] = face[k].lerp(side[k], w);
         }
         out
@@ -552,7 +555,7 @@ fn column(shape: &Shape, st: Station) -> [DVec3; ROWS] {
                 1.35,
                 [0.02, 0.05, 0.09],
             );
-            blend(face, side_column(shape, FRONT_END), a, 0.7)
+            blend(face, side_column(shape, FRONT_END), a, 0.7, 0)
         }
         Station::Rear(a) => {
             let place = |_: usize| corner(a, shape.rear_end, shape.tail, shape.rear_squareness);
@@ -567,14 +570,21 @@ fn column(shape: &Shape, st: Station) -> [DVec3; ROWS] {
             );
             // Round the tail the side's profile gives way to the face's
             // over most of the corner, so the quarter rounds into the
-            // bumper as one surface.
-            blend(face, side_column(shape, shape.rear_end), a, 0.4)
+            // bumper as one surface. Under the bumper the face's own rows
+            // run on round the corner: the side's there reach down to the
+            // sill, which the rear arch cuts away at the side's end, and
+            // blended in they hung below the bumper as a flap.
+            blend(face, side_column(shape, shape.rear_end), a, 0.4, 4)
         }
     }
 }
 
 /// The shoulder's crease's row.
 const SHOULDER_ROW: usize = 7;
+/// Round the tail, the tail lamps' foot's row and the boot lid's top
+/// edge's.
+const LAMP_FOOT_ROW: usize = 8;
+const LID_EDGE_ROW: usize = 10;
 
 /// The bumper crease's station's index.
 const BUMPER_CREASE_STATION: usize = 4;
@@ -609,34 +619,65 @@ pub fn cage(shape: &Shape) -> Cage {
             .into_iter()
             .chain(roof_edge.map(|i| (i, 12.75, 16.0)))
             .collect(),
-        // The shoulder's crease softens round the tail's corner, where
-        // its row falls from the shoulder to under the plate: creased
-        // there it was a fold down the corner.
+        // Across the back three lines: the shelf where the boot lid meets
+        // the bumper (the shoulder's row), softening round the tail's
+        // corner, where its row falls from the shoulder to under the
+        // plate (creased there it was a fold down the corner); a crisp
+        // edge along the lid's top; and a crease running out of the tail
+        // lamps' foot across the lid.
         row_crease_scale: stations
             .iter()
             .enumerate()
+            .flat_map(|(i, st)| match st {
+                Station::Rear(a) => {
+                    let shelf = if *a > 0.85 {
+                        0.0
+                    } else if *a > 0.65 {
+                        0.5
+                    } else {
+                        1.0
+                    };
+                    vec![(SHOULDER_ROW, i, shelf), (LID_EDGE_ROW, i, 2.0)]
+                }
+                _ => Vec::new(),
+            })
+            .collect(),
+        row_crease_add: stations
+            .iter()
+            .enumerate()
             .filter_map(|(i, st)| match st {
-                Station::Rear(a) if *a > 0.4 => Some((SHOULDER_ROW, i, 0.0)),
-                Station::Rear(a) if *a > 0.2 => Some((SHOULDER_ROW, i, 0.5)),
+                Station::Rear(a) if *a < 0.95 => Some((LAMP_FOOT_ROW, i, 4.5)),
                 _ => None,
             })
             .collect(),
     }
 }
 
+/// How high the rear bumper's foot is (`REAR_FACE`'s lowest row), where
+/// the rear arch's back corner comes down to.
+const REAR_ARCH_FOOT: f64 = 0.30;
+
 /// The wheel arch's top at `z`, if there's one: a circle round the
 /// wheel, and past each of its ends a round corner down into the sill or
 /// bumper (a quarter circle from the circle's end at the wheel's middle
 /// height down to the sill), instead of a square one.
 fn arch_top(z: f64) -> Option<f64> {
-    let corner = ARCH_MIDDLE - SILL;
     [FRONT_AXLE, REAR_AXLE].iter().find_map(|axle| {
         let dz = (z - axle).abs();
+        // Behind the rear wheel the corner comes down only to the rear
+        // bumper's foot and runs on level to the side's end, so the
+        // quarter's lower edge meets the bumper's: down to the sill it
+        // hung below the bumper as a loose flap, seen from behind.
+        let behind = *axle == REAR_AXLE && z > *axle;
+        let foot = if behind { REAR_ARCH_FOOT } else { SILL };
+        let corner = ARCH_MIDDLE - foot;
         if dz < ARCH {
             Some(ARCH_MIDDLE + (ARCH * ARCH - dz * dz).sqrt())
+        } else if behind && dz >= ARCH + corner {
+            Some(foot)
         } else if dz < ARCH + corner {
             let out = ARCH + corner - dz;
-            Some(SILL + corner - (corner * corner - out * out).max(0.0).sqrt())
+            Some(foot + corner - (corner * corner - out * out).max(0.0).sqrt())
         } else {
             None
         }
@@ -935,6 +976,9 @@ fn built() -> &'static Built {
 /// How far the tail lamp sweeps back onto the side, metres: it narrows
 /// to a point there, its foot rising toward its top.
 const TAIL_LAMP_SIDE: f64 = 0.14;
+/// Where the side ends before the tail, and the tail lamp's tip on it.
+pub(in super::super) const SIDE_END: f64 = REAR_END;
+pub(in super::super) const TAIL_LAMP_TIP: f64 = REAR_END - TAIL_LAMP_SIDE;
 /// The lamps' feet and tops, as rows: each runs along one row, so its
 /// edge is clean, and rises round the corner with the row itself, so
 /// the lamp sweeps up into the wing or quarter and narrows there.
@@ -1117,7 +1161,10 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
             _ => paint(FRONT_BUMPER),
         },
         Zone::Rear(a) => match v {
-            v if v < 4.0 => lip,
+            // The black lip runs across the middle only, a diffuser: round
+            // the corners the bumper is body-coloured down to the arch, or
+            // a black stub showed behind the rear wheel from the side.
+            v if v < 4.0 && a < 0.6 => lip,
             v if v < LID_FOOT => paint(QUARTER),
             // The plate's recess, a little wider than its holder, its
             // walls in shadow.
@@ -1235,10 +1282,11 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
             ..Region::plain(Look::Chrome, WINDOW_CHROME)
         },
         v if v < 13.0 && glass_z && (near_edge || v > 12.6) => black(TRIM),
-        // The quarter glass behind the rear door is dark, as one with the
-        // black pillar: seen through, the sun on the back seat lit it up.
+        // The quarter glass behind the rear door is a small third window
+        // in the back glass's dark tint (clear, the sun on the back seat
+        // lit it up; black, it read as a thick upright pillar).
         v if v < 13.0 && glass_z && z > DOOR_FRAME.1 => {
-            Region::glass(Look::GlossBlack, GLASS_QUARTER, 0.006)
+            Region::glass(Look::TintedGlass, GLASS_QUARTER, 0.006)
         }
         v if v < 13.0 && glass_z => Region::glass(
             Look::SideGlass,
@@ -1301,12 +1349,13 @@ fn lamp_back(built: &Built, i: usize, j: usize) -> Option<Region> {
         // half showed the dark road, a grey strip between lamp and
         // bonnet); the projectors' bright bowls are trim.
         Look::HeadLens => Some(Region::sunk(Look::LampHousing, 30, 0.08)),
+        // Behind the nearly clear outer lens: a red band part way in,
+        // with the light strip (trim) in front of it, and a dark housing
+        // deep behind the rest, so the lamp reads in layers rather than
+        // as a flat red.
         Look::TailLens if (8.25..8.625).contains(&v) => {
-            Some(Region::sunk(Look::TailGlow, 33, 0.03))
+            Some(Region::sunk(Look::TailGlow, 33, 0.035))
         }
-        // Behind the red, a silvered back deep in the lamp, so the lens
-        // reads as a coloured glass over a reflector, not a flat red.
-        Look::TailLens if v > 8.625 => Some(Region::sunk(Look::LampChrome, 36, 0.065)),
         Look::TailLens => Some(Region::sunk(Look::TailHousing, 32, 0.065)),
         _ => None,
     }

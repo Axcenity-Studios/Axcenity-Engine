@@ -28,6 +28,7 @@ use crate::street_kit::{Fixture, KitLight, Part};
 pub mod bus;
 pub mod cabin;
 pub mod cage;
+pub mod panel_line;
 pub mod place;
 pub mod sedan;
 pub mod shell;
@@ -49,11 +50,15 @@ pub enum Look {
     Underbody,
     /// The dark returns inside panel gaps.
     Seam,
-    /// A faint dark band over a panel gap, so it reads as a line from afar.
-    SeamShade,
-    /// A wider, fainter band either side of a panel gap: the shadow of the
-    /// panels' edges rolling in to it.
-    SeamSoft,
+    /// A strip of paint along a panel's edge, drawn with the paint's own
+    /// material (named `Paint`, so the same SurfaceAppearance repaints it)
+    /// but keeping its texture coordinates: the panel line's map
+    /// ([`panel_line`]) darkens it toward the gap and bends its
+    /// normals as the edge rolls in. The map's smaller copies fade the line
+    /// with distance, where the gap is thinner than a pixel.
+    PaintLine,
+    /// [`Look::PaintLine`] on a livery panel (named `Livery`).
+    LiveryLine,
     /// See-through glass, slightly green.
     Glass,
     /// A car's side glass: tinted a little darker than the windscreen and
@@ -144,8 +149,8 @@ impl Look {
         Look::BlackPlastic,
         Look::Underbody,
         Look::Seam,
-        Look::SeamShade,
-        Look::SeamSoft,
+        Look::PaintLine,
+        Look::LiveryLine,
         Look::Glass,
         Look::SideGlass,
         Look::TintedGlass,
@@ -195,8 +200,8 @@ impl Look {
             Look::BlackPlastic => "BlackPlastic",
             Look::Underbody => "Underbody",
             Look::Seam => "Seam",
-            Look::SeamShade => "SeamShade",
-            Look::SeamSoft => "SeamSoft",
+            Look::PaintLine => "Paint",
+            Look::LiveryLine => "Livery",
             Look::Glass => "Glass",
             Look::SideGlass => "SideGlass",
             Look::TintedGlass => "TintedGlass",
@@ -280,14 +285,14 @@ impl Look {
             },
             Look::BlackPlastic => solid(rgb(0.045, 0.045, 0.048), 0.0, 0.72),
             Look::Underbody => solid(rgb(0.05, 0.05, 0.05), 0.0, 0.9),
-            Look::Seam => solid(rgb(0.04, 0.04, 0.043), 0.0, 0.9),
-            Look::SeamShade => see_through(rgb(0.01, 0.01, 0.012), 0.4, 0.9),
-            Look::SeamSoft => see_through(rgb(0.01, 0.01, 0.012), 0.1, 0.9),
+            Look::Seam => solid(rgb(0.09, 0.09, 0.095), 0.0, 0.9),
+            Look::PaintLine => Look::Paint.material(paint, upholstery),
+            Look::LiveryLine => Look::Livery.material(paint, upholstery),
             Look::Glass => see_through(rgb(0.09, 0.115, 0.115), 0.45, 0.02),
             Look::SideGlass => see_through(rgb(0.035, 0.05, 0.055), 0.7, 0.02),
             Look::TintedGlass => see_through(rgb(0.012, 0.014, 0.016), 0.95, 0.02),
             Look::HeadLens => see_through(rgb(0.85, 0.88, 0.9), 0.06, 0.01),
-            Look::TailLens => see_through(rgb(0.5, 0.015, 0.025), 0.62, 0.04),
+            Look::TailLens => see_through(rgb(0.55, 0.03, 0.04), 0.3, 0.02),
             Look::LampChrome => solid(rgb(0.86, 0.87, 0.88), 1.0, 0.12),
             Look::RunningLamp => glowing(rgb(0.96, 0.97, 1.0), 3.0, 0.3),
             Look::TailGlow => glowing(rgb(0.6, 0.02, 0.02), 0.6, 0.4),

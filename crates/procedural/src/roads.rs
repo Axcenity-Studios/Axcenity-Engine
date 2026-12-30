@@ -1127,8 +1127,43 @@ fn corner_pieces(
         let corner = laid.corner;
         // The surface between the two roads' surfaces and the arc.
         let inner = surface_corner(laid.out, laid.side, &corner, gutter);
-        let arc = corner.arc(gutter, 1.0);
-        let body = corner_fill(inner, &arc, |at| height(at) + top, |at| height(at) - BURY);
+        // The pan's inner edge as the curb lays it, or with none, the arc.
+        let arc = if curbed && gutter > 0.0 {
+            pan_edge(laid, gutter)
+        } else {
+            corner.arc(gutter, 1.0)
+        };
+        // From where the two surfaces' edges meet along the road's own
+        // edge to the arc, round it, and back along the other road's, each
+        // edge as the road lays it, bending with it (`LaidCorner::backs`).
+        // They meet where they really cross, which a bend in either road
+        // moves off where their straight edges would.
+        let (first, last) = (arc[0], arc[arc.len() - 1]);
+        let mut own = surface_edge(&laid.backs[0], corner.minor_tangent, first, gutter);
+        let mut theirs = surface_edge(&laid.backs[1], corner.major_tangent, last, gutter);
+        let inner = match edges_meet(&own, &theirs) {
+            Some((at, i, j)) => {
+                own.truncate(i);
+                theirs.truncate(j);
+                at
+            }
+            None => {
+                own.truncate(1);
+                theirs.truncate(1);
+                inner
+            }
+        };
+        let mut edge: Vec<DVec2> = own.into_iter().skip(1).rev().collect();
+        let skirt = edge.len()..edge.len() + arc.len() - 1;
+        edge.extend(&arc);
+        edge.extend(theirs.into_iter().skip(1));
+        let body = corner_fill(
+            inner,
+            &edge,
+            skirt,
+            |at| height(at) + top,
+            |at| height(at) - BURY,
+        );
         put(pieces, "Corners", body, || solid_piece(path, "Corners"));
         if curbed {
             // Round the arc with the block (the arc's middle) on the right,
@@ -1654,8 +1689,11 @@ impl CoreRoad {
 
 /// Units apart a crossing core's corners are at most.
 const CORE_STEP: f64 = 2.0;
-/// Units a crossing's core lies under the roads' surfaces.
-const CORE_SINK: f64 = 0.08;
+/// Units a crossing's core lies under the roads' surfaces: under a
+/// curb's gutter pan too, which falls [`GUTTER_FALL`] below the surface
+/// at the curb's face. At 0.08 the core stood over the pan's foot along
+/// the curb round a corner, a dark strip there (2026-12-30).
+const CORE_SINK: f64 = GUTTER_FALL as f64 + 0.02;
 
 /// The line a road has where it comes up to a junction.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1882,20 +1920,116 @@ fn up(corners: [DVec3; 3]) -> DVec3 {
     if normal.y < 0.0 { -normal } else { normal }
 }
 
+/// A road's surface edge by a corner: `curb`, the points of its curb's
+/// face from the arc's end (`tangent`, the surface's edge there at
+/// `start`) back towards the other road, each moved `gutter` in (the way
+/// `start` is from `tangent`), square to the edge there. Starts with
+/// `start`.
+fn surface_edge(curb: &[DVec2], tangent: DVec2, start: DVec2, gutter: f64) -> Vec<DVec2> {
+    let inset = start - tangent;
+    let mut was = tangent;
+    let mut edge = vec![start];
+    for &p in curb {
+        let mut across = right(p - was).normalize_or_zero();
+        if across.dot(inset) < 0.0 {
+            across = -across;
+        }
+        was = p;
+        edge.push(p + across * gutter);
+    }
+    edge
+}
+
+/// The inner edge of the gutter pan the curb round `laid`'s corner lays,
+/// `gutter` out from its face, from the smaller road's end of the arc to
+/// the bigger one's: the curb's line (the arc, with its runs on past each
+/// end) moved out square to each stretch and mitred at each point, as it's
+/// swept, and at an end of it, out along the arc's radius (the curb's end
+/// there is cut square to the circle). Laid on the arc's own
+/// `Corner::arc` at the pan's radius, its points fell between the curb's
+/// and left slivers of seam between the corner's surface and the pan.
+fn pan_edge(laid: &junctions::LaidCorner, gutter: f64) -> Vec<DVec2> {
+    let corner = &laid.corner;
+    let arc = corner.arc(0.0, 1.0);
+    let before: Vec<DVec2> = laid.straights[0].iter().rev().copied().collect();
+    let line: Vec<DVec2> = before
+        .iter()
+        .copied()
+        .chain(arc.iter().copied())
+        .chain(laid.straights[1].iter().copied())
+        .collect();
+    // Out of stretch `s`, away from the arc's middle.
+    let out = |s: usize| {
+        let (a, b) = (line[s], line[s + 1]);
+        let n = right(b - a).normalize_or_zero();
+        if n.dot((a + b) / 2.0 - corner.center) < 0.0 {
+            -n
+        } else {
+            n
+        }
+    };
+    let last = line.len() - 1;
+    (before.len()..before.len() + arc.len())
+        .map(|k| {
+            let p = line[k];
+            if k == 0 || k == last {
+                let n = out(if k == 0 { 0 } else { last - 1 });
+                let radial = (p - corner.center).normalize_or_zero();
+                let lean = radial.dot(n);
+                return if lean > 0.5 {
+                    p + radial * gutter / lean
+                } else {
+                    p + n * gutter
+                };
+            }
+            let (n0, n1) = (out(k - 1), out(k));
+            let mitre = (n0 + n1).normalize_or_zero();
+            let lean = mitre.dot(n0);
+            if lean > 0.1 {
+                p + mitre * gutter / lean
+            } else {
+                p + n0 * gutter
+            }
+        })
+        .collect()
+}
+
+/// Where the edges `a` and `b` first cross (going out from their
+/// starts), and how many of each one's points come before it.
+fn edges_meet(a: &[DVec2], b: &[DVec2]) -> Option<(DVec2, usize, usize)> {
+    for (i, p) in a.windows(2).enumerate() {
+        for (j, q) in b.windows(2).enumerate() {
+            let (r, s) = (p[1] - p[0], q[1] - q[0]);
+            let det = r.perp_dot(s);
+            if det.abs() < 1e-12 {
+                continue;
+            }
+            let t = (q[0] - p[0]).perp_dot(s) / det;
+            let u = (q[0] - p[0]).perp_dot(r) / det;
+            if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u) {
+                return Some((p[0] + r * t, i + 1, j + 1));
+            }
+        }
+    }
+    None
+}
+
 /// A fan from `inner` (where the two roads' surfaces' edges meet) across
-/// to `arc`, its top at `top` (the height at a point, X and Z), with a
-/// skirt down to `bottom` round the arc; each wedge collides as its own
-/// piece.
+/// to `edge` (along one road's surface edge, round the arc and back along
+/// the other's), its top at `top` (the height at a point, X and Z), with
+/// a skirt down to `bottom` round the arc (`edge`'s stretches `skirt`);
+/// each wedge collides as its own piece.
 fn corner_fill(
     inner: DVec2,
-    arc: &[DVec2],
+    edge: &[DVec2],
+    skirt: std::ops::Range<usize>,
     top: impl Fn(DVec2) -> f64,
     bottom: impl Fn(DVec2) -> f64,
 ) -> Body {
     let mut body = Body::default();
     let at = |p: DVec2, y: &dyn Fn(DVec2) -> f64| DVec3::new(p.x, y(p), p.y);
     let ground = |q: DVec3| [(q.x / TILE) as f32, (q.z / TILE) as f32];
-    for pair in arc.windows(2) {
+    for (i, pair) in edge.windows(2).enumerate() {
         let (a, b) = (pair[0], pair[1]);
         // In strips about a unit deep out from `inner`, so its top follows
         // `top` where that bends (a long wedge laid flat between its
@@ -1915,24 +2049,26 @@ fn corner_fill(
             }
         }
         // The skirt under the arc's edge, facing away from `inner`.
-        let mut out = right(b - a).normalize_or_zero();
-        if out.dot((a + b) / 2.0 - inner) < 0.0 {
-            out = -out;
+        if skirt.contains(&i) {
+            let mut out = right(b - a).normalize_or_zero();
+            if out.dot((a + b) / 2.0 - inner) < 0.0 {
+                out = -out;
+            }
+            let normal = DVec3::new(out.x, 0.0, out.y);
+            let side = |q: DVec3| [(q.x + q.z) as f32 / TILE as f32, q.y as f32 / TILE as f32];
+            triangle(
+                &mut body,
+                [at(a, &top), at(b, &top), at(b, &bottom)],
+                normal,
+                side,
+            );
+            triangle(
+                &mut body,
+                [at(a, &top), at(b, &bottom), at(a, &bottom)],
+                normal,
+                side,
+            );
         }
-        let normal = DVec3::new(out.x, 0.0, out.y);
-        let side = |q: DVec3| [(q.x + q.z) as f32 / TILE as f32, q.y as f32 / TILE as f32];
-        triangle(
-            &mut body,
-            [at(a, &top), at(b, &top), at(b, &bottom)],
-            normal,
-            side,
-        );
-        triangle(
-            &mut body,
-            [at(a, &top), at(b, &bottom), at(a, &bottom)],
-            normal,
-            side,
-        );
         body.pieces.push(
             [inner, a, b]
                 .into_iter()
@@ -2127,7 +2263,8 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     let line: Vec<DVec3> = line.into_iter().map(Vec3::as_dvec3).collect();
     let under = holds.then(|| structures::ground_reader(world, &line));
     if let (Some(props), Some(ground)) = (&mut props, &under) {
-        (props.wall_gaps, props.light_gaps) = structures::prop_gaps(&line, &held, ground);
+        (props.wall_gaps, props.light_gaps) =
+            structures::prop_gaps(&line, &held, ground, crate::elevation::Clearance::of(&path));
     }
     let (cuts, meetings) = layout_of(world, id);
     let mut copied = Vec::new();

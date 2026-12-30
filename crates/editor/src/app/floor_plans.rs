@@ -47,6 +47,13 @@ fn railing_style_value(style: axcenity_procedural::floor_plan::RailingStyle) -> 
 /// floor level with the ground would flicker with it.
 pub(crate) const GROUND_LIFT: f32 = 0.25;
 
+/// The architectural material a new floor plan's trims are made of.
+pub(super) const NEW_TRIM: &str = "painted_satin_wood";
+
+/// A new floor plan's TrimColor: white paint, for what's painted in it
+/// rather than drawn from [`NEW_TRIM`].
+pub(super) const NEW_TRIM_COLOR: Color3 = Color3::new(0.95, 0.95, 0.94);
+
 impl EditorApp {
     /// The FloorPlan the selection edits, outside Play.
     pub(super) fn floor_plan_editing(&self) -> Option<InstanceId> {
@@ -146,7 +153,10 @@ impl EditorApp {
     /// Insert > Floor Plan: an empty plan on what the view looks at, its
     /// floors lifted a step off the ground ([`GROUND_LIFT`]) so the ground
     /// doesn't flicker through them, selected, with the Wall tool picked so
-    /// the first click starts a wall.
+    /// the first click starts a wall. Its trims, inside and out, are
+    /// white painted wood ([`NEW_TRIM`], added to the project): left to
+    /// the class's built-in Wood, white paint showed its grain like marble.
+    /// With no project open they keep the class's.
     pub(super) fn insert_floor_plan(&mut self) {
         let spot = self.viewport.spawn_spot(&self.world);
         let at = Vector3::new(
@@ -154,12 +164,15 @@ impl EditorApp {
             tidy(spot.point.y + GROUND_LIFT),
             tidy(self.snap.units(spot.point.z)),
         );
-        self.insert_named(
-            Insertable::FloorPlan,
-            None,
-            "Floor Plan",
-            vec![("Position", Value::Vector3(at))],
-        );
+        let mut properties = vec![("Position", Value::Vector3(at))];
+        if let Some(file) = super::architectural_materials::entry(NEW_TRIM)
+            .and_then(|entry| self.install_architectural_material(entry))
+        {
+            properties.push(("TrimMaterialVariant", Value::String(file)));
+            // The fascia and the rest painted in TrimColor match it.
+            properties.push(("TrimColor", Value::Color3(NEW_TRIM_COLOR)));
+        }
+        self.insert_named(Insertable::FloorPlan, None, "Floor Plan", properties);
         self.viewport.plan.stop();
         self.viewport.plan.tool = PlanTool::Wall;
     }
