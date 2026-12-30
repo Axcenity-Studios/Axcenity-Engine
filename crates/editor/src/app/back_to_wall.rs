@@ -63,6 +63,18 @@ const TRIM_LOW: f32 = 1.0;
 /// it along the wall (about 21 cm) butts up against it.
 const BUTT_REACH: f32 = 0.6;
 
+/// A piece hung this near another hung beside it along the wall (about
+/// 35 cm)...
+const LINE_REACH: f32 = 1.0;
+
+/// ...lines its top or its bottom up with that one's, if they're this
+/// near already (about 21 cm).
+const LINE_UP: f32 = 0.6;
+
+/// Hung pieces this deep (about 25 cm: wall cabinets, not pictures) also
+/// butt up against each other, [`BUTT_REACH`] apart or less.
+const CABINET_DEEP: f32 = 0.7;
+
 /// A wall's upright face where a ray met it.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Wall {
@@ -589,6 +601,7 @@ pub(in crate::app) fn hang_on_wall(
     body.turn(yaw_toward(normal) + front - body.yaw + turn);
     against(body, &wall);
     out_of_walls(world, assets, body);
+    line_up(world, assets, body, &wall);
     // Not down into the floor: a bed dropped low on a wall stands on it.
     // Only the floor: a hood or curtains hung over a cabinet or a chair
     // stay where they're hung.
@@ -598,6 +611,66 @@ pub(in crate::app) fn hang_on_wall(
         body.shift(Vec3::Y * up);
     }
     true
+}
+
+/// `body`, hung on `wall`, lines its top or bottom up with the piece
+/// against the same wall nearest beside it ([`LINE_REACH`], [`LINE_UP`]):
+/// a wall cabinet beside another, or beside the fridge's top, but never
+/// down into what's under it. Two as deep as cabinets ([`CABINET_DEEP`])
+/// butt up against each other too.
+fn line_up(world: &World, assets: &Assets, body: &mut Body, wall: &Wall) {
+    let (min, max) = body.bounds();
+    let middle = (min + max) / 2.0;
+    let along = Vec3::new(-wall.normal.z, 0.0, wall.normal.x);
+    let depth = |it: &Body| {
+        let (back, front) = it.extent_along(wall.normal);
+        front - back
+    };
+    let nearest = [along, -along]
+        .into_iter()
+        .filter_map(|dir| {
+            let ray = axcenity_scene::Ray {
+                origin: middle,
+                direction: dir,
+            };
+            let hit = axcenity_scene::pick_drawn(world, assets, ray, |id, instance| {
+                !body.own.contains(&id)
+                    && !is_wall(world, id, instance)
+                    && !grid_holds(world, Some(id))
+            })?;
+            let it = Body::of(world, &[piece_of(world, hit.part)])?;
+            let against_wall = (it.extent_along(wall.normal).0 - wall.offset).abs() <= 0.3;
+            let gap = it.extent_along(dir).0 - body.extent_along(dir).1;
+            (against_wall && gap.abs() <= LINE_REACH).then_some((gap, dir, it))
+        })
+        .min_by(|a, b| a.0.abs().total_cmp(&b.0.abs()));
+    let Some((gap, dir, it)) = nearest else {
+        return;
+    };
+    let (low, high) = it.bounds();
+    let up = [high.y - max.y, low.y - min.y]
+        .into_iter()
+        .min_by(|a, b| a.abs().total_cmp(&b.abs()))
+        .unwrap_or_default();
+    // Not down into what's under it: a cabinet over the fridge.
+    let under = axcenity_scene::pick_drawn(
+        world,
+        assets,
+        axcenity_scene::Ray {
+            origin: middle,
+            direction: Vec3::NEG_Y,
+        },
+        |id, instance| {
+            !body.own.contains(&id) && !is_wall(world, id, instance) && !grid_holds(world, Some(id))
+        },
+    )
+    .map(|hit| middle.y - hit.distance);
+    if up.abs() <= LINE_UP && under.is_none_or(|top| up >= 0.0 || min.y + up >= top - 1e-3) {
+        body.shift(Vec3::Y * up);
+    }
+    if gap.abs() <= BUTT_REACH && depth(body) >= CABINET_DEEP && depth(&it) >= CABINET_DEEP {
+        body.shift(dir * gap);
+    }
 }
 
 /// The top of the floor under `body`: the highest floor ([`grid_holds`]:
