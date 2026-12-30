@@ -14,10 +14,13 @@ For each corner within `REACH` of the head's skin (the body's rest head,
 skin's triangles, and
 
 - (hair) a rest corner nearer the skin than `CLEAR`, or inside it, goes
-  out along the skin's normal there to `CLEAR` off it;
+  out along the skin's normal there to `CLEAR` off it (one tucked deeper
+  than `TUCK` is drawn back along its faces' edges to the skin instead);
 - each of its shapes takes the skin's own move at that point, wholly
   within `FOLLOW` of the skin and less and less out to `REACH`, so it
-  keeps its place off the skin on every body the shapes make.
+  keeps its place off the skin on every body the shapes make; and (hair)
+  every corner near those takes their move too (`LAYERS_WHOLE`,
+  `LAYERS_REACH`), so the outer cards move with the inner ones.
 
     python -I hair_clear.py <file.glb>... [--no-clear]
 
@@ -67,6 +70,20 @@ HEAD_FROM = 1.35
 NEAREST = 8
 #: Rounds of pushing out.
 CLEAR_ROUNDS = 4
+#: Metres: a corner further in than this is tucked under the skin (long01's
+#: front edge goes in up to 12 mm): it isn't pushed out (which brought the
+#: hidden cap out as lumps either side of the parting and pulled the edge
+#: down the forehead) but drawn back along its faces' edges to where they
+#: meet the skin, so what shows stays where it was.
+TUCK = 0.002
+#: Metres: hair lies in layers of cards, and only the inner ones are near
+#: enough the skin to follow it; the skin's move each followed corner takes
+#: is given to every hair corner within LAYERS_WHOLE of it, less and less out
+#: to LAYERS_REACH (the mean of the NEAREST nearest), so the layers move
+#: together. Without it the inner cards parted from the outer ones on the
+#: feminine frame (up to 7 mm at the parting), and the gap showed as bumps
+#: and a pale patch along the hairline.
+LAYERS_WHOLE, LAYERS_REACH = 0.006, 0.03
 MARK, VERSION = "axcenity_hair_clear", 1
 
 
@@ -149,6 +166,68 @@ def barycentric_closest(p, a, b, c):
     return out
 
 
+def trimmed(points, signed, near, indices, clear):
+    """`points` with each corner tucked under the skin (`TUCK` in, or more)
+    moved back along an edge to a corner that shows, to where that edge
+    comes `clear` off the skin (the farthest such point from the corner
+    that shows: as much of the face kept as can be); a corner with no
+    neighbour showing takes a trimmed neighbour's place, round by round."""
+    tucked = near & (signed < -TUCK)
+    if not tucked.any():
+        return points
+    edges = np.concatenate([indices[:, [0, 1]], indices[:, [1, 2]], indices[:, [2, 0]]])
+    edges = np.concatenate([edges, edges[:, ::-1]])
+    out = points.copy()
+    done = ~tucked
+    # From a corner that shows (b) to a tucked one (a).
+    pairs = edges[tucked[edges[:, 0]] & ~tucked[edges[:, 1]]]
+    a, b = pairs[:, 0], pairs[:, 1]
+    t = np.clip((signed[b] - clear) / np.maximum(signed[b] - signed[a], 1e-9), 0.0, 1.0)
+    best = np.full(len(points), -1.0)
+    np.maximum.at(best, a, t)
+    for k in np.flatnonzero(best >= 0):
+        pick = (a == k) & (t == best[k])
+        j = b[pick][0]
+        out[k] = points[j] + (points[k] - points[j]) * best[k]
+        done[k] = True
+    for _ in range(64):
+        left = ~done
+        if not left.any():
+            break
+        step = edges[left[edges[:, 0]] & done[edges[:, 1]]]
+        if not len(step):
+            break
+        out[step[:, 0]] = out[step[:, 1]]
+        done[step[:, 0]] = True
+    return out
+
+
+def layered(points, share):
+    """For each corner, the followed corners whose change it takes and how
+    much of each (`LAYERS`): a followed corner keeps its own."""
+    taken = np.flatnonzero(share > 0)
+    count = len(points)
+    sources = np.zeros((count, NEAREST), dtype=np.int64)
+    weights = np.zeros((count, NEAREST))
+    if not len(taken):
+        return sources, weights
+    k = min(NEAREST, len(taken))
+    at = points[taken]
+    for start in range(0, count, 1024):
+        chunk = points[start:start + 1024]
+        d = np.sqrt(((chunk[:, None, :] - at[None]) ** 2).sum(axis=2))
+        order = np.argpartition(d, k - 1, axis=1)[:, :k]
+        nearest = np.take_along_axis(d, order, axis=1)
+        fade = np.clip((LAYERS_REACH - nearest.min(axis=1)) / (LAYERS_REACH - LAYERS_WHOLE), 0.0, 1.0)
+        sources[start:start + 1024, :k] = taken[order]
+        weights[start:start + 1024, :k] = fade[:, None] / k
+    own = share > 0
+    sources[own] = np.flatnonzero(own)[:, None]
+    weights[own] = 0.0
+    weights[own, 0] = 1.0
+    return sources, weights
+
+
 def cleared(path, head, clear=True, follow=FOLLOW, reach=REACH, arms_only=False):
     """The file's corners kept off the skin; a report, or None if it was
     done already."""
@@ -170,6 +249,9 @@ def cleared(path, head, clear=True, follow=FOLLOW, reach=REACH, arms_only=False)
                 # Pushed out, measured again from where each corner went (a
                 # corner by a crease can land nearer another triangle).
                 start = points.copy()
+                indices = read(model, primitive["indices"]).reshape(-1, 3).astype(np.int64)
+                points = trimmed(points, signed, near, indices, CLEAR)
+                tri, w, signed, n, dist = closest(points, places, normals, triangles)
                 for _ in range(CLEAR_ROUNDS):
                     push = np.where(near & (signed < CLEAR), CLEAR - signed + 1e-5, 0.0)
                     if not push.any():
@@ -186,6 +268,7 @@ def cleared(path, head, clear=True, follow=FOLLOW, reach=REACH, arms_only=False)
                 behind = points[:, 2].max() - points[:, 2]
                 share = share * np.clip((behind - ARMS_FROM) / ARMS_FROM, 0.0, 1.0)
             followed = max(followed, int((share > 0).sum()))
+            layers = None if arms_only else layered(points, share)
             # Glasses: the arm's corners round the wire sit nearer and further
             # from the skin and over different skin triangles, so the moves
             # they take ripple from corner to corner (by up to a millimetre on
@@ -198,7 +281,11 @@ def cleared(path, head, clear=True, follow=FOLLOW, reach=REACH, arms_only=False)
                 target = primitive["targets"][k]
                 own = read(model, target["POSITION"]).astype(np.float64)
                 skin = (w[:, :, None] * read(body, shapes[name]).astype(np.float64)[tri]).sum(axis=1)
-                move = own + share[:, None] * (skin - own)
+                change = share[:, None] * (skin - own)
+                if layers is not None:
+                    sources, weights = layers
+                    change = (weights[:, :, None] * change[sources]).sum(axis=1)
+                move = own + change
                 target["POSITION"] = small_shape(writer, even @ move if arms_only else move)
     writer.done()
     for key in ("extensionsUsed", "extensionsRequired"):

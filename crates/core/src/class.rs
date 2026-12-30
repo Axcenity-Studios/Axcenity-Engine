@@ -3080,6 +3080,9 @@ impl ClassName {
                 // On, the curve runs straight from here to the next point,
                 // and bends away along that line at both ends.
                 ("Straight", Value::Bool(false)),
+                // How far the curve rounds out either side of an Auto
+                // point: its handles, times this (0.25 to 3).
+                ("Smoothing", Value::Number(1.0)),
             ],
             ClassName::Decal => vec![
                 // The picture, such as "assets/textures/logo.png". Its
@@ -5012,6 +5015,9 @@ impl ClassName {
                 // deck hung on steel brackets) or Juliet (no floor: a rail
                 // across the wall a little out from it).
                 ("Kind", enum_item("PlanBalconyKind", "Slab")),
+                // A bracketed deck's brackets: Welded (triangles of square
+                // tube) or Scroll (wrought iron scrolls).
+                ("Brackets", enum_item("PlanBalconyBrackets", "Welded")),
                 // Units along its wall from the wall's Start to its middle.
                 ("Offset", Value::Number(8.0)),
                 // Units along the wall, and out from its face.
