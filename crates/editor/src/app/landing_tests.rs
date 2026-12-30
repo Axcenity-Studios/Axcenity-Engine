@@ -108,3 +108,114 @@ fn in_play_the_viewport_bar_has_a_strip_of_its_own() {
     app.stop();
     assert_eq!(app.play_bar_strip(1200.0), 0.0);
 }
+
+/// What `id` takes up: its own box and the boxes of the parts in it.
+fn boxes(world: &World, id: InstanceId) -> Vec<crate::snapping::Obb> {
+    let mut ids = world.descendants(id);
+    ids.push(id);
+    ids.into_iter()
+        .filter_map(|id| {
+            let part = world.get(id)?;
+            // What nothing can find (a character's clothes) its bones place.
+            if part.property("CanQuery").and_then(Value::as_bool) == Some(false) {
+                return None;
+            }
+            crate::gizmo::Pose::of(part).map(crate::snapping::Obb::of)
+        })
+        .collect()
+}
+
+/// The first-game walk (2026-12-30): with the enemy selected, search
+/// "lava" + Enter put the Damage Zone inside the enemy. A piece of play
+/// never goes inside a selected Model, and no part goes inside a
+/// character; a Folder still takes them, and a plain Model a part.
+#[test]
+fn pieces_of_play_never_go_inside_the_selected_enemy() {
+    let mut app = new_project("inside");
+    app.insert(Insertable::EnemyFighter, None);
+    let enemy = app.selected.unwrap();
+    for what in [
+        Insertable::DamageZone,
+        Insertable::Coin,
+        Insertable::Checkpoint,
+        Insertable::Part(PartType::Block),
+    ] {
+        app.selected = Some(enemy);
+        app.act(Action::Insert {
+            what,
+            near: Some(enemy),
+        });
+        let new = app.selected.unwrap();
+        assert_ne!(new, enemy, "{what:?} made");
+        assert_eq!(
+            app.world.get(new).unwrap().parent(),
+            Some(app.world.workspace()),
+            "{what:?} stands in the world"
+        );
+    }
+    app.insert(Insertable::Folder, None);
+    let folder = app.selected.unwrap();
+    app.act(Action::Insert {
+        what: Insertable::Coin,
+        near: Some(folder),
+    });
+    let coin = app.selected.unwrap();
+    assert_eq!(app.world.get(coin).unwrap().parent(), Some(folder));
+}
+
+/// The first-game walk (2026-12-30): the first coin sat half inside the
+/// template's block, the enemy stood in the row of coins and the lava
+/// lay under them. Each new piece stands clear of what's already there.
+#[test]
+fn new_pieces_of_play_stand_clear_of_each_other() {
+    let mut app = new_project("clear");
+    let ground = app
+        .world
+        .descendants(app.world.workspace())
+        .into_iter()
+        .filter(|&id| {
+            app.world
+                .get(id)
+                .and_then(|part| part.property("Size")?.as_vector3())
+                .is_some_and(|size| size.x >= 32.0 && size.z >= 32.0)
+        })
+        .collect::<Vec<_>>();
+    let mut placed: Vec<InstanceId> = Vec::new();
+    let mut put = |app: &mut EditorApp, what: Insertable, near: Option<InstanceId>| {
+        app.act(Action::Insert { what, near });
+        let new = app.selected.unwrap();
+        let workspace = app.world.get(app.world.workspace()).unwrap();
+        let others: Vec<_> = workspace
+            .children()
+            .to_vec()
+            .into_iter()
+            .filter(|id| *id != new && !ground.contains(id))
+            .flat_map(|id| boxes(&app.world, id))
+            .collect();
+        for mine in boxes(&app.world, new) {
+            assert!(
+                !others
+                    .iter()
+                    .any(|other| crate::snapping::overlap(&mine, other, -0.01)),
+                "{what:?} at {:?} is in something: {:?}",
+                mine.center,
+                others
+                    .iter()
+                    .filter(|other| crate::snapping::overlap(&mine, other, -0.01))
+                    .collect::<Vec<_>>()
+            );
+        }
+        placed.push(new);
+        new
+    };
+    let mut coin = put(&mut app, Insertable::Coin, None);
+    for _ in 0..4 {
+        app.selected = Some(coin);
+        coin = put(&mut app, Insertable::Coin, None);
+    }
+    app.selected = None;
+    put(&mut app, Insertable::EnemyFighter, None);
+    app.selected = None;
+    put(&mut app, Insertable::DamageZone, None);
+    assert_eq!(placed.len(), 7);
+}
