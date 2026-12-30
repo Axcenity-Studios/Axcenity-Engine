@@ -13,6 +13,7 @@ use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use glam::{DQuat, DVec3, Vec3};
 
 use super::End;
+use super::outside::DETAILS_DRAWN_WITHIN;
 use super::run::{Ferries, Rig, Route, Shape, Timing, place};
 use crate::street_kit::{Fixture, m};
 use crate::{NEXT_MODEL, Outcome, add_result, rotation_from_orientation, vector3};
@@ -144,7 +145,20 @@ pub(crate) fn make_ferry(
         let ferry = super::docked_ferry([docked.is_some(), false]);
         // Its own origin is its keel's middle.
         let keel = DVec3::new(at.x, water(world, at) - m(super::FERRY_DRAUGHT), at.z);
-        let (parts, models, _) = put(world, assets, id, "Ferry", ferry, keel, orientation);
+        let (mut parts, mut models, _) = put(world, assets, id, "Ferry", ferry, keel, orientation);
+        // Its seams and the like, drawn only near.
+        if let Some((part, shape, model)) = model_part(
+            world,
+            assets,
+            id,
+            "FerryDetails",
+            super::ferry_details(),
+            DETAILS_DRAWN_WITHIN,
+        ) {
+            super::run::put(world, (part, shape), keel, turn(orientation));
+            parts.push(part);
+            models.push(model);
+        }
         let problem = blocked.map(|problem| {
             format!(
                 "This ferry can't sail to its Destination. {}",
@@ -162,22 +176,29 @@ pub(crate) fn make_ferry(
         [water(world, at), water(world, b_at)],
     );
     let mut made = (Vec::new(), Vec::new(), None);
-    let mut part = |world: &mut World, name: &str, fixture: Fixture| {
-        let (part, shape, model) = model_part(world, assets, id, name, fixture)?;
+    let mut part = |world: &mut World, name: &str, fixture: Fixture, within: f32| {
+        let (part, shape, model) = model_part(world, assets, id, name, fixture, within)?;
         made.0.push(part);
         made.1.push(model);
         Some((part, shape))
     };
-    let hull = part(world, "Ferry", super::ferry_with([End::Apart; 2]));
+    let hull = part(world, "Ferry", super::ferry_with([End::Apart; 2]), 0.0);
+    let details = part(
+        world,
+        "FerryDetails",
+        super::ferry_details(),
+        DETAILS_DRAWN_WITHIN,
+    );
     let ramps = [
-        part(world, "FerryRamp1", super::ferry_ramp()),
-        part(world, "FerryRamp2", super::ferry_ramp()),
+        part(world, "FerryRamp1", super::ferry_ramp(), 0.0),
+        part(world, "FerryRamp2", super::ferry_ramp(), 0.0),
     ];
     if let (Some(hull), [Some(r1), Some(r2)]) = (hull, ramps) {
         super::sounds::keep(assets);
         let speakers = super::sounds::Speakers::on(world, hull.0, [r1.0, r2.0]);
         let rig = Rig {
             hull,
+            details,
             ramps: [r1, r2],
             route,
             docks: [docked.is_some(), true],
@@ -221,7 +242,7 @@ fn put(
     origin: DVec3,
     orientation: Vec3,
 ) -> Outcome {
-    let Some((part, shape, model)) = model_part(world, assets, id, name, fixture) else {
+    let Some((part, shape, model)) = model_part(world, assets, id, name, fixture, 0.0) else {
         return (Vec::new(), Vec::new(), None);
     };
     super::run::put(world, (part, shape), origin, turn(orientation));
@@ -229,15 +250,18 @@ fn put(
 }
 
 /// `fixture` as one MeshPart named `name` in `id` (put anywhere), with
-/// its model's shape and the model's name.
+/// its model's shape and the model's name; drawn only `drawn_within`
+/// units of the camera (0: at any distance).
 fn model_part(
     world: &mut World,
     assets: &Assets,
     id: InstanceId,
     name: &str,
     fixture: Fixture,
+    drawn_within: f32,
 ) -> Option<(InstanceId, Shape, String)> {
-    let model = fixture.model()?;
+    let mut model = fixture.model()?;
+    model.drawn_within = drawn_within;
     let shape = Shape {
         center: Vec3::from(model.center),
     };
@@ -255,7 +279,9 @@ fn model_part(
             ("Anchored", Value::Bool(true)),
             ("MeshId", Value::String(model_id.clone())),
             ("Size", Value::Vector3(vector3(size))),
-            ("CanCollide", Value::Bool(true)),
+            // Details drawn only near (seams) are never in anyone's way.
+            ("CanCollide", Value::Bool(drawn_within == 0.0)),
+            ("CastShadow", Value::Bool(drawn_within == 0.0)),
         ],
     )?;
     Some((part, shape, model_id))

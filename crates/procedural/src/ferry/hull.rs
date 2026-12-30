@@ -13,14 +13,19 @@ use glam::{DVec2, DVec3};
 
 use super::{
     FERRY_BEAM, FERRY_DEPTH, FERRY_DRAUGHT, FERRY_LENGTH, casings, deck as car_deck, lift, looks,
-    upper,
+    outside, upper,
 };
 use crate::street_kit::{Fixture, Part, m, put, shapes};
 
-const HULL: Color3 = Color3::new(0.1, 0.12, 0.15);
+const HULL: Color3 = Color3::new(0.06, 0.065, 0.075);
+/// The band of colour along the casings' feet: the ferry's own.
+const BAND: Color3 = Color3::new(0.0, 0.36, 0.42);
+/// The light seams on the white casings and the dark hull's.
+const WHITE_SEAM: Color3 = Color3::new(0.74, 0.75, 0.75);
+const DARK_SEAM: Color3 = Color3::new(0.2, 0.21, 0.23);
 const UPPER: Color3 = Color3::new(0.2, 0.23, 0.26);
 const RAMP: Color3 = Color3::new(0.3, 0.27, 0.24);
-const BOTTOM: Color3 = Color3::new(0.5, 0.14, 0.11);
+const BOTTOM: Color3 = Color3::new(0.36, 0.1, 0.08);
 const WHITE: Color3 = Color3::new(0.9, 0.9, 0.88);
 const DECK: Color3 = Color3::new(0.33, 0.36, 0.34);
 const GLASS: Color3 = Color3::new(0.06, 0.08, 0.1);
@@ -56,6 +61,16 @@ fn textured(
     }
 }
 
+/// Ship's paint in `color` (sRGB), dulled to `roughness`: the hull's
+/// dark sides read dark from far off as matte paint does, not grey with
+/// the sky's light as a glossy plastic would.
+fn paint(color: Color3, roughness: f32) -> axcenity_assets::ModelMaterial {
+    axcenity_assets::ModelMaterial {
+        roughness,
+        ..crate::sketch::material_look(Material::SmoothPlastic, color)
+    }
+}
+
 /// How far the hull's middle runs with straight sides either side of
 /// its middle, metres, and how much narrower its deck is at its ends.
 const PARALLEL: f64 = 19.0;
@@ -67,7 +82,7 @@ const RISE_FROM: f64 = 21.0;
 const BILGE: f64 = 0.9;
 /// Where the red bottom paint meets the hull's colour: a little over the
 /// water, so a band shows at the waterline.
-const BOOT_TOP: f64 = FERRY_DRAUGHT + 0.3;
+pub(super) const BOOT_TOP: f64 = FERRY_DRAUGHT + 0.3;
 /// The hull's sheer: how far its top rises toward each end, from how far
 /// out.
 const SHEER: f64 = 0.9;
@@ -119,7 +134,7 @@ fn keel(x: f64) -> f64 {
 }
 
 /// How far out the hull's side is at height `y`, `x` along.
-fn side_at(x: f64, y: f64) -> f64 {
+pub(super) fn side_at(x: f64, y: f64) -> f64 {
     let (k, top) = (keel(x) + BILGE, FERRY_DEPTH);
     let t = ((y - k) / (top - k)).clamp(0.0, 1.0);
     let (b0, b1) = (half_bottom(x) + 0.2, half_beam(x));
@@ -359,6 +374,31 @@ pub fn ferry_ramp() -> Fixture {
     }
 }
 
+/// What of the car ferry is drawn only near
+/// ([`outside::DETAILS_DRAWN_WITHIN`]): its plates' welded seams. A model
+/// of its own, with the same origin as the ferry's (its keel's middle).
+pub fn ferry_details() -> Fixture {
+    let seams = outside::seams(FERRY_DEPTH);
+    let mut parts = Vec::new();
+    put(
+        &mut parts,
+        Part::new(
+            "FerryWhiteSeams",
+            seams.white,
+            Material::SmoothPlastic,
+            WHITE_SEAM,
+        ),
+    );
+    put(
+        &mut parts,
+        Part::finished("FerryHullSeams", seams.dark, paint(DARK_SEAM, 0.6)),
+    );
+    Fixture {
+        parts,
+        ..Fixture::default()
+    }
+}
+
 /// The car ferry with each end's ramp (-X, +X) as `ends` has it.
 pub fn ferry_with(ends: [End; 2]) -> Fixture {
     let mut parts = Vec::new();
@@ -380,7 +420,11 @@ pub fn ferry_with(ends: [End; 2]) -> Fixture {
             // Up to the car deck only: the ramps go out over the end.
             fan(&mut body, &ring_to(x, lower, FERRY_DEPTH), DVec3::X * out);
         }
-        add(name, body, Material::SmoothPlastic, color);
+        if lower {
+            add(name, body, Material::SmoothPlastic, color);
+        } else {
+            finished.push(Part::finished(name, body, paint(color, 0.65)));
+        }
     }
     // The car deck, the hull's top.
     let mut deck = Body::default();
@@ -403,21 +447,7 @@ pub fn ferry_with(ends: [End; 2]) -> Fixture {
     let walks = (up.rails.clone(), up.steps.clone());
     let fit = car_deck::deck_fittings(deck);
     let lifts = lift::lifts(deck);
-    // A rubbing band round the hull just under its top.
-    let mut belt = Body::default();
-    for side in [-1.0, 1.0] {
-        let points: Vec<DVec3> = xs
-            .iter()
-            .map(|&x| {
-                DVec3::new(
-                    m(x),
-                    m(deck - 0.25 + sheer(x)),
-                    m(side * (half_beam(x) + 0.12)),
-                )
-            })
-            .collect();
-        shapes::add(&mut belt, shapes::tube(&points, m(0.2), 6));
-    }
+    let finish = outside::outside(deck, &xs);
     // The bulwarks' insides where the sheer rises past the car deck, at
     // the ends outside the casings' low points.
     let mut bulwarks = Body::default();
@@ -437,16 +467,26 @@ pub fn ferry_with(ends: [End; 2]) -> Fixture {
             skin(&mut bulwarks, run, -1000.0, None);
         }
     }
-    add("FerryFenderBelt", belt, Material::Rubber, SOOT);
-    add("FerryBulwarks", bulwarks, Material::SmoothPlastic, HULL);
-    let mut glass = made.glass;
-    shapes::add(&mut glass, up.glass);
+    finished.push(Part::finished(
+        "FerryStrakes",
+        finish.strakes,
+        paint(HULL, 0.5),
+    ));
+    finished.push(Part::finished("FerryBulwarks", bulwarks, paint(HULL, 0.65)));
+    add("FerryBand", finish.band, Material::SmoothPlastic, BAND);
+    let mut glass = up.glass;
+    shapes::add(&mut glass, finish.windows);
     let mut frames = made.frames;
     shapes::add(&mut frames, up.frames);
     let mut white = made.white;
     shapes::add(&mut white, up.white);
+    shapes::add(&mut white, finish.doors);
     add("FerryCasings", white, Material::SmoothPlastic, WHITE);
-    add("FerryHullSides", made.hull, Material::SmoothPlastic, HULL);
+    finished.push(Part::finished(
+        "FerryHullSides",
+        made.hull,
+        paint(HULL, 0.65),
+    ));
     let l = up.lounge;
     add("FerryLounge", l.walls, Material::SmoothPlastic, LOUNGE_WALL);
     add("FerryLoungeGlass", l.glass, Material::Glass, GLASS);

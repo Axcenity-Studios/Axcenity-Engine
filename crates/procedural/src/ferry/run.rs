@@ -276,6 +276,8 @@ pub(crate) struct Shape {
 #[derive(Clone, Debug)]
 pub(crate) struct Rig {
     pub hull: (InstanceId, Shape),
+    /// Its details drawn only near (seams), which go where the hull goes.
+    pub details: Option<(InstanceId, Shape)>,
     pub ramps: [(InstanceId, Shape); 2],
     pub route: Route,
     pub docks: [bool; 2],
@@ -387,6 +389,9 @@ impl Rig {
     pub(crate) fn show(&self, world: &mut World, place: &Place) {
         let (keel, turn) = frame(&self.route, place);
         put(world, self.hull, keel, turn);
+        if let Some(details) = self.details {
+            put(world, details, keel, turn);
+        }
         for (k, out) in [-1.0f64, 1.0].into_iter().enumerate() {
             let hinge = keel + turn * DVec3::new(out * m(RAMP_HINGE), m(FERRY_DEPTH), 0.0);
             let end = if out < 0.0 {
