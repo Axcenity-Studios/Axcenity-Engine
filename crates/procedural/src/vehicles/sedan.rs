@@ -15,7 +15,7 @@ pub const FRONT_AXLE: f64 = -1.41;
 pub const REAR_AXLE: f64 = 1.41;
 pub const TRACK: f64 = 0.765;
 /// The tyre's radius and width.
-pub const TYRE_RADIUS: f64 = 0.35;
+pub const TYRE_RADIUS: f64 = 0.36;
 pub const TYRE_WIDTH: f64 = 0.245;
 
 /// The body's plan: its half width at the bumpers' height, its nose and
@@ -28,8 +28,8 @@ const FLOOR: f64 = 0.215;
 /// The sills' bottom edge.
 const SILL: f64 = 0.235;
 /// The wheel arches: their radius and the height of their middle.
-const ARCH: f64 = 0.382;
-const ARCH_MIDDLE: f64 = 0.358;
+const ARCH: f64 = 0.38;
+const ARCH_MIDDLE: f64 = 0.362;
 
 /// Where the roof ends over the back glass.
 const ROOF_BACK: f64 = 0.95;

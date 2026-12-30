@@ -539,7 +539,7 @@ fn body_at(zone: &dyn Fn(f64) -> Zone, x: f64, y: f64, mut a: f64, mut v: f64) -
 /// plate 30.5 by 15.2 cm, the common size where cars of this kind are
 /// sold, in a thin frame.
 const PLATE_FRONT_SIZE: DVec2 = DVec2::new(0.224, 0.05);
-const PLATE_REAR_SIZE: DVec2 = DVec2::new(0.1685, 0.082);
+const PLATE_REAR_SIZE: DVec2 = DVec2::new(0.15, 0.074);
 
 /// A number plate with `number` on it in a black holder `size` (half
 /// width, half height), square to the car on its middle line at `row`
@@ -593,7 +593,7 @@ fn plate(zone: &dyn Fn(f64) -> Zone, row: f64, sink: f64, size: DVec2, number: &
             on + n * (front + 0.0008),
             right,
             up,
-            DVec2::new(half_w - 0.016, half_h - 0.006),
+            DVec2::new(half_w - 0.006, half_h - 0.006),
         ),
     );
     // The number in a plain smooth face of our own: each character's

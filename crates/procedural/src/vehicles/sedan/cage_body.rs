@@ -97,12 +97,12 @@ pub const SEDAN: Shape = Shape {
         (0.20, 1.446),
         (0.50, 1.44),
         (0.80, 1.42),
-        (1.05, 1.385),
-        (1.30, 1.33),
-        (1.50, 1.265),
-        (1.68, 1.175),
-        (1.80, 1.12),
-        (1.92, 1.10),
+        (1.05, 1.38),
+        (1.28, 1.31),
+        (1.45, 1.235),
+        (1.58, 1.16),
+        (1.70, 1.112),
+        (1.85, 1.098),
         (2.1, 1.095),
     ],
     glass_top: &[
@@ -125,19 +125,21 @@ pub const SEDAN: Shape = Shape {
         (-0.95, 0.79),
         (-0.30, 0.802),
         (0.60, 0.80),
-        (1.30, 0.785),
-        (1.68, 0.75),
-        (1.95, 0.70),
+        // Tucked in toward the side glass's tip, under the pillar.
+        (1.0, 0.792),
+        (1.30, 0.765),
+        (1.68, 0.73),
+        (1.95, 0.69),
     ],
     rear_end: REAR_END,
     tail: TAIL,
-    rear_stations: &[0.95, 1.15, 1.30, 1.45, 1.60, 1.74],
+    rear_stations: &[0.95, 1.15, 1.30, 1.45, 1.58, 1.71],
     rear_face: REAR_FACE,
     rear_kick: REAR_KICK,
     rear_squareness: REAR_SQUARENESS,
     rear_round: 2.0,
     rear_lip: [0.004, 0.008, 0.012],
-    deck_rise: (1.45, 0.05),
+    deck_rise: (1.35, 0.05),
     roof_edge: None,
 };
 
@@ -296,7 +298,7 @@ fn corner(a: f64, end: f64, tip: f64, squareness: f64) -> (DVec3, DVec3) {
 const FLARE: f64 = 0.01;
 const FLARE_RISE: f64 = 0.035;
 /// How far the lip's edge stands off the arch's circle.
-const LIP_GAP: f64 = 0.024;
+const LIP_GAP: f64 = 0.018;
 /// How far in the wheel's tub reaches: the floor inside it is whole.
 const WELL_INSIDE: f64 = HALF_WIDTH - 0.30;
 /// How deep the lip turns in behind its edge.
@@ -363,9 +365,10 @@ fn side_column(shape: &Shape, z: f64) -> [DVec3; ROWS] {
         abs(0.0, FLOOR),
         abs(w * 0.5, FLOOR),
         side(-0.12, FLOOR + 0.005),
-        side(-0.12, SILL),
-        // Under the lower fold the door tucks in to the sill.
-        side(-0.078 + flare * 0.6, SILL + 0.45 * (fold - SILL)),
+        // The sill stands out under the door, so the door's foot is a
+        // hollow between it and the lower fold, in shade.
+        side(-0.07, SILL),
+        side(-0.088 + flare * 0.6, SILL + 0.45 * (fold - SILL)),
         // The lower fold, rising from behind the front wheel to the rear
         // arch.
         side(-0.022 + flare, fold),
@@ -490,19 +493,19 @@ const FRONT_FACE: [DVec2; 8] = [
 ];
 
 /// How far the underside rises under the tail.
-const REAR_KICK: f64 = 0.09;
+const REAR_KICK: f64 = 0.06;
 
 /// Round the tail, rows 3 to 10: the lower lip, the bumper's face and
 /// shelf, the tail panel leaning in, the boot lid's back and top edges.
 const REAR_FACE: [DVec2; 8] = [
-    DVec2::new(-0.12, 0.345),
-    DVec2::new(-0.02, 0.41),
+    DVec2::new(-0.12, 0.30),
+    DVec2::new(-0.02, 0.37),
     DVec2::new(0.0, 0.55),
     DVec2::new(-0.012, 0.60),
     DVec2::new(-0.055, 0.65),
     DVec2::new(-0.085, 0.87),
     DVec2::new(-0.13, 1.03),
-    DVec2::new(-0.17, 1.108),
+    DVec2::new(-0.17, 1.118),
 ];
 
 fn column(shape: &Shape, st: Station) -> [DVec3; ROWS] {
@@ -897,7 +900,7 @@ const LEVELS: u32 = 3;
 const DOOR_FRONT: f64 = -0.96;
 const MIRROR_SAIL: f64 = -0.84;
 const ROOF_FRONT: f64 = -0.27;
-const DECK: f64 = 1.82;
+const DECK: f64 = 1.72;
 const FRONT_BUMPER_END: f64 = -1.79;
 
 /// The subdivided body, made once: its surface, which cells are open
@@ -988,8 +991,8 @@ const LID_EDGE: f64 = 13.5;
 /// pillars either side of it are body-coloured, broad at the foot.
 const PILLAR_EDGE: f64 = LID_EDGE;
 /// The plate's recess, as rows up the lid and how far round the tail.
-const PLATE_RECESS: (f64, f64) = (7.0, 7.9375);
-const PLATE_RECESS_HALF: f64 = 0.15;
+const PLATE_RECESS: (f64, f64) = (7.0625, 7.9375);
+const PLATE_RECESS_HALF: f64 = 0.125;
 
 /// The row in the middle of a cell.
 fn cell_v(j: usize) -> f64 {
@@ -1069,6 +1072,13 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
     let v = cell_v(j);
     let zone = cell_zone(&built.zones, i);
     let paint = Region::panel;
+    // Along the boot lid's top edge the surface rounds over tighter than
+    // a panel's return is deep, and a deep return showed through below
+    // it as dark ticks at the deck's corners.
+    let lid_edge = |panel: u16| Region {
+        flange: 0.006,
+        ..paint(panel)
+    };
 
     let under = Region::plain(Look::Underbody, UNDER);
     let lip = Region::plain(Look::BlackPlastic, DIFFUSER);
@@ -1112,7 +1122,7 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
             // The plate's recess, a little wider than its holder, its
             // walls in shadow.
             v if (PLATE_RECESS.0..PLATE_RECESS.1).contains(&v) && a < PLATE_RECESS_HALF => {
-                Region::recessed(Look::Paint, PLATE, 0.022, Look::BlackPlastic)
+                Region::recessed(Look::Paint, PLATE, 0.018, Look::Paint)
             }
             // A clear lower band in the corner's lamp (the reversing
             // lamp), short of the corner, so the red runs on unbroken
@@ -1130,8 +1140,8 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
                 panel: TAIL_LAMP_LID,
                 ..tail_lamp
             },
-            v if v >= LID_EDGE || a < LID_SIDE => paint(TRUNK),
-            _ => paint(QUARTER),
+            v if v >= LID_EDGE || a < LID_SIDE => lid_edge(TRUNK),
+            _ => lid_edge(QUARTER),
         },
         Zone::Side(z) => side_region(z, v, arch_top(z).is_some()),
     })
@@ -1241,7 +1251,11 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
         ),
         // Behind the back glass the quarter reaches up to the deck's
         // edge, the lid's edge along it.
-        v if v < 13.0 || (z > DECK && v < LID_EDGE) => paint(QUARTER),
+        v if v < 12.0 || (v < 13.0 && z <= DECK) => paint(QUARTER),
+        v if z > DECK && v < LID_EDGE => Region {
+            flange: 0.006,
+            ..paint(QUARTER)
+        },
         // The roof, with the windscreen ahead and the back glass behind,
         // each with a black band printed round its edge.
         _ if z < ROOF_FRONT => {
@@ -1265,7 +1279,10 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
             }
         }
         _ if z < DECK => black(TRIM),
-        _ => paint(TRUNK),
+        _ => Region {
+            flange: 0.006,
+            ..paint(TRUNK)
+        },
     }
 }
 
@@ -1350,7 +1367,12 @@ pub fn lining() -> Mesh {
             return None;
         }
         let r = region(built, i, j)?;
-        if matches!(r.look, Look::Glass | Look::SideGlass | Look::TintedGlass) {
+        // Nor the back glass's printed edge: it falls steeply to the deck,
+        // and a lining set in from that slope stood out of the body.
+        if matches!(r.look, Look::Glass | Look::SideGlass | Look::TintedGlass)
+            || r.panel == panel::GLASS_REAR
+            || r.panel == panel::TRIM
+        {
             return None;
         }
         let v = cell_v(j);
@@ -1362,10 +1384,11 @@ pub fn lining() -> Mesh {
         if near_arch && v < 8.0 {
             return None;
         }
-        // Under the belt's edge not quite to the deck: there the edge
-        // rises steeply to it, and a lining set in from that slope stood
-        // out of the body.
-        if (8.6..10.5).contains(&v) && z > DECK - 0.07 {
+        // Under the belt's edge and up the pillar not quite to the deck:
+        // there the edge rises and the pillar falls steeply to it, and a
+        // lining set in from those slopes stood out of the body (from
+        // outside, a dotted speck on the quarter).
+        if v >= 8.6 && z > DECK - 0.18 {
             return None;
         }
         Some(match v {
