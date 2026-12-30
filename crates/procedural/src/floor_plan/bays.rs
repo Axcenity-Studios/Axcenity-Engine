@@ -699,6 +699,7 @@ fn light(
         opened: 0.0,
         swing: 90f32.to_radians(),
         interactive: false,
+        opens_near: false,
         flip: false,
         leaf_color: Color3::new(0.95, 0.95, 0.93),
         leaf_variant: None,
@@ -715,6 +716,7 @@ fn light(
         head_style: super::openings::surrounds::Head::None,
         sill_style: super::openings::surrounds::Sill::None,
         canopy: Default::default(),
+        dressing: Default::default(),
         door_style: Default::default(),
         grille: Default::default(),
         stained: Default::default(),
@@ -730,6 +732,7 @@ fn light(
         light.leaf_variant = like.leaf_variant.clone();
         light.grille = like.grille;
         light.stained = like.stained;
+        light.dressing = like.dressing;
     }
     light
 }

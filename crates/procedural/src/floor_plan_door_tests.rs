@@ -335,3 +335,23 @@ fn a_doors_threshold_sits_at_the_floor_and_caps_an_outside_wall_and_its_grain_ru
     let threshold = at(&world, through, "Threshold");
     assert!((threshold[0].1.z - 1.0).abs() < 1e-3, "{threshold:?}");
 }
+
+#[test]
+fn a_door_that_opens_as_you_walk_up_has_no_prompt() {
+    let mut generators = Generators::default();
+    let opens = Value::EnumItem(EnumItem {
+        enum_name: "DoorOpens".to_owned(),
+        item: "WhenNear".to_owned(),
+    });
+    let (world, door) = house(&mut generators, &[("Opens", opens)]);
+    assert!(
+        !world
+            .descendants_iter(door)
+            .any(|id| world.get(id).unwrap().name() == DOOR_PROMPT),
+        "the server opens it as a player walks up (`gameplay::doors`)"
+    );
+    assert!(
+        !at(&world, door, "Leaf").is_empty(),
+        "still a door that moves"
+    );
+}

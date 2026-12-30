@@ -16,6 +16,10 @@
 //! the player is in reach, the lock (a player holding `KeyItem` unlocks
 //! it) and the power, and fires `Denied` when it refuses.
 //!
+//! With `Opens` "WhenNear" it makes no prompt: the server opens it as a
+//! player walks up and closes it a second after the last one leaves
+//! (`crate::doors`, `Approach`).
+//!
 //! `Opened`, `Closed` and `StateChanged` fire on each side as it sees
 //! `IsOpen` and `IsLocked` change, so they fire on players' devices too,
 //! from the replicated values. Scripts call `Open`, `Close`, `Toggle`,
@@ -84,6 +88,8 @@ struct State {
     seen: [BTreeMap<InstanceId, Seen>; 2],
     /// The server's game time at its last step.
     last_step: Option<f64>,
+    /// Those that open as players walk up (`Opens` "WhenNear").
+    approach: crate::doors::Approach,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -399,8 +405,25 @@ impl State {
         self.last_step = Some(now);
         let ids = mechanisms(world);
         self.runs.retain(|id, _| ids.contains(id));
-        for id in ids {
+        for &id in &ids {
             self.step_one(world, id, now, dt);
+        }
+        // Those that open by themselves as a player walks up, measured
+        // from the parts they move.
+        let near: Vec<InstanceId> = ids
+            .into_iter()
+            .filter(|&id| world.get(id).is_some_and(crate::doors::opens_near))
+            .collect();
+        self.approach.keep(&near);
+        for id in near {
+            let Some(parent) = world.get(id).and_then(|m| m.parent()) else {
+                continue;
+            };
+            let points: Vec<axcenity_core::Vector3> = moved_parts(world, parent)
+                .into_iter()
+                .filter_map(|part| world.get(part)?.property("Position")?.as_vector3())
+                .collect();
+            self.approach.step(world, id, &points, now);
         }
     }
 
@@ -434,7 +457,9 @@ impl State {
                 return;
             };
             self.runs.insert(id, run);
-            if settings.interactive && settings.prompt.is_none() {
+            // One that opens as players walk up has no prompt.
+            let near = world.get(id).is_some_and(crate::doors::opens_near);
+            if settings.interactive && settings.prompt.is_none() && !near {
                 make_prompt(world, id, parent, &settings);
             }
         }
