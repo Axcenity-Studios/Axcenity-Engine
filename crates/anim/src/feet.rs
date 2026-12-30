@@ -419,9 +419,27 @@ pub(crate) fn plant(
     let toes = legs
         .legs
         .map(|leg| leg.toe.map(|toe| in_world(joints[toe])));
+    // The ground is looked at where each foot is: held (or easing from a
+    // hold), not where the animation has it, or a foot held on a slope
+    // would sink into it or stand over it as the animation's foot moves on.
+    // (Where it was held last frame; farther than a leg is a teleport.)
+    let held_by = [0, 1].map(|side| {
+        let hold = &run.holds[side];
+        let by = (hold.at - ankles[side]) * hold.weight;
+        let by = Vec3::new(by.x, 0.0, by.z);
+        if by.length() <= reach { by } else { Vec3::ZERO }
+    });
+    // And from as high as a held foot is (down stairs, the box can be a
+    // few steps below the foot still on the step above).
+    let held_at = [0, 1].map(|side| {
+        let hold = &run.holds[side];
+        (hold.weight > 0.0 && held_by[side] != Vec3::ZERO).then_some(hold.at.y)
+    });
     let ground = if on {
+        let feet = [0, 1].map(|side| ankles[side] + held_by[side]);
+        let balls = [0, 1].map(|side| toes[side].map(|toe| toe + held_by[side]));
         goals(
-            world, assets, probe, owner, holder, bottom, &ankles, &toes, reach,
+            world, assets, probe, owner, holder, bottom, &feet, &balls, &held_at, reach,
         )
     } else {
         Ground::default()
@@ -467,9 +485,18 @@ pub(crate) fn plant(
     {
         run.holds = Default::default();
     }
+    // How far the box went down (or up) along the ground, beyond a step.
+    let along = match (middle, run.stood) {
+        (Some(now), Some((was, _))) => now.y - was.y - stepped,
+        _ => 0.0,
+    };
     run.stood = middle.zip(ground.under);
-    for foot in &mut run.feet {
-        foot.lift -= stepped;
+    for (foot, hold) in run.feet.iter_mut().zip(&run.holds) {
+        // A held foot's ground stays where it is as the box goes on down a
+        // slope (or up it): only what's new about it is eased, or the foot
+        // would lag into the slope (or over it) by as far as the box goes
+        // in `SMOOTHING`.
+        foot.lift -= stepped + along * hold.weight;
     }
     run.hips -= stepped;
 
@@ -1006,17 +1033,21 @@ fn goals(
     bottom: f32,
     ankles: &[Vec3; 2],
     toes: &[Option<Vec3>; 2],
+    held_at: &[Option<f32>; 2],
     reach: f32,
 ) -> Ground {
     let skip = parts_of(world, holder);
     let range = reach * REACH_SHARE;
-    let look = |x: f32, z: f32| {
-        let origin = Vector3::new(x, bottom + range, z);
+    // From `range` above `from` (the box's bottom, or a held foot higher
+    // than it) down to `range` below the box's bottom.
+    let look_from = |x: f32, z: f32, from: f32| {
+        let from = from.max(bottom);
+        let origin = Vector3::new(x, from + range, z);
         let hit = probe(
             world,
             assets,
             origin,
-            Vector3::new(0.0, -2.0 * range, 0.0),
+            Vector3::new(0.0, -2.0 * range - (from - bottom), 0.0),
             &skip,
         )?;
         if hit.distance <= 0.0 || hit.normal.y < SHALLOWEST_NORMAL {
@@ -1024,7 +1055,14 @@ fn goals(
         }
         Some(hit)
     };
-    let hits = ankles.map(|ankle| look(ankle.x, ankle.z));
+    let look = |x: f32, z: f32| look_from(x, z, bottom);
+    let hits = [0, 1].map(|side| {
+        look_from(
+            ankles[side].x,
+            ankles[side].z,
+            held_at[side].unwrap_or(bottom),
+        )
+    });
     let middle = world
         .get(owner)
         .and_then(|part| part.property("Position"))
@@ -1055,7 +1093,7 @@ fn goals(
         let across = Vec3::new(ball_at.x - ankles[side].x, 0.0, ball_at.z - ankles[side].z);
         let length = across.length();
         let forward = across.try_normalize().unwrap_or(Vec3::Z);
-        let ball = look(ball_at.x, ball_at.z);
+        let ball = look_from(ball_at.x, ball_at.z, held_at[side].unwrap_or(bottom));
         let part = heel.or(ball).map(|hit| hit.part);
         let found = heel_and_toes(
             heel.map(|hit| (hit.position.y - bottom, normal_of(&hit))),
