@@ -11,6 +11,14 @@
 //! shadow map keeps the nearest depth whatever the order, so that's the
 //! same map as drawing them all.
 //!
+//! The sun's cascades are kept the same way while nothing in them moves
+//! (2026-12-30): a cascade whose view and casters are as they were when
+//! its layer was drawn keeps that layer ([`sun_cascade_print`]). Their
+//! casters aren't split: a cascade with anything moving in it (a posed
+//! character, plants in the wind) is drawn whole, as before. Splitting
+//! them would need a kept copy of the sun's map, as much memory again
+//! (256 MB at Ultra).
+//!
 //! What a view's still casters are is summed up as one number,
 //! [`fingerprint`], kept with the layer ([`super::ShadowMap::drawn_from`]).
 //! It holds everything the shadow shaders read (`vs_shadow`,
@@ -32,6 +40,33 @@ use super::types::InstanceRaw;
 pub(super) fn redrawn_every_frame() -> bool {
     static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ASKED.get_or_init(|| std::env::var_os("AXCENITY_NO_LAMP_SHADOW_KEEP").is_some())
+}
+
+/// Whether the sun's cascades are drawn again every frame even while
+/// nothing in them moves, as they were until 2026-12-30:
+/// `AXCENITY_NO_SUN_SHADOW_KEEP` asks for it, to measure what keeping them
+/// saves (`docs/rendering/shadows.md`).
+pub(super) fn sun_redrawn_every_frame() -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| std::env::var_os("AXCENITY_NO_SUN_SHADOW_KEEP").is_some())
+}
+
+/// What a sun cascade is drawn from, as one number ([`fingerprint`] of
+/// all its casters, which a cascade's view counts as still), or `None`
+/// when one of them moves this frame ([`moves`]; a swaying one too while
+/// something pushes through plants, `touched`), so it's drawn again.
+pub(super) fn sun_cascade_print(
+    matrix: Mat4,
+    view: &ViewCasters,
+    (windy, touched): (bool, bool),
+    mesh: impl Fn(MeshKey) -> Option<u64>,
+    material: impl Fn(u32) -> u64,
+) -> Option<u64> {
+    let moving = |raw: &InstanceRaw| moves(raw, windy) || (touched && raw.sway[2] > 0.0);
+    if view.instances.iter().flatten().any(moving) {
+        return None;
+    }
+    Some(fingerprint(matrix, view, mesh, material))
 }
 
 /// Whether a caster's shadow moves every frame: it's posed (its corners
