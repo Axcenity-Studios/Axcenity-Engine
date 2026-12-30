@@ -389,6 +389,16 @@ fn doors(stop: &StopOn, offset: f64, forward: bool) -> (bool, bool) {
         } else if offset < -1e-6 {
             right = true;
         }
+    } else if left && right {
+        // Side platforms both sides of a double track: a train reaches
+        // only the one beside its own track; the other is across the
+        // other track. The rider walk (2026-12-30) heard "Doors open on
+        // both sides" on side platforms.
+        if offset > 1e-6 {
+            left = false;
+        } else if offset < -1e-6 {
+            right = false;
+        }
     }
     if forward {
         (left, right)
