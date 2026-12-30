@@ -1206,8 +1206,6 @@ fn ends_drawing(kind: Snapped, track: bool) -> bool {
     kind.joins() && (track || kind == Snapped::End)
 }
 
-/// Where `ray` first meets a part or the ground (`true`), or the plane at
-/// height 0 (`false`).
 /// How a leg meets a road it crosses, said on its card before the click
 /// (the town block walk, 2026-12-30: nothing said whether a click over a
 /// street would make a crossing or a bridge, and it made a crossing).
@@ -1316,6 +1314,8 @@ fn meeting(last: Vec3, hover: Vec3, base: f32, roads: &[NearbyRoad]) -> Option<R
     })
 }
 
+/// Where `ray` first meets a part or the ground (`true`), or the plane at
+/// height 0 (`false`).
 fn surface_point(world: &World, ray: axcenity_scene::Ray) -> Option<(Vec3, bool)> {
     if let Some(hit) = axcenity_scene::pick_hit(world, ray, None) {
         return Some((ray.at(hit.distance), true));
