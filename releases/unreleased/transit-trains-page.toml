@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Transport > Trains shows your line without picking anything"
+details = "Opening Transport > Trains (or Metro) with nothing selected showed no Transit panel, so a line made earlier, and the offer to join two tracks lying end to end, stayed out of sight until something was clicked. Now the panel shows the first train line's card there. Two tracks that touch say so by name (\"This track touches Double Track2\"), and a selected railway's hints say track, not road."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
