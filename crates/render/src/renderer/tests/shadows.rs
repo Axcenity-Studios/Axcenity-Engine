@@ -1066,4 +1066,36 @@ fn something_pushing_through_a_tall_plant_draws_the_sun_again_only_round_it() {
     assert!(gone == afresh(&list), "gone: as drawing it afresh");
     assert!(gone == untouched, "gone: the plant stands as before");
     assert_eq!(frame(&list).0.sun_cascades_kept, 3, "kept again");
+
+    // Two players: one stands in the plant, the other walks through it.
+    for step in 0..5 {
+        list.plant_touches = vec![push(-4.7), push(-2.6 - 0.35 * step as f32)];
+        let (stats, now) = frame(&list);
+        assert!(
+            now == afresh(&list),
+            "two, step {step}: as drawing it afresh"
+        );
+        assert!(stats.sun_cascades_too_wide == 0, "two, step {step}");
+    }
+    // A gale while they're in it: the plant sways, so it moves whole.
+    list.wind = Vec3::new(40.0, 0.0, 10.0);
+    for step in 0..4 {
+        list.time += 0.3;
+        list.plant_touches = vec![push(-4.7), push(-4.2 + 0.2 * step as f32)];
+        let (_, now) = frame(&list);
+        assert!(
+            now == afresh(&list),
+            "gale, step {step}: as drawing it afresh"
+        );
+    }
+    // The wind drops and they leave.
+    list.wind = Vec3::ZERO;
+    list.plant_touches.clear();
+    for step in 0..3 {
+        let (_, now) = frame(&list);
+        assert!(
+            now == afresh(&list),
+            "calm, step {step}: as drawing it afresh"
+        );
+    }
 }

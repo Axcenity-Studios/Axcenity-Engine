@@ -273,6 +273,41 @@ fn a_skins_box_grows_only_by_the_shapes_its_pose_leans_toward() {
 }
 
 #[test]
+fn a_skins_box_holds_every_corner_in_an_extreme_pose() {
+    // Grown by its shapes as the pose weighs them (not all at once), the
+    // box must still hold every corner however far the shapes are pushed:
+    // a mouth wide open, shapes past 1 and below 0 together, so no part
+    // of a face is culled or left out of a shadow.
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, 32, 32);
+    let key = MeshKey::Custom(79);
+    for weights in [
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [1.0, 1.0, 1.0],
+        [2.5, -1.5, 3.0],
+        [-2.0, 2.0, -1.0],
+        [0.0, 4.0, -3.0],
+    ] {
+        let item = strip(&weights);
+        renderer.render(&list_of(vec![item.clone()])).unwrap();
+        let skin = item.skin.as_deref().unwrap();
+        let bounds = renderer.scene.item_bounds(key, Some(skin));
+        for (corner, [at, _, _]) in per_pass_pose(&ShapedStrip, skin).iter().enumerate() {
+            let near = Vec3::splat(1e-4);
+            assert!(
+                at.cmpge(bounds.min - near).all() && at.cmple(bounds.max + near).all(),
+                "weights {weights:?}: corner {corner} at {at} is outside {bounds:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_skins_joints_go_to_the_gpu_without_its_shape_weights() {
     // Shape weights reach the posing pass as each item's list of active
     // shapes (CO8), not through the joints buffer.
