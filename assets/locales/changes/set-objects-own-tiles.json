@@ -1,0 +1,68 @@
+{
+  "de": {
+    "\nOne object of {file}: it places on its own.": "\nEin Objekt aus {file}: Es wird allein platziert.",
+    "Fold its objects away again.": "Seine Objekte wieder einklappen.",
+    "Show a tile for each of its objects, to place one on its own.": "Für jedes seiner Objekte eine Kachel zeigen, um eines allein zu platzieren.",
+    "{hover}\n{count} objects in this file. A click on the tile itself places them all.": "{hover}\n{count} Objekte in dieser Datei. Ein Klick auf die Kachel selbst platziert alle."
+  },
+  "es": {
+    "\nOne object of {file}: it places on its own.": "\nUn objeto de {file}: se coloca solo.",
+    "Fold its objects away again.": "Volver a plegar sus objetos.",
+    "Show a tile for each of its objects, to place one on its own.": "Mostrar una ficha por cada uno de sus objetos, para colocar uno solo.",
+    "{hover}\n{count} objects in this file. A click on the tile itself places them all.": "{hover}\n{count} objetos en este archivo. Un clic en la ficha misma los coloca todos."
+  },
+  "fr": {
+    "\nOne object of {file}: it places on its own.": "\nUn objet de {file} : il se place seul.",
+    "Fold its objects away again.": "Replier à nouveau ses objets.",
+    "Show a tile for each of its objects, to place one on its own.": "Afficher une vignette pour chacun de ses objets, pour en placer un seul.",
+    "{hover}\n{count} objects in this file. A click on the tile itself places them all.": "{hover}\n{count} objets dans ce fichier. Un clic sur la vignette elle-même les place tous."
+  },
+  "it": {
+    "\nOne object of {file}: it places on its own.": "\nUn oggetto di {file}: si posiziona da solo.",
+    "Fold its objects away again.": "Richiudi di nuovo i suoi oggetti.",
+    "Show a tile for each of its objects, to place one on its own.": "Mostra un riquadro per ciascuno dei suoi oggetti, per posizionarne uno da solo.",
+    "{hover}\n{count} objects in this file. A click on the tile itself places them all.": "{hover}\n{count} oggetti in questo file. Un clic sul riquadro stesso li posiziona tutti."
+  },
+  "ja": {
+    "\nOne object of {file}: it places on its own.": "\n{file} のオブジェクトの1つ: 単独で配置されます。",
+    "Fold its objects away again.": "オブジェクトをもう一度たたみます。",
+    "Show a tile for each of its objects, to place one on its own.": "各オブジェクトのタイルを表示し、1つだけ配置できるようにします。",
+    "{hover}\n{count} objects in this file. A click on the tile itself places them all.": "{hover}\nこのファイルには {count} 個のオブジェクトがあります。タイル自体をクリックすると、すべて配置します。"
+  },
+  "ko": {
+    "\nOne object of {file}: it places on its own.": "\n{file}의 오브젝트 하나: 따로 배치됩니다.",
+    "Fold its objects away again.": "오브젝트를 다시 접습니다.",
+    "Show a tile for each of its objects, to place one on its own.": "각 오브젝트의 타일을 보여 주어 하나만 따로 배치할 수 있게 합니다.",
+    "{hover}\n{count} objects in this file. A click on the tile itself places them all.": "{hover}\n이 파일에는 오브젝트가 {count}개 있습니다. 타일 자체를 클릭하면 모두 배치됩니다."
+  },
+  "pl": {
+    "\nOne object of {file}: it places on its own.": "\nJeden obiekt z {file}: umieszcza się osobno.",
+    "Fold its objects away again.": "Zwiń z powrotem jego obiekty.",
+    "Show a tile for each of its objects, to place one on its own.": "Pokaż kafelek dla każdego z jego obiektów, aby umieścić jeden osobno.",
+    "{hover}\n{count} objects in this file. A click on the tile itself places them all.": "{hover}\nObiekty w tym pliku: {count}. Kliknięcie samego kafelka umieszcza je wszystkie."
+  },
+  "pt-BR": {
+    "\nOne object of {file}: it places on its own.": "\nUm objeto de {file}: é posicionado sozinho.",
+    "Fold its objects away again.": "Recolher seus objetos de novo.",
+    "Show a tile for each of its objects, to place one on its own.": "Mostrar um bloco para cada um de seus objetos, para posicionar um sozinho.",
+    "{hover}\n{count} objects in this file. A click on the tile itself places them all.": "{hover}\n{count} objetos neste arquivo. Um clique no próprio bloco posiciona todos."
+  },
+  "ru": {
+    "\nOne object of {file}: it places on its own.": "\nОдин объект из {file}: размещается отдельно.",
+    "Fold its objects away again.": "Снова свернуть его объекты.",
+    "Show a tile for each of its objects, to place one on its own.": "Показать плитку для каждого его объекта, чтобы разместить один отдельно.",
+    "{hover}\n{count} objects in this file. A click on the tile itself places them all.": "{hover}\nОбъектов в этом файле: {count}. Щелчок по самой плитке размещает их все."
+  },
+  "tr": {
+    "\nOne object of {file}: it places on its own.": "\n{file} dosyasının bir nesnesi: tek başına yerleşir.",
+    "Fold its objects away again.": "Nesnelerini yeniden katla.",
+    "Show a tile for each of its objects, to place one on its own.": "Tek başına birini yerleştirmek için her nesnesine bir kutucuk göster.",
+    "{hover}\n{count} objects in this file. A click on the tile itself places them all.": "{hover}\nBu dosyada {count} nesne var. Kutucuğun kendisine tıklamak hepsini yerleştirir."
+  },
+  "zh-Hans": {
+    "\nOne object of {file}: it places on its own.": "\n{file} 中的一个对象：会单独放置。",
+    "Fold its objects away again.": "再次收起它的对象。",
+    "Show a tile for each of its objects, to place one on its own.": "为它的每个对象显示一个图块，以便单独放置其中一个。",
+    "{hover}\n{count} objects in this file. A click on the tile itself places them all.": "{hover}\n此文件中有 {count} 个对象。点击图块本身会全部放置。"
+  }
+}

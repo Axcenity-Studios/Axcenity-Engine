@@ -22,11 +22,11 @@
       "Upper_Lip_Raise": 0.12
     },
     "KG": {
-      "Mouth_Open": 0.4,
+      "Mouth_Open": 0.22,
       "Mouth_Wide": 0.15
     },
     "L": {
-      "Mouth_Open": 0.35,
+      "Mouth_Open": 0.22,
       "Tongue_Up": 0.7
     },
     "MBP": {
@@ -39,12 +39,12 @@
     },
     "Silence": {},
     "TDN": {
-      "Mouth_Open": 0.2,
+      "Mouth_Open": 0.08,
       "Mouth_Wide": 0.3,
       "Tongue_Up": 0.3
     },
     "TH": {
-      "Mouth_Open": 0.3,
+      "Mouth_Open": 0.18,
       "Tongue_Out": 0.7
     },
     "U": {

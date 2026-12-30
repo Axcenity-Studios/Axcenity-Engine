@@ -299,7 +299,8 @@
       "Face_Neck_Scale_Vert_Decr",
       "Face_Neck_Scale_Vert_Incr",
       "Face_Neck_Trans_Down",
-      "Face_Neck_Trans_Up"
+      "Face_Neck_Trans_Up",
+      "Lips_Up"
     ]
   },
   "groom": {

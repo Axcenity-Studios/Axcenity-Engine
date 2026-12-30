@@ -93,6 +93,7 @@ fn every_situation() -> Vec<Situation> {
             track: true,
         });
         all.push(S::AddStops { bus: flag });
+        all.push(S::PickSlip);
         for tool in SketchTool::ALL {
             all.push(S::Sketch {
                 tool,

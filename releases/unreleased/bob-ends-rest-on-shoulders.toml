@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "Bobs rest on heavier shoulders instead of crumpling"
+details = "On a heavier body the neck and the tops of the shoulders come up by several centimetres. The ends of the bob hairstyles that lay close to the neck moved out with it while the strands beside them stayed, so the ends kinked outward into a ruffle where the hair meets the shoulders. Now the ends of the eight bobs move as one sheet and lift where the shoulders come up, so they rest on them. Checked on every heavier, more muscular and slighter test body against its frame's default: the bobs now bend two to ten times less where they meet the shoulders (bob02, which didn't crumple, is unchanged), and no more of any bob goes into the head or neck than before."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
