@@ -493,6 +493,59 @@ fn worn_paint(name: &'static str, color: Color3) -> Piece {
     }
 }
 
+/// The pieces a road lays at its level crossings ([`crate::rail_crossings`]):
+/// the panels in each of their tones, the rubber under them, its
+/// sidewalks' ramps down to them and their tactile strips, and its stop
+/// lines (laid with its other white paint).
+fn level_crossing_pieces(
+    path: &PathSettings,
+    laid: &crate::rail_crossings::LevelCrossings,
+) -> Vec<(&'static str, Piece)> {
+    use crate::rail_crossings::{PANEL_COLOR, PANEL_TONES, RUBBER_COLOR};
+    let solid = |name: &'static str, body: &Body, material, color: Color3, collides| Piece {
+        name,
+        body: body.clone(),
+        material,
+        color,
+        variant: String::new(),
+        collides,
+        shadow: true,
+        retroreflection: 0.0,
+    };
+    let mut out = Vec::new();
+    for ((name, bright), body) in PANEL_TONES.into_iter().zip(&laid.panels) {
+        let color = Color3::new(
+            PANEL_COLOR.r * bright,
+            PANEL_COLOR.g * bright,
+            PANEL_COLOR.b * bright,
+        );
+        out.push((name, solid(name, body, Material::Concrete, color, true)));
+    }
+    out.push((
+        "CrossingRubber",
+        solid("CrossingRubber", &laid.rubber, Material::Rubber, RUBBER_COLOR, false),
+    ));
+    let mut ramps = solid_piece(path, "Sidewalks");
+    ramps.name = "CrossingRamps";
+    ramps.body = laid.ramps.clone();
+    out.push(("CrossingRamps", ramps));
+    out.push((
+        "CrossingTactile",
+        solid(
+            "CrossingTactile",
+            &laid.tactile,
+            Material::Plastic,
+            streetscape::TACTILE_YELLOW,
+            false,
+        ),
+    ));
+    let mut lines = paint_piece("WhiteLines", WHITE_PAINT);
+    lines.body = laid.stop_lines.clone();
+    out.push(("WhiteLines", lines));
+    out.retain(|(_, piece)| !piece.body.indices.is_empty());
+    out
+}
+
 /// The look of the solid piece called `name` on `path`.
 fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
     let variant = path.surface_variant.clone();
@@ -1035,10 +1088,16 @@ fn pieces(
                 }
             }
             // Through each junction on this side.
+            // Not over a level crossing's panels, where no paint goes.
             let mut zones: Vec<(f64, f64)> = cuts.edge[side]
                 .iter()
                 .chain(&cuts.crossings)
                 .copied()
+                .filter(|&(a, b)| {
+                    cuts.tracks
+                        .iter()
+                        .all(|&(c, d)| b.max(a) <= c || a.min(b) >= d)
+                })
                 .collect();
             zones.sort_by(|p, q| p.0.total_cmp(&q.0));
             let mut merged: Vec<(f64, f64)> = Vec::new();
@@ -2295,20 +2354,12 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     };
     cuts.surface.extend(&level_crossings.surface);
     for side in 0..2 {
-        cuts.kerb[side].extend(&level_crossings.surface);
+        cuts.kerb[side].extend(&level_crossings.kerb[side]);
         cuts.edge[side].extend(&level_crossings.paint);
     }
     cuts.paint.extend(&level_crossings.paint);
-    let panels = (!level_crossings.panels.indices.is_empty()).then(|| Piece {
-        name: "CrossingPanels",
-        body: level_crossings.panels.clone(),
-        material: Material::Concrete,
-        color: crate::rail_crossings::PANEL_COLOR,
-        variant: String::new(),
-        collides: true,
-        shadow: true,
-        retroreflection: 0.0,
-    });
+    cuts.tracks.extend(&level_crossings.clear);
+    let crossing_pieces = level_crossing_pieces(&path, &level_crossings);
     let mut copied = Vec::new();
     let open: Vec<DVec3> = line
         .iter()
@@ -2376,7 +2427,9 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             pieces.extend(strip);
             pieces.extend(steps);
             pieces.extend(crate::path_edging::pieces(&path, &open, &cuts)?);
-            pieces.extend(panels);
+            for (name, piece) in crossing_pieces {
+                put(&mut pieces, name, piece.body.clone(), || piece);
+            }
             if let Some(props) = &props {
                 let ground = road_props::ground_reader(world);
                 pieces.extend(road_props::pieces(
@@ -2433,7 +2486,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     let marks = !matches!(path.surface, Surface::Planks | Surface::Track);
     let marks = marks.then(|| LineIndex::new(&line));
     let bigger = (!meetings.is_empty()).then(|| Bend::new(world, id, &line, &meetings));
-    let crown = Crown::of(&path, &line, &cuts.under, &level_crossings.paint);
+    let crown = Crown::of(&path, &line, &cuts.under, &level_crossings.level);
     let all = pieces
         .into_iter()
         .flat_map(|piece| chunks(piece, &line))

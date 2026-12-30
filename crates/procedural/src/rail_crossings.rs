@@ -21,7 +21,8 @@
 //! Lengths are in units (0.35 m) seen from above, along each line.
 
 use axcenity_core::{ClassName, InstanceId, World};
-use glam::{DVec2, Vec3};
+use axcenity_mesh_edit::profile::Body;
+use glam::{DVec2, DVec3, Vec3};
 
 use crate::paths::{PathSettings, Surface};
 use crate::rail;
@@ -748,25 +749,37 @@ fn plan_at(plan: &[DVec2], along: &[f64], at: f64) -> DVec2 {
     plan[i - 1].lerp(plan[i], ((at - along[i - 1]) / span).clamp(0.0, 1.0))
 }
 
-/// Units a level crossing's panels reach past a track's outermost rail.
-const PANEL_PAST: f64 = 0.6 / 0.35;
+/// Units a level crossing's panels reach past a track's outermost rail: to
+/// where a train's sides pass (1.7 m from a track's middle), so the
+/// sidewalks' ramps down to them stand clear of it.
+const PANEL_PAST: f64 = 1.0 / 0.35;
 /// Units deep a level crossing's panels are, down from the rails' tops to
 /// the ties.
 const PANEL_DEEP: f64 = 0.17 / 0.35;
 /// Units a level crossing's panels are long along the track, and the joint
 /// between them (as the street kit's RailCrossing lays them: 2.44 m).
 const PANEL_LONG: f64 = 2.44 / 0.35;
-const PANEL_JOINT: f64 = 0.012 / 0.35;
+const PANEL_JOINT: f64 = 0.02 / 0.35;
+/// The gap outside each rail's head, as wide as the joints.
+const PANEL_GAP: f64 = 0.02 / 0.35;
+/// How far under the panels' tops the black rubber under them lies.
+const RUBBER_UNDER: f64 = 0.05 / 0.35;
 /// The flangeway inside each rail's head, where a wheel's flange runs.
 const PANEL_FLANGEWAY: f64 = 0.075 / 0.35;
 /// Units a road's surface comes under a level crossing's panels' tops, so
 /// the panels show over it where it runs under their ends.
 pub const UNDER_PANELS: f32 = 0.006 / 0.35;
-/// Concrete crossing panels, weathered grey.
+/// Concrete crossing panels, weathered grey, and the black rubber seen
+/// between them.
 pub const PANEL_COLOR: axcenity_core::Color3 = axcenity_core::Color3 {
-    r: 0.56,
-    g: 0.55,
-    b: 0.52,
+    r: 0.47,
+    g: 0.47,
+    b: 0.455,
+};
+pub const RUBBER_COLOR: axcenity_core::Color3 = axcenity_core::Color3 {
+    r: 0.035,
+    g: 0.035,
+    b: 0.035,
 };
 
 /// Units over its line a road's (or path's) running surface is, as a
@@ -828,17 +841,73 @@ pub fn meet_tracks(
     }
 }
 
-/// What a road (or path) lays where it crosses tracks at the same level.
+/// What a road (or path) lays where it crosses tracks at the same level,
+/// as stretches (from, to) along it and the pieces it lays there.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct LevelCrossings {
-    /// Where along it its surface, curbs and sidewalks stop: wholly over a
-    /// crossing's panels.
+    /// Where its surface stops: wholly over a crossing's panels.
     pub surface: Vec<(f64, f64)>,
-    /// Where its paint stops: anywhere over the panels.
+    /// Where its curbs and sidewalks stop, right of its line then left:
+    /// from where their ramps down to the panels begin ([`ramps`]).
+    pub kerb: [Vec<(f64, f64)>; 2],
+    /// Where its paint stops: between the stop lines either side.
     pub paint: Vec<(f64, f64)>,
+    /// Where it's flat across, uncrowned: anywhere over the panels.
+    pub level: Vec<(f64, f64)>,
+    /// From stop line to stop line, kept clear of its lights, manholes and
+    /// storm drains.
+    pub clear: Vec<(f64, f64)>,
     /// The panels, flush with the rails' tops, between and beside the
-    /// rails, a flangeway inside each rail's head.
-    pub panels: axcenity_mesh_edit::profile::Body,
+    /// rails, in each of [`PANEL_TONES`].
+    pub panels: [Body; 3],
+    /// Black rubber under the panels, seen in the joints between them and
+    /// the gaps beside the rails.
+    pub rubber: Body,
+    /// Each curb and sidewalk's ramp down to the panels.
+    pub ramps: Body,
+    /// The tactile strip at each sidewalk's ramp's foot.
+    pub tactile: Body,
+    /// A stop line across the lanes coming to the track on each side.
+    pub stop_lines: Body,
+}
+
+/// The panels' tones: each panel's, from a hash of where it is, a little
+/// paler or deeper, as worn panels are.
+pub(crate) const PANEL_TONES: [(&str, f32); 3] = [
+    ("CrossingPanels", 1.0),
+    ("CrossingPanelsPale", 1.07),
+    ("CrossingPanelsDeep", 0.9),
+];
+
+/// How a road lies across a track it crosses at a level crossing: its
+/// point nearest the crossing `at` along it, and `a` and `b` such that a
+/// point `s` further along it and `x` right of its line is `a * s + b * x`
+/// right of the track's middle line.
+#[derive(Clone, Copy, Debug)]
+struct Across {
+    at: f64,
+    a: f64,
+    b: f64,
+}
+
+impl Across {
+    /// The stretch (from, to) along the road, from [`Across::at`], where
+    /// any of a band from `x0` to `x1` across it comes within `reach` of
+    /// the track's middle line.
+    fn within(&self, x0: f64, x1: f64, reach: f64) -> (f64, f64) {
+        let (lo, hi) = (
+            (self.b * x0).min(self.b * x1),
+            (self.b * x0).max(self.b * x1),
+        );
+        let (p, q) = ((-reach - hi) / self.a, (reach - lo) / self.a);
+        (p.min(q), p.max(q))
+    }
+
+    /// Units along the road from [`Across::at`] where a point `x` across
+    /// it is `w` from the track's middle line on its side `sign`.
+    fn along_at(&self, sign: f64, w: f64, x: f64) -> f64 {
+        (sign * w - self.b * x) / self.a
+    }
 }
 
 /// The level crossings of the road (or path) `path` (`settings`, laid
@@ -856,6 +925,7 @@ pub(crate) fn level_crossings(
     let plan = plan_of(line);
     let along = alongs(&plan);
     let span = f64::from(settings.span());
+    let edge = road_edge(settings);
     for track in tracks(world) {
         let Some(theirs) = track_line(track.id).filter(|l| l.len() >= 2) else {
             continue;
@@ -863,11 +933,11 @@ pub(crate) fn level_crossings(
         let their_plan = plan_of(&theirs);
         let their_along = alongs(&their_plan);
         let rails = rail::rail_offsets(&track.settings);
-        let reach = outmost(&rails) + PANEL_PAST;
+        let nearest_rail = outmost(&rails);
+        let reach = nearest_rail + PANEL_PAST;
         let top = rail::rail_top(&track.settings) as f32;
         for cross in crosses(&plan, &their_plan) {
-            let (sin, cos) = (cross.sin(), cross.cos());
-            if sin < ROAD_SHALLOWEST {
+            if cross.sin() < ROAD_SHALLOWEST {
                 continue;
             }
             let mine = height_along(line, &along, cross.along[0]) + road_top();
@@ -876,17 +946,92 @@ pub(crate) fn level_crossings(
                 continue;
             }
             let at = cross.along[0];
-            // Wholly over the panels, and anywhere over them.
-            let inner = (reach - span * cos) / sin;
+            let (_, right) = road_frame(&plan, &along, at);
+            let (_, track_right) = road_frame(&their_plan, &their_along, cross.along[1]);
+            // Along it: its right turned back a quarter.
+            let way = DVec2::new(right.y, -right.x);
+            let across = Across {
+                at,
+                a: way.dot(track_right),
+                b: right.dot(track_right),
+            };
+            let (sin, cos) = (across.a.abs(), across.b.abs());
+            let shifted = |(from, to): (f64, f64)| (at + from, at + to);
+            // Its surface wholly over the panels, and any of it over them.
+            let inner = (reach - edge * cos) / sin;
             if inner > 0.0 {
                 out.surface.push((at - inner, at + inner));
             }
-            let outer = (reach + span * cos) / sin;
-            out.paint.push((at - outer, at + outer));
+            out.level.push(shifted(across.within(-span, span, reach)));
+            // Its curbs and sidewalks, from where their ramps begin.
+            let band = side_band(settings);
+            let ramp_out = reach + CROSSING_TACTILE + CROSSING_RAMP;
+            for (side, sign) in [(0, 1.0), (1, -1.0)] {
+                let cut = match band {
+                    Some((lip, _)) => across.within(sign * lip, sign * span, ramp_out),
+                    None => across.within(sign * edge, sign * span, reach),
+                };
+                out.kerb[side].push(shifted(cut));
+                if let Some((lip, face)) = band {
+                    let road = RoadAt {
+                        line,
+                        plan: &plan,
+                        along: &along,
+                    };
+                    for track_side in [1.0, -1.0] {
+                        ramp(
+                            &mut out,
+                            settings,
+                            &road,
+                            &across,
+                            (sign, track_side),
+                            [lip, face, span],
+                            (reach, cut),
+                        );
+                    }
+                }
+            }
+            // A stop line across the lanes coming in, each side.
+            let stop_at = nearest_rail + STOP_FROM_RAIL;
+            let lane = edge - STOP_IN_FROM_EDGE;
+            let one_way = settings.lanes_each_way == 0;
+            let coming = across
+                .within(if one_way { -lane } else { 0.0 }, lane, stop_at)
+                .0;
+            let going = across
+                .within(-lane, if one_way { lane } else { 0.0 }, stop_at)
+                .1;
+            let road = RoadAt {
+                line,
+                plan: &plan,
+                along: &along,
+            };
+            stop_line(
+                &mut out.stop_lines,
+                &road,
+                (at + coming - STOP_WIDE, at + coming),
+                (if one_way { -lane } else { 0.0 }, lane),
+            );
+            if !one_way {
+                stop_line(
+                    &mut out.stop_lines,
+                    &road,
+                    (at + going, at + going + STOP_WIDE),
+                    (-lane, 0.0),
+                );
+            }
+            out.paint.push((at + coming, at + going));
+            let kerbs = out.kerb.iter().filter_map(|k| k.last());
+            let from = kerbs
+                .clone()
+                .map(|k| k.0)
+                .fold(at + coming - STOP_WIDE, f64::min);
+            let to = kerbs.map(|k| k.1).fold(at + going + STOP_WIDE, f64::max);
+            out.clear.push((from, to));
             // Along the track as far as the road's outside reaches.
             let long = (span + reach * cos) / sin;
             lay_panels(
-                &mut out.panels,
+                &mut out,
                 &theirs,
                 &their_along,
                 top,
@@ -899,13 +1044,339 @@ pub(crate) fn level_crossings(
     out
 }
 
+/// Units a road's stop line before a level crossing stands back from the
+/// track's nearest rail (4.6 m, as the MUTCD has it), how wide it's painted
+/// (300 mm), and how far in from the surface's edge it stops.
+const STOP_FROM_RAIL: f64 = 4.6 / 0.35;
+const STOP_WIDE: f64 = 0.3 / 0.35;
+const STOP_IN_FROM_EDGE: f64 = 0.15 / 0.35;
+/// A sidewalk's tactile strip at a level crossing: flat, at the panels'
+/// edge, 600 mm deep; then its ramp up from there to the sidewalk (2 m: 8%
+/// for a 16 cm curb, as a curb ramp may be).
+const CROSSING_TACTILE: f64 = 0.6 / 0.35;
+const CROSSING_RAMP: f64 = 2.0 / 0.35;
+/// Units across the columns a ramp is laid in at most.
+const RAMP_COLUMN: f64 = 1.5;
+/// Units a ramp's sides reach down into the ground.
+const RAMP_SKIRT: f64 = 0.5;
+
+/// The half width of `settings`'s surface: to its gutters' lips.
+fn road_edge(settings: &PathSettings) -> f64 {
+    let half = f64::from(settings.width) / 2.0;
+    if settings.curbs {
+        half - f64::from(crate::paths::GUTTER).min(half)
+    } else {
+        half
+    }
+}
+
+/// Where a road with curbs or sidewalks lays them each side: from its
+/// gutter's lip and from its curb's face (where its sidewalk starts, with
+/// none), units from its line.
+fn side_band(settings: &PathSettings) -> Option<(f64, f64)> {
+    if !settings.curbs && settings.sidewalk <= 0.0 {
+        return None;
+    }
+    let half = f64::from(settings.width) / 2.0;
+    Some((road_edge(settings), half))
+}
+
+/// A road's line, seen from above (`plan`) and with its heights (`line`),
+/// its points `along` along it.
+struct RoadAt<'a> {
+    line: &'a [Vec3],
+    plan: &'a [DVec2],
+    along: &'a [f64],
+}
+
+impl RoadAt<'_> {
+    /// The point `s` along it and `x` right of its line, `lift` over its
+    /// surface there (uncrowned).
+    fn point(&self, s: f64, x: f64, lift: f64) -> DVec3 {
+        let (at, right) = road_frame(self.plan, self.along, s);
+        let p = at + right * x;
+        let y = f64::from(height_along(self.line, self.along, s) + crate::paths::SURFACE_RISE);
+        DVec3::new(p.x, y + lift, p.y)
+    }
+
+    /// Its right, seen from above, `s` along it.
+    fn right(&self, s: f64) -> DVec3 {
+        let (_, right) = road_frame(self.plan, self.along, s);
+        DVec3::new(right.x, 0.0, right.y)
+    }
+}
+
+/// The point `s` along `plan` (its points `along` along it) and its right
+/// there, seen from above.
+fn road_frame(plan: &[DVec2], along: &[f64], s: f64) -> (DVec2, DVec2) {
+    let length = along.last().copied().unwrap_or(0.0);
+    let (a, b) = ((s - 0.5).clamp(0.0, length), (s + 0.5).clamp(0.0, length));
+    let way = (plan_at(plan, along, b) - plan_at(plan, along, a)).normalize_or_zero();
+    (plan_at(plan, along, s), DVec2::new(-way.y, way.x))
+}
+
+/// The ramp down to the panels of a road's curb and sidewalk on its side
+/// `sides.0` (1 right, -1 left) and the track's side `sides.1`: from the
+/// stretch `cut` (along it from the crossing) where they stop, square to
+/// the road, to the panels' edge `reach` from the track's middle line,
+/// along the track. Across it (`x` the gutter's lip, the curb's face and
+/// the sidewalk's outside), its gutter lies at the road's surface and the
+/// rest comes down from the sidewalk's top over [`CROSSING_RAMP`] to a
+/// flat [`CROSSING_TACTILE`] by the panels, flush with them, with a
+/// tactile strip on the sidewalk's part.
+fn ramp(
+    out: &mut LevelCrossings,
+    settings: &PathSettings,
+    road: &RoadAt,
+    across: &Across,
+    sides: (f64, f64),
+    x: [f64; 3],
+    (reach, cut): (f64, (f64, f64)),
+) {
+    let (sign, track_side) = sides;
+    let [lip, face, outside] = x.map(|x| sign * x);
+    let foot = reach + CROSSING_TACTILE;
+    let ramp_out = foot + CROSSING_RAMP;
+    // Where it stops, square to the road: the end of the cut further from
+    // the track on this side of it.
+    let end = if track_side * across.a > 0.0 {
+        cut.1
+    } else {
+        cut.0
+    };
+    let off = |x: f64| track_side * (across.a * end + across.b * x);
+    let walk_top = if settings.curbs {
+        f64::from(settings.curb_height)
+    } else {
+        0.03
+    };
+    let lift = |w: f64, gutter: bool| -> f64 {
+        if gutter {
+            0.0
+        } else if w <= foot {
+            f64::from(UNDER_PANELS)
+        } else {
+            let t = ((w - foot) / CROSSING_RAMP).clamp(0.0, 1.0);
+            f64::from(UNDER_PANELS) + (walk_top - f64::from(UNDER_PANELS)) * t
+        }
+    };
+    let point = |w: f64, x: f64, lift: f64| {
+        road.point(across.at + across.along_at(track_side, w, x), x, lift)
+    };
+    // Its columns across: the gutter, then the rest no wider than
+    // [`RAMP_COLUMN`], broken where the sidewalk's tactile strip starts.
+    let walk_from = sign * (f64::from(settings.span()) - f64::from(settings.sidewalk));
+    let mut xs = vec![lip, face];
+    let count = ((outside - face).abs() / RAMP_COLUMN).ceil().max(1.0) as usize;
+    for k in 1..=count {
+        xs.push(face + (outside - face) * k as f64 / count as f64);
+    }
+    if settings.sidewalk > 0.0 && (walk_from - face) * sign > 1e-6 {
+        xs.push(walk_from);
+    }
+    xs.sort_by(|p, q| (p * sign).total_cmp(&(q * sign)));
+    xs.dedup_by(|p, q| (*p - *q).abs() < 1e-6);
+    let toward_track = |s: f64| -> DVec3 {
+        // The track's middle line lies this way (-sign of the offset).
+        let r = road.right(s);
+        let way = DVec3::new(r.z, 0.0, -r.x);
+        let grow = way * across.a + r * across.b;
+        -grow * track_side
+    };
+    let up = DVec3::Y;
+    for pair in xs.windows(2) {
+        let (xa, xb) = (pair[0], pair[1]);
+        let gutter = (xa - lip).abs() < 1e-9;
+        let rows: Vec<f64> = if gutter {
+            vec![reach, ramp_out]
+        } else {
+            vec![reach, foot, ramp_out]
+        };
+        // Each row's quad, then the flat to where the sidewalk carries on.
+        let mut quads: Vec<[(f64, f64); 4]> = rows
+            .windows(2)
+            .map(|r| [(r[0], xa), (r[0], xb), (r[1], xb), (r[1], xa)])
+            .collect();
+        quads.push([(ramp_out, xa), (ramp_out, xb), (off(xb), xb), (off(xa), xa)]);
+        for q in quads {
+            let mid_x = (xa + xb) / 2.0;
+            let corners = q.map(|(w, x)| point(w, x, lift(w, gutter)));
+            if !quad(&mut out.ramps, corners, up) {
+                continue;
+            }
+            let down = DVec3::Y * RAMP_SKIRT;
+            out.ramps.pieces.push(
+                corners
+                    .iter()
+                    .flat_map(|&c| [c, c - down])
+                    .map(|c| c.as_vec3().to_array())
+                    .collect(),
+            );
+            if !gutter && (xa - face).abs() < 1e-9 {
+                // The curb's face, from the gutter up to the ramp.
+                let (p, q2) = (corners[3], corners[0]);
+                let (pg, qg) = (point(q[3].0, xa, 0.0), point(q[0].0, xa, 0.0));
+                quad(
+                    &mut out.ramps,
+                    [qg, pg, p, q2],
+                    -road.right(across.at) * sign,
+                );
+            }
+            if (xb - outside).abs() < 1e-9 {
+                let (p, q2) = (corners[1], corners[2]);
+                quad(
+                    &mut out.ramps,
+                    [p - down, q2 - down, q2, p],
+                    road.right(across.at) * sign,
+                );
+            }
+            if (q[0].0 - reach).abs() < 1e-9 {
+                let s = across.at + across.along_at(track_side, reach, mid_x);
+                let (p, q2) = (corners[0], corners[1]);
+                quad(
+                    &mut out.ramps,
+                    [p - down, q2 - down, q2, p],
+                    toward_track(s),
+                );
+            }
+        }
+        // The tactile strip, on the sidewalk's part of the flat.
+        if settings.sidewalk > 0.0 && (xa - walk_from) * sign >= -1e-6 {
+            tactile_strip(
+                &mut out.tactile,
+                &point,
+                (reach, foot),
+                (xa, xb),
+                across.a.abs(),
+            );
+        }
+    }
+}
+
+/// A tactile strip of truncated domes, its plate on the flat from `w.0` to
+/// `w.1` from the track and `x.0` to `x.1` across the road (`point` gives
+/// where each is, a lift over the road's surface): its rows square to the
+/// track, `sin` the angle's sine, so they're [`streetscape::DOME_PITCH`]
+/// apart along it.
+fn tactile_strip(
+    body: &mut Body,
+    point: &impl Fn(f64, f64, f64) -> DVec3,
+    w: (f64, f64),
+    x: (f64, f64),
+    sin: f64,
+) {
+    use crate::streetscape::{DOME_PITCH, PAD_RISE};
+    let base = f64::from(UNDER_PANELS);
+    let plate = |lift: f64| {
+        [
+            point(w.0, x.0, lift),
+            point(w.0, x.1, lift),
+            point(w.1, x.1, lift),
+            point(w.1, x.0, lift),
+        ]
+    };
+    quad(body, plate(base + PAD_RISE), DVec3::Y);
+    let (low, high) = (plate(base - 0.02), plate(base + PAD_RISE));
+    for k in 0..4 {
+        let j = (k + 1) % 4;
+        let middle = (high[0] + high[1] + high[2] + high[3]) / 4.0;
+        let outward = ((high[k] + high[j]) / 2.0 - middle).with_y(0.0);
+        quad(body, [low[k], low[j], high[j], high[k]], outward);
+    }
+    // Along x at fixed w is along the track, stretched by 1 / sin.
+    let step_x = DOME_PITCH * sin;
+    let rows_w = (((w.1 - w.0) - DOME_PITCH) / DOME_PITCH).floor().max(0.0) as usize + 1;
+    let wide = (x.1 - x.0).abs();
+    let rows_x = ((wide - step_x) / step_x).floor().max(0.0) as usize + 1;
+    let start_w = w.0 + ((w.1 - w.0) - (rows_w - 1) as f64 * DOME_PITCH) / 2.0;
+    let start_x = (wide - (rows_x - 1) as f64 * step_x) / 2.0;
+    let dir = (x.1 - x.0).signum();
+    for i in 0..rows_w {
+        for j in 0..rows_x {
+            let at = point(
+                start_w + i as f64 * DOME_PITCH,
+                x.0 + dir * (start_x + j as f64 * step_x),
+                base + PAD_RISE - 0.004,
+            );
+            crate::streetscape::add(body, crate::streetscape::dome(at));
+        }
+    }
+}
+
+/// A road's stop line, from `s.0` to `s.1` along it and `x.0` to `x.1`
+/// across it, painted on its surface.
+fn stop_line(body: &mut Body, road: &RoadAt, s: (f64, f64), x: (f64, f64)) {
+    let rise = crate::roads::LINE_RISE;
+    let at = |s: f64, x: f64, lift: f64| road.point(s, x, lift);
+    // Broken across where the crown may bend it ([`crate::roads`] cuts
+    // paint where the surface bends), so a column at least each unit.
+    let count = ((x.1 - x.0).abs().ceil()).max(1.0) as usize;
+    for k in 0..count {
+        let (xa, xb) = (
+            x.0 + (x.1 - x.0) * k as f64 / count as f64,
+            x.0 + (x.1 - x.0) * (k + 1) as f64 / count as f64,
+        );
+        let top = [
+            at(s.0, xa, rise),
+            at(s.0, xb, rise),
+            at(s.1, xb, rise),
+            at(s.1, xa, rise),
+        ];
+        quad(body, top, DVec3::Y);
+        let low = top.map(|p| p - DVec3::Y * 0.05);
+        let middle = (top[0] + top[2]) / 2.0;
+        for e in 0..4 {
+            let j = (e + 1) % 4;
+            let outward = ((top[e] + top[j]) / 2.0 - middle).with_y(0.0);
+            quad(body, [low[e], low[j], top[j], top[e]], outward);
+        }
+    }
+}
+
+/// Adds the quad `corners` to `body`, wound to face `outward`'s way, its
+/// texture laid by where it is. False when it has no area.
+fn quad(body: &mut Body, corners: [DVec3; 4], outward: DVec3) -> bool {
+    let normal = (corners[1] - corners[0]).cross(corners[2] - corners[0])
+        + (corners[2] - corners[0]).cross(corners[3] - corners[0]);
+    if normal.length_squared() < 1e-12 {
+        return false;
+    }
+    let (order, normal) = if normal.dot(outward) >= 0.0 {
+        ([0, 1, 2, 3], normal.normalize())
+    } else {
+        ([0, 3, 2, 1], -normal.normalize())
+    };
+    let start = body.positions.len() as u32;
+    // Laid on whichever plane it faces most.
+    let flat = normal.y.abs() > 0.5;
+    let sideways = DVec3::new(-normal.z, 0.0, normal.x).normalize_or_zero();
+    for i in order {
+        let c = corners[i];
+        let uv = if flat {
+            [c.x / RAMP_TILE, c.z / RAMP_TILE]
+        } else {
+            [c.dot(sideways) / RAMP_TILE, c.y / RAMP_TILE]
+        };
+        body.positions.push(c.as_vec3().to_array());
+        body.normals.push(normal.as_vec3().to_array());
+        body.uvs.push([uv[0] as f32, uv[1] as f32]);
+    }
+    body.indices
+        .extend([start, start + 1, start + 2, start, start + 2, start + 3]);
+    true
+}
+
+/// Units a ramp's texture repeats over.
+const RAMP_TILE: f64 = 4.0;
+
 /// Concrete panels on the track `line` (its points `along` along it, its
 /// rails' tops `top` over it, its rails at `rails` across it) from
 /// `stretch.0` to `stretch.1` along it, `reach` either side of its line:
-/// in [`PANEL_LONG`] lengths, cut for each rail's head and a flangeway
-/// inside it.
+/// in [`PANEL_LONG`] lengths, cut for each rail's head with a gap outside
+/// it and a flangeway inside, each panel its own tone, and black rubber
+/// under them all that shows in the joints and gaps.
 fn lay_panels(
-    body: &mut axcenity_mesh_edit::profile::Body,
+    out: &mut LevelCrossings,
     line: &[Vec3],
     along: &[f64],
     top: f32,
@@ -919,8 +1390,9 @@ fn lay_panels(
     if to - from < 1.0 {
         return;
     }
-    // Across the track: from -reach to reach, less each rail's head and
-    // the flangeway inside it (the side toward its track's middle).
+    // Across the track: from -reach to reach, less each rail's head, the
+    // gap outside it and the flangeway inside it (the side toward its
+    // track's middle).
     let head = rail::HEAD_UNITS / 2.0;
     let mut gone: Vec<(f64, f64)> = Vec::new();
     for pair in rails {
@@ -929,9 +1401,9 @@ fn lay_panels(
             let inward = (middle - x).signum();
             let (a, b) = (x - head, x + head);
             gone.push(if inward > 0.0 {
-                (a, b + PANEL_FLANGEWAY)
+                (a - PANEL_GAP, b + PANEL_FLANGEWAY)
             } else {
-                (a - PANEL_FLANGEWAY, b)
+                (a - PANEL_FLANGEWAY, b + PANEL_GAP)
             });
         }
     }
@@ -949,32 +1421,56 @@ fn lay_panels(
     }
     let count = ((to - from) / PANEL_LONG).ceil().max(1.0);
     let each = (to - from) / count;
-    for k in 0..count as usize {
-        let (a, b) = (
-            from + each * k as f64 + PANEL_JOINT / 2.0,
-            from + each * (k + 1) as f64 - PANEL_JOINT / 2.0,
-        );
+    let frame = |a: f64, b: f64| {
         let middle = (a + b) / 2.0;
         let point = plan_at(&plan, along, middle);
         let (p, q) = (plan_at(&plan, along, a), plan_at(&plan, along, b));
         let way2 = (q - p).normalize_or_zero();
         let rise = f64::from(height_along(line, along, b) - height_along(line, along, a));
-        let way = glam::DVec3::new(way2.x * (b - a), rise, way2.y * (b - a)).normalize_or_zero();
-        let right = glam::DVec3::new(-way2.y, 0.0, way2.x);
+        let way = DVec3::new(way2.x * (b - a), rise, way2.y * (b - a)).normalize_or_zero();
+        let right = DVec3::new(-way2.y, 0.0, way2.x);
         let up = right.cross(way).normalize_or_zero() * -1.0;
         let up = if up.y < 0.0 { -up } else { up };
-        let base = glam::DVec3::new(
+        let base = DVec3::new(
             point.x,
             f64::from(height_along(line, along, middle) + top),
             point.y,
         );
-        for &(l, r) in &strips {
-            crate::rail::brick(
-                body,
-                base + right * ((l + r) / 2.0) - up * (PANEL_DEEP / 2.0),
-                [way, up, right],
-                [(b - a) / 2.0, PANEL_DEEP / 2.0, (r - l) / 2.0],
-            );
+        (base, [way, up, right])
+    };
+    for k in 0..count as usize {
+        let (a, b) = (
+            from + each * k as f64 + PANEL_JOINT / 2.0,
+            from + each * (k + 1) as f64 - PANEL_JOINT / 2.0,
+        );
+        let (base, axes) = frame(a, b);
+        for (n, &(l, r)) in strips.iter().enumerate() {
+            let tone = (panel_noise(k, n) * 3.0) as usize % 3;
+            let body = &mut out.panels[tone];
+            let at = base + axes[2] * ((l + r) / 2.0) - axes[1] * (PANEL_DEEP / 2.0);
+            let half = [(b - a) / 2.0, PANEL_DEEP / 2.0, (r - l) / 2.0];
+            let start = body.positions.len();
+            crate::rail::brick(body, at, axes, half);
+            body.pieces.push(body.positions[start..].to_vec());
         }
     }
+    // The rubber, a thin sheet the panels' depth under their tops.
+    let (base, axes) = frame(from, to);
+    crate::rail::brick(
+        &mut out.rubber,
+        base - axes[1] * (RUBBER_UNDER + 0.02),
+        axes,
+        [(to - from) / 2.0, 0.02, reach],
+    );
+}
+
+/// A stable number from 0 to 1 for the panel `k` along a crossing and `n`
+/// across it.
+fn panel_noise(k: usize, n: usize) -> f64 {
+    let mut h = 0x9e37_79b9_7f4a_7c15_u64 ^ (k as u64).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    h ^= (n as u64).wrapping_mul(0x94d0_49bb_1331_11eb);
+    h ^= h >> 31;
+    h = h.wrapping_mul(0xd6e8_feb8_6659_fd93);
+    h ^= h >> 32;
+    (h % 10_000) as f64 / 10_000.0
 }

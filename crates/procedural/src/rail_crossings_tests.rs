@@ -667,3 +667,274 @@ fn a_street_too_far_below_the_rails_is_no_level_crossing() {
     let laid = line(&world, street);
     assert!(laid.windows(2).all(|p| (p[1].y - p[0].y).abs() < 1e-3));
 }
+
+/// A Street (curbs, sidewalks, paint) drawn through the middle of a track
+/// (`preset`) along X at `degrees` to it, its surface level with the
+/// rails' tops where it's drawn, made.
+fn street_at(
+    preset: PathPreset,
+    degrees: f32,
+) -> (World, Assets, Generators, InstanceId, InstanceId) {
+    let mut world = World::new();
+    let track = railway(
+        &mut world,
+        preset,
+        "Ground",
+        &[(-160.0, 0.0, 0.0), (160.0, 0.0, 0.0)],
+    );
+    let rail_top = rail::rail_top(&settings(&world, track)) as f32;
+    let y = rail_top - crate::paths::SURFACE_RISE - rail_crossings::UNDER_PANELS;
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let reach = 90.0;
+    let street = railway(
+        &mut world,
+        PathPreset::Street,
+        "Ground",
+        &[
+            (-reach * cos, y, -reach * sin),
+            (reach * cos, y, reach * sin),
+        ],
+    );
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    // The generators kept, as they keep the models they made.
+    (world, assets, generators, track, street)
+}
+
+#[test]
+fn a_level_crossing_s_sidewalks_ramp_down_clear_of_trains_at_any_angle() {
+    for preset in [PathPreset::Railway, PathPreset::DoubleTrack] {
+        for degrees in [90.0_f32, 60.0, 30.5] {
+            let (world, assets, _generators, track, street) = street_at(preset, degrees);
+            let case = format!("{preset:?} at {degrees}°");
+            let rails: Vec<f32> = rail::rail_offsets(&settings(&world, track))
+                .into_iter()
+                .flatten()
+                .map(|x| x as f32)
+                .collect();
+            let nearest_rail = rails.iter().fold(0.0_f32, |most, x| most.max(x.abs()));
+            let rail_top = rail::rail_top(&settings(&world, track)) as f32;
+            let u = |m: f32| m / 0.35;
+            // A train's side, 1.7 m from a track's middle; the panels'
+            // edge; the ramps' foot and top.
+            let train_side = nearest_rail - 0.7175 / 0.35 + u(1.7);
+            let edge = nearest_rail + u(1.0);
+            let foot = edge + u(0.6);
+            let ramp_top = foot + u(2.0);
+            // No curb or sidewalk stands near the track: each stops where
+            // its ramp starts, cut along the track (the track is along X).
+            for name in [
+                "Curbs",
+                "Sidewalks",
+                "SidewalksPale",
+                "SidewalksDeep",
+                "Verge",
+                "VergeSoil",
+            ] {
+                let near: Vec<Vec3> = corners(&world, &assets, street, name)
+                    .into_iter()
+                    .filter(|p| p.z.abs() < ramp_top - 0.05)
+                    .collect();
+                assert!(
+                    near.is_empty(),
+                    "{case}: {name} at {:?}",
+                    &near[..near.len().min(3)]
+                );
+            }
+            // Its ramps come down to the panels by the track, flush with
+            // the rails' tops inside a train's side, 8% at most.
+            let ramps = corners(&world, &assets, street, "CrossingRamps");
+            assert!(!ramps.is_empty(), "{case}: no ramps");
+            let curb_top =
+                rail_top - rail_crossings::UNDER_PANELS + settings(&world, street).curb_height;
+            for p in &ramps {
+                let d = p.z.abs();
+                assert!(d >= edge - 0.01, "{case}: a ramp over the panels at {p}");
+                let most = rail_top + 0.01 + (d - foot).max(0.0) * 0.08;
+                assert!(
+                    p.y <= most.min(curb_top + 0.01),
+                    "{case}: ramp {p}, most {most}"
+                );
+            }
+            assert!(
+                edge >= train_side - 0.01,
+                "{case}: panels' edge inside a train's side"
+            );
+            let high = ramps.iter().fold(f32::MIN, |most, p| most.max(p.y));
+            assert!(
+                (high - curb_top).abs() < 0.01,
+                "{case}: ramps reach {high}, curb {curb_top}"
+            );
+            // A tactile strip at each sidewalk's ramp's foot: four.
+            let tactile = corners(&world, &assets, street, "CrossingTactile");
+            assert!(
+                tactile
+                    .iter()
+                    .all(|p| p.z.abs() > edge - 0.05 && p.z.abs() < foot + 0.05),
+                "{case}: tactile strip off the flat"
+            );
+            for (x_side, z_side) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+                let (sin, cos) = degrees.to_radians().sin_cos();
+                assert!(
+                    tactile.iter().any(|p| {
+                        // Right (or left) of the street's line, either side
+                        // of the track.
+                        let across = -p.x * sin + p.z * cos;
+                        across * x_side > 0.0 && p.z * z_side > 0.0
+                    }),
+                    "{case}: no tactile strip {x_side} {z_side}"
+                );
+            }
+            // Panels in their tones, the rubber under them.
+            let panels: Vec<Vec3> = rail_crossings::PANEL_TONES
+                .iter()
+                .flat_map(|(name, _)| corners(&world, &assets, street, name))
+                .collect();
+            assert!(!panels.is_empty(), "{case}: no panels");
+            let tones = rail_crossings::PANEL_TONES
+                .iter()
+                .filter(|(name, _)| !corners(&world, &assets, street, name).is_empty())
+                .count();
+            assert!(tones >= 2, "{case}: {tones} tone");
+            let reach = panels.iter().fold(0.0_f32, |most, p| most.max(p.z.abs()));
+            assert!(
+                (reach - edge).abs() < 0.01,
+                "{case}: panels reach {reach}, {edge}"
+            );
+            assert!(!corners(&world, &assets, street, "CrossingRubber").is_empty());
+            // Paint stops at a stop line 4.6 m from the nearest rail, each
+            // side, and the center line comes up to it.
+            let stop_at = nearest_rail + u(4.6);
+            for name in ["WhiteLines", "CenterLine"] {
+                let near: Vec<Vec3> = corners(&world, &assets, street, name)
+                    .into_iter()
+                    .filter(|p| p.z.abs() < stop_at - 0.05)
+                    .collect();
+                assert!(
+                    near.is_empty(),
+                    "{case}: {name} at {:?}",
+                    &near[..near.len().min(3)]
+                );
+            }
+            let lines = corners(&world, &assets, street, "WhiteLines");
+            for z_side in [1.0, -1.0] {
+                assert!(
+                    lines
+                        .iter()
+                        .any(|p| p.z * z_side > 0.0 && p.z.abs() < stop_at + 0.05),
+                    "{case}: no stop line {z_side}"
+                );
+            }
+            let lane = settings(&world, street).width / 2.0;
+            let cos = degrees.to_radians().cos();
+            let center = corners(&world, &assets, street, "CenterLine");
+            for z_side in [1.0, -1.0] {
+                let nearest = center
+                    .iter()
+                    .filter(|p| p.z * z_side > 0.0)
+                    .fold(f32::MAX, |least, p| least.min(p.z.abs()));
+                assert!(
+                    nearest < stop_at + lane * cos + u(0.4),
+                    "{case}: center line stops {nearest} from the track, stop line {stop_at}"
+                );
+            }
+            // Nothing stands on the crossing: no storm drain, manhole or
+            // light between the stop lines.
+            for name in ["StormDrains", "Manholes", "StreetLights"] {
+                let near: Vec<Vec3> = corners(&world, &assets, street, name)
+                    .into_iter()
+                    .filter(|p| p.z.abs() < stop_at)
+                    .collect();
+                assert!(
+                    near.is_empty(),
+                    "{case}: {name} at {:?}",
+                    &near[..near.len().min(3)]
+                );
+            }
+            // The street runs straight on either side, its center line too.
+            let (sin, cos) = degrees.to_radians().sin_cos();
+            let off = |p: &Vec3| -p.x * sin + p.z * cos;
+            let laid = line(&world, street);
+            assert!(
+                laid.iter().all(|p| off(p).abs() < 1e-3),
+                "{case}: line bends"
+            );
+            let wide = |side: f32| {
+                center
+                    .iter()
+                    .filter(|p| p.z * side > 0.0)
+                    .fold((f32::MAX, f32::MIN), |(lo, hi), p| {
+                        (lo.min(off(p)), hi.max(off(p)))
+                    })
+            };
+            let (near, far) = (wide(-1.0), wide(1.0));
+            assert!(
+                (near.0 - far.0).abs() < 0.01 && (near.1 - far.1).abs() < 0.01,
+                "{case}: center line {near:?} one side, {far:?} the other"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_train_runs_through_a_level_crossing_on_either_track_without_a_jump() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let double = railway(
+        &mut world,
+        PathPreset::DoubleTrack,
+        "Ground",
+        &[(-300.0, 0.0, 0.0), (300.0, 0.0, 0.0)],
+    );
+    let rail_top = rail::rail_top(&settings(&world, double)) as f32;
+    let y = rail_top - crate::paths::SURFACE_RISE - rail_crossings::UNDER_PANELS - 0.5;
+    railway(
+        &mut world,
+        PathPreset::Street,
+        "Ground",
+        &[(-40.0, y, -69.0), (40.0, y, 69.0)],
+    );
+    let spacing = rail::TRACK_SPACING as f32;
+    let mut trains = Vec::new();
+    for z in [spacing / 2.0, -spacing / 2.0] {
+        let train = world.create(ClassName::Train).unwrap();
+        world.set_parent(train, Some(world.workspace())).unwrap();
+        set(
+            &mut world,
+            train,
+            "Position",
+            Value::Vector3(Vector3::new(-240.0, 0.0, z)),
+        );
+        trains.push(train);
+    }
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    // The track lies as it was drawn: the street came to it.
+    assert!(line(&world, double).iter().all(|p| p.y.abs() < 1e-3));
+    let mut last: Vec<Vec<Vec3>> = Vec::new();
+    let mut passed = vec![false; trains.len()];
+    let mut t = 0.0;
+    while t < 90.0 {
+        generators.run_trains(&mut world, 1000.0 + t, true, true);
+        let now: Vec<Vec<Vec3>> = trains.iter().map(|&tr| car_middles(&world, tr)).collect();
+        for (k, cars) in now.iter().enumerate() {
+            assert_eq!(cars.len(), 2, "train {k}");
+            for car in cars {
+                if car.x.abs() < 3.0 {
+                    passed[k] = true;
+                }
+            }
+            if let Some(before) = last.get(k) {
+                for (a, b) in before.iter().zip(cars) {
+                    assert!((b.y - a.y).abs() < 0.01, "train {k} at {t} s: {a} to {b}");
+                }
+            }
+        }
+        last = now;
+        t += 0.25;
+    }
+    assert_eq!(passed, vec![true; 2], "each train ran over the crossing");
+}
