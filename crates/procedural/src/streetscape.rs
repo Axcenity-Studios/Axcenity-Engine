@@ -73,11 +73,11 @@ const RAMP_STEP: f64 = 0.4;
 /// mm across at the foot, 11 mm at the top, 5 mm tall, 60 mm apart).
 const PAD_DEPTH: f64 = 0.6 / 0.35;
 const PAD_BEHIND: f64 = 0.15 / 0.35;
-const PAD_RISE: f64 = 0.012;
+pub(crate) const PAD_RISE: f64 = 0.012;
 const DOME_FOOT: f64 = 0.0115 / 0.35;
 const DOME_TOP: f64 = 0.0055 / 0.35;
 const DOME_HEIGHT: f64 = 0.005 / 0.35;
-const DOME_PITCH: f64 = 0.06 / 0.35;
+pub(crate) const DOME_PITCH: f64 = 0.06 / 0.35;
 
 /// A tree grate (1.2 m square, cast iron): its frame's width and depth,
 /// the round opening for the trunk, and its rings of slots.
@@ -132,7 +132,7 @@ pub(crate) const SOIL_EDGE: f64 = 0.05 / 0.35;
 const SOIL_STEP: f64 = 0.35;
 const CAST_IRON: Color3 = Color3::new(0.14, 0.14, 0.13);
 const STEEL: Color3 = Color3::new(0.32, 0.32, 0.31);
-const TACTILE_YELLOW: Color3 = Color3::new(0.95, 0.73, 0.03);
+pub(crate) const TACTILE_YELLOW: Color3 = Color3::new(0.95, 0.73, 0.03);
 
 /// What a TerrainPath's planting strip is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1132,7 +1132,7 @@ fn on_curb(round: &[DVec3], at: DVec2) -> (f64, f64) {
 }
 
 /// One truncated dome standing on `foot`: a six-sided frustum.
-fn dome(foot: DVec3) -> Body {
+pub(crate) fn dome(foot: DVec3) -> Body {
     let mut body = Body::default();
     let sides = 6;
     let ring = |r: f64, y: f64| -> Vec<DVec3> {

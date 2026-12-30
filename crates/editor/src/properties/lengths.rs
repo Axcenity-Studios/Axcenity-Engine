@@ -52,6 +52,8 @@ pub fn is_length(class: ClassName, name: &str) -> bool {
         | "StartOffset" | "PatternSpacing" | "PatternCenter" => true,
         "Distance" => class == C::Extrude,
         "Radius" => matches!(class, C::SketchProfile | C::VehicleWheel),
+        // A station's platforms, and a railway's own.
+        "PlatformLength" => matches!(class, C::Station | C::TerrainPath),
         // A texture's size on a surface, and how far a light reaches.
         "TileSize" => true,
         "Range" => matches!(class, C::PointLight | C::SpotLight | C::RectLight),
@@ -68,6 +70,7 @@ mod tests {
         assert!(is_length(ClassName::Part, "Size"));
         assert!(is_length(ClassName::Part, "Position"));
         assert!(is_length(ClassName::PlanWall, "Height"));
+        assert!(is_length(ClassName::Station, "PlatformLength"));
         assert!(is_length(ClassName::PlanStair, "Rise"));
         // A sloped wall's or railing's rise and where a stair's foot stands.
         assert!(is_length(ClassName::PlanWall, "Rise"));

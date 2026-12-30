@@ -546,6 +546,8 @@ impl EditorApp {
         self.recover_team_session();
         // Work an editor that stopped without saving left behind.
         self.autorecover_opened();
+        // What Play's character is made of, read before Play is pressed.
+        self.warm_up_play();
     }
     /// Puts `world` in place of the world being edited, with nothing
     /// selected and a new undo history (its steps belong to the old world).

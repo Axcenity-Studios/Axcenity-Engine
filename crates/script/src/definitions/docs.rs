@@ -2371,6 +2371,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Lighting,
+        "Moonlight",
+        "How bright the night is. Bright (the default, as worlds made before it had): a strong full moon, a twentieth of the sun, so automatic exposure makes a moonlit night look like a dim day. Natural (new projects): a full moon about nine stops under the sun, so night reads as night, dusk falls over about 45 minutes after sunset, and lamps and lit windows win. Moonless: no moon, only a faint starlit sky, so it's near black outdoors and a player needs lamps or a flashlight to move about. The moon is always full and opposite the sun.",
+    ),
+    (
+        ClassName::Lighting,
         "GeographicLongitude",
         "How far east of Greenwich the world is, in degrees (negative is west). Used when SunMode is Geographic.",
     ),
@@ -2453,6 +2458,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Lighting,
         "LocalExposure",
         "With AutoExposure on: how much of the gap between the picture's bright and dark areas it evens out, 0 to 1, as an eye or a camera's local tone mapping does. 0 (the default) exposes the whole picture alike; 0.5 brings an area four stops brighter than the picture's mean two stops down and one four stops darker two stops up, each keeping its own detail, so bright snow beside a dark wood at night shows both.",
+    ),
+    (
+        ClassName::Lighting,
+        "AutoWhiteBalance",
+        "With AutoExposure on: indoors, takes out some of the lamps' and the daylight's warmth or blue, as eyes and cameras adapt to the light they're in, so a white wall under a warm evening lamp looks warm white instead of orange. Only the warm-to-cool shift is metered (a green lawn or a red sofa doesn't count), from the parts of the picture near its usual brightness, at most 1.5 stops either way, and eased at ExposureAdaptationSpeed. It works only where RoomBounce finds the room the camera is in: outdoors, shade stays blue and a sunset gold. WhiteBalanceStrength says how much. Off for worlds made before it.",
+    ),
+    (
+        ClassName::Lighting,
+        "WhiteBalanceStrength",
+        "With AutoWhiteBalance on: how much of the light's warmth or blue it takes out indoors, 0 (none) to 1 (all, up to 1.5 stops either way). Low values keep the blue of shade and the gold of sunset, gentler; 0.5 is the default.",
     ),
     (
         ClassName::Lighting,
@@ -3642,6 +3657,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::MeshPart,
         "MeshId",
         "The model's glTF or FBX file, inside the project folder, such as \"assets/models/chair.glb\"; `#` after it picks objects in the file (\"assets/models/props.fbx#Bench\"). The editor's Import Model sets it.",
+    ),
+    (
+        ClassName::MeshPart,
+        "DrawDistance",
+        "How far from the camera, in units, it's still drawn, fading out over the last tenth; 0 (the default) draws it at any distance. For small things there are many of, such as grass tufts, so far ones cost nothing. Only drawing changes: past it the part still collides.",
     ),
     (
         ClassName::MeshPart,
@@ -8851,7 +8871,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FaceControls,
         "Liveliness",
-        "How alive the character looks by itself, from 0 (only what's played on it, the default) to 1: blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.",
+        "How alive the character looks by itself, from 0 (only what's played on it) to 1 (0.5 by default): blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.",
     ),
     (
         ClassName::FaceControls,
@@ -10185,6 +10205,46 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::NegateOperation,
         "MeshId",
         "For a MeshPart or union that was negated: its model, which the negated part is drawn and cut as in place of its Shape. Empty for a negated Part.",
+    ),
+    (
+        ClassName::Hedge,
+        "Look",
+        "Which clipped hedge it grows: Privet (the default: small glossy oval leaves), Boxwood (tiny round leaves, for low bed edges) or Yew (flat dark needles, for tall formal hedges).",
+    ),
+    (
+        ClassName::Hedge,
+        "Height",
+        "How tall it's clipped, in units, up from the ground under its spline. 5 (about 1.75 m) by default.",
+    ),
+    (
+        ClassName::Hedge,
+        "Width",
+        "How wide it's clipped, in units, across its spline. 2.5 (about 0.9 m) by default.",
+    ),
+    (
+        ClassName::Hedge,
+        "Seed",
+        "The same seed grows the same leaves; another seed, other leaves on the same shape.",
+    ),
+    (
+        ClassName::Hedge,
+        "Growth",
+        "How long since it was clipped, from 0 (just now: flat and tight) to 1 (a season's growth: lumpy, with shoots standing out). 0.3 by default.",
+    ),
+    (
+        ClassName::Hedge,
+        "Round",
+        "How round the top's long edges are, from 0 (sharp) to 1 (a half-round top). 0.12 by default: a few centimetres.",
+    ),
+    (
+        ClassName::Hedge,
+        "CanCollide",
+        "If true (the default), its pieces block characters and loose parts.",
+    ),
+    (
+        ClassName::Hedge,
+        "CastShadow",
+        "If true (the default), its pieces cast shadows.",
     ),
     (
         ClassName::SplineMesh,
@@ -12879,6 +12939,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::SplineMesh => {
             "Inside a Spline: bends the model MeshId names along the curve, repeated to fill it with no gaps, for roads, pipes, fences and rails. Its pieces are anchored MeshParts that collide as their bent shapes, made again whenever the spline or its settings change and when the game starts; they're its children, but never saved (Bake in the editor keeps them)."
+        }
+        ClassName::Hedge => {
+            "Inside a Spline: a clipped hedge grown along the curve, Height tall and Width wide, its foot on the ground under it so it climbs a slope, full and closed at the spline's sharp corners and capped at its ends. Its pieces are anchored MeshParts about 10 units long with simpler copies for distance, made again whenever the spline, its settings or the ground change and when the game starts; they're its children, but never saved."
         }
         ClassName::SplineScatter => {
             "Inside a Spline: places the models Models names along the curve every Spacing units, or inside a Closed spline at Density, each turned, scaled and moved at random from Seed and stood on the surface below (none where it's steeper than MaxSlope). What it places is made again whenever the spline or its settings change and when the game starts; it's its children, but never saved (Bake in the editor keeps it)."

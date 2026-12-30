@@ -224,8 +224,11 @@ pub(super) const EMPTY_WORLD: &str = r#"{
       "ToneMapping": "Neutral",
       "AutoExposure": true,
       "ExposureDarkKeep": 0.33,
+      "AutoWhiteBalance": true,
       "ExposureBrightenSpeed": 0.5,
-      "MaxExposure": 4,
+      "MaxExposure": 6,
+      "LocalExposure": 0.3,
+      "Moonlight": "Moonlight.Natural",
       "GroundFromWorld": true,
       "ClockTime": 13.4,
       "GeographicLatitude": 40
@@ -284,8 +287,11 @@ pub(super) const GROUND_WORLD: &str = r#"{
       "ToneMapping": "Neutral",
       "AutoExposure": true,
       "ExposureDarkKeep": 0.33,
+      "AutoWhiteBalance": true,
       "ExposureBrightenSpeed": 0.5,
-      "MaxExposure": 4,
+      "MaxExposure": 6,
+      "LocalExposure": 0.3,
+      "Moonlight": "Moonlight.Natural",
       "GroundFromWorld": true,
       "ClockTime": 13.4,
       "GeographicLatitude": 40
@@ -496,7 +502,14 @@ mod new_project_values_tests {
                 .map(|(_, value)| value.clone())
         };
         assert_eq!(get(lighting, "AutoExposure"), Some(Value::Bool(true)));
-        assert_eq!(get(lighting, "MaxExposure"), Some(Value::Number(4.0)));
+        assert_eq!(get(lighting, "MaxExposure"), Some(Value::Number(6.0)));
+        assert_eq!(get(lighting, "LocalExposure"), Some(Value::Number(0.3)));
+        // New projects' night is a natural moon's; older ones (the class's
+        // default) keep the bright moon until it's changed.
+        assert!(matches!(
+            get(lighting, "Moonlight"),
+            Some(Value::EnumItem(item)) if item.item == "Natural"
+        ));
         assert_eq!(get(lighting, "ClockTime"), Some(Value::Number(13.4)));
         // New projects' ground bounces the light of what's drawn round the
         // camera; older ones (the class's default) keep GroundColor's.

@@ -144,6 +144,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "SplineFollowMode",
         items: &["Loop", "PingPong", "Once"],
     },
+    // Which clipped hedge a Hedge grows.
+    PropertyEnum {
+        name: "HedgeLook",
+        items: &["Privet", "Boxwood", "Yew"],
+    },
     // What a TerrainPath lays on the ground, and the paint down its middle.
     PropertyEnum {
         name: "TerrainPathSurface",
@@ -826,6 +831,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "SunMode",
         items: &["Simple", "Geographic"],
+    },
+    // How bright Lighting's night is (`scene::time_of_day`).
+    PropertyEnum {
+        name: "Moonlight",
+        items: &["Bright", "Natural", "Moonless"],
     },
     // A Camera's lens (engineering toolkit M5, `optics.rs`).
     PropertyEnum {

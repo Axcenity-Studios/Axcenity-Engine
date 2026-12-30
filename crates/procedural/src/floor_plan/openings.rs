@@ -215,6 +215,9 @@ const DOOR_PAIR: (f32, f32, f32) = (5.6, 6.0, 0.0);
 /// Every preset, a kind's in the order the editor lists them; the first
 /// of a kind is what its tool makes unless another is picked. Doors are
 /// real-world sizes (see [`DOOR`]); saved openings keep their own.
+/// Windows' heads are level with a door's (6, 2.1 m) and openings' 6.75,
+/// for a 2.7 m storey (walls 7.75); in taller walls they're as they were
+/// before 2026-12-30 ([`Preset::for_walls`]).
 pub const PRESETS: &[Preset] = &[
     preset("Panel Door", OpeningKind::Door, DOOR, 1, false, (1, 1)),
     preset("Glazed Door", OpeningKind::Door, DOOR, 1, true, (1, 3)),
@@ -261,8 +264,9 @@ pub const PRESETS: &[Preset] = &[
     preset("Doorway", OpeningKind::Door, DOOR, 0, false, (1, 1)),
     // Six over six: two sashes, the top one outside the bottom one, their
     // meeting rails across its middle, each split three across and two up
-    // by muntins. 1.05 m wide and 1.75 m tall, its head 2.45 m up: panes
-    // about 25 cm wide and 30 cm tall, taller than wide as in a real one.
+    // by muntins. 1.05 m wide and 1.47 m tall, its head 2.1 m up (level
+    // with a door's, as on a real house, under a 2.7 m storey's eaves):
+    // panes about 25 cm wide and 25 cm tall.
     // The window most houses have, so the Window tool's first, and Quick
     // Building's windows.
     Preset {
@@ -270,7 +274,7 @@ pub const PRESETS: &[Preset] = &[
         ..preset(
             "Double Hung",
             OpeningKind::Window,
-            (3.0, 5.0, 2.0),
+            (3.0, 4.2, 1.8),
             1,
             false,
             (3, 2),
@@ -279,7 +283,7 @@ pub const PRESETS: &[Preset] = &[
     preset(
         "Single",
         OpeningKind::Window,
-        (4.0, 4.0, 3.0),
+        (4.0, 3.5, 2.5),
         1,
         false,
         (1, 1),
@@ -289,7 +293,7 @@ pub const PRESETS: &[Preset] = &[
         ..preset(
             "Casement",
             OpeningKind::Window,
-            (4.0, 4.0, 3.0),
+            (4.0, 3.5, 2.5),
             2,
             false,
             (1, 1),
@@ -301,7 +305,7 @@ pub const PRESETS: &[Preset] = &[
         ..preset(
             "Six Panes",
             OpeningKind::Window,
-            (4.5, 5.0, 2.5),
+            (4.5, 4.2, 1.8),
             1,
             false,
             (3, 1),
@@ -312,7 +316,7 @@ pub const PRESETS: &[Preset] = &[
         ..preset(
             "Slider",
             OpeningKind::Window,
-            (6.0, 4.0, 3.0),
+            (6.0, 3.5, 2.5),
             1,
             false,
             (1, 1),
@@ -323,7 +327,7 @@ pub const PRESETS: &[Preset] = &[
         ..preset(
             "Awning",
             OpeningKind::Window,
-            (4.0, 2.0, 5.0),
+            (4.0, 2.0, 4.0),
             1,
             false,
             (1, 1),
@@ -332,7 +336,7 @@ pub const PRESETS: &[Preset] = &[
     preset(
         "Tall",
         OpeningKind::Window,
-        (3.0, 6.0, 1.5),
+        (3.0, 5.0, 1.0),
         1,
         false,
         (2, 3),
@@ -340,7 +344,7 @@ pub const PRESETS: &[Preset] = &[
     preset(
         "Picture",
         OpeningKind::Window,
-        (8.0, 5.0, 2.0),
+        (8.0, 4.2, 1.8),
         1,
         false,
         (1, 1),
@@ -348,7 +352,7 @@ pub const PRESETS: &[Preset] = &[
     preset(
         "Opening",
         OpeningKind::Opening,
-        (5.0, 7.5, 0.0),
+        (5.0, 6.75, 0.0),
         0,
         false,
         (1, 1),
@@ -356,7 +360,7 @@ pub const PRESETS: &[Preset] = &[
     preset(
         "Wide Opening",
         OpeningKind::Opening,
-        (8.0, 8.0, 0.0),
+        (8.0, 6.75, 0.0),
         0,
         false,
         (1, 1),
@@ -364,14 +368,46 @@ pub const PRESETS: &[Preset] = &[
     preset(
         "Pass-Through",
         OpeningKind::Opening,
-        (4.0, 3.0, 3.5),
+        (4.0, 3.0, 3.0),
         0,
         false,
         (1, 1),
     ),
 ];
 
+/// Walls at least this tall (today's class default is 10, 3.5 m) get the
+/// presets' sizes from before 2026-12-30, so a window added to an older,
+/// taller house matches the ones it has ([`Preset::for_walls`]).
+pub const TALL_WALLS: f32 = 9.0;
+
 impl Preset {
+    /// This preset for walls `wall_height` tall: in [`TALL_WALLS`], its
+    /// height and sill from before 2026-12-30, when windows' heads stood
+    /// 7 to 7.5 up and openings 7.5 and 8 tall.
+    pub fn for_walls(&self, wall_height: f32) -> Preset {
+        if wall_height < TALL_WALLS {
+            return *self;
+        }
+        let (height, sill) = match self.name {
+            "Double Hung" => (5.0, 2.0),
+            "Single" | "Casement" => (4.0, 3.0),
+            "Six Panes" => (5.0, 2.5),
+            "Slider" => (4.0, 3.0),
+            "Awning" => (2.0, 5.0),
+            "Tall" => (6.0, 1.5),
+            "Picture" => (5.0, 2.0),
+            "Opening" => (7.5, 0.0),
+            "Wide Opening" => (8.0, 0.0),
+            "Pass-Through" => (3.0, 3.5),
+            _ => (self.height, self.sill),
+        };
+        Preset {
+            height,
+            sill,
+            ..*self
+        }
+    }
+
     /// `kind`'s presets, each with its place in [`PRESETS`].
     pub fn of_kind(kind: OpeningKind) -> impl Iterator<Item = (usize, &'static Preset)> {
         PRESETS
@@ -416,13 +452,18 @@ impl Preset {
         ]
     }
 
-    /// Whether `opening` is built the way this preset builds one.
+    /// Whether `opening` is built the way this preset builds one (at its
+    /// size for any walls).
     pub fn matches(&self, opening: &Opening) -> bool {
         let close = |a: f32, b: f32| (a - b).abs() < 0.001;
+        // Its size, or its size in taller walls (an older house's).
+        let sized = |preset: &Preset| {
+            close(opening.width, preset.width)
+                && close(opening.height, preset.height)
+                && close(opening.sill, preset.sill)
+        };
         opening.kind == self.kind
-            && close(opening.width, self.width)
-            && close(opening.height, self.height)
-            && close(opening.sill, self.sill)
+            && (sized(self) || sized(&self.for_walls(TALL_WALLS)))
             && (self.kind != OpeningKind::Door
                 || (opening.leaves == self.leaves
                     && opening.glazed == self.glazed

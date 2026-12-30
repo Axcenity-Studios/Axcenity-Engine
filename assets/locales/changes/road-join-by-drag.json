@@ -1,0 +1,101 @@
+{
+  "de": {
+    "Join roads": "Straßen verbinden",
+    "Join these two roads": "Diese zwei Straßen verbinden",
+    "Joined into one road": "Zu einer Straße verbunden",
+    "Let go to join {road}": "Loslassen, um mit {road} zu verbinden",
+    "Make the two roads one: the gap closes and one road runs through, with this road's settings. One undo step.": "Macht die zwei Straßen zu einer: Die Lücke schließt sich, und eine Straße läuft durch, mit den Einstellungen dieser Straße. Ein Rückgängig-Schritt.",
+    "This road ends {metres} m from {name}.": "Diese Straße endet {metres} m vor {name}.",
+    "This road touches {name}.": "Diese Straße berührt {name}."
+  },
+  "es": {
+    "Join roads": "Unir carreteras",
+    "Join these two roads": "Unir estas dos carreteras",
+    "Joined into one road": "Unidas en una sola carretera",
+    "Let go to join {road}": "Suelta para unir con {road}",
+    "Make the two roads one: the gap closes and one road runs through, with this road's settings. One undo step.": "Hace de las dos carreteras una: el hueco se cierra y una sola carretera pasa de largo, con los ajustes de esta. Un paso de deshacer.",
+    "This road ends {metres} m from {name}.": "Esta carretera termina a {metres} m de {name}.",
+    "This road touches {name}.": "Esta carretera toca {name}."
+  },
+  "fr": {
+    "Join roads": "Réunir les routes",
+    "Join these two roads": "Joindre ces deux routes",
+    "Joined into one road": "Jointes en une seule route",
+    "Let go to join {road}": "Relâchez pour joindre {road}",
+    "Make the two roads one: the gap closes and one road runs through, with this road's settings. One undo step.": "Fait des deux routes une seule : l'écart se ferme et une route continue d'un bout à l'autre, avec les réglages de celle-ci. Une étape d'annulation.",
+    "This road ends {metres} m from {name}.": "Cette route s'arrête à {metres} m de {name}.",
+    "This road touches {name}.": "Cette route touche {name}."
+  },
+  "it": {
+    "Join roads": "Unisci strade",
+    "Join these two roads": "Unisci queste due strade",
+    "Joined into one road": "Unite in una sola strada",
+    "Let go to join {road}": "Rilascia per unire a {road}",
+    "Make the two roads one: the gap closes and one road runs through, with this road's settings. One undo step.": "Fa delle due strade una sola: il vuoto si chiude e una strada prosegue, con le impostazioni di questa. Un passo di annullamento.",
+    "This road ends {metres} m from {name}.": "Questa strada finisce a {metres} m da {name}.",
+    "This road touches {name}.": "Questa strada tocca {name}."
+  },
+  "ja": {
+    "Join roads": "道路をつなぐ",
+    "Join these two roads": "この 2 本の道路をつなぐ",
+    "Joined into one road": "1 本の道路につなぎました",
+    "Let go to join {road}": "離すと {road} とつながります",
+    "Make the two roads one: the gap closes and one road runs through, with this road's settings. One undo step.": "2 本の道路を 1 本にします。すき間がふさがり、この道路の設定で 1 本の道路が通ります。元に戻すは 1 回です。",
+    "This road ends {metres} m from {name}.": "この道路は {name} の {metres} m 手前で終わっています。",
+    "This road touches {name}.": "この道路は {name} に接しています。"
+  },
+  "ko": {
+    "Join roads": "도로 잇기",
+    "Join these two roads": "이 두 도로 잇기",
+    "Joined into one road": "하나의 도로로 이었습니다",
+    "Let go to join {road}": "놓으면 {road}에 이어집니다",
+    "Make the two roads one: the gap closes and one road runs through, with this road's settings. One undo step.": "두 도로를 하나로 만듭니다. 틈이 메워지고 이 도로의 설정으로 하나의 도로가 이어집니다. 실행 취소 한 번입니다.",
+    "This road ends {metres} m from {name}.": "이 도로는 {name}에서 {metres} m 떨어진 곳에서 끝납니다.",
+    "This road touches {name}.": "이 도로는 {name}에 닿아 있습니다."
+  },
+  "pl": {
+    "Join roads": "Połącz drogi",
+    "Join these two roads": "Połącz te dwie drogi",
+    "Joined into one road": "Połączono w jedną drogę",
+    "Let go to join {road}": "Puść, aby połączyć z {road}",
+    "Make the two roads one: the gap closes and one road runs through, with this road's settings. One undo step.": "Robi z dwóch dróg jedną: przerwa się zamyka i biegnie jedna droga, z ustawieniami tej drogi. Jeden krok cofania.",
+    "This road ends {metres} m from {name}.": "Ta droga kończy się {metres} m od {name}.",
+    "This road touches {name}.": "Ta droga styka się z {name}."
+  },
+  "pt-BR": {
+    "Join roads": "Unir estradas",
+    "Join these two roads": "Unir estas duas estradas",
+    "Joined into one road": "Unidas em uma só estrada",
+    "Let go to join {road}": "Solte para unir a {road}",
+    "Make the two roads one: the gap closes and one road runs through, with this road's settings. One undo step.": "Faz das duas estradas uma só: o vão se fecha e uma estrada segue direto, com os ajustes desta. Um passo de desfazer.",
+    "This road ends {metres} m from {name}.": "Esta estrada termina a {metres} m de {name}.",
+    "This road touches {name}.": "Esta estrada encosta em {name}."
+  },
+  "ru": {
+    "Join roads": "Соединить дороги",
+    "Join these two roads": "Соединить эти две дороги",
+    "Joined into one road": "Соединено в одну дорогу",
+    "Let go to join {road}": "Отпустите, чтобы соединить с {road}",
+    "Make the two roads one: the gap closes and one road runs through, with this road's settings. One undo step.": "Делает из двух дорог одну: разрыв закрывается, и проходит одна дорога с настройками этой. Один шаг отмены.",
+    "This road ends {metres} m from {name}.": "Эта дорога заканчивается в {metres} м от {name}.",
+    "This road touches {name}.": "Эта дорога касается {name}."
+  },
+  "tr": {
+    "Join roads": "Yolları birleştir",
+    "Join these two roads": "Bu iki yolu birleştir",
+    "Joined into one road": "Tek yolda birleştirildi",
+    "Let go to join {road}": "{road} ile birleştirmek için bırakın",
+    "Make the two roads one: the gap closes and one road runs through, with this road's settings. One undo step.": "İki yolu tek yol yapar: boşluk kapanır ve bu yolun ayarlarıyla tek bir yol geçer. Tek geri alma adımı.",
+    "This road ends {metres} m from {name}.": "Bu yol {name} yoluna {metres} m kala bitiyor.",
+    "This road touches {name}.": "Bu yol {name} ile birleşiyor."
+  },
+  "zh-Hans": {
+    "Join roads": "连接道路",
+    "Join these two roads": "连接这两条道路",
+    "Joined into one road": "已连成一条道路",
+    "Let go to join {road}": "松开即可与 {road} 连接",
+    "Make the two roads one: the gap closes and one road runs through, with this road's settings. One undo step.": "把两条道路合成一条：缺口合上，按这条道路的设置连成一条贯通的路。一步撤销。",
+    "This road ends {metres} m from {name}.": "这条道路在距 {name} {metres} 米处结束。",
+    "This road touches {name}.": "这条道路与 {name} 相接。"
+  }
+}

@@ -342,6 +342,10 @@ pub enum ClassName {
     /// Places models along the Spline it's in, or inside a closed one
     /// (Phase 74), from a seed. Made from the spline, never saved.
     SplineScatter,
+    /// A clipped hedge grown along the Spline it's in, its foot on the
+    /// ground under it, full at its corners. Made from the spline, never
+    /// saved (`docs/editor/hedges.md`).
+    Hedge,
     /// Inside a part: a picture on one of its faces (`Face`), tinted by
     /// `Color3`, stretched across the face or repeated every
     /// `StudsPerTileU` by `StudsPerTileV` units (Phase 75).
@@ -972,6 +976,7 @@ impl ClassName {
         ClassName::SplineFollower,
         ClassName::SplineMesh,
         ClassName::SplineScatter,
+        ClassName::Hedge,
         ClassName::Decal,
         ClassName::ProjectedDecal,
         ClassName::Terrain,
@@ -1196,6 +1201,7 @@ impl ClassName {
             ClassName::ProjectedDecal => "ProjectedDecal",
             ClassName::SplineMesh => "SplineMesh",
             ClassName::SplineScatter => "SplineScatter",
+            ClassName::Hedge => "Hedge",
             ClassName::Terrain => "Terrain",
             ClassName::TerrainLayer => "TerrainLayer",
             ClassName::SurfacePaint => "SurfacePaint",
@@ -1927,6 +1933,12 @@ impl ClassName {
                 // How much of the gap between the picture's bright and dark
                 // areas it evens out, 0 to 1 (0: none).
                 ("LocalExposure", Value::Number(0.0)),
+                // With AutoExposure on: takes out some of the light's
+                // colour, metered from the picture's near-grey parts, as
+                // eyes and cameras adapt (off for worlds made before it).
+                ("AutoWhiteBalance", Value::Bool(false)),
+                // How much of it, 0 to 1.
+                ("WhiteBalanceStrength", Value::Number(0.5)),
                 // Classic for worlds saved without it; the editor's templates
                 // set Neutral.
                 ("ToneMapping", Value::ToneMapping(ToneMapping::Classic)),
@@ -1945,6 +1957,14 @@ impl ClassName {
                 // (latitude, GeographicLongitude) and the clock's TimeZone,
                 // with the world's north NorthOffset degrees from -Z.
                 ("SunMode", enum_item("SunMode", "Simple")),
+                // How bright the night is (`Enum.Moonlight`): Bright, the
+                // strong full moon worlds saved before had (a twentieth of
+                // the sun, so a moonlit night is a dim day to automatic
+                // exposure); Natural, a full moon about nine stops under
+                // the sun, so night reads as night and lamps win, as new
+                // projects have; or Moonless, starlight only (near black: a player
+                // needs lamps or a flashlight).
+                ("Moonlight", enum_item("Moonlight", "Bright")),
                 // Degrees east of Greenwich (west is negative).
                 ("GeographicLongitude", Value::Number(0.0)),
                 // The day, as "YYYY-MM-DD".
@@ -3363,6 +3383,24 @@ impl ClassName {
                 ("RemovedSpots", Value::String(String::new())),
                 ("MovedSpots", Value::String(String::new())),
             ],
+            ClassName::Hedge => vec![
+                // Privet (glossy oval leaves), Boxwood (tiny round ones) or
+                // Yew (dark needles).
+                ("Look", enum_item("HedgeLook", "Privet")),
+                // How tall and how wide it's clipped, in units.
+                ("Height", Value::Number(5.0)),
+                ("Width", Value::Number(2.5)),
+                // The same seed grows the same leaves.
+                ("Seed", Value::Number(1.0)),
+                // How long since it was clipped: 0 just now (flat, tight)
+                // to 1 a season's growth (lumpy, with shoots standing out).
+                ("Growth", Value::Number(0.3)),
+                // How round the top's long edges are: 0 sharp to 1 a half
+                // round top.
+                ("Round", Value::Number(0.12)),
+                ("CanCollide", Value::Bool(true)),
+                ("CastShadow", Value::Bool(true)),
+            ],
             ClassName::Sound => vec![
                 ("SoundId", Value::String(String::new())),
                 ("Volume", Value::Number(1.0)),
@@ -3824,6 +3862,9 @@ impl ClassName {
                     // How much farther it keeps its model's finer levels of
                     // detail: 2 keeps each twice as far (weapons POC E6).
                     ("DetailScale", Value::Number(1.0)),
+                    // How far from the camera it's still drawn, in units,
+                    // fading out over the last tenth: 0 at any distance.
+                    ("DrawDistance", Value::Number(0.0)),
                     ("CanCollide", Value::Bool(true)),
                     ("WindAffected", Value::Bool(false)),
                     // What it collides as: Default is the model's own
@@ -6024,12 +6065,15 @@ impl ClassName {
                     // to 1.
                     ("IdleMotion", Value::Number(0.5)),
                     // How alive the face and body look by themselves (0:
-                    // none, the default; 1: fully): varied blinks, the
-                    // mouth and lids never quite still, and its three
+                    // none; 1: fully; 0.5 by default since 2026-12-30, a
+                    // face held still read as a mannequin): varied blinks,
+                    // the mouth and lids never quite still, and its three
                     // shares (0 to 1): glances away from what the eyes look
                     // at, the head following the eyes and drifting, and
-                    // breathing with the upper body's sway.
-                    ("Liveliness", Value::Number(0.0)),
+                    // breathing with the upper body's sway. Saved worlds
+                    // write every FaceControls' value, so one saved with
+                    // the old default keeps 0.
+                    ("Liveliness", Value::Number(0.5)),
                     ("GlanceAway", Value::Number(1.0)),
                     ("HeadMotion", Value::Number(1.0)),
                     ("Breathing", Value::Number(1.0)),
@@ -6984,6 +7028,7 @@ impl ClassName {
             | ClassName::SplinePoint
             | ClassName::SplineMesh
             | ClassName::SplineScatter
+            | ClassName::Hedge
             | ClassName::Decal
             | ClassName::ProjectedDecal
             | ClassName::Camera

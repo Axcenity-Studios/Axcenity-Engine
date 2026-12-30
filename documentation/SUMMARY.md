@@ -181,6 +181,7 @@
     * [SplineFollower](api/classes/SplineFollower.md)
     * [SplineMesh](api/classes/SplineMesh.md)
     * [SplineScatter](api/classes/SplineScatter.md)
+    * [Hedge](api/classes/Hedge.md)
     * [Decal](api/classes/Decal.md)
     * [ProjectedDecal](api/classes/ProjectedDecal.md)
     * [Terrain](api/classes/Terrain.md)

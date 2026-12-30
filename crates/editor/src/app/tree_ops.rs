@@ -301,13 +301,22 @@ impl EditorApp {
         }
         if matches!(
             what,
-            Insertable::SplineMesh | Insertable::SplineScatter | Insertable::TerrainPath
+            Insertable::SplineMesh
+                | Insertable::SplineScatter
+                | Insertable::Hedge
+                | Insertable::TerrainPath
         ) {
             self.insert_spline_generator(what, near.or(self.selected));
             return;
         }
         if what == Insertable::BuildingGenerator {
             self.insert_building(near.or(self.selected));
+            return;
+        }
+        // A ferry goes into a free slip's berth or onto the water the
+        // camera looks at, never around the camera.
+        if what == Insertable::Ferry {
+            self.insert_ferry(near);
             return;
         }
         if matches!(

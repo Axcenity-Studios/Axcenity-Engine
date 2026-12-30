@@ -2076,6 +2076,18 @@ declare extern type EnumSunModeItems with
 	function GetEnumItems(self): { EnumSunMode }
 end
 
+--- One choice of `Enum.Moonlight`.
+declare extern type EnumMoonlight extends EnumItem with
+end
+
+--- The choices of `Enum.Moonlight`.
+declare extern type EnumMoonlightItems with
+	Bright: EnumMoonlight
+	Natural: EnumMoonlight
+	Moonless: EnumMoonlight
+	function GetEnumItems(self): { EnumMoonlight }
+end
+
 --- One choice of `Enum.LightUnits`.
 declare extern type EnumLightUnits extends EnumItem with
 end
@@ -2502,6 +2514,7 @@ declare extern type EnumLibrary with
 	GearDirection: EnumGearDirectionItems
 	RevolveAxis: EnumRevolveAxisItems
 	SunMode: EnumSunModeItems
+	Moonlight: EnumMoonlightItems
 	LightUnits: EnumLightUnitsItems
 	AnnotationStatus: EnumAnnotationStatusItems
 	CameraLensMode: EnumCameraLensModeItems
@@ -2860,6 +2873,10 @@ declare extern type Lighting extends Instance with
 	ExposureDarkKeep: number
 	--- With AutoExposure on: how much of the gap between the picture's bright and dark areas it evens out, 0 to 1, as an eye or a camera's local tone mapping does. 0 (the default) exposes the whole picture alike; 0.5 brings an area four stops brighter than the picture's mean two stops down and one four stops darker two stops up, each keeping its own detail, so bright snow beside a dark wood at night shows both.
 	LocalExposure: number
+	--- With AutoExposure on: indoors, takes out some of the lamps' and the daylight's warmth or blue, as eyes and cameras adapt to the light they're in, so a white wall under a warm evening lamp looks warm white instead of orange. Only the warm-to-cool shift is metered (a green lawn or a red sofa doesn't count), from the parts of the picture near its usual brightness, at most 1.5 stops either way, and eased at ExposureAdaptationSpeed. It works only where RoomBounce finds the room the camera is in: outdoors, shade stays blue and a sunset gold. WhiteBalanceStrength says how much. Off for worlds made before it.
+	AutoWhiteBalance: boolean
+	--- With AutoWhiteBalance on: how much of the light's warmth or blue it takes out indoors, 0 (none) to 1 (all, up to 1.5 stops either way). Low values keep the blue of shade and the gold of sunset, gentler; 0.5 is the default.
+	WhiteBalanceStrength: number
 	--- The curve that turns bright light into colors a screen can show. Classic (worlds made before it existed) keeps colors under 0.6 as they are and flattens brighter ones; Neutral (new worlds) keeps colors close to how they were picked and rolls highlights off without changing their hue; Filmic adds contrast for a cinematic look; AgX (as in Blender) is gentler over a wider range of light and takes very bright colors toward white instead of neon or clipped.
 	ToneMapping: EnumToneMapping | "Classic" | "Neutral" | "Filmic" | "AgX"
 	--- If false, bright parts don't glow.
@@ -2874,6 +2891,8 @@ declare extern type Lighting extends Instance with
 	GeographicLatitude: number
 	--- How the sun is placed. Simple (the default): an equinox day, rising due east at 6 and setting due west at 18, from ClockTime and GeographicLatitude only. Geographic: the real sun for Date, ClockTime on the TimeZone's clock, GeographicLatitude and GeographicLongitude (NOAA's solar calculator), with north NorthOffset degrees from -Z.
 	SunMode: EnumSunMode | "Simple" | "Geographic"
+	--- How bright the night is. Bright (the default, as worlds made before it had): a strong full moon, a twentieth of the sun, so automatic exposure makes a moonlit night look like a dim day. Natural (new projects): a full moon about nine stops under the sun, so night reads as night, dusk falls over about 45 minutes after sunset, and lamps and lit windows win. Moonless: no moon, only a faint starlit sky, so it's near black outdoors and a player needs lamps or a flashlight to move about. The moon is always full and opposite the sun.
+	Moonlight: EnumMoonlight | "Bright" | "Natural" | "Moonless"
 	--- How far east of Greenwich the world is, in degrees (negative is west). Used when SunMode is Geographic.
 	GeographicLongitude: number
 	--- The day the sun is worked out for, as "YYYY-MM-DD" (such as "2026-06-21"). Used when SunMode is Geographic; a date that doesn't read counts as 2026-03-20.
@@ -3079,6 +3098,8 @@ declare extern type MeshPart extends Instance with
 	Transparency: number
 	--- How much farther it keeps its model's finer levels of detail: 1 as measured, 2 keeps each level twice as far (a held weapon at full detail in third person), 0.5 drops to simpler ones at half the distance. Levels are picked by how big the part is on screen; this counts it that many times bigger. Only drawing changes.
 	DetailScale: number
+	--- How far from the camera, in units, it's still drawn, fading out over the last tenth; 0 (the default) draws it at any distance. For small things there are many of, such as grass tufts, so far ones cost nothing. Only drawing changes: past it the part still collides.
+	DrawDistance: number
 	--- If false, other parts pass through it. It still fires Touched.
 	CanCollide: boolean
 	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
@@ -6679,6 +6700,27 @@ declare extern type SplineScatter extends Instance with
 	[string]: any
 end
 
+--- Inside a Spline: a clipped hedge grown along the curve, Height tall and Width wide, its foot on the ground under it so it climbs a slope, full and closed at the spline's sharp corners and capped at its ends. Its pieces are anchored MeshParts about 10 units long with simpler copies for distance, made again whenever the spline, its settings or the ground change and when the game starts; they're its children, but never saved.
+declare extern type Hedge extends Instance with
+	--- Which clipped hedge it grows: Privet (the default: small glossy oval leaves), Boxwood (tiny round leaves, for low bed edges) or Yew (flat dark needles, for tall formal hedges).
+	Look: any
+	--- How tall it's clipped, in units, up from the ground under its spline. 5 (about 1.75 m) by default.
+	Height: number
+	--- How wide it's clipped, in units, across its spline. 2.5 (about 0.9 m) by default.
+	Width: number
+	--- The same seed grows the same leaves; another seed, other leaves on the same shape.
+	Seed: number
+	--- How long since it was clipped, from 0 (just now: flat and tight) to 1 (a season's growth: lumpy, with shoots standing out). 0.3 by default.
+	Growth: number
+	--- How round the top's long edges are, from 0 (sharp) to 1 (a half-round top). 0.12 by default: a few centimetres.
+	Round: number
+	--- If true (the default), its pieces block characters and loose parts.
+	CanCollide: boolean
+	--- If true (the default), its pieces cast shadows.
+	CastShadow: boolean
+	[string]: any
+end
+
 --- Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color and faded by Transparency. It's stretched across the face, or repeated every UnitsPerTileU by UnitsPerTileV units. It shows at every graphics quality.
 declare extern type Decal extends Instance with
 	--- The picture, a project path such as "assets/textures/logo.png". Its alpha is its shape. Empty shows a plain square.
@@ -7496,7 +7538,7 @@ declare extern type FaceControls extends Instance with
 	GazeWeight: number
 	--- Small movements a living face makes by itself (the eyes darting, the brows drifting), from 0 (none) to 1.
 	IdleMotion: number
-	--- How alive the character looks by itself, from 0 (only what's played on it, the default) to 1: blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.
+	--- How alive the character looks by itself, from 0 (only what's played on it) to 1 (0.5 by default): blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.
 	Liveliness: number
 	--- The share of Liveliness, 0 to 1, that goes to the eyes glancing away for a moment from what they look at (GazeMode Camera, Target or Position) and coming back, as people do in conversation. A big glance often comes with a blink.
 	GlanceAway: number
@@ -7674,6 +7716,8 @@ declare extern type FaceControls extends Instance with
 	Smile_Corner_Left: number
 	--- Brings the upper lip's edge down to meet the lower lip at the right corner of an open smile, 0 to 1, so the opening ends in a point; Laughing drives it fully.
 	Smile_Corner_Right: number
+	--- Raises both lips together over the teeth, 2.5 mm at 1, so a talking mouth shows its upper teeth and hides its lower ones; speech drives it fully while a line plays.
+	Lips_Up: number
 	[string]: any
 	--- Shows the expression `name` (a built-in one such as `"Happy"`, `"Sad"` or `"Sleepy"`, or a `*.expression.json` file's name or path) at `intensity` (0 to 1, 1 if left out), blending in over `duration` seconds (the expression's own time if left out). `options` may set `Weight` (0 to 1, how much it counts over the expressions under it), `Priority` (higher goes over lower; equal ones go in the order they were set) and `Asymmetry` (-1 shows only the left side, 1 only the right). Setting a shown expression again changes it.
 	function SetExpression(self, name: string, intensity: number?, duration: number?, options: { Weight: number?, Priority: number?, Asymmetry: number? }?): ()
@@ -10987,6 +11031,7 @@ declare extern type InstanceLibrary with
 		& ((className: "SplineFollower") -> SplineFollower)
 		& ((className: "SplineMesh") -> SplineMesh)
 		& ((className: "SplineScatter") -> SplineScatter)
+		& ((className: "Hedge") -> Hedge)
 		& ((className: "Decal") -> Decal)
 		& ((className: "ProjectedDecal") -> ProjectedDecal)
 		& ((className: "Terrain") -> Terrain)

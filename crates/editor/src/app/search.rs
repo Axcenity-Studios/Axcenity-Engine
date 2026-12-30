@@ -804,9 +804,28 @@ fn command_description(command: &Command) -> String {
         Command::ModelStudio => {
             tr_key("Make and edit models: meshes, UVs, painting, sculpting and rigs.")
         }
+        // (a species with a street size says what its full size costs, as
+        // Insert ▸ Nature does)
+        Command::InsertTree(species)
+            if axcenity_procedural::tree::TreeRecipe::street_size(*species).is_some() =>
+        {
+            return format!(
+                "{} {}",
+                species.description(),
+                tr(
+                    "A grown tree is costly to draw: a street lined with them can take 7 to 9 ms more of each frame than the same street of smaller trees. For streets, use the street size."
+                )
+            );
+        }
         Command::InsertTree(species) => return species.description().to_owned(),
+        Command::InsertStreetTree(_) => tr_key(
+            "A younger, smaller tree for a street: about half as tall, its crown lifted clear of the cars and people under it.",
+        ),
         Command::InsertDebris(kind) => return tr(kind.description()).to_owned(),
         Command::GrowIvy(style) => return tr(style.description()).to_owned(),
+        Command::MakeHedge(look) => {
+            return tr(super::hedge::look_description(*look)).to_owned();
+        }
         Command::GrowEdgeWeeds(amount) => {
             return tr(super::edge_weeds::description(*amount)).to_owned();
         }

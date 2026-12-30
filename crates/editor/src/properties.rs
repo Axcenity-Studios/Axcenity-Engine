@@ -415,28 +415,47 @@ pub fn show(
             {
                 edit = Some(Edit::FlattenTerrainAlong);
             }
-            // A railway (or its Spline, as a click on it selects) whose
-            // end lies close to another's: one track.
+            // A railway or road (or its Spline, as a click on it selects)
+            // whose end lies close to another's: one track, or one road.
             if !playing
                 && matches!(instance.class(), ClassName::TerrainPath | ClassName::Spline)
-                && let Some(join) = crate::app::railway_of(world, id)
+                && let Some(join) = crate::app::road_of(world, id)
                     .and_then(|path| crate::app::track_join_for(world, path))
             {
                 let (_, name) = join.names(world);
-                let words = if join.touching() {
-                    axcenity_locale::tr_args("This track touches {name}.", &[("name", &name)])
-                } else {
-                    axcenity_locale::tr_args(
+                let railway = join.railway(world);
+                let metres = join.metres().round();
+                let words = match (railway, join.touching()) {
+                    (true, true) => {
+                        axcenity_locale::tr_args("This track touches {name}.", &[("name", &name)])
+                    }
+                    (true, false) => axcenity_locale::tr_args(
                         "This track ends {metres} m from {name}.",
-                        &[("metres", &join.metres().round()), ("name", &name)],
-                    )
+                        &[("metres", &metres), ("name", &name)],
+                    ),
+                    (false, true) => {
+                        axcenity_locale::tr_args("This road touches {name}.", &[("name", &name)])
+                    }
+                    (false, false) => axcenity_locale::tr_args(
+                        "This road ends {metres} m from {name}.",
+                        &[("metres", &metres), ("name", &name)],
+                    ),
                 };
                 ui.label(egui::RichText::new(words).weak());
+                let (text, tip) = if railway {
+                    (
+                        tr("Join these two tracks"),
+                        tr("Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step."),
+                    )
+                } else {
+                    (
+                        tr("Join these two roads"),
+                        tr("Make the two roads one: the gap closes and one road runs through, with this road's settings. One undo step."),
+                    )
+                };
                 if ui
-                    .button(theme::with_icon(icons::ARROWS_MERGE, tr("Join these two tracks")))
-                    .tip(tr(
-                        "Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step.",
-                    ))
+                    .button(theme::with_icon(icons::ARROWS_MERGE, text))
+                    .tip(tip)
                     .clicked()
                 {
                     edit = Some(Edit::JoinTracks);
@@ -453,7 +472,11 @@ pub fn show(
                 let shown = ui.data(|data| {
                     data.get_temp::<u64>(egui::Id::new(crate::app::KIND_TILES_SHOWN))
                 });
-                if shown != Some(pass) {
+                // A railway's kinds are other tracks, after its own
+                // settings (the metro walk, 2026-12-30: a track's
+                // Properties led with Road, Street, Highway…).
+                let rail = is_track(instance);
+                if shown != Some(pass) && !rail {
                     crate::widgets::section_label(ui, tr("Kind"));
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
@@ -966,6 +989,9 @@ pub fn show(
                         }
                     });
                 }
+                if let Some(made) = track_kinds(ui, instance, playing) {
+                    edit = Some(made);
+                }
                 // A preset picked in a section's header.
                 if let Some(made) = ui
                     .ctx()
@@ -1014,6 +1040,45 @@ pub fn show(
                 more(ui);
             });
         });
+    edit
+}
+
+/// Whether the TerrainPath `instance` is a railway: track for its surface.
+fn is_track(instance: &Instance) -> bool {
+    axcenity_procedural::PathSettings::of(instance)
+        .is_some_and(|path| path.surface == axcenity_procedural::paths::Surface::Track)
+}
+
+/// A railway's Kind of track tiles (the rail kinds only), after its own
+/// settings: one click sets every track setting, in one undo step. Left
+/// out while the Roads options show them this frame.
+fn track_kinds(ui: &mut egui::Ui, instance: &Instance, playing: bool) -> Option<Edit> {
+    use axcenity_procedural::PathPreset;
+    if playing || instance.class() != ClassName::TerrainPath {
+        return None;
+    }
+    if !is_track(instance) {
+        return None;
+    }
+    // None for a track laid at a line's own speed: no tile is lit.
+    let current = PathPreset::of(instance);
+    let pass = ui.ctx().cumulative_pass_nr();
+    let shown = ui.data(|data| data.get_temp::<u64>(egui::Id::new(crate::app::KIND_TILES_SHOWN)));
+    if shown == Some(pass) {
+        return None;
+    }
+    let mut edit = None;
+    crate::widgets::section_label(ui, tr("Kind of track"));
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+        for (index, preset) in PathPreset::ALL.into_iter().enumerate() {
+            if preset.rail()
+                && crate::app::kind_tile(ui, preset, current == Some(preset), true).clicked()
+            {
+                edit = Some(Edit::TerrainPathPreset(index));
+            }
+        }
+    });
     edit
 }
 
@@ -2059,6 +2124,28 @@ fn value_control(
             ));
             None
         }
+        // A platform's length in units means nothing to a beginner (the
+        // metro walk, 2026-12-30: "400.0"): its metres beside it.
+        Value::Number(units) if name == "PlatformLength" && lengths::is_length(class, name) => ui
+            .horizontal(|ui| {
+                let edit = length_edit(ui, name, Value::Number(units));
+                if axcenity_editor_kit::lengths::shown() == axcenity_core::units::LengthUnit::Units
+                {
+                    let metres = axcenity_core::units::format_length(
+                        units,
+                        axcenity_core::units::LengthUnit::Metres,
+                    );
+                    ui.label(
+                        egui::RichText::new(format!("≈ {metres}"))
+                            .small()
+                            .color(theme::palette(ui.ctx()).text_weak),
+                    )
+                    .on_hover_text(tr("A unit is 0.35 m."));
+                }
+                edit
+            })
+            .inner
+            .map(|value| Edit::Property(name, value)),
         value if lengths::is_length(class, name) => {
             length_edit(ui, name, value).map(|value| Edit::Property(name, value))
         }

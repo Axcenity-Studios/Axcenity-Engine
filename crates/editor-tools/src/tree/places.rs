@@ -191,6 +191,7 @@ const MESH_PART: &[Insertable] = &[
 const SPLINE: &[Insertable] = &[
     Insertable::SplineMesh,
     Insertable::SplineScatter,
+    Insertable::Hedge,
     Insertable::TerrainPath,
     Insertable::BuildingGenerator,
 ];

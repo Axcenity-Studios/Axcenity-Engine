@@ -2192,6 +2192,12 @@ pub fn insert_hint(what: Insertable) -> String {
              along the curve, or inside a closed one, from a seed. Click models in the Assets \
              panel while it's selected to add them."
         }
+        Insertable::Hedge => {
+            "Insert a Hedge into the selected Spline (or a new one in front of the camera): a \
+             clipped hedge grown along the curve, full at its corners, its foot on the ground. \
+             Drag the spline's points to move it; Look, Height and Width are in Properties. \
+             To draw one, use Insert ▸ Nature ▸ Hedge."
+        }
         Insertable::BuildingGenerator => {
             "Insert a Building: a building made from a footprint, from a seed, floors of walls, \
              windows and a door under a flat or gable roof. In front of the camera, its box is \
