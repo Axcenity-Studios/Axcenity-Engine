@@ -62,7 +62,7 @@ pub const VEHICLE: &str = "vehicle:";
 /// The path the Place panel's piece `piece` is shown by: a vehicle's id
 /// is its path ([`VEHICLE`]), a street piece's is [`street_piece_path`].
 pub fn piece_path(piece: &str) -> String {
-    if piece.starts_with(VEHICLE) || piece.starts_with(DEBRIS) {
+    if piece.starts_with(VEHICLE) || piece.starts_with(DEBRIS) || piece.starts_with(GARDEN) {
         piece.to_owned()
     } else {
         street_piece_path(piece)
@@ -144,6 +144,27 @@ fn debris_piece(name: &str, assets: &Assets) -> Found {
 /// Where a Rocks and wood picture's model is kept in memory.
 const DEBRIS_PICTURE: &str = ":runtime/place-debris-picture/";
 
+/// The path a built-in garden plant is shown by, after this:
+/// `garden:Lavender`, also its id in the Place panel.
+pub const GARDEN: &str = "garden:";
+
+/// The built-in garden plant `path` names (`garden:Lavender`), its model
+/// read from the editor's copy and kept only in memory.
+fn garden_plant(path: &str, assets: &Assets) -> Found {
+    match crate::app::garden_plant_model(path) {
+        Ok(model) => {
+            let name = &path[GARDEN.len()..];
+            let shown = format!("{GARDEN_PICTURE}{name}.glb");
+            let model = assets.insert(&shown, model);
+            Found::Ready(Subject::Model(shown, model))
+        }
+        Err(err) => Found::Failed(err),
+    }
+}
+
+/// Where a garden plant picture's model is kept in memory.
+const GARDEN_PICTURE: &str = ":runtime/place-garden-picture/";
+
 /// An asset alone in a world of its own.
 pub enum Subject {
     /// Instances: the world, and the one holding them (in its Workspace).
@@ -175,7 +196,8 @@ impl Subject {
         viewer.set_start_turn(Some((yaw + 180.0 - self.front_turn(), pitch)));
         // A rock or log under brighter light too, so its shaded sides
         // don't go black at tile size.
-        let debris = matches!(self, Subject::Model(path, _) if path.starts_with(DEBRIS_PICTURE));
+        let debris = matches!(self, Subject::Model(path, _)
+            if path.starts_with(DEBRIS_PICTURE) || path.starts_with(GARDEN_PICTURE));
         viewer.set_bright(street || debris);
         match self {
             Subject::Instances(world, id) | Subject::Made(world, id, _) => {
@@ -284,6 +306,7 @@ pub fn subject(kind: AssetKind, path: &str, assets: &Assets, wait: bool) -> Foun
         }
         AssetKind::Prop if path.starts_with(VEHICLE) => vehicle(&path[VEHICLE.len()..], assets),
         AssetKind::Prop if path.starts_with(DEBRIS) => debris_piece(&path[DEBRIS.len()..], assets),
+        AssetKind::Prop if path.starts_with(GARDEN) => garden_plant(path, assets),
         AssetKind::Prop => match PROPS.iter().find(|prop| prop.name == path) {
             Some(prop) => prefab(prop.prefab, prop.name),
             None => Found::Failed(tr_args(

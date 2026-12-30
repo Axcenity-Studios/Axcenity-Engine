@@ -3269,6 +3269,453 @@ def sow_thistle(name, maps, seed, branches):
     return objects
 
 
+GARDEN_CELLS = {
+    # Tall cells, 1000 px high. Hosta leaves: the petiole the lower 42%,
+    # the blade above it; two plain greens, two edged in cream.
+    "hosta0": (0, 0, 384, 1000),
+    "hosta1": (384, 0, 768, 1000),
+    "hosta2": (768, 0, 1152, 1000),
+    "hosta3": (1152, 0, 1536, 1000),
+    # A hosta's flower stalk, its lilac bells along the top 40%.
+    "scape": (1536, 0, 1664, 1000),
+    # Lavender flower stalks, the spike the top quarter.
+    "spike0": (1664, 0, 1760, 1000),
+    "spike1": (1760, 0, 1856, 1000),
+    # Fountain grass plumes, the bottlebrush the top 17%.
+    "plume0": (1856, 0, 1952, 1000),
+    "plume1": (1952, 0, 2048, 1000),
+    # Fountain grass blades, three or four fine blades to a card.
+    "blades0": (0, 1000, 128, 2000),
+    "blades1": (128, 1000, 256, 2000),
+    "blades2": (256, 1000, 384, 2000),
+    "blades3": (384, 1000, 512, 2000),
+    # Lavender shoots: a stem in narrow grey-green leaves, 500 px high.
+    "shoot0": (512, 1000, 672, 1500),
+    "shoot1": (672, 1000, 832, 1500),
+    "shoot2": (832, 1000, 992, 1500),
+    "shoot3": (512, 1500, 672, 2000),
+}
+GARDEN_SIZE = 2048
+# Where a hosta leaf's blade starts along its cell.
+HOSTA_BLADE = 0.42
+
+
+def garden_rect(key):
+    """A cell of [`GARDEN_CELLS`] as UVs (u0, u1, v0, v1), v0 its foot."""
+    x0, y0, x1, y1 = GARDEN_CELLS[key]
+    return (x0 / GARDEN_SIZE, x1 / GARDEN_SIZE, 1 - y1 / GARDEN_SIZE, 1 - y0 / GARDEN_SIZE)
+
+
+def garden_maps(out: Path):
+    """The bed perennials' pictures, drawn (no scans), with a drawn relief
+    for their normal map: hosta leaves, broad and heart-based with a
+    pointed tip, eight to ten pairs of deep veins running from the foot
+    to the tip parallel to the edge, the blade puckered between them, on
+    a channelled stalk (two greens, two edged in cream); a hosta's stalk
+    of drooping lilac bells; lavender's stalks with a spike of violet
+    whorls, the lower whorls apart; lavender's shoots, a stem crowded with
+    narrow grey-green leaves pointing up; fountain grass's fine blades
+    and its buff-pink bottlebrush plumes."""
+    over = 2
+    big = GARDEN_SIZE * over
+    colour = np.zeros((big, big, 3), np.float32)
+    colour[:] = np.array([84, 110, 56], np.float32) / 255.0
+    alpha = np.zeros((big, big), np.float32)
+    relief = np.zeros((big, big), np.float32)
+    rng = random.Random(131)
+
+    def box(key):
+        x0, y0, x1, y1 = GARDEN_CELLS[key]
+        return x0 * over, y0 * over, x1 * over, y1 * over
+
+    # Hosta leaves, worked out per pixel in the leaf's own coordinates:
+    # t along it from its foot, x across its half width.
+    looks = [
+        ((52, 92, 40), None),
+        ((60, 100, 44), None),
+        ((50, 88, 40), (214, 208, 150)),
+        ((58, 96, 44), (200, 200, 128)),
+    ]
+    for k, (green, edge_colour) in enumerate(looks):
+        x0, y0, x1, y1 = box(f"hosta{k}")
+        w, h = x1 - x0, y1 - y0
+        ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+        t = 1.0 - (ys + 0.5) / h
+        x = ((xs + 0.5) / w - 0.5) * 2.0
+        s = np.clip((t - HOSTA_BLADE) / (1.0 - HOSTA_BLADE), 0.0, 1.0)
+        # A rounded heart at its foot (its two lobes coming down past the
+        # stalk's top, a notch between them), widest a third of the way
+        # up, then drawn out to a pointed tip; each leaf a little lopsided.
+        s = (t - HOSTA_BLADE) / (1.0 - HOSTA_BLADE)
+        lop = rng.uniform(-0.05, 0.05)
+        high = np.clip((s - 0.3) / 0.7, 0.0, 1.0)
+        half = np.where(s < 0.3, np.sqrt(np.clip(1.0 - ((0.3 - s) / 0.38) ** 2, 0.0, 1.0)), np.cos(np.pi / 2 * high) ** 1.25 * (1.0 - 0.12 * high))
+        half = 0.96 * half * (1.0 + lop * np.sign(x))
+        notch = (s < 0.03) & (np.abs(x) < 0.6 * (0.03 - s))
+        blade = (s > -0.08) & (np.abs(x) <= half) & ~notch
+        lobe = np.zeros_like(blade)
+        s = np.clip(s, 0.0, 1.0)
+        stalk_half = 0.05 + 0.02 * (1 - t / HOSTA_BLADE)
+        stalk = (t < HOSTA_BLADE + 0.03) & (np.abs(x) < stalk_half) & (t > 0.004)
+        a = (blade | lobe | stalk).astype(np.float32)
+        v = np.clip(np.abs(x) / np.maximum(half, 1e-3), 0.0, 1.0)
+        pairs = rng.randint(8, 10)
+        # The veins run from the foot to the tip, as far from the midrib
+        # as the edge is: lines of even v, sunken; the blade between them
+        # quilted up, more toward the edge.
+        phase = v * pairs
+        groove = np.exp(-(((phase - np.round(phase)) / 0.09) ** 2)) * (v > 0.04)
+        between = np.sin(np.pi * (phase % 1.0)) ** 2
+        quilt = np.sin(s * np.pi * rng.uniform(9, 13) + v * 7.0) * 0.5 + 0.5
+        height = np.where(blade | lobe, -0.32 * groove + 0.16 * between * (0.5 + 0.5 * quilt) * (0.4 + 0.6 * v), 0.0)
+        mid = np.exp(-((x / 0.035) ** 2))
+        height = height - 0.4 * mid * (blade | stalk)
+        # Colour: the green, darker along the veins' grooves, lighter on
+        # the midrib and stalk, a sheen across the quilting.
+        c = np.empty((h, w, 3), np.float32)
+        g = np.array(green, np.float32) / 255.0
+        c[:] = g
+        c *= (1.0 - 0.18 * groove[..., None]) * (0.94 + 0.12 * between[..., None])
+        pale = np.array([150, 170, 112], np.float32) / 255.0
+        c = c + (pale - c) * (0.55 * mid * (blade | stalk))[..., None]
+        c = np.where(stalk[..., None] & ~blade[..., None], g * 0.6 + pale * 0.4, c)
+        if edge_colour is not None:
+            # A cream edge, uneven in width, feathering into the green in
+            # streaks along the veins.
+            ragged = 0.78 + 0.04 * np.sin(s * 19.0 + rng.uniform(0, 6)) + 0.02 * np.sin(s * 47.0)
+            streak = 0.025 * np.sin(phase * np.pi * 2.0)
+            cream = np.clip((v - ragged - streak) / 0.035, 0.0, 1.0) * blade
+            e = np.array(edge_colour, np.float32) / 255.0
+            c = c + (e - c) * cream[..., None]
+        colour[y0:y1, x0:x1] = np.where(a[..., None] > 0, c, colour[y0:y1, x0:x1])
+        alpha[y0:y1, x0:x1] = np.maximum(alpha[y0:y1, x0:x1], a)
+        relief[y0:y1, x0:x1] += height
+
+    # The rest are drawn with Pillow on their own layers, then laid in.
+    pc = Image.new("RGB", (big, big), (0, 0, 0))
+    pa = Image.new("L", (big, big), 0)
+    pr = Image.new("L", (big, big), 128)
+    paint, cut, lift = ImageDraw.Draw(pc), ImageDraw.Draw(pa), ImageDraw.Draw(pr)
+
+    def shape(points, fill, height=None):
+        paint.polygon(points, fill=fill)
+        cut.polygon(points, fill=255)
+        if height is not None:
+            lift.polygon(points, fill=height)
+
+    def blob(cx, cy, rx, ry, fill, height=150):
+        paint.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=fill)
+        cut.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=255)
+        lift.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=height)
+
+    def line(points, fill, width, height=None):
+        paint.line(points, fill=fill, width=width)
+        cut.line(points, fill=255, width=width)
+        if height is not None:
+            lift.line(points, fill=height, width=width)
+
+    def vary(c, by):
+        return tuple(int(max(0, min(255, v + rng.uniform(-by, by)))) for v in c)
+
+    # A hosta's flower stalk: a bare green stem, then drooping funnel
+    # bells, lilac, on short stalks, opening upward from the bottom; buds
+    # at the top.
+    x0, y0, x1, y1 = box("scape")
+    mid = (x0 + x1) / 2
+    line([(mid, y1), (mid, y0 + 8 * over)], (96, 124, 66), 4 * over, 140)
+    start = y0 + (y1 - y0) * 0.55
+    for i in range(24):
+        f = i / 23
+        y = start - (start - y0 - 14 * over) * f
+        side = -1 if i % 2 else 1
+        size = (1.0 - 0.5 * f) * 26 * over
+        bx = mid + side * size * rng.uniform(0.5, 1.0)
+        line([(mid, y), (bx, y + size * 0.3)], (110, 130, 80), 2 * over)
+        if f < 0.75:
+            # A bell hanging out and down, its mouth flared.
+            col = vary((168, 140, 196), 12)
+            shape([(bx - size * 0.25, y), (bx + size * 0.25, y), (bx + side * size * 0.15 + size * 0.55, y + size * 1.4), (bx + side * size * 0.15 - size * 0.55, y + size * 1.4)], col, 150)
+            paint.line([(bx, y + size * 0.2), (bx + side * size * 0.1, y + size * 1.3)], fill=(190, 170, 214), width=over)
+        else:
+            blob(bx, y + size * 0.4, size * 0.3, size * 0.55, vary((150, 132, 170), 10))
+
+    # Lavender stalks: a thin square stem, grey-green, and the spike: a
+    # dozen whorls of violet calyces and flowers, close at the top, the
+    # lowest two or three apart down the stem.
+    for key, base_violet in (("spike0", (74, 52, 124)), ("spike1", (84, 60, 136))):
+        x0, y0, x1, y1 = box(key)
+        mid = (x0 + x1) / 2 + rng.uniform(-3, 3) * over
+        line([(mid, y1), (mid, y0 + 6 * over)], (118, 140, 88), 18 * over, 140)
+        top = y0 + 8 * over
+        spike = (y1 - y0) * 0.2
+        whorls = 13
+        for i in range(whorls):
+            f = i / (whorls - 1)
+            y = top + spike * f ** 1.4
+            if i >= whorls - 3:
+                y = top + spike + (i - whorls + 3) * 34 * over
+            r = (x1 - x0) * (0.17 + 0.17 * math.sin(math.pi * min(1.0, f * 1.3)))
+            for j in range(9):
+                fx = mid + rng.uniform(-r, r)
+                fy = y + rng.uniform(-6, 6) * over
+                col = vary(base_violet, 16)
+                blob(fx, fy, rng.uniform(4, 6.5) * over, rng.uniform(6, 9) * over, col, rng.randint(140, 175))
+                if rng.random() < 0.3:
+                    blob(fx + rng.uniform(-3, 3) * over, fy - 4 * over, 3.5 * over, 3.5 * over, vary((112, 86, 168), 12), 175)
+            # The grey calyx tube under each whorl.
+            blob(mid, y + 6 * over, r * 0.45, 4 * over, (104, 96, 120), 140)
+
+    # Fountain grass plumes: a fine stem, then a bottlebrush of bristles
+    # standing out every way, buff with a pink-purple cast, fuller in the
+    # middle, nodding toward its tip.
+    for key, tint in (("plume0", (164, 152, 130)), ("plume1", (158, 140, 128))):
+        x0, y0, x1, y1 = box(key)
+        mid = (x0 + x1) / 2
+        line([(mid, y1), (mid, y0 + 6 * over)], (132, 140, 92), 7 * over, 140)
+        top, length = y0 + 6 * over, (y1 - y0) * 0.17
+        for i in range(1100):
+            f = rng.random()
+            y = top + length * f
+            reach = (x1 - x0) * 0.48 * (0.35 + 0.65 * math.sin(math.pi * (0.15 + 0.85 * f)) ** 0.6) * rng.uniform(0.5, 1.0)
+            a = rng.uniform(-1.0, 1.0)
+            ex, ey = mid + a * reach, y - abs(a) * reach * 0.35
+            col = vary(tint, 18)
+            line([(mid + a * 2 * over, y), (ex, ey)], col, 2 * over, 150)
+            if rng.random() < 0.5:
+                blob(mid + a * reach * 0.3, y, 2.2 * over, 3 * over, vary((170, 140, 130), 14), 150)
+
+    # Fountain grass blades: three or four fine blades from the card's
+    # foot, nearly parallel, tapering to fine tips, a paler midrib; a few
+    # tipped buff where they've begun to dry.
+    for k in range(4):
+        x0, y0, x1, y1 = box(f"blades{k}")
+        n = 3 if k % 2 else 4
+        for b in range(n):
+            foot_x = (x0 + x1) / 2 + (b - (n - 1) / 2) * 7 * over
+            top_x = x0 + (x1 - x0) * (0.12 + 0.76 * (b + rng.uniform(0.1, 0.9)) / n)
+            top_y = y0 + rng.uniform(0.0, 0.18) * (y1 - y0)
+            width = rng.uniform(7, 10) * over
+            green = vary((70, 104, 44), 10)
+            pts_l, pts_r = [], []
+            for i in range(25):
+                f = i / 24
+                px = foot_x + (top_x - foot_x) * f
+                py = y1 - (y1 - top_y) * f
+                half = width / 2 * (1 - f ** 2.2) + over * 0.5
+                pts_l.append((px - half, py))
+                pts_r.append((px + half, py))
+            shape(pts_l + pts_r[::-1], green, 150)
+            line([(foot_x, y1), (top_x, top_y + 20 * over)], (110, 138, 78), over, 120)
+            if rng.random() < 0.4:
+                cut_at = rng.uniform(0.7, 0.85)
+                py = y1 - (y1 - top_y) * cut_at
+                px = foot_x + (top_x - foot_x) * cut_at
+                tip_l = [p for p in pts_l if p[1] <= py]
+                tip_r = [p for p in pts_r if p[1] <= py]
+                if len(tip_l) > 1:
+                    shape(tip_l + tip_r[::-1], vary((150, 140, 90), 10), 150)
+
+    # Lavender shoots: a thin stem with narrow, grey-green leaves crowded
+    # along it, pointing up at 20 to 45 degrees, in tufts at the joints,
+    # longest low down; greyer and felted toward the top.
+    for k in range(4):
+        x0, y0, x1, y1 = box(f"shoot{k}")
+        mid = (x0 + x1) / 2
+        line([(mid, y1), (mid + rng.uniform(-6, 6) * over, y0 + 10 * over)], (96, 104, 80), 3 * over, 140)
+        for i in range(340):
+            f = rng.random() ** 0.8
+            y = y1 - (y1 - y0 - 12 * over) * f
+            side = rng.choice((-1, 1))
+            angle = math.radians(rng.uniform(8, 32)) * (1 - 0.3 * f)
+            length = (x1 - x0) * rng.uniform(0.2, 0.4) * (1.0 - 0.35 * f)
+            ex = mid + side * math.sin(angle) * length
+            ey = y - math.cos(angle) * length
+            # Fine and grey (wide and green, the mound read as a yucca).
+            w = rng.uniform(2.6, 4.0) * over
+            ox, oy = math.cos(angle) * w * side, math.sin(angle) * w
+            col = vary((128 + 16 * f, 144 + 12 * f, 118 + 12 * f), 7)
+            shape([(mid - ox * 0.5, y + oy * 0.5), (mid + ox * 0.5, y - oy * 0.5), (ex, ey)], col, 150)
+
+    # Lay the drawn layer over the hosta leaves.
+    drawn_a = np.asarray(pa, np.float32) / 255.0
+    drawn_c = np.asarray(pc, np.float32) / 255.0
+    drawn_r = np.asarray(pr, np.float32) / 255.0 - 0.5
+    colour = np.where(drawn_a[..., None] > 0.5, drawn_c, colour)
+    relief = np.where(drawn_a > 0.5, drawn_r, relief)
+    alpha = np.maximum(alpha, drawn_a)
+
+    def down(img):
+        return np.asarray(Image.fromarray(np.clip(img * 255.0, 0, 255).astype(np.uint8)).resize((GARDEN_SIZE, GARDEN_SIZE), Image.LANCZOS), np.float32) / 255.0
+
+    c = down(colour)
+    a = down(alpha)
+    height = down(np.clip(relief + 0.5, 0.0, 1.0)) - 0.5
+    # A little darker toward each shape's rim and a low dome across it,
+    # as the weeds have.
+    a8 = Image.fromarray((a * 255).astype(np.uint8))
+    rim = np.asarray(a8.filter(ImageFilter.GaussianBlur(5)), np.float32) / 255.0
+    c = c * (0.86 + 0.14 * rim[..., None])
+    dome = np.asarray(a8.filter(ImageFilter.GaussianBlur(6)), np.float32) / 255.0
+    soft = np.asarray(Image.fromarray(np.clip((height + 0.5) * 255, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(4)), np.float32) / 255.0 - 0.5
+    c = np.clip(c * (1.0 + 0.6 * soft[..., None]), 0.0, 1.0)
+    height = np.asarray(Image.fromarray(np.clip((height + 0.5) * 255, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.5)), np.float32) / 255.0 - 0.5
+    height = height * 0.8 + dome * 0.2
+    dy, dx = np.gradient(height)
+    strength = 8.0
+    n = np.stack([-dx * strength, dy * strength, np.ones_like(dx)], axis=-1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    a = np.where(a > 0.5, 1.0, 0.0)
+    save_png(out / "garden_color.png", bleed(c, a, 8), a)
+    save_jpg(out / "garden_normal.jpg", n * 0.5 + 0.5)
+    # Matte; a hosta's blade a little waxier.
+    rough = np.full((GARDEN_SIZE, GARDEN_SIZE), 0.76, np.float32)
+    for k in range(4):
+        x0, y0, x1, y1 = GARDEN_CELLS[f"hosta{k}"]
+        rough[y0:y1, x0:x1] = 0.6
+    save_jpg(out / "garden_orm.jpg", orm(np.clip(0.85 + height * 0.6, 0.5, 1.0), rough))
+
+
+GARDEN_KEYS = {"axcenity_sway": 0.45, "axcenity_flutter": 0.06, "axcenity_translucency": 0.35}
+
+
+def hosta(name, maps, seed, leaves, looks, scapes):
+    """A hosta clump: `leaves` broad, heart-based, deeply veined leaves on
+    long channelled stalks, rising from one crown and arching out so the
+    blades overlap into a low mound (60 cm across, 35 cm high), the inner
+    ones smaller and more upright, the outer ones lower and longer, each
+    cupped and its edge waving; `scapes` flower stalks of lilac bells
+    standing above it. `looks` are the leaf cells it draws from."""
+    mat = material(f"{name}Leaves", maps, "garden", {**GARDEN_KEYS, "axcenity_sway": 0.35, "axcenity_flutter": 0.04})
+    metre = UNITS_PER_METRE
+    objects = []
+    for level, (keep, segments, columns) in enumerate([(1.0, 8, 7), (0.6, 4, 5), (0.35, 2, 3)]):
+        rng = random.Random(seed)
+        builder = Builder()
+        for i in range(leaves):
+            inner = 1.0 - i / leaves
+            yaw = i * 2.39996 + rng.uniform(-0.2, 0.2)
+            # Stalks stand steep and the blades arch out and over, so the
+            # leaves stack into a deep mound (at a low rise they lay out
+            # flat, a star).
+            length = rng.uniform(0.36, 0.5) * metre * (1.0 - 0.4 * inner)
+            rise = math.radians(rng.uniform(42, 54) + 36 * inner)
+            droop = rise + math.radians(rng.uniform(58, 78) - 38 * inner)
+            look = looks[rng.randrange(len(looks))]
+            roll = rng.uniform(-0.35, 0.35)
+            foot = (math.cos(yaw) * 0.04 * metre * (1.0 - inner), math.sin(yaw) * 0.04 * metre * (1.0 - inner), -0.005 * metre)
+            if rng.random() <= keep:
+                leaf(builder, garden_rect(look), length, yaw, rise, droop, roll, segments, rng, base=foot, widen=1.4 / max(keep, 0.5) ** 0.35, curve=2.6, wave=0.08, waves=rng.uniform(3, 5), cup=0.14, columns=columns)
+        for k in range(scapes):
+            yaw = rng.uniform(0, math.tau)
+            tall = rng.uniform(0.5, 0.62) * metre
+            lean = math.radians(rng.uniform(4, 16))
+            up = (math.sin(lean) * math.cos(yaw), math.sin(lean) * math.sin(yaw), math.cos(lean))
+            foot = (rng.uniform(-0.03, 0.03) * metre, rng.uniform(-0.03, 0.03) * metre, 0.0)
+            crossed(builder, foot, up, tall, tall * 128 / 1000 * 1.2, garden_rect("scape"), rng.uniform(0, math.pi), 2 if level < 2 else 1)
+        suffix = "" if level == 0 else f"_LOD{level}"
+        objects.append(builder.add_object(f"{name}{suffix}", mat))
+    return objects
+
+
+def lavender(name, maps, seed, shoots, spikes, width):
+    """English lavender as a bed edging plant: a rounded mound `width`
+    across of upright, grey-green shoots crowded with narrow leaves
+    (about 35 cm high), and above it `spikes` slender stalks with violet
+    flower spikes, leaning out a little more toward the mound's edge, to
+    about 60 cm. Evergreen: grey-green all winter."""
+    mat = material(f"{name}Leaves", maps, "garden", {**GARDEN_KEYS, "axcenity_sway": 0.5, "axcenity_flutter": 0.08, "axcenity_translucency": 0.3, "axcenity_evergreen": 1.0})
+    metre = UNITS_PER_METRE
+    radius = width / 2
+    objects = []
+    for level, (keep, segments, wider, cards) in enumerate([(1.0, 2, 1.0, 2), (0.4, 2, 1.6, 2), (0.15, 1, 2.6, 1)]):
+        rng = random.Random(seed)
+        builder = Builder()
+        every = max(1, round(1 / keep))
+        # The woody frame inside is a low dome; shoots stand out of it
+        # every way along its surface, so the leaves make a round mound
+        # (from one point they made a spiky fan, an agave).
+        inner_r, inner_h = radius * 0.5, 0.1 * metre
+        for i in range(shoots):
+            yaw = rng.uniform(0, math.tau)
+            # Up the dome: more round its sides than on its top, so the
+            # mound reaches out low (it pinched in at its foot).
+            up_angle = math.asin(rng.random() ** 0.7)
+            foot = (
+                math.cos(yaw) * math.cos(up_angle) * inner_r,
+                math.sin(yaw) * math.cos(up_angle) * inner_r,
+                math.sin(up_angle) * inner_h - 0.01 * metre,
+            )
+            # Out along the dome, leaning up toward the light.
+            rise = min(math.radians(88), up_angle * 0.8 + math.radians(rng.uniform(16, 36)))
+            # Short: the long leaves dominated the flowers.
+            length = rng.uniform(0.09, 0.14) * metre
+            droop = math.radians(rng.uniform(4, 18))
+            if i % every == 0:
+                frond(builder, garden_rect(f"shoot{rng.randrange(4)}"), length, yaw, rise, droop, rng.uniform(-0.6, 0.6), segments, rng, base=foot, widen=0.85 * wider)
+        for k in range(spikes):
+            # Thin bare stems from the middle of the mound, fanning out a
+            # little and carrying the spikes well above the leaves, as a
+            # flowering lavender does (spikes in the leaves read as purple
+            # tips on a yucca).
+            yaw = rng.uniform(0, math.tau)
+            out = math.sqrt(rng.random())
+            foot = (
+                math.cos(yaw) * out * radius * 0.35,
+                math.sin(yaw) * out * radius * 0.35,
+                rng.uniform(0.04, 0.1) * metre,
+            )
+            lean = math.radians(3 + 30 * out + rng.uniform(-4, 4))
+            up = (math.sin(lean) * math.cos(yaw), math.sin(lean) * math.sin(yaw), math.cos(lean))
+            tall = rng.uniform(0.34, 0.48) * metre
+            if k % every == 0:
+                crossed(builder, foot, up, tall, tall * 96 / 1000 * 0.8 * wider, garden_rect(f"spike{rng.randrange(2)}"), rng.uniform(0, math.pi), cards)
+        suffix = "" if level == 0 else f"_LOD{level}"
+        objects.append(builder.add_object(f"{name}{suffix}", mat))
+    return objects
+
+
+def fountain_grass(name, maps, seed, blades, plumes):
+    """Fountain grass (Pennisetum 'Hameln' size): a dense clump of fine
+    blades, up to 70 cm long, standing up from a narrow crown and arching
+    over every way into a fountain about a metre across, a few tipped
+    buff; and `plumes` buff-pink bottlebrush plumes on fine stems arching
+    out above the blades to about 80 cm. Turns straw in autumn, as it
+    does."""
+    mat = material(f"{name}Blades", maps, "garden", {**GARDEN_KEYS, "axcenity_sway": 0.65, "axcenity_flutter": 0.12, "axcenity_translucency": 0.4})
+    metre = UNITS_PER_METRE
+    objects = []
+    for level, (keep, segments, wider, crossed_plumes) in enumerate([(1.0, 6, 1.0, True), (0.45, 3, 1.5, True), (0.22, 2, 2.4, False)]):
+        rng = random.Random(seed)
+        builder = Builder()
+        every = max(1, round(1 / keep))
+        for i in range(blades):
+            yaw = rng.uniform(0, math.tau)
+            d = 0.14 * metre * math.sqrt(rng.random()) / 2
+            base = (d * math.cos(yaw), d * math.sin(yaw), -0.005 * metre)
+            length = rng.uniform(0.5, 0.8) * metre
+            rise = math.radians(rng.uniform(42, 84))
+            droop = math.radians(rng.uniform(80, 150))
+            if i % every == 0:
+                frond(builder, garden_rect(f"blades{rng.randrange(4)}"), length, yaw, rise, droop, rng.uniform(-0.5, 0.5), segments, rng, base=base, widen=wider, curve=1.25)
+        for k in range(plumes):
+            yaw = rng.uniform(0, math.tau)
+            d = 0.06 * metre * math.sqrt(rng.random())
+            base = (d * math.cos(yaw), d * math.sin(yaw), 0.0)
+            # Lengths and angles spread wide, so the heads nod at every
+            # height among the blades (alike, they stood in a ring).
+            length = rng.uniform(0.36, 0.74) * metre
+            rise = math.radians(rng.uniform(40, 86))
+            droop = math.radians(rng.uniform(35, 100))
+            look = garden_rect(f"plume{rng.randrange(2)}")
+            if k % every == 0:
+                frond(builder, look, length, yaw, rise, droop, 0.0, segments, rng, base=base, widen=0.6 * min(wider, 1.8), curve=1.8)
+                if crossed_plumes:
+                    frond(builder, look, length, yaw, rise, droop, math.pi / 2, segments, rng, base=base, widen=0.6 * min(wider, 1.8), curve=1.8)
+        suffix = "" if level == 0 else f"_LOD{level}"
+        objects.append(builder.add_object(f"{name}{suffix}", mat))
+    return objects
+
+
 def export(path: Path):
     bpy = blender()
     for o in bpy.context.scene.objects:
@@ -3305,6 +3752,7 @@ def build(src: Path, names: list[str]) -> None:
     needle_maps(src, maps)
     bark_chip_maps(src, maps)
     weed_maps(maps)
+    garden_maps(maps)
     grass_keys = {"axcenity_sway": 0.6, "axcenity_flutter": 0.12, "axcenity_translucency": 0.4}
     # Sizes in metres, made into units.
     models = [
@@ -3348,6 +3796,11 @@ def build(src: Path, names: list[str]) -> None:
         ("CloverPatch", lambda: clover("CloverPatch", maps, 90, 0.12 * UNITS_PER_METRE, 107, 3)),
         ("MeadowGrass", lambda: meadow_grass("MeadowGrass", maps, 109, 7)),
         ("SowThistle", lambda: sow_thistle("SowThistle", maps, 113, 4)),
+        # The bed perennials of a front garden (drawn, no scans).
+        ("Lavender", lambda: lavender("Lavender", maps, 127, 620, 70, 0.55 * UNITS_PER_METRE)),
+        ("Hosta", lambda: hosta("Hosta", maps, 137, 52, ["hosta0", "hosta1"], 3)),
+        ("HostaVariegated", lambda: hosta("HostaVariegated", maps, 139, 46, ["hosta2", "hosta3"], 2)),
+        ("FountainGrass", lambda: fountain_grass("FountainGrass", maps, 149, 170, 40)),
     ]
     for name, make in models:
         if names and name not in names:

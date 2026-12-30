@@ -878,11 +878,14 @@ pub const BANK_SEDGES: RulePreset = RulePreset {
 };
 pub const BANK_STONES: RulePreset = RulePreset {
     name: "Bank Stones",
-    // The Rocks and wood generator's water-worn stones.
+    // The Rocks and wood generator's water-worn stones, the small ones
+    // twice: more of them along the waterline, half in the water, breaking
+    // its line between the big ones (2026-12-30).
     models: "assets/debris/RiverbedStone.glb; assets/debris/RiverbedStone2.glb; \
-             assets/debris/RiverbedRock.glb; assets/debris/RiverbedPebble.glb",
+             assets/debris/RiverbedRock.glb; assets/debris/RiverbedPebble.glb; \
+             assets/debris/RiverbedPebble.glb",
     spacing: 2.0,
-    density: 16.0,
+    density: 26.0,
     max_slope: 40.0,
     clumping: 0.3,
     clump_size: 6.0,
