@@ -1985,8 +1985,10 @@ fn a_smile_talks_with_its_cheeks_up_and_draws_its_corners_in_for_an_oo() {
     assert!(oo.value[index("Mouth_Smile_Left")] < said.value[index("Mouth_Smile_Left")]);
     assert!((oo.value[index("Cheek_Raise_Left")] - 0.8 * 0.75).abs() < 1e-5);
     // The smile's upper lip stays lifted under an open vowel (the larger
-    // of the two raises) and comes down for an M.
-    let lifted = |dialogue: &[(&str, f32)]| {
+    // of the two raises, the smile's less the quarter Lips_Up stands for,
+    // as speech raises both lips 2.5 mm) and comes down for an M; Lips_Up
+    // goes with the talking, pressed lips and all.
+    let lifted = |dialogue: &[(&str, f32)]| -> (f32, f32) {
         let mut expression = LayerValues::empty();
         expression.value[index("Upper_Lip_Raise")] = 0.5;
         expression.cover[index("Upper_Lip_Raise")] = 1.0;
@@ -1998,17 +2000,36 @@ fn a_smile_talks_with_its_cheeks_up_and_draws_its_corners_in_for_an_oo() {
             speech.value[index(name)] = value;
         }
         crate::face_world::speak_over(&mut speech, &mut expression);
-        speech.value[index("Upper_Lip_Raise")]
+        let up = index("Lips_Up");
+        assert_eq!(speech.cover[up], 1.0);
+        (speech.value[index("Upper_Lip_Raise")], speech.value[up])
     };
-    assert!((lifted(&[("Mouth_Open", 0.45)]) - 0.5 * 0.75).abs() < 1e-5);
-    assert!((lifted(&[("Mouth_Open", 0.6), ("Upper_Lip_Raise", 0.6)]) - 0.6).abs() < 1e-5);
-    assert_eq!(lifted(&[("Mouth_Press", 1.0)]), 0.0);
+    let lips_up = crate::face_world::LIPS_UP_TALKING;
+    let (raise, up) = lifted(&[("Mouth_Open", 0.45)]);
+    assert!(
+        (raise - (0.5 * 0.75 - 0.25 * lips_up)).abs() < 1e-5,
+        "{raise}"
+    );
+    assert_eq!(up, lips_up);
+    let (raise, _) = lifted(&[("Mouth_Open", 0.6), ("Upper_Lip_Raise", 0.6)]);
+    assert!((raise - 0.6).abs() < 1e-5, "{raise}");
+    assert_eq!(lifted(&[("Mouth_Press", 1.0)]), (0.0, lips_up));
     // Silent, the face is all the expression's.
     let mut expression = LayerValues::empty();
     expression.value[index("Mouth_Smile_Left")] = 0.9;
     let mut quiet = LayerValues::empty();
     crate::face_world::speak_over(&mut quiet, &mut expression);
     assert_eq!(expression.value[index("Mouth_Smile_Left")], 0.9);
+    assert_eq!(quiet.value[index("Lips_Up")], 0.0);
+    // Half way into a line (its fade), the lips are half way up.
+    let mut expression = LayerValues::empty();
+    let mut fading = LayerValues::empty();
+    fading.cover[index("Mouth_Open")] = 0.5;
+    crate::face_world::speak_over(&mut fading, &mut expression);
+    assert_eq!(
+        fading.value[index("Lips_Up")],
+        0.5 * crate::face_world::LIPS_UP_TALKING
+    );
 }
 
 /// The body shapes a character description's parameters (`frame`,

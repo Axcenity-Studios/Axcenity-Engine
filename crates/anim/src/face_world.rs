@@ -512,6 +512,21 @@ pub(crate) const SPEECH_OWNS: &[&str] = &[
 /// and gives them up to lips pressed shut. Owned by speech, a smile's
 /// upper lip dropped back over the teeth whenever it talked, and only its
 /// lower teeth showed under the opening.
+/// How far speech raises both lips (`Lips_Up`, 2.5 mm at 1), as it talks:
+/// at rest the lips meet at the upper teeth's edge and the lower lip's top
+/// lies 2.6 mm below the lower teeth's, so a talking mouth showed the lower
+/// teeth and hid the upper ones, the reverse of a person's. It eases in and
+/// out with the line (the dialogue layer's own fade); pressed lips still
+/// meet, both lips going up together.
+pub(crate) const LIPS_UP_TALKING: f32 = 1.0;
+
+/// How much of an expression's upper-lip raise `Lips_Up` stands for while
+/// talking (`Upper_Lip_Raise` lifts the lip's middle about 10 mm at 1, so
+/// 2.5 mm is a quarter): a smile's raise is lowered by that much, else its
+/// upper lip went 2.5 mm higher still and showed a red strip of its inside
+/// above the teeth.
+const RAISE_PER_LIPS_UP: f32 = 0.25;
+
 const LIFT: &[&str] = &[
     "Upper_Lip_Raise",
     "Upper_Lip_Raise_Left",
@@ -627,9 +642,16 @@ pub(crate) fn speak_over(dialogue: &mut LayerValues, expression: &mut LayerValue
         dialogue.value[control] *= yielded;
         expression.value[control] *= yielded;
     }
+    let lips_up = LIPS_UP_TALKING * talking;
+    let up = index("Lips_Up");
+    dialogue.value[up] = dialogue.value[up].max(lips_up);
+    dialogue.cover[up] = dialogue.cover[up].max(talking);
+    expression.value[up] *= 1.0 - talking;
     let lifted = (1.0 - press * talking).clamp(0.0, 1.0);
     for name in LIFT {
         let control = index(name);
+        expression.value[control] =
+            (expression.value[control] - RAISE_PER_LIPS_UP * lips_up).max(0.0);
         let cover = dialogue.cover[control];
         if cover > 0.0 {
             let kept = expression.value[control] * cover;
