@@ -86,13 +86,13 @@ VARIANTS = {
     "short01_buzz": ("short01", "Buzz cut", ["short", "buzz"], {"lower": 0.12}),
     "short04_swept_back": ("short04", "Short, combed back", ["short", "swept"], {"lower": 0.5}),
     "long01_soft_hairline": ("long01", "Long, lower hairline", ["long", "straight"],
-                             {"hairline": 0.012, "temples": 0.016}),
+                             {"hairline": 0.006, "temples": 0.005}),
     "long01_wavy": ("long01", "Long and wavy", ["long", "wavy"],
-                    {"hairline": 0.012, "temples": 0.016,
-                     "wave": 0.008, "length": 0.06, "from": 1.62, "volume": 0.006}),
+                    {"hairline": 0.006, "temples": 0.005,
+                     "wave": 0.018, "length": 0.08, "from": 1.62, "volume": 0.006}),
     "long01_wavy_shoulder": ("long01", "Wavy, to the shoulders", ["medium", "wavy"],
-                             {"hairline": 0.012, "temples": 0.016,
-                              "wave": 0.007, "length": 0.05, "from": 1.62, "volume": 0.006, "cut": 1.45}),
+                             {"hairline": 0.006, "temples": 0.005,
+                              "wave": 0.016, "length": 0.07, "from": 1.62, "volume": 0.006, "cut": 1.45}),
     "ponytail01_bun": ("ponytail01", "Bun", ["bun", "tied"],
                        {"coil": {"root": 1.665, "behind": -0.05, "middle": (0.0, 1.70, -0.075),
                                  "axis": (0.0, 0.5, -1.0), "radius": 0.025, "turns": 2.2}}),
@@ -107,7 +107,7 @@ HAIRLINE_CAP = 0.008
 #: Softer: over this band above the new edge (metres) the strands thin out
 #: toward it, to `HAIRLINE_THIN` of them gone at the edge, one by one.
 HAIRLINE_SOFT = 0.012
-HAIRLINE_THIN = 0.55
+HAIRLINE_THIN = 0.35
 
 
 #: Waves: how far below their start they reach their full size (metres), and

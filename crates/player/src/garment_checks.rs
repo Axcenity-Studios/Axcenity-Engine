@@ -886,7 +886,7 @@ const ROUND_GLASSES_KNOWN: [(&str, f32); 2] = [
 /// Bodies our longer cuts are known to go into, and how far at most
 /// (metres): see the test below. MakeHuman's own long cut goes into every
 /// body, up to 41 mm (the heavy muscular man's), its ponytail 2.5 to 2.8 mm.
-const LONG_CUTS_KNOWN: [(&str, &str, f32); 13] = [
+const LONG_CUTS_KNOWN: [(&str, &str, f32); 16] = [
     (
         "human-blend-body-heavy-muscular",
         "axcenity/hair-long01-soft-hairline",
@@ -925,12 +925,29 @@ const LONG_CUTS_KNOWN: [(&str, &str, f32); 13] = [
     (
         "human-masculine-body-heavy-muscular",
         "axcenity/hair-long01-wavy",
-        0.016,
+        0.017,
     ),
     (
         "human-masculine-body-heavy-muscular",
         "axcenity/hair-long01-wavy-shoulder",
         0.016,
+    ),
+    // The wavy cuts' bigger waves (18 mm) touch the heavy soft bodies by
+    // a corner each, about a millimetre.
+    (
+        "human-feminine-body-heavy-soft",
+        "axcenity/hair-long01-wavy",
+        0.0012,
+    ),
+    (
+        "human-masculine-body-heavy-soft",
+        "axcenity/hair-long01-wavy",
+        0.0015,
+    ),
+    (
+        "human-masculine-body-heavy-soft",
+        "axcenity/hair-long01-wavy-shoulder",
+        0.0015,
     ),
     (
         "human-blend-body-tallest",

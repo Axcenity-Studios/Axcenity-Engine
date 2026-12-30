@@ -340,7 +340,7 @@
    "pack": "makehuman_system_assets",
    "slot": "hair",
    "made_from": "long01",
-   "hairline_mm": 5.6,
+   "hairline_mm": 2.4,
    "corners_moved": 125,
    "softened": 0
   },
@@ -354,10 +354,10 @@
    "pack": "makehuman_system_assets",
    "slot": "hair",
    "made_from": "long01",
-   "hairline_mm": 5.6,
+   "hairline_mm": 2.4,
    "corners_moved": 125,
    "softened": 0,
-   "waved_mm": 14.0
+   "waved_mm": 24.0
   },
   {
    "id": "axcenity/hair-long01-wavy-shoulder",
@@ -369,10 +369,10 @@
    "pack": "makehuman_system_assets",
    "slot": "hair",
    "made_from": "long01",
-   "hairline_mm": 5.6,
+   "hairline_mm": 2.4,
    "corners_moved": 125,
    "softened": 0,
-   "waved_mm": 13.0,
+   "waved_mm": 22.0,
    "faces": 2161,
    "faces_dropped": 1947,
    "bare_texels": 1407685
