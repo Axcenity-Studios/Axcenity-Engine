@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Sedge, cattail and dune grass blades no longer have black outlines"
+details = "The grass blades the sedge tufts, cattails, dune grass and desert scrub are made from were cut from a photograph on a black ground, and the pixels along each blade's edge kept that black: up close every blade had a dark outline, and a thin far blade showed as a row of black specks. Their edges now take the blade's own colour. A project that already has these plants keeps its own copies: delete them from its assets/plants folder to get the new ones."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

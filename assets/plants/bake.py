@@ -108,6 +108,24 @@ def bleed(rgb: np.ndarray, alpha: np.ndarray, passes: int = 24) -> np.ndarray:
     return rgb
 
 
+def eroded(mask: np.ndarray, pixels: int) -> np.ndarray:
+    """`mask` less the pixels within `pixels` of its outside."""
+    inside = mask.copy()
+    for _ in range(pixels):
+        shrunk = inside.copy()
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            shrunk &= np.roll(np.roll(inside, dy, 0), dx, 1)
+        inside = shrunk
+    return inside
+
+
+# How far in from a blade's edge (pixels) its photograph's black ground
+# shows, and how dark against the blade's mean colour a pixel there is
+# to count as it.
+EDGE_PIXELS = 2
+EDGE_DARK = 0.55
+
+
 def connected_to(mask: np.ndarray, seed: np.ndarray, steps: int = 4000) -> np.ndarray:
     """The pixels of `mask` joined to `seed` (4-neighbours)."""
     reached = seed & mask
@@ -562,12 +580,21 @@ def blade_maps(src: Path, out: Path):
     # The scrub's nearly all grey-brown: dead, sun-dried leaves (the round 9
     # shots: still a green tuft in the late sun).
     dead = dry.mean(axis=-1, keepdims=True) * 0.85 + dry * 0.15
+    # The photograph's blades are cut from a black ground, so the pixels
+    # along their edges are nearly black: up close every blade had a black
+    # outline, and a thin far one was drawn as a row of black specks (the
+    # bank plants' shots, 2026-12-30). Those edge pixels take the colour
+    # of the blade inside them, as the see-through ones round it do.
+    edge = keep & ~eroded(keep, EDGE_PIXELS)
     for stem, rgb, mean in (
         ("blades", green, (76, 94, 38)),
         ("dryblades", straw, (166, 142, 96)),
         ("scrubblades", dead, (128, 110, 86)),
     ):
-        save_png(out / f"{stem}_color.png", bleed(graded(rgb, mean, keep), alpha), alpha)
+        rgb = graded(rgb, mean, keep)
+        dark = rgb.mean(-1) < EDGE_DARK * rgb[keep].mean()
+        inside = np.where(keep & ~(edge & dark), 1.0, 0.0)
+        save_png(out / f"{stem}_color.png", bleed(rgb, inside), alpha)
         save_jpg(out / f"{stem}_normal.jpg", normal)
         save_jpg(out / f"{stem}_orm.jpg", rough)
     return rects
