@@ -2953,16 +2953,16 @@ impl Reader<'_> {
         }
         // A face's wrinkles: placed like the base colour map, on skin.
         let mut wrinkles = None;
-        if base_color_texture.is_some() && shading == ModelShading::Skin {
-            if let Some((index, slope, regions)) = wrinkles_of(material.extras()) {
-                if let Some(source) = self.texture_images.get(index) {
-                    wrinkles = Some(ModelWrinkles {
-                        map: self.image(&source.clone())?,
-                        slope,
-                        regions,
-                    });
-                }
-            }
+        if base_color_texture.is_some()
+            && shading == ModelShading::Skin
+            && let Some((index, slope, regions)) = wrinkles_of(material.extras())
+            && let Some(source) = self.texture_images.get(index)
+        {
+            wrinkles = Some(ModelWrinkles {
+                map: self.image(&source.clone())?,
+                slope,
+                regions,
+            });
         }
         // A hair card atlas's data and flow maps: placed like the base
         // colour map, so read only where it is.
