@@ -1157,6 +1157,9 @@ impl EditorApp {
                 "The next point can't go there. {why}",
                 &[("why", &why.text())],
             )),
+            RoadAction::OnePoint => self.toasts.warning(tr(
+                "A road needs at least two points. Click where it goes next, then press Enter.",
+            )),
             RoadAction::Lay(points) => {
                 if let Some(preset) = self.road_tool {
                     self.lay_more(preset, &points, false);
@@ -2165,6 +2168,24 @@ impl TrackJoin {
         axcenity_render::glam::Vec2::new(self.at.x - self.theirs.x, self.at.z - self.theirs.z)
             .length()
             * 0.35
+    }
+
+    /// Whether the two ends touch (under a metre apart).
+    pub(crate) fn touching(&self) -> bool {
+        self.metres() < 1.0
+    }
+
+    /// The names of the two tracks (their Splines, as the Explorer shows
+    /// them): the selected one's, then the other's.
+    pub(crate) fn names(&self, world: &World) -> (String, String) {
+        let name = |path: InstanceId| {
+            world
+                .get(path)
+                .and_then(|p| p.parent())
+                .and_then(|s| world.get(s))
+                .map_or_else(String::new, |s| s.name().to_owned())
+        };
+        (name(self.path), name(self.other))
     }
 }
 

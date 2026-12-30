@@ -88,6 +88,7 @@ pub fn vehicle_in_memory(
                 assets.insert_file(&path, bytes);
             }
         }
+        place::put_line_maps(assets, &folder);
     }
     folder
 }
@@ -164,11 +165,14 @@ pub enum Subject {
 impl Subject {
     /// Puts it on show in `viewer`, framed. False if it has no part to see.
     pub fn show_in(&self, viewer: &mut ObjectViewer) -> bool {
-        // A street piece's or a vehicle's front faces -Z: seen from there,
-        // against a lighter backdrop, so its thin dark poles stand out.
+        // Every piece is seen from its front three-quarter: its front faces
+        // -Z (the way a dropped piece turns its back, +Z, to a wall), or the
+        // way its top object's `FrontTurn` says. A street piece or a
+        // vehicle against a lighter backdrop, so its thin dark poles stand
+        // out.
         let street = matches!(self, Subject::Made(..));
         let (yaw, pitch) = ObjectViewer::START_TURN;
-        viewer.set_start_turn(street.then_some((yaw + 180.0, pitch)));
+        viewer.set_start_turn(Some((yaw + 180.0 - self.front_turn(), pitch)));
         // A rock or log under brighter light too, so its shaded sides
         // don't go black at tile size.
         let debris = matches!(self, Subject::Model(path, _) if path.starts_with(DEBRIS_PICTURE));
@@ -179,6 +183,21 @@ impl Subject {
             }
             Subject::Model(path, model) => viewer.show_model(path, model),
         }
+    }
+
+    /// The degrees about Y its top object's `FrontTurn` turns its front to
+    /// -Z by (0 without one).
+    fn front_turn(&self) -> f32 {
+        let Subject::Instances(world, holder) = self else {
+            return 0.0;
+        };
+        world
+            .get(*holder)
+            .into_iter()
+            .flat_map(|holder| holder.children().iter().copied())
+            .chain([*holder])
+            .find_map(|id| world.get(id)?.attribute("FrontTurn")?.as_number())
+            .map_or(0.0, |degrees| degrees as f32)
     }
 
     /// The part of it a tile picture frames, and from where, when not
@@ -644,6 +663,49 @@ mod tests {
         for kind in [AssetKind::Image, AssetKind::Audio, AssetKind::Animation] {
             assert!(!in_3d(kind), "{kind:?}");
         }
+    }
+
+    /// A 4 × 2 × 1 block in a holder of its own; its `FrontTurn`, if any.
+    fn block_subject(front_turn: Option<f64>) -> Subject {
+        let mut world = World::new();
+        let workspace = world.workspace();
+        let holder = world.create(ClassName::Model).unwrap();
+        world.set_parent(holder, Some(workspace)).unwrap();
+        let part = world.create(ClassName::Part).unwrap();
+        world
+            .set_property(
+                part,
+                "Size",
+                Value::Vector3(axcenity_core::Vector3::new(4.0, 2.0, 1.0)),
+            )
+            .unwrap();
+        world.set_parent(part, Some(holder)).unwrap();
+        if let Some(turn) = front_turn {
+            world
+                .set_attribute(part, "FrontTurn", Some(Value::Number(turn)))
+                .unwrap();
+        }
+        Subject::Instances(Box::new(world), holder)
+    }
+
+    #[test]
+    fn a_piece_is_seen_from_its_front_three_quarter_as_its_front_turn_says() {
+        let mut viewer = ObjectViewer::default();
+        assert!(block_subject(None).show_in(&mut viewer));
+        let eye = viewer.camera().position;
+        assert!(
+            eye.z < -1.0 && eye.y > 0.0,
+            "from the -Z front, above: {eye}"
+        );
+        assert!(
+            eye.x.abs() > 0.5,
+            "from a three-quarter, not straight on: {eye}"
+        );
+        // Made facing +Z: FrontTurn 180 says so, and it's seen from there.
+        let mut viewer = ObjectViewer::default();
+        assert!(block_subject(Some(180.0)).show_in(&mut viewer));
+        let eye = viewer.camera().position;
+        assert!(eye.z > 1.0, "from its +Z front: {eye}");
     }
 
     #[test]

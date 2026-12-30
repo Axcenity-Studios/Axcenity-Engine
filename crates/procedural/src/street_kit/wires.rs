@@ -96,10 +96,16 @@ pub fn radius_of(name: &str) -> f32 {
         "UtilityLines" => LINE_RADIUS,
         "UtilityCables" => TELECOM_RADIUS,
         "UtilityGuys" => GUY_RADIUS,
+        // A car ferry's welded seams, its masts' stays and its whip
+        // antennas (`ferry::ferry_details`).
+        "FerryWhiteSeams" | "FerryHullSeams" => m(crate::ferry::SEAM),
+        "FerryStays" => m(crate::ferry::STAY),
+        "FerryWhips" => m(crate::ferry::WHIP),
         // A train's thin lines: fan guards, sheet seams, pipes and cables.
         "CarFanGuards" => m(0.008),
         "CarRoofSeams" | "CarKitSeams" => m(0.006),
-        "CarPipes" | "CarUnderPipes" => m(0.02),
+        "CarPipes" => m(0.012),
+        "CarUnderPipes" => m(0.02),
         "CarHandles" => m(0.01),
         _ => 0.0,
     }) as f32

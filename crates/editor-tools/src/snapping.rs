@@ -318,6 +318,61 @@ pub fn flush_faces(
         .min_by(|a, b| (a - raw).abs().total_cmp(&(b - raw).abs()))
 }
 
+/// How far up off a box's foot an obstacle must reach to stop it level:
+/// lower ones (a rug, the floor it stands on) it goes over.
+pub const STEP_OVER: f32 = 0.2;
+
+/// The level move (along X or Z) that takes `to`, the boxes where a drag
+/// has snapped them, out of each solid obstacle they've gone into there
+/// that `free`, the same boxes where the mouse has them, was clear of:
+/// flush against it on the side `free` was on, the shorter way. So the
+/// grid or a line-up never nudges a dragged piece into its neighbour.
+/// Zero when nothing is in the way.
+pub fn out_of_neighbours(free: &[Obb], to: &[Obb], obstacles: &[Obstacle]) -> Vec3 {
+    let mut by = Vec3::ZERO;
+    // One neighbour pushed out of can put it into another.
+    for _ in 0..4 {
+        let push = free.iter().zip(to).find_map(|(free, to)| {
+            let to = to.moved(by);
+            let foot = to.extent(Vec3::Y).0;
+            obstacles
+                .iter()
+                .filter(|other| other.solid && other.visible)
+                .filter(|other| other.obb.extent(Vec3::Y).1 > foot + STEP_OVER)
+                .filter(|other| {
+                    overlap(&to, &other.obb, -PENETRATION)
+                        && !overlap(free, &other.obb, -PENETRATION)
+                })
+                .find_map(|other| level_push(free, &to, &other.obb))
+        });
+        let Some(push) = push else {
+            break;
+        };
+        by += push;
+    }
+    by
+}
+
+/// The shorter level move taking `to` out of `other` to the side `free`
+/// is clear of it on; `None` if `free` was clear of it only up or down.
+fn level_push(free: &Obb, to: &Obb, other: &Obb) -> Option<Vec3> {
+    [Vec3::X, Vec3::Z]
+        .into_iter()
+        .filter_map(|axis| {
+            let (low, high) = other.extent(axis);
+            let (free_low, free_high) = free.extent(axis);
+            let (to_low, to_high) = to.extent(axis);
+            if free_high <= low + PENETRATION {
+                Some(axis * (low - to_high))
+            } else if free_low >= high - PENETRATION {
+                Some(axis * (high - to_low))
+            } else {
+                None
+            }
+        })
+        .min_by(|a, b| a.length().total_cmp(&b.length()))
+}
+
 /// The parts `moved` are left touching (and not inside), as `(other,
 /// moved)` pairs, for Join Surfaces. Parts already welded together aren't
 /// listed again.
@@ -385,6 +440,38 @@ mod tests {
 
     fn cube(center: Vec3) -> Obb {
         obb(center, Vec3::splat(2.0), Quat::IDENTITY)
+    }
+
+    #[test]
+    fn a_snapped_box_goes_back_flush_against_a_neighbour_the_mouse_was_clear_of() {
+        let bed = wall(obb(
+            Vec3::new(5.0, 1.0, 0.0),
+            Vec3::new(4.0, 2.0, 6.0),
+            Quat::IDENTITY,
+        ));
+        // The mouse has the nightstand 0.15 off the bed's side (x 3); the
+        // grid put it 0.3 into it.
+        let free = cube(Vec3::new(1.85, 1.0, 0.0));
+        let to = cube(Vec3::new(2.3, 1.0, 0.0));
+        let by = out_of_neighbours(&[free], &[to], &[bed]);
+        assert!((by - Vec3::new(-0.3, 0.0, 0.0)).length() < 1e-4, "{by}");
+        // Already clear, or let go inside it with the mouse: left alone.
+        assert_eq!(out_of_neighbours(&[free], &[free], &[bed]), Vec3::ZERO);
+        let inside = cube(Vec3::new(4.0, 1.0, 0.0));
+        assert_eq!(out_of_neighbours(&[inside], &[inside], &[bed]), Vec3::ZERO);
+        // A rug it stands over doesn't stop it.
+        let rug = wall(obb(
+            Vec3::new(5.0, 0.05, 0.0),
+            Vec3::new(4.0, 0.1, 6.0),
+            Quat::IDENTITY,
+        ));
+        assert_eq!(out_of_neighbours(&[free], &[to], &[rug]), Vec3::ZERO);
+        // Nor does a lamp's nightstand, from on top of it.
+        let lamp_free = cube(Vec3::new(5.0, 3.0, 0.0));
+        assert_eq!(
+            out_of_neighbours(&[lamp_free], &[lamp_free.moved(Vec3::X * 0.4)], &[bed]),
+            Vec3::ZERO
+        );
     }
 
     #[test]

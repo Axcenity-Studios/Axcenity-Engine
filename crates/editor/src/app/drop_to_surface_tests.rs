@@ -88,7 +88,7 @@ fn the_end_key_drops_the_selection() {
 /// A 20 × 20 room of walls with a baseboard round it, made: the baseboard
 /// is one moulding swept round the room, a MeshPart whose box covers the
 /// whole floor up to the moulding's top. Returns the room and its baseboard.
-fn room_with_a_baseboard(app: &mut EditorApp) -> (InstanceId, InstanceId) {
+pub(super) fn room_with_a_baseboard(app: &mut EditorApp) -> (InstanceId, InstanceId) {
     let plan = super::tests::inserted(app, crate::tree::Insertable::FloorPlan, None);
     app.plan_action(crate::viewport::floor_plan::PlanAction::AddWalls {
         plan,
@@ -123,13 +123,13 @@ fn room_with_a_baseboard(app: &mut EditorApp) -> (InstanceId, InstanceId) {
 }
 
 /// The middle of `id`'s world box.
-fn middle(app: &EditorApp, id: InstanceId) -> Vec3 {
+pub(super) fn middle(app: &EditorApp, id: InstanceId) -> Vec3 {
     let (min, max) = super::assets::bounds(&app.world, &[id]).unwrap();
     (min + max) / 2.0
 }
 
 /// The world box of `id`: its bottom and top.
-fn heights(app: &EditorApp, id: InstanceId) -> (f32, f32) {
+pub(super) fn heights(app: &EditorApp, id: InstanceId) -> (f32, f32) {
     let (min, max) = super::assets::bounds(&app.world, &[id]).unwrap();
     (min.y, max.y)
 }

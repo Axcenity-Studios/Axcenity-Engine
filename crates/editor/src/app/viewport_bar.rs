@@ -390,12 +390,13 @@ impl ViewportBar {
                 String::new()
             } else {
                 format!(
-                    "; software scene {} items ({} terrain, {} triangles; {} scattered, {} triangles), {} meshes, {} triangles, {} waiting",
+                    "; software scene {} items ({} terrain, {} triangles; {} scattered, {} triangles; {} plants left out), {} meshes, {} triangles, {} waiting",
                     gi.items,
                     gi.terrain_items,
                     gi.terrain_triangles,
                     gi.scattered_items,
                     gi.scattered_triangles,
+                    gi.small_plants,
                     gi.meshes,
                     gi.triangles,
                     gi.meshes_waiting,

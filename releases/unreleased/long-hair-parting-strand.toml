@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "Long hairstyles keep a round top and lose a stray strand"
+details = "On narrow, tall heads the long hairstyles' top rose to a peak at the parting, because hair near the scalp followed the head inward as well as outward. Now hair still follows the head as it moves, but is never pulled in closer than its own shape, so the top stays round. A single strand from the left temple that hung down in front of the jaw in three-quarter views is gone from the long cut and our three versions of it. Checked on every test body."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

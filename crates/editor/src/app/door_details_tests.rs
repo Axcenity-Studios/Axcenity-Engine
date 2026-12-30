@@ -87,8 +87,9 @@ fn a_door_detail_picked_is_one_undo_step_and_windows_take_none() {
     app.undo();
     app.undo();
     app.undo();
+    // Back to the lantern a door placed in an outside wall comes with.
     let back = door(&app).details;
-    assert_eq!(back.light, PorchLight::None);
+    assert_eq!(back.light, PorchLight::Lantern);
     assert_eq!(back.bell, Doorbell::None);
     assert!(back.number.is_empty());
 }

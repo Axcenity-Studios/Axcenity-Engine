@@ -1662,13 +1662,6 @@ fn fs_depth_coverage(in: VertexOut) -> @location(0) vec4<f32> {
 // texels already read, and (for skin) its `footprint`.
 // `data_texel` is the metalness map's texel, which on hair is the card
 // atlas's data (and `specular_texel` its flow).
-// How much of a mouth's darkening the sun's and lamps' light takes beside
-// the micro-shadowing of what comes in at a slant: a lamp shining straight
-// into an open mouth still lights the teeth it reaches. (At 0.5 a studio's
-// light from beside the camera left a wide smile's side teeth nearly as
-// bright as the front ones, and 0.7 its tongue pink.)
-const MOUTH_DIRECT: f32 = 0.85;
-
 // How much light reaches a point inside a mouth (a mouth-shaded material,
 // `maps.mouth`; 1 for everything else): all of it at the front, down to
 // `maps.mouth.w` deep inside, by how deep it lies (`item_vertex` carries
@@ -1797,11 +1790,15 @@ fn lit_pixel(
             // Its own relief shades slanting sunlight in its cracks.
             micro_open = mapped;
         }
-        // Deep in a mouth, the lips and cheeks shade the sun and lamps too:
-        // what comes in at a slant (`micro_shadow`), and a share of the rest.
+        // Deep in a mouth, the lips and cheeks shade the sun and lamps as
+        // they do the sky: evenly, whichever way the light comes in. (With
+        // the sun taking 85 % of the darkening and micro-shadowing on top,
+        // the back teeth in a laugh kept a fifth of the sun where their
+        // ambient light kept a sixteenth, falling off as the square across
+        // their slopes: each cusp read lit or black, speckled grey lumps
+        // beside the even front teeth, 2026-12-30.)
         if mouth < 1.0 {
-            micro_open = min(micro_open, mouth);
-            direct_open = mix(1.0, mouth, MOUTH_DIRECT);
+            direct_open = mouth;
         }
         // Its clear coat, if any (`clear_coat_uniform`).
         clear_coat = maps.toon.xw;
