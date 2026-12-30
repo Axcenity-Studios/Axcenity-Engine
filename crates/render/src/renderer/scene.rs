@@ -4579,8 +4579,7 @@ impl ScenePipeline {
                     }
                 }
                 Entry::Vacant(slot) => {
-                    let now_too =
-                        at_once.contains(&source.key()) && at_once_spent < AT_ONCE_BUDGET;
+                    let now_too = at_once.contains(&source.key()) && at_once_spent < AT_ONCE_BUDGET;
                     if let Some(uploader) = &mut self.uploader
                         && !terrain_meshes.contains(&source.key())
                         && !now_too
