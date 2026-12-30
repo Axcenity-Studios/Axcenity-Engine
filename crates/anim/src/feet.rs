@@ -47,6 +47,13 @@ const SMOOTHING: f32 = 0.06;
 /// Ground steeper than this (the normal's height) isn't stood on: it's a
 /// wall beside the foot.
 const SHALLOWEST_NORMAL: f32 = 0.5;
+/// On a slope steeper than this (rise over run), the hips go down for the
+/// lower foot only `SLOPE_DIP_SHARE` of the leg (about 5 cm) past standing
+/// over the ground under the box's middle (2026-12-30, the coordinator on
+/// the uphill film: he climbed in lunges, the hips sunk 14 to 16 cm on 20
+/// degrees, the back leg stretched far behind).
+const SLOPE_FROM: f32 = 0.05;
+const SLOPE_DIP_SHARE: f32 = 0.06;
 /// How far up or down a foot looks, as a share of the leg's length.
 const REACH_SHARE: f32 = 0.5;
 /// A foot this far above its resting height, as a share of the leg's
@@ -628,7 +635,20 @@ pub(crate) fn plant(
         foot.ground = goal.ground;
     }
     // The hips go down as far as the lowest foot needs, so it can reach.
-    let wanted_hips = goals[0].lift.min(goals[1].lift).min(0.0) - run.dip;
+    let mut wanted_hips = goals[0].lift.min(goals[1].lift).min(0.0);
+    // On a slope, only as far as stands them over the ground under the
+    // middle of the box (which rests on its uphill edge, its middle off
+    // the ground), and `SLOPE_DIP_SHARE` of the leg more: a walker going up
+    // a slope doesn't crouch to keep the foot behind on the ground, it
+    // comes up on its toes and lifts it.
+    if let (Some(normal), Some(middle)) = (ground.under, ground.middle) {
+        let ny = normal.y.max(SHALLOWEST_NORMAL);
+        let slope = (1.0 - ny * ny).max(0.0).sqrt() / ny;
+        if slope > SLOPE_FROM {
+            wanted_hips = wanted_hips.max(middle.min(0.0) - reach * SLOPE_DIP_SHARE);
+        }
+    }
+    let wanted_hips = wanted_hips - run.dip;
     let ease = if !run.started {
         1.0
     } else {
@@ -1143,6 +1163,9 @@ struct Ground {
     feet: [Planted; 2],
     /// The normal of the ground the box stands on; `None` in the air.
     under: Option<Vec3>,
+    /// How high the ground under the middle of the box is above its
+    /// bottom (below 0 on a slope, where the box rests on its uphill edge).
+    middle: Option<f32>,
 }
 
 /// How far the box jumped up (positive) or down since it was at `was`,
@@ -1298,7 +1321,15 @@ fn goals(
             _ => Planted::default(),
         }
     });
-    Ground { feet, under }
+    let middle = middle
+        .as_ref()
+        .filter(near)
+        .map(|hit| hit.position.y - bottom);
+    Ground {
+        feet,
+        under,
+        middle,
+    }
 }
 
 /// Every part in the character.

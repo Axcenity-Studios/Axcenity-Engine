@@ -106,11 +106,15 @@ impl Feet {
     }
 }
 
-/// Walking up a 20° slope, both feet are off it (3 cm or more) no more
-/// often than walking on the flat. On a slope the character's box rests
+/// Walking up a 20° slope, both feet are off it (3 cm or more) hardly more
+/// often than walking on the flat (8 frames in 100: keeping the hips up,
+/// the foot behind leaves the slope a little sooner). On a slope the character's box rests
 /// on its uphill edge, its middle 10 cm over the ground: foot placement
 /// took that for not standing on anything, and both feet hung as the
-/// walk had them, 10 to 30 cm up, a fifth to a half of the way up.
+/// walk had them, 10 to 30 cm up, a fifth to a half of the way up. And
+/// the hips stay as high over the slope under them as on the flat, within
+/// 5 cm: let down as far as the foot behind needed, they sank 13 to 16 cm
+/// and he climbed in lunges (2026-12-30, the coordinator on the film).
 #[test]
 fn walking_up_a_20_degree_slope_keeps_a_foot_on_it() {
     let (mut game, floor) = on_a_big_floor("up-a-slope");
@@ -149,6 +153,21 @@ fn walking_up_a_20_degree_slope_keeps_a_foot_on_it() {
         .world
         .find_first_child(game.character(), "HumanoidRootPart")
         .unwrap();
+    let body = game
+        .world
+        .find_first_child(game.character(), "Body")
+        .unwrap();
+    let Some(Value::String(mesh)) = game.world.get(body).unwrap().property("MeshId").cloned()
+    else {
+        panic!("no mesh");
+    };
+    // How high the hips are over the ground under them.
+    let tan = angle.to_radians().tan();
+    let hips_up = |game: &Game| {
+        let hips = bone_world(game, body, &mesh, "Hips");
+        hips.y - floor - ((-8.0 - hips.z).clamp(0.0, run) * tan)
+    };
+    let (mut flat_hips, mut slope_hips) = (Vec::new(), Vec::new());
     let (mut flat, mut flat_up, mut slope, mut slope_up) = (0, 0, 0, 0);
     // A second to get going, then the flat, then the slope.
     game.frames(60, walk());
@@ -160,9 +179,11 @@ fn walking_up_a_20_degree_slope_keeps_a_foot_on_it() {
         if z > -6.0 {
             flat += 1;
             flat_up += usize::from(both);
+            flat_hips.push(hips_up(&game));
         } else if z < -9.0 && z > -6.0 - run {
             slope += 1;
             slope_up += usize::from(both);
+            slope_hips.push(hips_up(&game));
         } else if z <= -8.0 - run {
             break;
         }
@@ -170,15 +191,24 @@ fn walking_up_a_20_degree_slope_keeps_a_foot_on_it() {
     assert!(flat > 120 && slope > 60, "{flat} frames flat, {slope} up");
     let share = |up: usize, of: usize| up as f32 / of as f32;
     assert!(
-        share(slope_up, slope) <= share(flat_up, flat) + 0.05,
+        share(slope_up, slope) <= share(flat_up, flat) + 0.08,
         "both feet off the slope {slope_up} of {slope} frames, off the flat {flat_up} of {flat}"
+    );
+    let middle = |mut v: Vec<f32>| {
+        v.sort_by(f32::total_cmp);
+        v[v.len() / 2]
+    };
+    let sunk = (middle(flat_hips) - middle(slope_hips)) * METRES;
+    assert!(
+        sunk < 0.05,
+        "the hips {:.1} cm lower over the slope than over the flat",
+        sunk * 100.0
     );
     game.no_errors();
 }
 
 /// Walking up a grassy hill, resting on top, and on down to stop at its
-/// foot, within a second
-/// and a half both feet are down, heels and all (2 cm). A foot the stop
+/// foot, within a second and a half both feet are down, heels and all (2 cm). A foot the stop
 /// left out of reach was held where it was for good, its heel raised 7 cm
 /// to reach the ground.
 #[test]

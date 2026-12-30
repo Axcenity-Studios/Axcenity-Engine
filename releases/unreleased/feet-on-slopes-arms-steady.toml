@@ -1,7 +1,7 @@
 category = "fix"
 subsystem = "animation"
 title = "Feet stay on slopes, a foot left out by a stop steps in, and hands no longer stutter"
-details = "With FootPlacement on, walking up a slope keeps a foot on it: on 20 degrees both feet were off the ground a fifth to a third of the time, because the character's box rides on its uphill edge and foot placement took that for not standing. Standing still, a foot left out by a stop or a landing now steps in after a moment instead of staying out with its heel raised. The arms' clearance from the hips no longer jumps from frame to frame, so a standing character's hands are steady."
+details = "With FootPlacement on, walking up a slope keeps a foot on it: on 20 degrees both feet were off the ground a fifth to a third of the time, because the character's box rides on its uphill edge and foot placement took that for not standing. Going up a slope the character also stays upright instead of crouching to keep the back foot down. Standing still, a foot left out by a stop or a landing now steps in after a moment instead of staying out with its heel raised. The arms' clearance from the hips no longer jumps from frame to frame, so a standing character's hands are steady."
 features = ["animation.ik"]
 fixes = []
 introduces_issues = []
