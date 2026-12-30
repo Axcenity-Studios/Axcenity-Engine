@@ -93,13 +93,16 @@ impl EditorApp {
     /// to the camera's right, else (off the ground, on a spawn pad, or
     /// where a coin is) a step to its left, else a step back toward the
     /// camera to start the next row, so a row snakes over the ground
-    /// instead of running off it. `None` when none is open: it goes where
-    /// the view is aimed.
+    /// instead of running off it. The steps follow the grid (the camera's
+    /// turn to the nearest quarter), and when a row is boxed in (a corner
+    /// of the ground) the nearest open step round `at` is used. `None` when
+    /// none is open: it goes where the view is aimed.
     fn next_coin_spot(&self, at: Vector3) -> Option<Vector3> {
         let (_, turn) = self.viewport.camera_view();
-        let yaw = turn.y.to_radians();
-        let right = Vector3::new(yaw.cos(), 0.0, -yaw.sin());
-        let back = Vector3::new(yaw.sin(), 0.0, yaw.cos());
+        let quarter = std::f32::consts::FRAC_PI_2;
+        let yaw = (turn.y.to_radians() / quarter).round() * quarter;
+        let right = Vector3::new(yaw.cos().round(), 0.0, -yaw.sin().round());
+        let back = Vector3::new(yaw.sin().round(), 0.0, yaw.cos().round());
         let open = |spot: Vector3| {
             let middle = Vec3::new(spot.x, spot.y, spot.z);
             crate::spawning::open_ground_for(&self.world, middle, Vec2::splat(2.4), 0.0).is_some()
@@ -109,17 +112,34 @@ impl EditorApp {
                     Vec3::new(2.4, 2.4, 2.4),
                 )
         };
+        let coins: Vec<Vector3> = self
+            .world
+            .all_of(ClassName::Pickup)
+            .filter_map(|p| self.world.get(p)?.parent())
+            .filter_map(|part| self.coin_position(part))
+            .collect();
         let taken = |spot: Vector3| {
-            self.world
-                .all_of(ClassName::Pickup)
-                .filter_map(|p| self.world.get(p)?.parent())
-                .filter_map(|part| self.coin_position(part))
+            coins
+                .iter()
                 .any(|c| (c.x - spot.x).powi(2) + (c.z - spot.z).powi(2) < 4.0)
         };
-        let left = Vector3::new(-right.x, 0.0, -right.z);
-        [right, left, back]
+        let step = |across: f32, toward: f32| {
+            Vector3::new(
+                at.x + (right.x * across + back.x * toward) * COIN_STEP,
+                at.y,
+                at.z + (right.z * across + back.z * toward) * COIN_STEP,
+            )
+        };
+        // Right, left, back; then every step round `at`, nearest first.
+        let mut round: Vec<(f32, f32)> = (-4..=4)
+            .flat_map(|i| (-4..=4).map(move |j| (i as f32, j as f32)))
+            .filter(|&(i, j)| (i, j) != (0.0, 0.0))
+            .collect();
+        round.sort_by(|a, b| (a.0 * a.0 + a.1 * a.1).total_cmp(&(b.0 * b.0 + b.1 * b.1)));
+        [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0)]
             .into_iter()
-            .map(|way| Vector3::new(at.x + way.x * COIN_STEP, at.y, at.z + way.z * COIN_STEP))
+            .chain(round)
+            .map(|(across, toward)| step(across, toward))
             .find(|&spot| open(spot) && !taken(spot))
     }
 
