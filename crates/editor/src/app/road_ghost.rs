@@ -90,6 +90,7 @@ impl EditorApp {
             }
         }
         let blocked = self.viewport.road_tool.blocked;
+        let shapes = &self.viewport.road_tool.shapes;
         let laying = self.ghost_carries_on(preset, &line);
         let mut hasher = DefaultHasher::new();
         // To a centimetre: a mouse that hardly moved lays the same road.
@@ -101,7 +102,7 @@ impl EditorApp {
                 .hash(&mut hasher);
         }
         format!(
-            "{preset:?}{:?}{:?}{blocked:?}{laying:?}",
+            "{preset:?}{:?}{:?}{blocked:?}{shapes:?}{laying:?}",
             self.road_options, self.road_draw
         )
         .hash(&mut hasher);
@@ -110,7 +111,8 @@ impl EditorApp {
         if self.viewport.road_ghost.key() == Some(key) {
             return None;
         }
-        let verdict = match blocked {
+        // Too steep, but on the ground shaped to fit: it fits.
+        let verdict = match blocked.filter(|_| shapes.is_none()) {
             Some(blocked) => Verdict::Blocked(blocked.text()),
             None => Verdict::Fits,
         };
@@ -213,6 +215,7 @@ impl EditorApp {
     ) -> Option<(Scratch, InstanceId, Ghost)> {
         let laying = carries.as_ref().map(|(spline, _)| *spline);
         let mut scratch = Scratch::of(&self.world, &self.road_ghost_roots(line, laying));
+        self.shape_leg_ghost(&mut scratch);
         // The road laid so far (or carried on), with its drawn points to
         // the mouse; or a new one, set up as a click would.
         let run = carries.map(|(_, run)| run).unwrap_or_default();
@@ -324,7 +327,7 @@ impl EditorApp {
     /// The TerrainPath properties a new `preset` road drawn now gets, as
     /// `lay_road` sets them (but its photographed materials, which a
     /// ghost doesn't show).
-    fn new_road_properties(&self, preset: PathPreset) -> Vec<(&'static str, Value)> {
+    pub(super) fn new_road_properties(&self, preset: PathPreset) -> Vec<(&'static str, Value)> {
         let mut properties = preset.properties();
         if self.road_options.kind == preset {
             properties.extend(self.road_options.properties());

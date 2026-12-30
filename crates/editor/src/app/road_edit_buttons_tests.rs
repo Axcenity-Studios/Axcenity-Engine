@@ -746,3 +746,74 @@ fn a_road_end_dragged_near_another_roads_end_snaps_onto_it_and_joins_it() {
     assert_eq!(crate::splines::points(&app.world, spline).len(), 3);
     assert_eq!(app.history.undo_label(), Some("Join roads"));
 }
+
+/// Paul 2026-12-30: drawing roads and tracks "should allow for adjusting
+/// the terrain in the process". A Street drawn up a ridge's 50% side: the
+/// card says the ground can be shaped and how deep, the click takes it,
+/// and the road lies in the cut, one undo step.
+#[test]
+fn a_street_drawn_up_too_steep_a_side_is_laid_in_ground_shaped_to_fit_by_a_click() {
+    let Some(mut drive) = Drive::open("a_street_drawn_up_too_steep_a_side") else {
+        return;
+    };
+    let terrain = {
+        let mut app = drive.app.borrow_mut();
+        let terrain = ground(&mut app);
+        super::road_route_tests::raise_ridge(&mut app, terrain);
+        app.toggle_road_tool(PathPreset::Street);
+        app.viewport
+            .look_at(Vec3::new(-40.0, 120.0, -90.0), Vec3::new(-40.0, 5.0, 0.0));
+        terrain
+    };
+    drive.idle(2);
+    let before = drive
+        .app
+        .borrow()
+        .world
+        .terrain(terrain)
+        .unwrap()
+        .heights()
+        .to_vec();
+    let a = Vec3::new(
+        -80.0,
+        ground_at(&drive.app.borrow(), terrain, -80.0, 0.0),
+        0.0,
+    );
+    let top = Vec3::new(0.0, ground_at(&drive.app.borrow(), terrain, 0.0, 0.0), 0.0);
+    let at = drive.on_screen(a);
+    drive.click(at);
+    let to = drive.on_screen(top);
+    drive.frame(vec![egui::Event::PointerMoved(to)]);
+    drive.idle(3);
+    {
+        let app = drive.app.borrow();
+        let tool = &app.viewport.road_tool;
+        assert!(
+            matches!(
+                tool.blocked,
+                Some(crate::viewport::road::Blocked::Steep { .. })
+            ),
+            "{:?}",
+            tool.blocked
+        );
+        let shape = tool.shapes.as_ref().expect("the ground offered");
+        assert!(!tool.refuses());
+        assert!(shape.end_y < top.y - 1.0, "{} vs {}", shape.end_y, top.y);
+    }
+    drive.click(to);
+    let mut app = drive.app.borrow_mut();
+    app.finish_roads();
+    let path = app.laying_road.expect("the leg is laid");
+    assert_ne!(app.world.terrain(terrain).unwrap().heights(), &before[..]);
+    let line = axcenity_procedural::paths::road_line(&app.world, path, 2.0).unwrap();
+    let steepest = line
+        .windows(9)
+        .map(|w| {
+            let run = axcenity_render::glam::Vec2::new(w[8].x - w[0].x, w[8].z - w[0].z).length();
+            ((w[8].y - w[0].y) / run).abs()
+        })
+        .fold(0.0, f32::max);
+    assert!(steepest <= 0.12 + 0.01, "climbs {steepest}");
+    app.undo();
+    assert_eq!(app.world.terrain(terrain).unwrap().heights(), &before[..]);
+}

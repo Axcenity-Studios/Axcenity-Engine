@@ -710,6 +710,9 @@ pub struct EditorApp {
     /// A route to another road's end worked out and shown, not yet built
     /// (`app/road_route.rs`).
     route_preview: Option<road_route::RoutePreview>,
+    /// Ground offered and placed for legs too steep to draw on the ground
+    /// as it is (`app/road_route_ground.rs`).
+    leg_shaping: road_route_ground::LegShaping,
     /// Selected Spline points being moved by the arrow keys, until the
     /// keys stop (`app/point_keys.rs`).
     point_nudge: Option<point_keys::PointNudge>,
@@ -1776,6 +1779,7 @@ impl EditorApp {
             measure_tool: None,
             road_drag: None,
             route_preview: None,
+            leg_shaping: Default::default(),
             point_nudge: None,
             road_edit: None,
             spline_segments: Vec::new(),

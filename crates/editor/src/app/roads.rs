@@ -1354,6 +1354,8 @@ impl EditorApp {
             return None;
         }
         let before = self.world.clone();
+        // A leg too steep for the ground as it was, shaped to fit.
+        self.write_leg_shaping(points);
         let (path, spline_name, shaped) = self.lay_road(preset, points, false, true)?;
         self.history
             .record_world(&mut self.world, format!("Draw {}", preset.name()), before);
@@ -1472,6 +1474,8 @@ impl EditorApp {
             return Some(path);
         }
         let before = self.world.clone();
+        // A leg too steep for the ground as it was, shaped to fit.
+        self.write_leg_shaping(points);
         // Only longer, as each leg makes it: no ground to give back.
         let grows = old_at.len() <= drawn.len()
             && old_at.iter().zip(drawn).all(|(a, b)| a.distance(*b) < 1e-2);

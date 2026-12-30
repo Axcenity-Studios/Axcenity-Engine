@@ -957,6 +957,7 @@ impl RoadDrawSettings {
                 tr("Click to carry this road on")
             },
             track: options.kind.surface() == Surface::Track,
+            shape_leg: None,
         }
     }
 }

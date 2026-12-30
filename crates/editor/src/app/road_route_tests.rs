@@ -427,6 +427,13 @@ fn a_track_route_too_steep_for_trains_is_red_with_why() {
 /// to 30), its sides 50% steep.
 fn ridge_ground() -> (EditorApp, InstanceId) {
     let (mut app, terrain) = flat_ground();
+    raise_ridge(&mut app, terrain);
+    (app, terrain)
+}
+
+/// A ridge 15 high on `terrain` (flat, 400 across, 2 units a sample)
+/// across its middle, X -30 to 30: its sides 50% steep.
+pub(super) fn raise_ridge(app: &mut EditorApp, terrain: InstanceId) {
     let mut data = (**app.world.terrain(terrain).unwrap()).clone();
     let all = data.bounds();
     let heights = data.heights_mut_in(all);
@@ -438,7 +445,6 @@ fn ridge_ground() -> (EditorApp, InstanceId) {
         }
     }
     app.world.set_terrain(terrain, std::sync::Arc::new(data));
-    (app, terrain)
 }
 
 #[test]
@@ -501,4 +507,58 @@ fn a_route_too_steep_offers_ground_shaped_to_fit_says_how_deep_and_builds_it_in_
     app.finish_roads();
     assert!(heights(&app) == ground_before, "undo puts the ground back");
     assert!(app.world.get(other).is_some());
+}
+
+#[test]
+fn a_leg_drawn_too_steep_offers_ground_shaped_to_fit_and_lays_it_with_the_road() {
+    use crate::viewport::road::{Blocked, RoadAction};
+    let (mut app, terrain) = ridge_ground();
+    let heights = |app: &EditorApp| app.world.terrain(terrain).unwrap().heights().to_vec();
+    let before = heights(&app);
+    app.toggle_road_tool(PathPreset::Street);
+    // From the flat up the ridge's side to its top: 15 up over 80, 19%.
+    let a = Vec3::new(
+        -80.0,
+        super::roads_tests::ground_at(&app, terrain, -80.0, 0.0),
+        0.0,
+    );
+    let b = Vec3::new(
+        0.0,
+        super::roads_tests::ground_at(&app, terrain, 0.0, 0.0),
+        0.0,
+    );
+    app.viewport.road_tool.points = vec![a];
+    app.viewport.road_tool.hover = Some(b);
+    app.viewport.road_tool.blocked = Some(Blocked::Steep {
+        slope: 0.19,
+        most: 0.12,
+    });
+    app.update_leg_shaping();
+    let shape = app
+        .leg_shaping
+        .offered()
+        .cloned()
+        .expect("ground offered for the leg");
+    assert!(shape.words.contains("cuts up to"), "{}", shape.words);
+    // Its far end goes down into the cut: no steeper than a street climbs.
+    assert!(shape.end_y < b.y - 1.0, "{} vs {}", shape.end_y, b.y);
+    assert!((shape.end_y - a.y) / 80.0 <= 0.12 + 1e-3);
+    // Nothing changes till the click lays it.
+    assert_eq!(heights(&app), before);
+    app.viewport.road_tool.shapes = Some(shape.clone());
+    let at = Vec3::new(b.x, shape.end_y, b.z);
+    let steps = app.history.undo_labels().len();
+    app.road_action(RoadAction::Lay(vec![a, at]));
+    app.finish_roads();
+    assert_eq!(app.history.undo_labels().len(), steps + 1, "one step");
+    assert_ne!(heights(&app), before, "the ground is shaped");
+    let path = app.laying_road.expect("a road");
+    let line = axcenity_procedural::paths::road_line(&app.world, path, 2.0).unwrap();
+    let steepest = line
+        .windows(9)
+        .map(|w| ((w[8].y - w[0].y) / Vec2::new(w[8].x - w[0].x, w[8].z - w[0].z).length()).abs())
+        .fold(0.0, f32::max);
+    assert!(steepest <= 0.12 + 0.01, "climbs {steepest}");
+    app.undo();
+    assert_eq!(heights(&app), before, "undo puts the ground back");
 }
