@@ -36,7 +36,12 @@ fn hedge_parts(app: &EditorApp) -> Vec<InstanceId> {
 fn the_leaf_pictures_decode() {
     for (name, bytes) in TEXTURES {
         let picture = image::load_from_memory(bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let size = if name.contains("_inside") { 512 } else { 1024 };
+        // Privet's inside is twice as wide (room for its dark pockets).
+        let size = if name.contains("_inside") && !name.contains("privet") {
+            512
+        } else {
+            1024
+        };
         assert_eq!((picture.width(), picture.height()), (size, size), "{name}");
     }
 }

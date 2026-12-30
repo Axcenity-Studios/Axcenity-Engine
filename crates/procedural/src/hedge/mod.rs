@@ -75,6 +75,10 @@ pub(crate) struct LookShape {
     pub lie: (f32, f32),
     /// How bright its sides are against its top (see [`side_material`]).
     pub side: f32,
+    /// The share of the face left without sprigs in small gaps, and how
+    /// big they are (units): the inside's dark pockets show there.
+    pub gaps: f32,
+    pub gap_size: f32,
 }
 
 impl HedgeLook {
@@ -160,23 +164,32 @@ impl HedgeLook {
                 density: 34.0,
                 bulge: 0.07,
                 bulge_size: 1.4,
-                tile: 0.42,
-                hollows: 0.36,
+                // Twice the sprig: room for the tile's dark pockets
+                // without them repeating in a row.
+                tile: 0.84,
+                hollows: 0.0,
                 hollow_size: 0.36,
                 lie: (1.15, 1.45),
                 side: 0.8,
+                gaps: 0.3,
+                gap_size: 0.12,
             },
-            // A box sprig about 4 cm; box is clipped tight, fine and even.
+            // A box sprig about 5 cm; box is clipped tight, fine and even:
+            // its face is the tile's leaves (1.5 to 2.5 cm), the sprigs few,
+            // breaking up its outline.
             HedgeLook::Boxwood => LookShape {
                 sprig: 0.15,
-                density: 120.0,
-                bulge: 0.06,
-                bulge_size: 0.7,
-                tile: 0.2,
+                density: 40.0,
+                // Lumps about 15 cm, so the face isn't felt from afar.
+                bulge: 0.1,
+                bulge_size: 0.45,
+                tile: 0.4,
                 hollows: 0.0,
                 hollow_size: 0.3,
                 lie: (0.85, 1.25),
                 side: 0.72,
+                gaps: 0.0,
+                gap_size: 0.1,
             },
             // A yew shoot about 10 cm.
             HedgeLook::Yew => LookShape {
@@ -189,6 +202,8 @@ impl HedgeLook {
                 hollow_size: 0.4,
                 lie: (1.15, 1.45),
                 side: 0.92,
+                gaps: 0.0,
+                gap_size: 0.1,
             },
         }
     }
@@ -312,11 +327,12 @@ pub fn generate_in_pieces(recipe: &HedgeRecipe, size: Vec3, piece: f32) -> Hedge
     for k in 0..count {
         let x0 = -size.x / 2.0 + along * k as f32;
         let span = (x0, x0 + along, k == 0, k + 1 == count);
+        let shell_span = overlapped(span, size.x);
         let levels: Vec<(HedgeMesh, HedgeMesh)> = LEVELS
             .iter()
             .enumerate()
             .map(|(level, &(step, share, grow))| {
-                let inside = form.mesh(span, step);
+                let inside = form.mesh(shell_span, step);
                 let leaves = sprigs::place(&form, recipe, span, level as u64, share, grow);
                 (inside, leaves)
             })
@@ -329,6 +345,24 @@ pub fn generate_in_pieces(recipe: &HedgeRecipe, size: Vec3, piece: f32) -> Hedge
         pieces,
         sprigs,
     }
+}
+
+/// How far a piece's shell reaches into the next one's, in units: two
+/// pieces drawn at different copies (grids) would leave a crack between
+/// them, dark or open to the sky.
+const OVERLAP: f32 = 0.12;
+
+/// `span` reaching [`OVERLAP`] further where it meets another piece (not
+/// past the hedge's ends, `length` long about its middle).
+pub(crate) fn overlapped(span: (f32, f32, bool, bool), length: f32) -> (f32, f32, bool, bool) {
+    let (x0, x1, first, last) = span;
+    let half = length / 2.0;
+    (
+        (x0 - OVERLAP).max(-half),
+        (x1 + OVERLAP).min(half),
+        first,
+        last,
+    )
 }
 
 impl HedgePiece {

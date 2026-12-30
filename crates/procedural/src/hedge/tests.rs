@@ -83,11 +83,8 @@ fn every_sprig_and_the_shell_face_out() {
                 wrong += 1;
             }
         }
-        assert!(
-            wrong * 50 < inside.triangles(),
-            "{wrong} of {} face in",
-            inside.triangles()
-        );
+        // Not one: a triangle turned in is a hole to the sky.
+        assert_eq!(wrong, 0, "{wrong} of {} face in", inside.triangles());
     }
 }
 
@@ -164,6 +161,17 @@ fn a_hedge_along_a_corner_fills_the_corner_and_ends_square() {
         assert!(p.x > -margin && p.x < 13.25 + margin, "{p}");
         assert!(p.z > -1.25 - margin && p.z < 8.0 + margin, "{p}");
         assert!(p.y > -0.4 && p.y < 4.0 + margin, "{p}");
+    }
+    // Neither run's shell stands out of the other's outer side at the
+    // corner (it would show as a dark crack where it stops): no further
+    // out than the bulges reach.
+    let form = shell::Form::new(&privet(), Vec3::new(10.0, 4.0, 2.5));
+    let bulge = form.most_bulge() + 0.01;
+    for placed in &pieces {
+        for &p in &placed.piece.levels[0].0.positions {
+            let p = Vec3::from(p) + placed.origin;
+            assert!(p.x < 13.25 + bulge && p.z > -1.25 - bulge, "{p} stands out");
+        }
     }
 }
 

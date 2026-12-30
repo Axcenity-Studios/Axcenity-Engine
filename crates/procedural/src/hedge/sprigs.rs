@@ -43,6 +43,11 @@ pub(crate) fn place(
     let spacing = 1.0 / density.sqrt();
     let seed = u64::from(recipe.seed) ^ (level << 40);
     for face in form.faces(span) {
+        // An end inside the next run at a corner: its sprigs would stand out
+        // of that run's side.
+        if form.at_corner(&face) {
+            continue;
+        }
         // A jittered grid over the face, from the face's own start, so a
         // piece's sprigs don't move when the hedge gets longer.
         let ia = (face.a.0 / spacing).floor() as i64;
@@ -60,9 +65,11 @@ pub(crate) fn place(
                     continue;
                 }
                 let (p, n) = form.point(&face, a, b);
-                // Hollows stay bare, dark between the clumps.
+                // Hollows stay bare, and so do small gaps between the
+                // clumps, where the inside's dark pockets show.
                 let q = face.origin + face.along * a + face.up * b;
-                if form.hollow(form.rounded(q, face.out).0) > 0.5 && rng.unit() < 0.9 {
+                let on = form.rounded(q, face.out).0;
+                if (form.hollow(on) > 0.5 || form.gap(on)) && rng.unit() < 0.9 {
                     continue;
                 }
                 // Fewer down at the foot, where a hedge is barest.

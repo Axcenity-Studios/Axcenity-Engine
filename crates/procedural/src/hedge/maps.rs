@@ -83,7 +83,8 @@ fn with_maps(mut material: ModelMaterial, files: &[String; 3]) -> ModelMaterial 
 /// The embedded map `file`, decoded (once: the inside and the hollows
 /// share theirs).
 fn decoded(file: &str) -> Option<Arc<Image>> {
-    static DECODED: OnceLock<std::sync::Mutex<Vec<(String, Arc<Image>)>>> = OnceLock::new();
+    type Decoded = std::sync::Mutex<Vec<(String, Arc<Image>)>>;
+    static DECODED: OnceLock<Decoded> = OnceLock::new();
     let cache = DECODED.get_or_init(Default::default);
     let mut cache = cache
         .lock()

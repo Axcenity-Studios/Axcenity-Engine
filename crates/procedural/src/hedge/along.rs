@@ -63,7 +63,8 @@ pub fn along(
         }
         let path = Path::new(curve, &run, width, ground);
         let size = Vec3::new(length.max(0.2), height, width);
-        let form = shell::Form::new(recipe, size);
+        let mut form = shell::Form::new(recipe, size);
+        form.corner_ends = (run.before, run.after);
         let count = (size.x / PIECE_SIZE).ceil().max(1.0) as usize;
         let along = size.x / count as f32;
         for k in 0..count {
@@ -74,6 +75,7 @@ pub fn along(
                 k == 0 && run.caps.0,
                 k + 1 == count && run.caps.1,
             );
+            let shell_span = super::overlapped(span, size.x);
             // The piece's middle, on the ground, is its origin.
             let middle = x0 + along / 2.0 + size.x / 2.0;
             let origin = path.place(middle, Vec3::ZERO);
@@ -81,7 +83,7 @@ pub fn along(
                 .iter()
                 .enumerate()
                 .map(|(level, &(step, share, grow))| {
-                    let mut inside = form.mesh(span, step);
+                    let mut inside = form.mesh(shell_span, step);
                     let mut leaves = sprigs::place(&form, recipe, span, level as u64, share, grow);
                     for mesh in [&mut inside, &mut leaves] {
                         path.bend(mesh, size.x / 2.0, origin);
@@ -119,7 +121,9 @@ fn runs(curve: &SplineCurve, width: f32) -> Vec<Run> {
         let out = heading(curve, (at + 0.05).min(total));
         let turn = into.dot(out).clamp(-1.0, 1.0).acos();
         if turn.to_degrees() > CORNER {
-            let past = (width / 2.0 * (turn / 2.0).tan()).min(width * MOST_PAST) + 0.05;
+            // To the outer point, where the two runs' sides meet: no
+            // further, or this run's end would stand out of the other's side.
+            let past = (width / 2.0 * (turn / 2.0).tan()).min(width * MOST_PAST);
             corners.push((at, past));
         }
     }

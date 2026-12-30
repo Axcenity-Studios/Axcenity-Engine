@@ -162,14 +162,19 @@ def srgb(c):
 LOOKS = {
     # Privet (Ligustrum ovalifolium): opposite oval leaves 3-5 cm long,
     # glossy mid green, on a sprig about 15 cm long.
-    'privet': dict(young=(62, 100, 56), old=(28, 57, 36), twig=(78, 66, 48),
+    # Its inside tile is twice as wide (30 cm), with dark pockets 3-10 cm
+    # across between the leaf clumps, dark leaves deep in them.
+    'privet': dict(young=(64, 100, 44), old=(28, 56, 26), twig=(78, 66, 48),
                    leaf=(118, 50), shape=0.85, pairs=6, spread=(0.7, 1.0),
-                   rough=0.45, inside=(20, 34, 12)),
+                   rough=0.45, inside=(14, 22, 9), inside_size=1024, pockets=40),
     # Box (Buxus sempervirens): small rounded opposite leaves 1.5-2.5 cm,
     # yellow-green at the tips, darker deeper in.
     'boxwood': dict(young=(112, 138, 46), old=(70, 100, 34), twig=(110, 104, 64),
                     leaf=(64, 36), shape=0.7, pairs=9, spread=(0.6, 0.9),
-                    rough=0.55, inside=(22, 36, 12), sprig_tone=0.84),
+                    rough=0.55, inside=(22, 36, 12), sprig_tone=0.84,
+                    # The face is the tile itself (14 cm): leaves light and
+                    # dark side by side, not one even layer.
+                    contrast=True, even=True, pockets=70),
     # Yew (Taxus baccata): flat needles 2-3 cm in two rows along the
     # shoot, very dark green above, the new tips brighter.
     'yew': dict(young=(66, 100, 40), old=(34, 60, 26), twig=(96, 80, 42),
@@ -229,20 +234,44 @@ def inside(canvas, look, rng):
     old = np.array(srgb(look['old']))
     young = np.array(srgb(look['young']))
     leaf_len, leaf_w = look['leaf']
-    count = int(3400 * (40 / leaf_len) ** 1.5)
+    size_px = canvas.n // SS
+    area = (size_px / CELL) ** 2
+    count = int(3400 * area * (40 / leaf_len) ** 1.5)
+    # Dark pockets between the clumps: discs (wrapping) where only the deep
+    # leaves are drawn, about 3 to 10 cm across on a 30 cm tile.
+    pockets = [(rng.random() * size_px, rng.random() * size_px,
+                size_px * (0.05 + 0.12 * rng.random() ** 1.5) / 2)
+               for _ in range(look.get('pockets', 0))]
+
+    def in_pocket(x, y):
+        for cx, cy, r in pockets:
+            dx = (x - cx + size_px / 2) % size_px - size_px / 2
+            dy = (y - cy + size_px / 2) % size_px - size_px / 2
+            if dx * dx + dy * dy < r * r:
+                return 1.0 - math.sqrt(dx * dx + dy * dy) / r
+        return 0.0
+
     for k in range(count):
         depth = k / count
-        x, y = rng.random() * CELL, rng.random() * CELL
+        x, y = rng.random() * size_px, rng.random() * size_px
+        pocket = in_pocket(x, y)
+        # In a pocket only the deepest leaves, the edge a little higher.
+        if pocket > 0.0 and depth > 0.12 + 0.35 * (1.0 - min(1.0, pocket * 2.5)):
+            continue
         angle = rng.random() * math.tau
         size = 0.55 + 0.35 * rng.random()
         # Deep leaves near black, the top ones the sprigs' own green, a few
         # of the top ones new growth.
         shade = 0.22 + 0.78 * depth ** 1.5
         color = old + (young - old) * (0.5 * rng.random() * depth ** 3)
-        for wx in (-CELL, 0, CELL):
-            for wy in (-CELL, 0, CELL):
+        if look.get('contrast'):
+            # Each leaf its own tone: light and dark side by side.
+            shade *= 0.6 + 0.55 * rng.random()
+            color = old + (young - old) * rng.random() ** 0.7
+        for wx in (-size_px, 0, size_px):
+            for wy in (-size_px, 0, size_px):
                 px, py = x + wx, y + wy
-                if -leaf_len < px < CELL + leaf_len and -leaf_len < py < CELL + leaf_len:
+                if -leaf_len < px < size_px + leaf_len and -leaf_len < py < size_px + leaf_len:
                     canvas.leaf((px, py), angle, leaf_len * size, leaf_w * size,
                                 color * shade, look['shape'], look['rough'] + 0.1,
                                 depth, rng)
@@ -251,6 +280,19 @@ def inside(canvas, look, rng):
     # Rough: a face of many small leaves at every angle scatters the sky
     # rather than mirroring it (smoother, the shell read as a grey sheen).
     canvas.rough[:] = 0.9
+
+
+def even_out(rgb, across=0.2):
+    """`rgb` (a tile that wraps) with its broad light and dark taken out,
+    blurs `across` of the tile wide: what is left is leaf against leaf, so
+    a face of many copies shows no grid from afar."""
+    n = rgb.shape[0]
+    f = np.fft.fftfreq(n)
+    sigma = across * n / 2.0
+    kernel = np.exp(-2.0 * (math.pi * sigma) ** 2 * (f[:, None] ** 2 + f[None, :] ** 2))
+    lum = rgb.mean(axis=2)
+    broad = np.real(np.fft.ifft2(np.fft.fft2(lum) * kernel))
+    return np.clip(rgb * (lum.mean() / np.maximum(broad, 1e-3))[..., None], 0.0, 1.0)
 
 
 def bake(name, look):
@@ -277,9 +319,11 @@ def bake(name, look):
     Image.fromarray(to8(atlas), 'RGBA').save(f'{out}/hedge_{name}.png', optimize=True)
     Image.fromarray(to8(normal * 0.5 + 0.5), 'RGB').save(f'{out}/hedge_{name}_normal.jpg', quality=90)
     Image.fromarray(to8(orm), 'RGB').save(f'{out}/hedge_{name}_orm.jpg', quality=90)
-    canvas = Canvas(CELL, srgb(look['inside']))
+    canvas = Canvas(look.get('inside_size', CELL), srgb(look['inside']))
     inside(canvas, look, rng)
     rgba, n, o = canvas.images()
+    if look.get('even'):
+        rgba[..., :3] = even_out(rgba[..., :3])
     Image.fromarray(to8(rgba[..., :3]), 'RGB').save(f'{out}/hedge_{name}_inside.jpg', quality=90)
     Image.fromarray(to8(n * 0.5 + 0.5), 'RGB').save(f'{out}/hedge_{name}_inside_normal.jpg', quality=90)
     Image.fromarray(to8(o), 'RGB').save(f'{out}/hedge_{name}_inside_orm.jpg', quality=90)

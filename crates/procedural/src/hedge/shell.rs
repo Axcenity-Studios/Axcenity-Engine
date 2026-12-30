@@ -39,6 +39,12 @@ pub(crate) struct Face {
 pub(crate) struct Form {
     pub shape: LookShape,
     pub size: Vec3,
+    /// How far its start and its end reach past a corner where they meet
+    /// another run (`along.rs`), 0 at an open end. Such an end lies inside
+    /// the other run: it is square, narrows toward the top as the other
+    /// run's side does and only dents, so none of it shows through that
+    /// side but in its hollows.
+    pub corner_ends: (f32, f32),
     half: Vec3,
     radius: f32,
     bulge: f32,
@@ -54,6 +60,7 @@ impl Form {
         Form {
             shape,
             size,
+            corner_ends: (0.0, 0.0),
             half,
             radius,
             bulge,
@@ -128,8 +135,11 @@ impl Form {
         let r = self.radius;
         // Rounded along the top and the ends' upright edges, square where it
         // meets the ground.
-        let low = Vec3::new(-h.x + r, -h.y, -h.z + r);
-        let high = Vec3::new(h.x - r, h.y - r, h.z - r);
+        let (back, front) = self.corner_ends;
+        let start = if back > 0.0 { h.x } else { h.x - r };
+        let end = if front > 0.0 { h.x } else { h.x - r };
+        let low = Vec3::new(-start, -h.y, -h.z + r);
+        let high = Vec3::new(end, h.y - r, h.z - r);
         let p = q.clamp(low, high);
         let d = q - p;
         let (point, normal) = if r > 1e-4 && d.length_squared() > 1e-10 {
@@ -141,8 +151,29 @@ impl Form {
         // Narrower toward the top.
         let rise = (point.y + h.y) / (2.0 * h.y).max(1e-3);
         let narrow = 1.0 - BATTER * rise;
-        let point = Vec3::new(point.x, point.y + h.y, point.z * narrow);
+        // Past a corner the end narrows with the other run's side, which
+        // meets this one's at the corner's outer point.
+        let mut x = point.x;
+        if front > 0.0 && x > h.x - front {
+            x = h.x - front + (x - (h.x - front)) * narrow;
+        }
+        if back > 0.0 && x < back - h.x {
+            x = back - h.x + (x - (back - h.x)) * narrow;
+        }
+        let point = Vec3::new(x, point.y + h.y, point.z * narrow);
         (point, normal)
+    }
+
+    /// The furthest the bulges push the surface out, in units.
+    #[cfg(test)]
+    pub(crate) fn most_bulge(&self) -> f32 {
+        self.bulge
+    }
+
+    /// Whether `face` is an end that lies inside another run at a corner.
+    pub(crate) fn at_corner(&self, face: &Face) -> bool {
+        face.out.x < -0.5 && self.corner_ends.0 > 0.0
+            || face.out.x > 0.5 && self.corner_ends.1 > 0.0
     }
 
     /// How far out the bulges push the surface at `p`, in units.
@@ -160,7 +191,12 @@ impl Form {
         let at = |a: f32, b: f32| {
             let q = face.origin + face.along * a + face.up * b;
             let (p, n) = self.rounded(q, face.out);
-            p + n * (self.bulge_at(p) - self.hollow(p) * self.shape.sprig * HOLLOW_DEPTH)
+            let bulge = if self.at_corner(face) {
+                self.bulge_at(p).min(0.0)
+            } else {
+                self.bulge_at(p) - self.hollow(p) * self.shape.sprig * HOLLOW_DEPTH
+            };
+            p + n * bulge
         };
         let p = at(a, b);
         let e = 0.05;
@@ -187,7 +223,19 @@ impl Form {
         // Two octaves of value noise spread about 0.5, most within 0.25 of
         // it: the level that leaves `share` above it.
         let level = 0.5 + (0.5 - share) * 0.45;
-        smoothstep(level - 0.02, level + 0.02, n)
+        smoothstep(level - 0.06, level + 0.06, n)
+    }
+
+    /// Whether the point `p` (on the shell) is in one of the small gaps
+    /// between the sprig clumps (the look's `gaps` of the face, about
+    /// `gap_size` across), left bare so the inside's dark shows.
+    pub(crate) fn gap(&self, p: Vec3) -> bool {
+        let share = self.shape.gaps;
+        if share <= 0.0 {
+            return false;
+        }
+        let n = noise3(p / self.shape.gap_size, self.seed + 61);
+        n < 0.5 - (0.5 - share) * 0.45
     }
 
     /// How deep in the hedge's shade a point at height `y` is: 1 at the
@@ -206,13 +254,16 @@ impl Form {
             let nb = ((face.b.1 - face.b.0) / step).ceil().max(1.0) as u32;
             let first = mesh.positions.len() as u32;
             let mut hollows = Vec::with_capacity(((na + 1) * (nb + 1)) as usize);
+            let mut smooth = Vec::with_capacity(hollows.capacity());
             for j in 0..=nb {
                 for i in 0..=na {
                     let a = face.a.0 + (face.a.1 - face.a.0) * i as f32 / na as f32;
                     let b = face.b.0 + (face.b.1 - face.b.0) * j as f32 / nb as f32;
                     let (p, n) = self.point(&face, a, b);
                     let q = face.origin + face.along * a + face.up * b;
-                    hollows.push(self.hollow(self.rounded(q, face.out).0));
+                    let (on, facing) = self.rounded(q, face.out);
+                    hollows.push(self.hollow(on));
+                    smooth.push(facing);
                     // A little deeper in shade than its sprigs (the tile itself is
                     // leaves over darker leaves).
                     let open = self.openness(p.y) * 0.85;
@@ -227,7 +278,11 @@ impl Form {
                     // Counter-clockwise seen from outside.
                     let p = |k: u32| Vec3::from(mesh.positions[k as usize]);
                     let facing = (p(quad[1]) - p(quad[0])).cross(p(quad[3]) - p(quad[0]));
-                    let n = Vec3::from(mesh.normals[quad[0] as usize]);
+                    // Wound to face out by the smooth shape's normal: a
+                    // bulge's or a hollow's steep side has a normal that
+                    // may point along the face, and a quad wound inward
+                    // from it is culled, a hole to the sky.
+                    let n = smooth[(quad[0] - first) as usize];
                     let triangles = if facing.dot(n) >= 0.0 {
                         [[quad[0], quad[1], quad[2]], [quad[0], quad[2], quad[3]]]
                     } else {
