@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Detailed airliner cabin"
+details = "The parked Airliner's cabin is now detailed: tapered, curved fabric seats with headrest covers, tray tables, pockets, belts and slim armrests; curved overhead bins with latches and reading lights; windows with deep frames and shades that you can see out of, letting daylight in; exits with handles and lit EXIT signs; and lights that wash the ceiling and walls. Every row of seats shares one model, so the full cabin stays cheap to draw."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

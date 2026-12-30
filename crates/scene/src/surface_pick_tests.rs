@@ -312,3 +312,25 @@ fn a_surface_pick_meets_a_mesh_parts_model_not_its_box() {
     // What `keep` leaves out is seen through.
     assert!(pick_surface(&world, &assets, ray, |id, _| id != pyramid).is_none());
 }
+
+#[test]
+fn a_drawn_pick_never_waits_for_a_model_and_meets_it_once_loaded() {
+    let assets = axcenity_assets::Assets::new(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/mesh"),
+    );
+    let mut world = World::new();
+    let pyramid = pyramid_part(&mut world);
+    let ray = Ray {
+        origin: Vec3::new(1.8, 10.0, 1.8),
+        direction: Vec3::NEG_Y,
+    };
+    // Not loaded yet: its box, rather than a wait for the file.
+    let boxed = crate::pick_drawn(&world, &assets, ray, |_, _| true).unwrap();
+    assert_eq!(boxed.part, pyramid);
+    assert!((ray.at(boxed.distance).y - 4.0).abs() < 1e-3);
+    // Once it's in, the pyramid's side, as `pick_surface` meets it.
+    assets.model_blocking("assets/models/pyramid.gltf").unwrap();
+    let drawn = crate::pick_drawn(&world, &assets, ray, |_, _| true).unwrap();
+    let y = ray.at(drawn.distance).y;
+    assert!((y - 0.4).abs() < 0.05, "met the side at {y}");
+}
