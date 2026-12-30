@@ -40,7 +40,8 @@ What is left changes only materials, in plain Python:
   darker (in the smiles they read as a full ring of lower teeth, like
   dentures, beside Paul's photographs: the coordinator, 2026-12-29). The
   teeth's mesh and map are not touched for it. Version 10 darkens them
-  sooner and deeper (0.06 from 4 to 14 mm).
+  sooner and deeper (0.06 from 4 to 14 mm); version 11 lightens its
+  darkest share to 0.12.
 
 It writes `HumanParts.glb` in place and marks it (`extras.axcenity_teeth`
 on the armature). Setting a material twice gives the same material, and
@@ -72,7 +73,8 @@ MARK = "axcenity_teeth"
 #: Version 8 (2026-12-29): ivory, and their map lighter.
 #: Version 9 (2026-12-29): the mouth's shade on the teeth and tongue.
 #: Version 10 (2026-12-30): the teeth's shade deeper sooner.
-VERSION = 10
+#: Version 11 (2026-12-30): its darkest share lighter, 0.12.
+VERSION = 11
 #: The teeth's base colour factor, in linear light: (1, 0.94, 0.90) in
 #: sRGB (version 6: (1, 0.96, 0.91)).
 ENAMEL_TINT = (1.0, 0.879, 0.794)
@@ -100,7 +102,11 @@ TONGUE_SHADE = (0.8, 0.5, 0.5)
 #: from three-quarters as a pale heap on the tongue; from 2 mm the upper
 #: canines and the teeth beside them went grey (the coordinator,
 #: 2026-12-30).
-MOUTH_SHADE = {"darkest": 0.06, "from": 0.004, "to": 0.014}
+#: Version 11: darkest 0.12. With the renderer darkening the sun's light
+#: deep in a mouth as much as the sky's (`docs/rendering/skin.md`), 0.06
+#: left a laugh's back teeth dark lumps; 0.12 reads as tooth in shadow and
+#: keeps the lower teeth from three-quarters in shadow too.
+MOUTH_SHADE = {"darkest": 0.12, "from": 0.004, "to": 0.014}
 #: The tongue's, from its own tip: a character is put together from the
 #: parts of `HumanParts.glb`, each its own model, so the tongue's front is
 #: its tip (10 mm behind the front teeth's). With the teeth's values its
