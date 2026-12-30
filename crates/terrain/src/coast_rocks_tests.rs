@@ -550,3 +550,134 @@ fn soil_along_a_faces_edge_rises_to_higher_land_behind_a_dip_with_no_bank() {
         }
     }
 }
+
+#[test]
+fn the_cliffs_paint_comes_off_the_ground_along_its_top_but_not_further_back() {
+    let mut data = TerrainData::flat(129, 129, 0.5).unwrap();
+    let placement = Placement {
+        position: Vec3::ZERO,
+        size: Vec3::new(128.0, 64.0, 128.0),
+    };
+    let all = data.bounds();
+    for weights in data.paint_mut_in(all) {
+        weights[2] = 200;
+    }
+    // A straight top along X at z = 0, facing -Z, its soil's edge 1 back.
+    let edge: Vec<SoilEdge> = (0..40)
+        .map(|i| SoilEdge {
+            at: Vec3::new(-12.0 + 0.6 * i as f32, 10.0, 0.0),
+            out: Vec2::new(0.0, -1.0),
+            lip: 1.0,
+            beyond: match i {
+                0 => Vec2::new(-1.0, 0.0),
+                39 => Vec2::new(1.0, 0.0),
+                _ => Vec2::ZERO,
+            },
+        })
+        .collect();
+    assert!(clear_rim_paint(&mut data, &placement, &edge, 2).is_some());
+    let rock_at = |x: f32, z: f32| {
+        let g = placement.to_grid(&data, x, z);
+        data.paint()[g.y.round() as usize * 129 + g.x.round() as usize][2]
+    };
+    // Off the ground from in front of the top to past the soil's edge.
+    for z in [-1.0, 0.0, 1.0, 2.0, 3.0, 4.0] {
+        assert_eq!(rock_at(0.0, z), 0, "{z}");
+    }
+    // Kept further back, further out and past the edge's ends.
+    assert_eq!(rock_at(0.0, 6.0), 200);
+    assert_eq!(rock_at(0.0, -3.0), 200);
+    assert_eq!(rock_at(20.0, 2.0), 200);
+    assert_eq!(clear_rim_paint(&mut data, &placement, &edge, 99), None);
+}
+
+#[test]
+fn soil_fills_the_corner_where_a_faces_edge_steps_back_but_not_in_front_of_it() {
+    let mut data = TerrainData::flat(129, 129, 0.0).unwrap();
+    let placement = Placement {
+        position: Vec3::ZERO,
+        size: Vec3::new(128.0, 64.0, 128.0),
+    };
+    // Ground low, at the face's foot, everywhere.
+    let low = placement.height_of(2.0);
+    let all = data.bounds();
+    for h in data.heights_mut_in(all) {
+        *h = low;
+    }
+    // A top along X at z = 0 to x = 0, then stepping 4 seaward (-Z) along
+    // the face's front, then on along X at z = -4: stations 2 apart down
+    // the step, where the edge turns.
+    let station = |x: f32, z: f32| SoilEdge {
+        at: Vec3::new(x, 10.0, z),
+        out: Vec2::new(0.0, -1.0),
+        lip: 0.5,
+        beyond: Vec2::ZERO,
+    };
+    let mut edge: Vec<SoilEdge> = (0..20)
+        .map(|i| station(-12.0 + 0.6 * i as f32, 0.0))
+        .collect();
+    edge.extend([station(0.0, -1.0), station(0.0, -2.0), station(0.0, -3.0)]);
+    edge.extend((0..20).map(|i| station(0.6 * i as f32, -4.0)));
+    edge[0].beyond = Vec2::new(-1.0, 0.0);
+    let last = edge.len() - 1;
+    edge[last].beyond = Vec2::new(1.0, 0.0);
+    lay_soil_along(&mut data, &placement, &edge, &[], 0.0);
+    let ground = |x: f32, z: f32| placement.ground_y(&data, x, z).unwrap();
+    // In the corner, beside the step but behind the edge along z = -4:
+    // soil at the top's level, not a slot down to the foot.
+    for (x, z) in [(2.0, -1.0), (3.0, -2.0), (1.5, 0.0)] {
+        assert!(
+            (ground(x, z) - (10.0 + SOIL_OVER)).abs() < 0.3,
+            "{x} {z}: {}",
+            ground(x, z)
+        );
+    }
+    // Seaward of the edge along z = 0: left at the foot.
+    assert!(ground(-6.0, -3.0) < 2.5, "{}", ground(-6.0, -3.0));
+}
+
+#[test]
+fn soil_right_behind_the_edge_stays_up_to_the_turf_where_the_top_steps_down() {
+    let mut data = TerrainData::flat(129, 129, 0.0).unwrap();
+    let placement = Placement {
+        position: Vec3::ZERO,
+        size: Vec3::new(128.0, 64.0, 128.0),
+    };
+    // Land lower than the top behind it.
+    let low = placement.height_of(5.0);
+    let all = data.bounds();
+    for h in data.heights_mut_in(all) {
+        *h = low;
+    }
+    // A top along X at z = 0 facing -Z, stepping down 1.5 at x = 0.
+    let mut edge: Vec<SoilEdge> = (0..40)
+        .map(|i| {
+            let x = -12.0 + 0.6 * i as f32;
+            SoilEdge {
+                at: Vec3::new(x, if x < 0.0 { 10.0 } else { 8.5 }, 0.0),
+                out: Vec2::new(0.0, -1.0),
+                lip: 0.5,
+                beyond: Vec2::ZERO,
+            }
+        })
+        .collect();
+    edge[0].beyond = Vec2::new(-1.0, 0.0);
+    edge[39].beyond = Vec2::new(1.0, 0.0);
+    lay_soil_along(&mut data, &placement, &edge, &[], 0.0);
+    let ground = |x: f32, z: f32| placement.ground_y(&data, x, z).unwrap();
+    // Each side of the step, from the soil's edge to 3 behind it: up to
+    // its own top's soil, where the turf over the edge lies.
+    for back in [1.0, 2.0, 3.0] {
+        let z = 0.5 + back;
+        assert!(
+            ground(-2.0, z) > 10.0 + SOIL_OVER - 0.15,
+            "{back}: {}",
+            ground(-2.0, z)
+        );
+        assert!(
+            ground(2.0, z) > 8.5 + SOIL_OVER - 0.15,
+            "{back}: {}",
+            ground(2.0, z)
+        );
+    }
+}
