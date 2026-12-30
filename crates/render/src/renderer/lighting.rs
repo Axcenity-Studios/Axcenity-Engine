@@ -1403,6 +1403,10 @@ pub(super) fn cascade_views(
         .map(|matrix| super::culling::Frustum::of(Mat4::from_cols_array_2d(matrix)))
 }
 
+/// A sun cascade's place along the sun is snapped to steps of this much of
+/// its sphere's radius ([`shadow_setup`]).
+const DEPTH_STEP: f32 = 0.25;
+
 /// The sun's views of the shadow cascades and the shadow values for the
 /// shader. Each cascade covers one slice of the view, so the nearest
 /// shadows get the most texels per unit and are the sharpest. The area of
@@ -1458,14 +1462,21 @@ pub(super) fn shadow_setup(
 
         let texel = 2.0 * radius / map.size as f32;
         let snap = |distance: f32| (distance / texel).round() * texel;
+        // Along the sun too, in steps of a quarter of the sphere (ahead of
+        // it, the range reaching one step further behind): a camera that
+        // moves a little, a character's idle sway under a following one,
+        // then keeps the same view, so a still cascade keeps its layer
+        // (renderer/lamp_shadows.rs). Depth has no texels to shimmer.
+        let step = (radius * DEPTH_STEP).max(f32::MIN_POSITIVE);
+        let along = (sphere_center.dot(toward_sun) / step).ceil() * step;
         let snapped_center = right * snap(sphere_center.dot(right))
             + up * snap(sphere_center.dot(up))
-            + toward_sun * sphere_center.dot(toward_sun);
+            + toward_sun * along;
 
         let back = radius + SHADOW_CASTER_RANGE;
         let eye = snapped_center + toward_sun * back;
         let view = rh::view::look_at_mat4(eye, snapped_center, up);
-        let (near, far_depth) = (0.1, back + radius);
+        let (near, far_depth) = (0.1, back + radius + step);
         let projection =
             rh::proj::directx::orthographic(-radius, radius, -radius, radius, near, far_depth);
         setup.cascades[index] = projection * view;

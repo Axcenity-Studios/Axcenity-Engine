@@ -2417,6 +2417,7 @@ impl App {
                     "sun cascades too wide",
                     u64::from(stats.sun_cascades_too_wide),
                 ),
+                ("sun cascades moved", u64::from(stats.sun_cascades_moved)),
                 ("cascade 1 moving %", u64::from(stats.sun_moving_percent[0])),
                 ("cascade 2 moving %", u64::from(stats.sun_moving_percent[1])),
                 ("cascade 3 moving %", u64::from(stats.sun_moving_percent[2])),

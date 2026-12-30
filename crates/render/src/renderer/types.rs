@@ -1510,6 +1510,9 @@ pub(super) struct ScenePipeline {
     /// What each sun cascade's layer was last drawn from, while the map
     /// holds it (`lamp_shadows::plan_sun`).
     pub(super) sun_kept: [Option<super::lamp_shadows::SunKept>; SHADOW_CASCADES],
+    /// Each sun cascade's view when it was last drawn, for
+    /// `RenderStats::sun_cascades_moved`.
+    pub(super) sun_matrices: [Option<glam::Mat4>; SHADOW_CASCADES],
     /// Sets a part of a shadow map's layer back to the far depth
     /// (`gpu::create_shadow_clear_pipeline`).
     pub(super) shadow_clear_pipeline: wgpu::RenderPipeline,
@@ -1928,6 +1931,7 @@ pub(super) struct FrameCounts {
     pub(super) sun_cascades_kept: u32,
     pub(super) sun_cascades_in_part: u32,
     pub(super) sun_cascades_too_wide: u32,
+    pub(super) sun_cascades_moved: u32,
     pub(super) sun_moving_percent: [u32; SHADOW_CASCADES],
 }
 

@@ -358,6 +358,7 @@ impl ScenePipeline {
             far_cascades: FarCascadeCost::default(),
             keep_still_cascades: !lamp_shadows::sun_redrawn_every_frame(),
             sun_kept: [None; SHADOW_CASCADES],
+            sun_matrices: [None; SHADOW_CASCADES],
             shadow_clear_pipeline,
             eye: EyeTurn::Whole,
             eye_lamps: Vec::new(),
@@ -2003,10 +2004,12 @@ impl ScenePipeline {
         // A map made this frame (below) holds nothing the cascades drew.
         if self.shadow_map.as_ref().map(|map| map.size) != map_size {
             self.sun_kept = [None; SHADOW_CASCADES];
+            self.sun_matrices = [None; SHADOW_CASCADES];
         }
         let mut sun_draws = [lamp_shadows::SunDraw::All; SHADOW_CASCADES];
         let mut sun_moving_percent = [0u32; SHADOW_CASCADES];
         let mut sun_cascades_too_wide = 0;
+        let mut sun_cascades_moved = 0;
         for index in 0..cascades {
             if !cascade_drawn[index] {
                 // Waiting its turn, or left to ray traced shadows: its
@@ -2024,6 +2027,12 @@ impl ScenePipeline {
                 )
             });
             let moving = lamp_shadows::moving_texels(matrix, view, cascade_size);
+            // For the stats: its view moved since it was last drawn (the
+            // camera, or the sun), whatever its casters did.
+            if self.sun_matrices[index].is_some_and(|last| last != matrix) {
+                sun_cascades_moved += 1;
+            }
+            self.sun_matrices[index] = Some(matrix);
             let before = self.sun_kept[index];
             sun_draws[index] =
                 lamp_shadows::plan_sun(&mut self.sun_kept[index], print, moving, cascade_size);
@@ -3471,6 +3480,7 @@ impl ScenePipeline {
         counts.sun_cascades_kept = sun_cascades_kept;
         counts.sun_cascades_in_part = sun_cascades_in_part;
         counts.sun_cascades_too_wide = sun_cascades_too_wide;
+        counts.sun_cascades_moved = sun_cascades_moved;
         counts.sun_moving_percent = sun_moving_percent;
         self.counts = counts;
         match &self.frame_targets.temporal {
@@ -4175,6 +4185,7 @@ impl ScenePipeline {
             sun_cascades_kept: counts.sun_cascades_kept,
             sun_cascades_in_part: counts.sun_cascades_in_part,
             sun_cascades_too_wide: counts.sun_cascades_too_wide,
+            sun_cascades_moved: counts.sun_cascades_moved,
             sun_moving_percent: counts.sun_moving_percent,
             pass_times: self
                 .gpu_timer

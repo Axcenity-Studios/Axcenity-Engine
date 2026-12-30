@@ -320,6 +320,9 @@ pub struct RenderStats {
     /// casters changed, because those needed more than
     /// `IN_PART_MOST` (40%) of the layer (a windy forest's swaying plants).
     pub sun_cascades_too_wide: u32,
+    /// Sun cascades drawn this frame whose view (the camera's, or the
+    /// sun's) moved since they were last drawn: those can't be kept.
+    pub sun_cascades_moved: u32,
     /// For each sun cascade whose still casters were unchanged this frame,
     /// the share of its layer its moving casters' shadows are or were in,
     /// in percent rounded up (0 if none moved or it wasn't compared).

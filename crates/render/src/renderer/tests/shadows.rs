@@ -638,6 +638,19 @@ fn a_still_sun_keeps_its_cascades_and_draws_again_only_around_what_moves() {
     let (kept, turned) = frame(&mut renderer, &list);
     assert!(kept < 3, "{kept} kept");
     assert!(turned == afresh(&list), "as a renderer drawing it afresh");
+    assert_eq!(frame(&mut renderer, &list).0, 3, "then kept again");
+    // A camera moving a hair (a character's idle sway under a following
+    // one) keeps its views: their places are snapped, along the sun too.
+    let nudge = Vec3::new(0.0004, 0.0003, -0.0005);
+    list.camera.position += nudge;
+    list.camera.look_at += nudge;
+    let (kept, nudged) = frame(&mut renderer, &list);
+    assert_eq!(
+        (kept, renderer.stats().sun_cascades_moved),
+        (3, 0),
+        "a hair's move keeps them"
+    );
+    assert!(nudged == afresh(&list), "as a renderer drawing it afresh");
 
     // A plant swaying in the wind moves every frame, so the cascades it's
     // in are drawn again every frame, but only around it: where its
