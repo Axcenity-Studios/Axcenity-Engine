@@ -104,6 +104,18 @@ impl EditorApp {
         self.refresh_transit_view();
     }
 
+    /// A station's platforms dragged in the Scene view: it's picked and
+    /// moved as Move moves it, put down where the drag lets go
+    /// (`viewport/line_tool.rs`), so the status bar's "Drag it to move
+    /// it" slides it along a track with the same ghost and undo step.
+    pub(in crate::app) fn drag_station(&mut self, station: InstanceId) {
+        if self.playing() {
+            return;
+        }
+        self.select_from_viewport(Some(station));
+        self.start_moving_station(station);
+    }
+
     pub(in crate::app) fn stop_moving_station(&mut self) {
         self.transit.moving_station = None;
         self.transit.view = None;

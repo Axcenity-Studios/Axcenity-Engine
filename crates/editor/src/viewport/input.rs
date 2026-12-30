@@ -616,6 +616,20 @@ impl Viewport {
         } else if body_drag
             && let Some(origin) = press_origin
             && let Some(hit) = self.pick_unlocked(world, screen.ray(origin))
+            && let Some(station) = axcenity_core::spline::generator_of(world, hit.part)
+                .filter(|&maker| {
+                    world
+                        .get(maker)
+                        .is_some_and(|m| m.class() == ClassName::Station)
+                })
+        {
+            // A station's platforms: it slides along a track, as its
+            // card's Move does, rather than its piece being carried off
+            // (it'd be made again where it was).
+            input.station = Some(station);
+        } else if body_drag
+            && let Some(origin) = press_origin
+            && let Some(hit) = self.pick_unlocked(world, screen.ray(origin))
             // Terrain is ground, not something to carry around.
             && world.get(hit.part).map(|i| i.class()) != Some(axcenity_core::ClassName::Terrain)
             // Nor a road's piece: a click on it picks the road.

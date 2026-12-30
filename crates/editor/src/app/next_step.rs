@@ -83,6 +83,16 @@ pub(crate) enum Situation {
         point: bool,
         track: bool,
     },
+    /// A Station picked, or being moved (its card's Move, or a drag of
+    /// its platforms): it goes along a track, not wherever it's dragged.
+    Station {
+        moving: bool,
+    },
+    /// A line's train or bus picked: the line makes it, so its card
+    /// changes it, not a drag.
+    LineVehicle {
+        bus: bool,
+    },
     /// One of the toolbar's tools, with how much is selected.
     Tool {
         tool: Tool,
@@ -186,6 +196,18 @@ pub(crate) fn sentence(situation: &Situation, keys: &Keys) -> String {
         } => tr(
             "Click a corner, then click again to set the angle, or type degrees and press Enter.",
         ),
+        S::Station { moving: true } => tr(
+            "Click or let go on a track where the station goes. Esc keeps it where it is.",
+        ),
+        S::Station { moving: false } => tr(
+            "Drag its platforms along a track to move it, or use Move on its card. Its lines still stop there.",
+        ),
+        S::LineVehicle { bus: false } => tr(
+            "Its line makes it: change its cars and speed on its card, for every train of the line.",
+        ),
+        S::LineVehicle { bus: true } => {
+            tr("Its line makes it: change its speed on its card, for every bus of the line.")
+        }
         S::RoadEditing {
             point: false,
             track: false,
@@ -497,6 +519,23 @@ impl EditorApp {
                 tool: self.viewport.plan.tool,
                 drawing: self.viewport.plan.drawing(),
             });
+        }
+        if self.transit.moving_station.is_some() {
+            return Some(S::Station { moving: true });
+        }
+        if self.tool == Tool::Select {
+            if self.picked_station().is_some() {
+                return Some(S::Station { moving: false });
+            }
+            if let Some((line, _, _)) = self
+                .selected
+                .filter(|_| self.selection.len() == 1)
+                .and_then(|id| self.line_train_of(id))
+            {
+                let bus = axcenity_procedural::transit::LineSettings::of(&self.world, line)
+                    .is_some_and(|s| s.mode == axcenity_procedural::transit::Mode::Bus);
+                return Some(S::LineVehicle { bus });
+            }
         }
         if self.tool == Tool::Select
             && let Some(spline) = self

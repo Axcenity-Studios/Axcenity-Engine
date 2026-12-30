@@ -3169,6 +3169,10 @@ impl EditorApp {
         if let Some(action) = output.line_tool.take() {
             self.line_tool_action(action);
         }
+        if let Some(station) = output.station_drag.take() {
+            self.drag_station(station);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.utility_line.take() {
             self.utility_line_action(action);
             ctx.request_repaint();

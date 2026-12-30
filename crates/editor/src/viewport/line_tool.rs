@@ -152,6 +152,16 @@ impl LineToolInput {
             self.hover = None;
             return None;
         }
+        // A station dragged by its platforms (`view.hint` is a station
+        // being moved): let go on a track puts it there, anywhere else
+        // keeps it where it was.
+        if view.hint.is_some() && response.drag_stopped_by(egui::PointerButton::Primary) {
+            self.hover = self.pointer.and_then(|p| hover_at(screen, view, p));
+            return Some(match self.hover {
+                Some(Hover::Track(at, _)) => LineToolAction::AddStop(at),
+                _ => LineToolAction::Done,
+            });
+        }
         // A stop dragged moves: it's dropped where the mouse lets go.
         if response.drag_started_by(egui::PointerButton::Primary)
             && let Some(press) = ui.input(|input| input.pointer.press_origin())
