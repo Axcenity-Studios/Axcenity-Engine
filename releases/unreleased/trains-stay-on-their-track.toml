@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Trains stay on their rails at a line's ends, on curves and on slopes; a curved double track no longer half sinks into its stones"
+details = "A line's trains now run on along the real track past an end station instead of on a straight, level line that left the track where it curved or sloped away, stop short of the buffer stops, and lean with the track on curves, every wheel on its rails, metro and regional alike. Where a track ends too soon past an end station for the line's trains, the line says how much longer to make it. On a curved double track each track's low rail no longer sinks into the ballast. On the regional train the priority seat signs no longer hang in the doorways when the doors open."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Porch roofs on two-storey houses tie in at the upper floor"
+details = "A ground-floor porch under a second storey now ties its roof into the wall up at that storey's floor band, under its windows, as a real porch's does, instead of squeezing it nearly flat under the ground floor's wall top. Porches also keep 2.1 m of headroom under their beam, down from 2.3 m, so a porch roof flattens less."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

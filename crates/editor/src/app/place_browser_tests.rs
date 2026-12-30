@@ -964,7 +964,14 @@ fn a_plants_tile_stands_a_tree_of_its_species_where_clicked() {
             .iter()
             .map(|(section, _)| section.as_str())
             .collect::<Vec<_>>(),
-        ["Trees", "Shrubs", "Palms and desert", "Garden plants"]
+        [
+            "Trees",
+            "Shrubs",
+            "Palms and desert",
+            "Garden plants",
+            "Topiary",
+            "Pots"
+        ]
     );
     let listed: usize = shown.iter().map(|(_, items)| items.len()).sum();
     assert_eq!(
@@ -1061,16 +1068,148 @@ fn a_garden_plants_tile_stands_the_plant_where_clicked() {
 }
 
 #[test]
+fn a_topiary_tile_grows_its_shape_into_the_project_once() {
+    let folder = super::super::tests::copy_of_example("touched", "place-panel-topiary");
+    let foot = Vec3::new(-8.0, 0.0, 14.0);
+    let mut app = with_floor_pointing_at(EditorApp::new(Some(&folder)), foot);
+    let ctx = egui::Context::default();
+    app.arm_piece("garden:BoxBall");
+    app.update_place_ghost();
+    assert!(
+        app.viewport.ghost.ghost().is_some(),
+        "the ball under the mouse"
+    );
+    app.place_armed_piece(&ctx);
+    assert_eq!(app.history.undo_label(), Some("Insert BoxBall"));
+    let file = folder.join("assets/hedges/BoxBall.glb");
+    assert!(file.exists(), "grown into the project");
+    assert!(
+        folder
+            .join("assets/hedges/textures/hedge_boxwood.png")
+            .exists(),
+        "with the box leaves' maps beside it"
+    );
+    let written = std::fs::metadata(&file).unwrap().modified().unwrap();
+    // A second one shares the first one's model.
+    app.place_armed_piece(&ctx);
+    assert_eq!(
+        std::fs::metadata(&file).unwrap().modified().unwrap(),
+        written
+    );
+    let [ball] = app.selection[..] else {
+        panic!("the new ball is selected");
+    };
+    let get = |name| app.world.get(ball).unwrap().property(name).cloned();
+    assert_eq!(
+        get("MeshId"),
+        Some(Value::String("assets/hedges/BoxBall.glb".into()))
+    );
+    let Some(Value::Vector3(at)) = get("Position") else {
+        panic!("placed");
+    };
+    let Some(Value::Vector3(size)) = get("Size") else {
+        panic!("sized");
+    };
+    assert!(
+        (at.y - size.y / 2.0).abs() < 0.15,
+        "standing on the floor: {at:?}"
+    );
+}
+
+#[test]
+fn a_potted_plant_stands_in_its_pot_and_moves_with_it() {
+    let folder = super::super::tests::copy_of_example("touched", "place-panel-pot");
+    let foot = Vec3::new(-8.0, 0.0, 14.0);
+    let mut app = with_floor_pointing_at(EditorApp::new(Some(&folder)), foot);
+    let ctx = egui::Context::default();
+    app.arm_piece("garden:GeraniumPot");
+    app.update_place_ghost();
+    let ghost = app.viewport.ghost.ghost().expect("the pot under the mouse");
+    assert!(!ghost.pieces.is_empty());
+    app.place_armed_piece(&ctx);
+    assert_eq!(app.history.undo_label(), Some("Insert GeraniumsInAPot"));
+    let [group] = app.selection[..] else {
+        panic!("the potted plant is selected");
+    };
+    assert_eq!(app.world.get(group).unwrap().class(), ClassName::Model);
+    let children = app.world.get(group).unwrap().children().to_vec();
+    let mesh = |id| match app.world.get(id).unwrap().property("MeshId") {
+        Some(Value::String(mesh)) => mesh.clone(),
+        _ => String::new(),
+    };
+    let meshes: Vec<String> = children.iter().map(|&id| mesh(id)).collect();
+    assert_eq!(
+        meshes,
+        [
+            "assets/plants/TerracottaPot.glb",
+            "assets/plants/Geranium.glb"
+        ]
+    );
+    for mesh in &meshes {
+        assert!(
+            folder.join(mesh).exists(),
+            "{mesh} written into the project"
+        );
+    }
+    let low = |id| {
+        let instance = app.world.get(id).unwrap();
+        let (Some(Value::Vector3(at)), Some(Value::Vector3(size))) =
+            (instance.property("Position"), instance.property("Size"))
+        else {
+            panic!("placed");
+        };
+        at.y - size.y / 2.0
+    };
+    assert!(low(children[0]).abs() < 0.15, "the pot on the floor");
+    // The geranium's foot on the pot's soil, 27 cm up.
+    let soil = 0.27 / 0.35;
+    assert!(
+        (low(children[1]) - soil).abs() < 0.2,
+        "the plant in the pot: {}",
+        low(children[1])
+    );
+}
+
+#[test]
 fn every_garden_plant_reads_at_about_its_real_size() {
     for plant in &super::super::place_plants::GARDEN_PLANTS {
         let model = super::super::place_plants::garden_plant_model(plant.id).expect(plant.id);
         let [x, y, z] = model.size;
-        // Bed perennials: between 0.3 and 1.4 m across and up to 1 m high.
-        for side in [x, z] {
-            assert!((0.85..4.0).contains(&side), "{}: {side} across", plant.id);
-        }
-        assert!((1.0..2.9).contains(&y), "{}: {y} high", plant.id);
         assert!(!model.primitives.is_empty(), "{}: drawn", plant.id);
+        let Some(cut) = plant.cut else {
+            if plant.section == "Pots" {
+                // A pot (or what grows in one): 30 to 50 cm across, 25 to
+                // 60 cm high.
+                for side in [x, z] {
+                    assert!((0.8..1.6).contains(&side), "{}: {side} across", plant.id);
+                }
+                assert!((0.7..1.8).contains(&y), "{}: {y} high", plant.id);
+                continue;
+            }
+            // Bed perennials: between 0.3 and 1.4 m across and up to 1 m high.
+            for side in [x, z] {
+                assert!((0.85..4.0).contains(&side), "{}: {side} across", plant.id);
+            }
+            assert!((1.0..2.9).contains(&y), "{}: {y} high", plant.id);
+            continue;
+        };
+        // A topiary is as big as it's cut, its sprigs a few centimetres
+        // past that.
+        let units = |m: f32| m / 0.35;
+        for side in [x, z] {
+            let wide = units(cut.width);
+            assert!(
+                (wide * 0.9..wide + 0.4).contains(&side),
+                "{}: {side} across, cut {wide}",
+                plant.id
+            );
+        }
+        let high = units(cut.height + cut.clear);
+        assert!(
+            (high * 0.9..high * 1.2).contains(&y),
+            "{}: {y} high, cut {high}",
+            plant.id
+        );
     }
 }
 
@@ -1079,7 +1218,14 @@ fn the_side_list_lists_sections_only_for_a_group_of_more_than_one() {
     assert!(Category::Vehicles.listed_sections().is_empty());
     assert_eq!(
         Category::Plants.listed_sections(),
-        ["Trees", "Shrubs", "Palms and desert", "Garden plants"]
+        [
+            "Trees",
+            "Shrubs",
+            "Palms and desert",
+            "Garden plants",
+            "Topiary",
+            "Pots"
+        ]
     );
     assert_eq!(Category::Debris.listed_sections(), ["Rocks", "Wood"]);
 }

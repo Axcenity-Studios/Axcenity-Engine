@@ -39,7 +39,7 @@
 //! recent script raycasts, Size boxes and spatial-sound markers on top;
 //! they do not change the world, and the player never draws them.
 
-use axcenity_locale::tr_args;
+use axcenity_locale::{tr, tr_args};
 use std::time::Instant;
 
 use axcenity_assets::Assets;
@@ -59,6 +59,7 @@ use crate::angular;
 use crate::gizmo::{self, Drag, Handle, Modes, PartValues, Pose, Snap, Tool};
 use crate::placing::PlaceDrag;
 use crate::profiler::RenderCost;
+use crate::scene_folds;
 use crate::screen::Screen;
 use crate::snapping;
 use crate::theme::{self, icons};
@@ -444,9 +445,32 @@ pub enum SplineAction {
     /// "Join these two tracks" at the gap between the selected railway's
     /// end and another's ([`ViewportScene::track_join`]).
     JoinTracks,
+    /// "Finish the route to …": work out the way to the other road's end
+    /// and show it ([`ViewportScene::route`]).
+    FinishRoute,
+    /// The route shown is built.
+    BuildRoute,
+    /// The route shown goes, unbuilt.
+    CancelRoute,
     /// A stretch's own button along the road: `act` on the stretches
     /// picked, when `start`'s is one of them, else on `start`'s alone.
     OnStretch { start: InstanceId, act: StretchAct },
+}
+
+/// A route from the selected road's end to another road's end
+/// (`app/road_route.rs`): where its button or card stands, the other
+/// road's name, and once worked out, its strip.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RouteView {
+    pub at: Vec3,
+    /// Either side of the route, past the road's edge, where its card may
+    /// stand: the one lower on the screen is used.
+    pub aside: [Vec3; 2],
+    pub name: String,
+    pub outline: Option<road::Reshaping>,
+    /// A track's route bending tighter than its line's speed takes: the
+    /// speed (km/h) trains slow to on it.
+    pub slower: Option<f32>,
 }
 
 /// What a button along the road does to its stretch.
@@ -677,9 +701,13 @@ pub struct ViewportScene<'a> {
     /// The Spline whose points are being edited: the one selected, or the
     /// one a selected SplinePoint is in.
     pub spline_editing: Option<InstanceId>,
-    /// Where the selected railway's end and another's lie close (the
-    /// gap's middle): a "Join these two tracks" button stands there.
-    pub track_join: Option<Vec3>,
+    /// Where the selected road's end and another's lie close (the gap's
+    /// middle), and whether they're railways: a "Join these two tracks"
+    /// (or roads) button stands there.
+    pub track_join: Option<(Vec3, bool)>,
+    /// The selected road's route to another road's end: offered, or
+    /// worked out and shown (`app/road_route.rs`).
+    pub route: Option<RouteView>,
     /// The selected road's painted lines, to pick and change one by one
     /// (`lane_lines.rs`).
     pub lane_lines: Option<lane_lines::LaneView<'a>>,
@@ -1375,6 +1403,10 @@ pub struct Viewport {
     /// The up and down handle on the selected road point, set by the app
     /// each frame (`app/road_ground.rs`).
     pub lift_handle: Option<road::LiftHandle>,
+    /// Where a road end being dragged could join another road (that
+    /// road's ends), set by the app each frame (`app/road_join_drag.rs`):
+    /// rings show there, and the point snaps onto one near the mouse.
+    pub road_join_ends: Vec<Vec3>,
     /// The outline of the junction picked (`app/intersections.rs`), drawn
     /// in the selection's blue.
     pub junction_outline: Vec<Vec3>,
@@ -1595,6 +1627,7 @@ impl Viewport {
             guide_tool: guide_tool::GuideToolInput::default(),
             road_tool: road::RoadToolInput::default(),
             lift_handle: None,
+            road_join_ends: Vec::new(),
             junction_outline: Vec::new(),
             lane_lines: lane_lines::LaneState::default(),
             utility_line: utility_line::UtilityLineInput::default(),
@@ -2139,6 +2172,7 @@ impl Viewport {
             section: section_cut,
             spline_editing,
             track_join,
+            route,
             lane_lines,
             floor_plan,
             sketch: sketch_editing,
@@ -2438,7 +2472,8 @@ impl Viewport {
         // What of the view cube is under the mouse, while editing: a click
         // on it turns the camera instead of selecting what's behind it.
         let editing = play_camera.is_none() && tool.is_some();
-        let cube = editing && show_cube;
+        let cube_folded = scene_folds::is_folded(ui.ctx(), scene_folds::VIEW_CUBE);
+        let cube = editing && show_cube && !cube_folded;
         let cube_hit = pointer
             .filter(|_| cube && response.hovered())
             .and_then(|at| view_cube::hit_under(rect, self.camera.forward(), at));
@@ -3096,6 +3131,12 @@ impl Viewport {
             for being in &self.roads_being_made {
                 road::paint_reshaping(&ui.painter_at(rect), &screen, &being.outline);
             }
+            road::paint_join_ends(
+                &ui.painter_at(rect),
+                &screen,
+                &self.road_join_ends,
+                self.spline_drag.and_then(|drag| drag.at),
+            );
             if let Some(handle) = &self.lift_handle {
                 road::paint_lift_handle(&ui.painter_at(rect), &screen, handle);
             }
@@ -3210,7 +3251,8 @@ impl Viewport {
         }
         // Hiding the badge also ends its Compare, so nothing stays hidden
         // with no way back.
-        if !show_ray_badge {
+        // Folding it away too.
+        if !show_ray_badge || scene_folds::is_folded(ui.ctx(), scene_folds::RAY_BADGE) {
             self.rays_hidden = false;
         }
         if let Some(badge) = show_ray_badge
@@ -3226,7 +3268,7 @@ impl Viewport {
             })
             .flatten()
         {
-            match ray_badge::paint(ui, rect, &badge) {
+            match ray_badge::paint(ui, rect, &badge, ray_badge::bottom(ui.ctx(), rect)) {
                 Some(ray_badge::Click::Restart) => self.restart_requested = true,
                 Some(ray_badge::Click::Compare) => self.rays_hidden = !self.rays_hidden,
                 None => {}
@@ -3335,7 +3377,33 @@ impl Viewport {
         self.paint_speed_popup(ui, rect);
         // While editing, the view cube says which way the camera faces, and
         // a click on a face, edge or corner looks from that side.
+        let order = ui.layer_id().order;
+        // Folded, the cube is a round button in the corner (`scene_folds`).
+        let cube_tab = editing && show_cube && cube_folded;
+        if cube_tab {
+            scene_folds::tab(
+                ui.ctx(),
+                scene_folds::Tab {
+                    name: scene_folds::VIEW_CUBE,
+                    icon: icons::CUBE,
+                    tip: tr("Show the view cube"),
+                    at: rect.right_top() + egui::vec2(-10.0, 10.0),
+                    pivot: egui::Align2::RIGHT_TOP,
+                    scene: rect,
+                    order,
+                },
+            );
+        }
         if cube {
+            scene_folds::fold_corner(
+                ui.ctx(),
+                scene_folds::VIEW_CUBE,
+                rect.right_top() + egui::vec2(-4.0, 4.0),
+                egui::Align2::RIGHT_TOP,
+                rect,
+                order,
+                tr("Fold the view cube away"),
+            );
             view_cube::paint(ui, rect, self.camera.forward(), cube_hit);
             if let Some(hit) = cube_hit.filter(|_| response.clicked()) {
                 let side = match hit {
@@ -3357,14 +3425,36 @@ impl Viewport {
         }
         // While editing, the wind dial shows the world's wind on the
         // ground, under the cube, and dragging on it sets it.
-        let wind = (editing && show_wind_dial)
+        let dial_top = if cube {
+            wind_dial::TOP_UNDER_CUBE
+        } else if cube_tab {
+            wind_dial::TOP_UNDER_TAB
+        } else {
+            wind_dial::TOP_ALONE
+        };
+        let dial_folded = scene_folds::is_folded(ui.ctx(), scene_folds::WIND_DIAL);
+        if editing && show_wind_dial && dial_folded {
+            scene_folds::tab(
+                ui.ctx(),
+                scene_folds::Tab {
+                    name: scene_folds::WIND_DIAL,
+                    icon: icons::WIND,
+                    tip: tr("Show the wind dial"),
+                    at: rect.right_top() + egui::vec2(-10.0, dial_top),
+                    pivot: egui::Align2::RIGHT_TOP,
+                    scene: rect,
+                    order,
+                },
+            );
+        }
+        let wind = (editing && show_wind_dial && !dial_folded)
             .then(|| {
                 let now = world
                     .get(world.workspace())
                     .and_then(|workspace| workspace.property("GlobalWind"))
                     .and_then(Value::as_vector3)
                     .unwrap_or_default();
-                wind_dial::show(ui, rect, self.camera.forward(), now, cube)
+                wind_dial::show(ui, rect, self.camera.forward(), now, dial_top)
             })
             .flatten();
         // The buttons along the Spline being edited: each stretch's menu
@@ -3399,7 +3489,16 @@ impl Viewport {
         // Two tracks close end to end: join them, right at the gap.
         let join_button = track_join
             .filter(|_| editing)
-            .and_then(|at| segment_bar::join_tracks_button(ui, rect, &screen, at));
+            .and_then(|(at, railway)| {
+                segment_bar::join_tracks_button(ui, rect, &screen, at, railway)
+            });
+        // A route to another road's end: offered, or shown to build.
+        let route_button = route.as_ref().filter(|_| editing).and_then(|route| {
+            if let Some(outline) = &route.outline {
+                road::paint_reshaping_strip(&ui.painter_at(rect), &screen, outline);
+            }
+            segment_bar::route_buttons(ui, rect, &screen, route)
+        });
         if let Some(area) = self.box_being_dragged(ui) {
             if let Some(preview) = &self.box_preview {
                 box_select::paint_preview(ui, rect, &screen, &occluders, eye, preview, selection);
@@ -3573,7 +3672,7 @@ impl Viewport {
             utility_line: utility_action,
             line_tool: line_action,
             station_drag: drag.station,
-            spline: spline.or(segment_bar).or(join_button),
+            spline: spline.or(segment_bar).or(join_button).or(route_button),
             lane_line,
             plan,
             sketch,

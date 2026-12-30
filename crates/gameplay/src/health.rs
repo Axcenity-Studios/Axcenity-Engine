@@ -421,6 +421,64 @@ pub fn fall_damage(world: &mut World, controller: InstanceId, speed: f64) -> Vec
     )
 }
 
+/// The ProgressBars bound to nothing: an ObjectValue named [`BAR_BINDING`]
+/// inside them with no Health in it (the player's own bar, which
+/// [`follow_local_player`] fills on each device).
+pub fn unbound_bars(world: &World) -> Vec<InstanceId> {
+    world
+        .all_below(world.root(), |class| class == ClassName::ProgressBar)
+        .into_iter()
+        .filter(|&id| {
+            world.get(id).is_some_and(|bar| {
+                bar.children().iter().any(|&child| {
+                    world.get(child).is_some_and(|value| {
+                        value.class() == ClassName::ObjectValue
+                            && value.name() == BAR_BINDING
+                            && !matches!(
+                                value.property("Value"),
+                                Some(Value::Instance(Some(health))) if is_health(world, *health)
+                            )
+                    })
+                })
+            })
+        })
+        .collect()
+}
+
+/// Sets each ProgressBar bound to nothing ([`unbound_bars`]) to show
+/// `player`'s character's Health out of its MaxHealth: each device's
+/// player sees their own. With no character (or no Health in it) yet, the
+/// bars stay as they are.
+pub fn follow_local_player(world: &mut World, player: Option<InstanceId>) {
+    let character = player
+        .and_then(|p| world.get(p))
+        .and_then(|p| p.property("Character"))
+        .and_then(Value::as_instance)
+        .filter(|&c| world.contains(c));
+    let Some(health) = character.and_then(|c| {
+        world
+            .get(c)?
+            .children()
+            .iter()
+            .copied()
+            .find(|&child| is_health(world, child))
+    }) else {
+        return;
+    };
+    let shown = [
+        ("MinValue", 0.0),
+        ("MaxValue", number(world, health, "MaxHealth")),
+        ("Value", number(world, health, "Health")),
+    ];
+    for bar in unbound_bars(world) {
+        for (name, value) in shown {
+            if number(world, bar, name) != value {
+                let _ = world.set_property(bar, name, Value::Number(value));
+            }
+        }
+    }
+}
+
 /// Sets each ProgressBar bound to a Health (an ObjectValue named
 /// [`BAR_BINDING`] inside it pointing at one) to show that Health out of
 /// its MaxHealth.

@@ -98,8 +98,10 @@ impl Default for Fronds {
 }
 
 impl Default for TreeRecipe {
+    /// The Oak as it was before it grew to its real height: what a saved
+    /// recipe that leaves a setting out has for it, so those don't change.
     fn default() -> Self {
-        Self::preset(Preset::Oak)
+        Self::built(Preset::Oak, true)
     }
 }
 
@@ -788,6 +790,16 @@ pub mod textures {
     pub const BROAD_SPRAYS_PAINT: &str = "textures/leaves_broad_sprays_paint.png";
     /// Finer twigs of smaller, lighter leaves (birch, poplar, shrubs), and
     /// the same in greys for any colour.
+    /// An English oak's 60 cm shoots of lobed leaves.
+    pub const OAK_SHOOTS: &str = "textures/leaves_oak_shoots.png";
+    pub const OAK_SHOOTS_NORMAL: &str = "textures/leaves_oak_shoots_normal.jpg";
+    pub const OAK_SHOOTS_ORM: &str = "textures/leaves_oak_shoots_orm.jpg";
+    pub const OAK_SHOOTS_PAINT: &str = "textures/leaves_oak_shoots_paint.png";
+    /// A birch's hanging 50 cm shoots of small, pointed leaves.
+    pub const BIRCH_SHOOTS: &str = "textures/leaves_birch_shoots.png";
+    pub const BIRCH_SHOOTS_NORMAL: &str = "textures/leaves_birch_shoots_normal.jpg";
+    pub const BIRCH_SHOOTS_ORM: &str = "textures/leaves_birch_shoots_orm.jpg";
+    pub const BIRCH_SHOOTS_PAINT: &str = "textures/leaves_birch_shoots_paint.png";
     pub const MAPLE_SPRAYS: &str = "textures/leaves_maple_sprays.png";
     pub const MAPLE_SPRAYS_NORMAL: &str = "textures/leaves_maple_sprays_normal.jpg";
     pub const MAPLE_SPRAYS_ORM: &str = "textures/leaves_maple_sprays_orm.jpg";
@@ -1169,6 +1181,14 @@ impl TreeRecipe {
     }
 
     pub fn preset(preset: Preset) -> Self {
+        Self::built(preset, false)
+    }
+
+    /// `preset`'s recipe; with `old_oak`, the Oak as it passed before it
+    /// grew to its real height (2026-12-29), which the default recipe and
+    /// the trees grown from it (the Monterey Cypress, Sea Grape and
+    /// Banksia) keep.
+    fn built(preset: Preset, old_oak: bool) -> Self {
         let level = BranchLevel::default();
         let twigs = BranchLevel {
             name: "Twigs".to_owned(),
@@ -1200,126 +1220,10 @@ impl TreeRecipe {
             fronds: None,
         };
         match preset {
-            Preset::Oak => TreeRecipe {
-                trunk: Trunk {
-                    length: 26.0,
-                    radius: 1.6,
-                    tip_radius: 0.2,
-                    lean: 4.0,
-                    flare: 0.35,
-                    buttress: 0.3,
-                    ..Trunk::default()
-                },
-                levels: vec![
-                    BranchLevel {
-                        count: 9,
-                        start: 0.32,
-                        angle: 58.0,
-                        length: 0.6,
-                        length_along: Curve::new(&[[0.0, 1.0], [0.6, 0.85], [1.0, 0.4]]),
-                        gravity: 0.35,
-                        upward: 0.3,
-                        ..level.clone()
-                    },
-                    BranchLevel {
-                        name: "Limbs".to_owned(),
-                        count: 8,
-                        angle: 50.0,
-                        length: 0.5,
-                        radius: 0.55,
-                        tip_radius: 0.25,
-                        gravity: 0.25,
-                        upward: 0.2,
-                        randomness: 0.35,
-                        ..twigs.clone()
-                    },
-                    BranchLevel {
-                        count: 8,
-                        length: 0.4,
-                        terminal: true,
-                        ..twigs.clone()
-                    },
-                ],
-                bark: Bark {
-                    twist: 1.5,
-                    weathering: 0.2,
-                    // The scan is a neutral grey that reads blue-grey under the sky;
-                    // an oak's bark is a dark grey-brown (Paul's reference).
-                    color: [1.0, 0.88, 0.74],
-                    ..BarkLook::named("Rough (oak)").bark()
-                },
-                leaves: Leaves {
-                    clusters: 2.0,
-                    per_cluster: 5,
-                    size: 0.8,
-                    size_jitter: 0.2,
-                    spread: 55.0,
-                    droop: 0.12,
-                    fold: 0.04,
-                    face_out: 0.55,
-                    twig_start: 0.2,
-                    limb_start: 0.35,
-                    crossed: 0.35,
-                    pockets: 0.3,
-                    pocket_size: 5.0,
-                    shade_thinning: 0.55,
-                    soft_normals: 0.3,
-                    color: sunlit([0.17, 0.23, 0.08]),
-                    translucency: SUNLIT_TRANSLUCENCY,
-                    // The paintable sprays, a little lighter and warmer than the
-                    // measured summer green: an oak's sunlit crown (Paul,
-                    // 2026-12-24: "lift the leaf albedo slightly").
-                    ..LeafLook::named("Broad (any color)").leaves()
-                },
-                growth: Growth {
-                    method: GrowthMethod::Grown,
-                    crown_base: 0.24,
-                    crown_width: 0.5,
-                    widest: 0.4,
-                    fullness: 2.4,
-                    lobes: 1.0,
-                    gaps: 0.45,
-                    buds: 2200,
-                    leader: 0.42,
-                    up: 0.08,
-                    straightness: 0.45,
-                    droop: 0.05,
-                    exponent: 2.0,
-                    prune: 0.6,
-                    twigs: 2.0,
-                    twig_length: 1.2,
-                    twig_droop: 0.1,
-                    reach: 0.23,
-                    kill: 0.054,
-                    step: 0.021,
-                    lobe_size: 0.23,
-                    crooked: 0.9,
-                    scaffolds: 5,
-                    sprouting: 8,
-                    stubs: 3,
-                    ..Growth::default()
-                },
-                mesh: MeshDetail {
-                    // Its twigs carry the leaves at the crown's outside,
-                    // so the farther copies keep fewer.
-                    lods: MeshDetail::default()
-                        .lods
-                        .into_iter()
-                        .zip([0.4, 0.2, 0.1])
-                        .map(|(lod, leaves)| LodDetail { leaves, ..lod })
-                        .collect(),
-                    // Its stout limbs take more of the stand-in, so it
-                    // has room for its cards still.
-                    proxy: MeshDetail::default().proxy.map(|proxy| LodDetail {
-                        triangles: 1_800,
-                        ..proxy
-                    }),
-                    // A full crown of smaller leaves (2026-12-25 review).
-                    triangles: 100_000,
-                    ..MeshDetail::default()
-                },
-                ..base
-            },
+            Preset::Oak => {
+                let recipe = Self::oak_as_it_passed(base, &level, &twigs);
+                if old_oak { recipe } else { recipe.real_oak() }
+            }
             Preset::Pine => TreeRecipe {
                 trunk: Trunk {
                     length: 38.0,
@@ -1491,255 +1395,258 @@ impl TreeRecipe {
                 },
                 ..base
             },
-            Preset::Birch => TreeRecipe {
-                trunk: Trunk {
-                    length: 30.0,
-                    // A slim trunk with a slight flare at its foot (2026-12-28
-                    // review).
-                    radius: 0.35,
-                    tip_radius: 0.08,
-                    flare: 0.5,
-                    lean: 5.0,
-                    wobble: 0.4,
-                    buttress: 0.05,
-                    relief: 0.015,
-                    ..Trunk::default()
-                },
-                levels: vec![
-                    BranchLevel {
-                        count: 12,
-                        start: 0.35,
-                        angle: 40.0,
-                        length: 0.4,
-                        radius: 0.45,
-                        gravity: 0.2,
-                        upward: 0.35,
-                        ..level.clone()
+            Preset::Birch => {
+                let mut recipe = TreeRecipe {
+                    trunk: Trunk {
+                        length: 30.0,
+                        // A slim trunk with a slight flare at its foot (2026-12-28
+                        // review).
+                        radius: 0.35,
+                        tip_radius: 0.08,
+                        flare: 0.5,
+                        lean: 5.0,
+                        wobble: 0.4,
+                        buttress: 0.05,
+                        relief: 0.015,
+                        ..Trunk::default()
                     },
-                    BranchLevel {
-                        count: 8,
-                        gravity: 0.9,
-                        upward: 0.0,
-                        ..twigs.clone()
+                    levels: vec![
+                        BranchLevel {
+                            count: 12,
+                            start: 0.35,
+                            angle: 40.0,
+                            length: 0.4,
+                            radius: 0.45,
+                            gravity: 0.2,
+                            upward: 0.35,
+                            ..level.clone()
+                        },
+                        BranchLevel {
+                            count: 8,
+                            gravity: 0.9,
+                            upward: 0.0,
+                            ..twigs.clone()
+                        },
+                        BranchLevel {
+                            name: "Fine twigs".to_owned(),
+                            count: 6,
+                            start: 0.3,
+                            angle: 35.0,
+                            length: 0.35,
+                            gravity: 1.2,
+                            upward: 0.0,
+                            terminal: true,
+                            ..twigs.clone()
+                        },
+                    ],
+                    // A silver birch: white papery bark, its foot rough, dark
+                    // and fissured (Paul's reference sheet).
+                    bark: Bark {
+                        color: [0.5, 0.48, 0.46],
+                        upper: Some(UpperBark {
+                            color: [1.0, 1.0, 1.0],
+                            roughness: 0.8,
+                            texture: textures::BIRCH_BARK.to_owned(),
+                            normal_map: textures::BIRCH_BARK_NORMAL.to_owned(),
+                            orm_map: textures::BIRCH_BARK_ORM.to_owned(),
+                            from: 0.05,
+                            // Only the foot is solid dark; above it the dark
+                            // breaks into patches and tongues with white
+                            // between, thinning out upward (2026-12-29 review
+                            // against the reference trunk).
+                            ragged: 0.3,
+                            blend: 0.12,
+                        }),
+                        ..BarkLook::named("Rough (oak)").bark()
                     },
-                    BranchLevel {
-                        name: "Fine twigs".to_owned(),
-                        count: 6,
-                        start: 0.3,
-                        angle: 35.0,
-                        length: 0.35,
-                        gravity: 1.2,
-                        upward: 0.0,
-                        terminal: true,
-                        ..twigs.clone()
+                    leaves: Leaves {
+                        // Many small leaves, the crown dense inside with gaps only
+                        // between its curtains (2026-12-28 review).
+                        clusters: 4.0,
+                        per_cluster: 7,
+                        size: 0.28,
+                        size_jitter: 0.25,
+                        spread: 45.0,
+                        droop: 0.55,
+                        fold: 0.03,
+                        face_out: 0.4,
+                        twig_start: 0.1,
+                        limb_start: 0.35,
+                        pockets: 0.1,
+                        pocket_size: 3.0,
+                        flutter: 0.09,
+                        top_scale: 1.35,
+                        shade_thinning: 0.4,
+                        color: sunlit([0.3, 0.38, 0.18]),
+                        translucency: SUNLIT_TRANSLUCENCY,
+                        ..LeafLook::named("Small (any color)").leaves()
                     },
-                ],
-                // A silver birch: white papery bark, its foot rough, dark
-                // and fissured (Paul's reference sheet).
-                bark: Bark {
-                    color: [0.5, 0.48, 0.46],
-                    upper: Some(UpperBark {
-                        color: [1.0, 1.0, 1.0],
-                        roughness: 0.8,
-                        texture: textures::BIRCH_BARK.to_owned(),
-                        normal_map: textures::BIRCH_BARK_NORMAL.to_owned(),
-                        orm_map: textures::BIRCH_BARK_ORM.to_owned(),
-                        from: 0.05,
-                        // Only the foot is solid dark; above it the dark
-                        // breaks into patches and tongues with white
-                        // between, thinning out upward (2026-12-29 review
-                        // against the reference trunk).
-                        ragged: 0.3,
-                        blend: 0.12,
-                    }),
-                    ..BarkLook::named("Rough (oak)").bark()
-                },
-                leaves: Leaves {
-                    // Many small leaves, the crown dense inside with gaps only
-                    // between its curtains (2026-12-28 review).
-                    clusters: 4.0,
-                    per_cluster: 7,
-                    size: 0.28,
-                    size_jitter: 0.25,
-                    spread: 45.0,
-                    droop: 0.55,
-                    fold: 0.03,
-                    face_out: 0.4,
-                    twig_start: 0.1,
-                    limb_start: 0.35,
-                    pockets: 0.1,
-                    pocket_size: 3.0,
-                    flutter: 0.09,
-                    top_scale: 1.35,
-                    shade_thinning: 0.4,
-                    color: sunlit([0.3, 0.38, 0.18]),
-                    translucency: SUNLIT_TRANSLUCENCY,
-                    ..LeafLook::named("Small (any color)").leaves()
-                },
-                mesh: MeshDetail {
-                    lods: MeshDetail::default()
-                        .lods
-                        .into_iter()
-                        // (few of its many small clusters, grown up to 2.4 to
-                        // 2.6 times: fewer, bigger cards keep its far crown's
-                        // cover where tiny ones thinned to nothing at 40 m;
-                        // the farther copies with more room, as its leaves
-                        // are small)
-                        .zip([(0.15, 1.0, 2.4), (0.09, 1.9, 2.6), (0.06, 2.2, 2.6)])
-                        .map(|(lod, (leaves, room, growth))| LodDetail {
-                            leaves,
-                            triangles: (lod.triangles as f32 * room) as u32,
-                            growth,
-                            ..lod
-                        })
-                        .collect(),
-                    proxy: MeshDetail::default().proxy.map(|proxy| LodDetail {
-                        triangles: 1_700,
-                        ..proxy
-                    }),
-                    min_radius: 0.012,
-                    // A full crown of smaller leaves (2026-12-25 review).
-                    triangles: 100_000,
-                    ..MeshDetail::default()
-                },
-                growth: Growth {
-                    method: GrowthMethod::Grown,
-                    // One leader above a narrow, uneven top, the crown widest in
-                    // its lower part, and limbs of mixed lengths whose hanging
-                    // curtains stand apart with sky between (2026-12-28).
-                    crown_base: 0.25,
-                    crown_width: 0.22,
-                    widest: 0.28,
-                    fullness: 1.8,
-                    lobes: 0.9,
-                    buds: 1400,
-                    leader: 0.7,
-                    // (its lowest limbs climbing steeply)
-                    up: 0.8,
-                    scaffolds: 5,
-                    straightness: 0.7,
-                    droop: 0.9,
-                    exponent: 2.6,
-                    prune: 0.5,
-                    twigs: 2.0,
-                    twig_length: 3.0,
-                    twig_droop: 2.6,
-                    reach: 0.15,
-                    kill: 0.037,
-                    step: 0.015,
-                    lobe_size: 0.2,
-                    crooked: 0.25,
-                    variety: 1.5,
-                    gaps: 0.7,
-                    ..Growth::default()
-                },
-                ..base
-            },
-            Preset::Maple => TreeRecipe {
-                trunk: Trunk {
-                    length: 22.0,
-                    // Slim, and bare a little higher, so the crown stands on
-                    // a trunk rather than a pedestal (2026-12-29 review).
-                    radius: 0.55,
-                    tip_radius: 0.2,
-                    lean: 3.0,
-                    wobble: 0.5,
-                    // A maple's foot flares only a little: a column, not
-                    // a stump.
-                    flare: 0.3,
-                    buttress: 0.2,
-                    ..Trunk::default()
-                },
-                levels: vec![
-                    BranchLevel {
-                        count: 8,
-                        start: 0.3,
-                        angle: 42.0,
-                        angle_spread: 12.0,
-                        length: 0.62,
-                        // Longest in the middle: a dome.
-                        length_along: Curve::new(&[[0.0, 0.8], [0.45, 1.0], [1.0, 0.45]]),
-                        gravity: 0.2,
-                        upward: 0.45,
-                        ..level.clone()
+                    mesh: MeshDetail {
+                        lods: MeshDetail::default()
+                            .lods
+                            .into_iter()
+                            // (few of its many small clusters, grown up to 2.4 to
+                            // 2.6 times: fewer, bigger cards keep its far crown's
+                            // cover where tiny ones thinned to nothing at 40 m;
+                            // the farther copies with more room, as its leaves
+                            // are small)
+                            .zip([(0.15, 1.0, 2.4), (0.09, 1.9, 2.6), (0.06, 2.2, 2.6)])
+                            .map(|(lod, (leaves, room, growth))| LodDetail {
+                                leaves,
+                                triangles: (lod.triangles as f32 * room) as u32,
+                                growth,
+                                ..lod
+                            })
+                            .collect(),
+                        proxy: MeshDetail::default().proxy.map(|proxy| LodDetail {
+                            triangles: 1_700,
+                            ..proxy
+                        }),
+                        min_radius: 0.012,
+                        // A full crown of smaller leaves (2026-12-25 review).
+                        triangles: 100_000,
+                        ..MeshDetail::default()
                     },
-                    BranchLevel {
-                        name: "Limbs".to_owned(),
-                        count: 6,
-                        angle: 42.0,
-                        length: 0.5,
-                        gravity: 0.2,
-                        upward: 0.35,
-                        randomness: 0.35,
-                        ..twigs.clone()
+                    growth: Growth {
+                        method: GrowthMethod::Grown,
+                        // One leader above a narrow, uneven top, the crown widest in
+                        // its lower part, and limbs of mixed lengths whose hanging
+                        // curtains stand apart with sky between (2026-12-28).
+                        crown_base: 0.25,
+                        crown_width: 0.22,
+                        widest: 0.28,
+                        fullness: 1.8,
+                        lobes: 0.9,
+                        buds: 1400,
+                        leader: 0.7,
+                        // (its lowest limbs climbing steeply)
+                        up: 0.8,
+                        scaffolds: 5,
+                        straightness: 0.7,
+                        droop: 0.9,
+                        exponent: 2.6,
+                        prune: 0.5,
+                        twigs: 2.0,
+                        twig_length: 3.0,
+                        twig_droop: 2.6,
+                        reach: 0.15,
+                        kill: 0.037,
+                        step: 0.015,
+                        lobe_size: 0.2,
+                        crooked: 0.25,
+                        variety: 1.5,
+                        gaps: 0.7,
+                        ..Growth::default()
                     },
-                    BranchLevel {
-                        count: 8,
-                        length: 0.4,
-                        terminal: true,
-                        ..twigs.clone()
-                    },
-                ],
-                bark: Bark {
-                    twist: 1.0,
-                    weathering: 0.15,
-                    ..BarkLook::named("Plated (pine)").bark()
-                },
-                leaves: Leaves {
-                    clusters: 1.2,
+                    ..base
+                };
+                // A silver birch at its real height, about 17 m (it was
+                // 10.5 m, 2026-12-29 review): its limbs rising steeply and
+                // only their fine outer twigs hanging, 1 to 2 m, in an uneven
+                // oval crown widest in its lower third from about a quarter
+                // of its height, full enough inside to hide the trunk's upper
+                // half (the next review: it read as a weeping willow), in
+                // 50 cm hanging shoots of real-size leaves (`bake.py`
+                // `bake_birch`), on a trunk about 35 cm through.
+                let sink = recipe.trunk.sink;
+                recipe.set_height(BIRCH_HEIGHT);
+                (recipe.trunk.sink, recipe.trunk.radius, recipe.trunk.flare) = (sink, 0.5, 0.3);
+                let growth = &mut recipe.growth;
+                // (narrowing to a soft point: its limbs leave the leader all the way
+                // up, the low and middle ones longest, rising from the start)
+                (growth.leader, growth.fullness, growth.widest) = (0.95, 1.0, 0.2);
+                growth.scaffolds = 0;
+                (growth.crown_base, growth.crown_width) = (0.27, 0.26);
+                (growth.droop, growth.up, growth.gaps, growth.lobes) = (0.15, 0.9, 0.65, 1.0);
+                growth.twig_length = 3.5;
+                let leaves = &mut recipe.leaves;
+                *leaves = Leaves {
+                    size: BIRCH_SHOOT,
+                    size_jitter: 0.4,
+                    clusters: 3.4,
                     per_cluster: 3,
-                    // Five-lobed leaves big enough on their card that the
-                    // lobes read 10 m off, what tells a maple from an oak.
-                    size: 2.3,
-                    size_jitter: 0.2,
-                    spread: 55.0,
-                    droop: 0.1,
-                    fold: 0.04,
-                    face_out: 0.6,
-                    twig_start: 0.2,
-                    limb_start: 0.35,
-                    crossed: 0.35,
-                    // Air between its leaf masses, as an open-grown maple
-                    // has (2026-12-28 review, beside a photo).
+                    // (shoots every way under the crown, not in stripes)
+                    droop: 0.6,
+                    spread: 50.0,
+                    limb_start: 0.15,
+                    // (the trunk showing through here and there: a
+                    // fuller crown read as a solid ball)
+                    shade_thinning: 0.45,
                     pockets: 0.35,
-                    pocket_size: 2.5,
-                    color: sunlit([0.16, 0.24, 0.07]),
-                    translucency: SUNLIT_TRANSLUCENCY,
-                    ..LeafLook::named("Maple (any color)").leaves()
-                },
-                // An open-grown sugar maple: a short trunk putting out six
-                // limbs over about a metre, one or two carrying on as
-                // leaders, climbing steeply into a crown a little taller
-                // than wide with a rounded top, broken into a few
-                // overlapping leaf masses with a few small gaps of sky
-                // between (2026-12-28 and 29 reviews; one big window read
-                // as bare limbs).
-                growth: Growth {
-                    crown_base: 0.3,
-                    crown_width: 0.37,
-                    widest: 0.45,
-                    fullness: 1.6,
-                    lobes: 0.9,
-                    lobe_size: 0.3,
-                    gaps: 0.4,
-                    variety: 0.6,
-                    leader: 0.35,
-                    up: 0.5,
-                    scaffolds: 6,
-                    stubs: 0,
-                    ..old_maple_growth()
-                },
-                mesh: MeshDetail {
-                    lods: MeshDetail::default()
-                        .lods
-                        .into_iter()
-                        .zip([0.4, 0.2, 0.1])
-                        .map(|(lod, leaves)| LodDetail { leaves, ..lod })
-                        .collect(),
-                    ..MeshDetail::default()
-                },
-                ..base
-            },
+                    pocket_size: 4.0,
+                    ..leaves.clone()
+                };
+                LeafLook::named("Birch (any color)").apply(leaves);
+                leaves.color = sunlit([0.3, 0.38, 0.18]);
+                leaves.translucency = SUNLIT_TRANSLUCENCY;
+                recipe.mesh.triangles = 100_000;
+                for (lod, triangles) in recipe.mesh.lods.iter_mut().zip([12_000, 5_000, 1_500]) {
+                    lod.triangles = triangles;
+                }
+                recipe
+            }
+            // An open-grown sugar maple at its real height, about 20 m: a
+            // short trunk forking low into five strong limbs rising into a
+            // crown about as wide as tall, in layered leaf masses. Its
+            // leaves are real-sized, 10 to 15 cm, so each card is a whole
+            // 90 cm shoot of about 35 of them ("Maple" look); a card per
+            // leaf took more than the nearest copy's 100,000 triangles to
+            // cover a crown that big and still read half bare (2026-12-29
+            // review, beside a photo of a sugar maple).
+            Preset::Maple => {
+                let mut recipe = Self::maple_as_it_passed(base, &level, &twigs);
+                // Sunk as deep as before: the foot of a big tree goes no
+                // deeper into the ground than a small one's.
+                let sink = recipe.trunk.sink;
+                recipe.set_height(MAPLE_HEIGHT);
+                recipe.trunk.sink = sink;
+                // About 0.73 m across at chest height and 1.1 m at the
+                // ground, as a 20 m street sugar maple is (0.6 to 0.8 m; the
+                // forest's 27 to 37 m ones are 0.8 to 0.9, Silvics of North
+                // America): it was 1.2 m, reading as a baobab beside a road
+                // (the street review, 2026-12-30).
+                recipe.trunk.radius = 0.95;
+                // Its foot swells modestly, over a couple of metres, not
+                // just where it meets the ground.
+                (recipe.trunk.flare, recipe.trunk.flare_height) = (0.4, 5.0);
+                // Four strong limbs (a steeper pipe rule keeps them thick)
+                // leaving the trunk a metre or so apart from about 3 m up,
+                // rather than all from one point (the review after).
+                let growth = &mut recipe.growth;
+                (growth.crown_base, growth.crown_width, growth.widest) = (0.14, 0.45, 0.5);
+                (growth.lobes, growth.lobe_size, growth.gaps) = (1.0, 0.25, 0.45);
+                (growth.scaffolds, growth.leader, growth.up) = (4, 0.2, 0.6);
+                growth.exponent = 2.8;
+                // A sugar maple's grey-brown, furrowed bark, at its own size
+                // whatever the tree's (the pine's plates read near black),
+                // the oak's picture lightened: it is under a deep crown,
+                // in shade nearly all day.
+                recipe.bark = Bark {
+                    color: [1.3, 1.2, 1.05],
+                    twist: 0.3,
+                    weathering: 0.15,
+                    ..BarkLook::named("Rough (oak)").bark()
+                };
+                (recipe.leaves.size, recipe.leaves.clusters) = (MAPLE_SHOOT, 6.0);
+                // A little darker and cooler than the passed Maple's, nearer
+                // the photograph's (each shoot is lighter at its tip).
+                recipe.leaves.color = sunlit([0.135, 0.205, 0.065]);
+                // 100,000 triangles near, but its farther copies no more
+                // than the old Maple's per crown of the same width: spaced
+                // by its crown, a forest of them is about as many
+                // triangles within 200 m as the old one, fewer past it.
+                recipe.mesh.triangles = 100_000;
+                for (lod, triangles) in recipe.mesh.lods.iter_mut().zip([12_000, 4_000, 1_200]) {
+                    lod.triangles = triangles;
+                }
+                // Its second copy's clusters grown to cover for the ones it
+                // leaves out, so it casts the sun's farther cascades' shadow
+                // as dark as the first copy for three quarters of its card
+                // area (`PLANT_SHADOW_LEVELS` in the renderer), and is a
+                // fuller crown far off.
+                recipe.mesh.lods[1].growth = 2.6;
+                recipe
+            }
             Preset::Willow => TreeRecipe {
                 trunk: Trunk {
                     length: 21.0,
@@ -2166,7 +2073,9 @@ impl TreeRecipe {
                     // Each card a whole 25 cm shoot of paired leaves (as
                     // in the reference, every tip is one), down the stems
                     // and inside too (2026-12-29 review).
-                    clusters: 2.3,
+                    // (fewer shoots over its wider dome, so it costs about
+                    // what it did)
+                    clusters: 1.4,
                     per_cluster: 2,
                     size: 0.75,
                     size_jitter: 0.25,
@@ -2179,6 +2088,8 @@ impl TreeRecipe {
                     // top (2026-12-29 review).
                     face_out: 0.25,
                     top_lift: 0.7,
+                    // Bigger shoots on top, breaking its outline.
+                    top_scale: 1.3,
                     // Some of the middle shoots left out, so gaps and
                     // stems show in its lower half (2026-12-29 review).
                     shade_thinning: 0.25,
@@ -2212,19 +2123,22 @@ impl TreeRecipe {
                 // straight shoots of mixed heights with their leaves along
                 // them breaking an open top, not a dome (2026-12-28
                 // reviews; fewer leaves a cluster, held closer to the shoot).
+                // Then wider (the next review): a dome about half again as
+                // wide as tall over stems fanning up from a wider clump,
+                // open below.
                 growth: Growth {
-                    clump: 0.3,
+                    clump: 0.4,
                     stems: 24,
-                    fan: 0.25,
+                    fan: 0.4,
                     // Leafy from a fifth of its height up.
                     crown_base: 0.17,
-                    crown_width: 0.38,
-                    widest: 0.4,
+                    crown_width: 0.5,
+                    widest: 0.55,
                     lobes: 1.0,
-                    lobe_size: 0.12,
+                    lobe_size: 0.15,
                     gaps: 0.5,
                     variety: 0.8,
-                    fullness: 1.2,
+                    fullness: 1.6,
                     straightness: 0.9,
                     twig_length: 0.4,
                     leafy_below: 3.0,
@@ -2504,7 +2418,7 @@ impl TreeRecipe {
             // A swamp tupelo (the swamp sheet): the maple's crown, rounder
             // and higher, on a trunk swollen where it stands in water.
             Preset::SwampTupelo => {
-                let mut recipe = TreeRecipe::preset(Preset::Maple);
+                let mut recipe = Self::maple_as_it_passed(base, &level, &twigs);
                 recipe.name = preset.name().to_owned();
                 // (the Maple's crown and leaves as they were when it passed)
                 recipe.growth = old_maple_growth();
@@ -2529,7 +2443,7 @@ impl TreeRecipe {
             // limbs, low and leaning off the wind, under a flat top of
             // dark scale-needle sprays.
             Preset::MontereyCypress => {
-                let mut recipe = TreeRecipe::preset(Preset::Oak);
+                let mut recipe = TreeRecipe::built(Preset::Oak, true);
                 recipe.name = preset.name().to_owned();
                 recipe.set_height(16.0);
                 recipe.trunk.lean = 9.0;
@@ -2545,7 +2459,7 @@ impl TreeRecipe {
             // A sea grape (the coastal sheet): a small, leaning tree, its
             // short trunk parting low, in big, round, yellow-green leaves.
             Preset::SeaGrape => {
-                let mut recipe = TreeRecipe::preset(Preset::Oak);
+                let mut recipe = TreeRecipe::built(Preset::Oak, true);
                 recipe.name = preset.name().to_owned();
                 recipe.set_height(6.0);
                 let trunk = &mut recipe.trunk;
@@ -2565,7 +2479,7 @@ impl TreeRecipe {
             // A coastal banksia (the coastal sheet): a small, stiff tree of
             // narrow grey-green leaves with yellow flowers.
             Preset::Banksia => {
-                let mut recipe = TreeRecipe::preset(Preset::Oak);
+                let mut recipe = TreeRecipe::built(Preset::Oak, true);
                 recipe.name = preset.name().to_owned();
                 recipe.set_height(5.0);
                 let trunk = &mut recipe.trunk;
@@ -2818,6 +2732,296 @@ impl TreeRecipe {
         }
     }
 
+    /// The Oak as it passed its 2026-12-24 reviews, 26 units tall: the
+    /// default recipe's, the Monterey Cypress's, Sea Grape's and Banksia's
+    /// starting point, and the Oak's before it grows to its real height.
+    fn oak_as_it_passed(base: TreeRecipe, level: &BranchLevel, twigs: &BranchLevel) -> Self {
+        TreeRecipe {
+            trunk: Trunk {
+                length: 26.0,
+                radius: 1.6,
+                tip_radius: 0.2,
+                lean: 4.0,
+                flare: 0.35,
+                buttress: 0.3,
+                ..Trunk::default()
+            },
+            levels: vec![
+                BranchLevel {
+                    count: 9,
+                    start: 0.32,
+                    angle: 58.0,
+                    length: 0.6,
+                    length_along: Curve::new(&[[0.0, 1.0], [0.6, 0.85], [1.0, 0.4]]),
+                    gravity: 0.35,
+                    upward: 0.3,
+                    ..level.clone()
+                },
+                BranchLevel {
+                    name: "Limbs".to_owned(),
+                    count: 8,
+                    angle: 50.0,
+                    length: 0.5,
+                    radius: 0.55,
+                    tip_radius: 0.25,
+                    gravity: 0.25,
+                    upward: 0.2,
+                    randomness: 0.35,
+                    ..twigs.clone()
+                },
+                BranchLevel {
+                    count: 8,
+                    length: 0.4,
+                    terminal: true,
+                    ..twigs.clone()
+                },
+            ],
+            bark: Bark {
+                twist: 1.5,
+                weathering: 0.2,
+                // The scan is a neutral grey that reads blue-grey under the sky;
+                // an oak's bark is a dark grey-brown (Paul's reference).
+                color: [1.0, 0.88, 0.74],
+                ..BarkLook::named("Rough (oak)").bark()
+            },
+            leaves: Leaves {
+                clusters: 2.0,
+                per_cluster: 5,
+                size: 0.8,
+                size_jitter: 0.2,
+                spread: 55.0,
+                droop: 0.12,
+                fold: 0.04,
+                face_out: 0.55,
+                twig_start: 0.2,
+                limb_start: 0.35,
+                crossed: 0.35,
+                pockets: 0.3,
+                pocket_size: 5.0,
+                shade_thinning: 0.55,
+                soft_normals: 0.3,
+                color: sunlit([0.17, 0.23, 0.08]),
+                translucency: SUNLIT_TRANSLUCENCY,
+                // The paintable sprays, a little lighter and warmer than the
+                // measured summer green: an oak's sunlit crown (Paul,
+                // 2026-12-24: "lift the leaf albedo slightly").
+                ..LeafLook::named("Broad (any color)").leaves()
+            },
+            growth: Growth {
+                method: GrowthMethod::Grown,
+                crown_base: 0.24,
+                crown_width: 0.5,
+                widest: 0.4,
+                fullness: 2.4,
+                lobes: 1.0,
+                gaps: 0.45,
+                buds: 2200,
+                leader: 0.42,
+                up: 0.08,
+                straightness: 0.45,
+                droop: 0.05,
+                exponent: 2.0,
+                prune: 0.6,
+                twigs: 2.0,
+                twig_length: 1.2,
+                twig_droop: 0.1,
+                reach: 0.23,
+                kill: 0.054,
+                step: 0.021,
+                lobe_size: 0.23,
+                crooked: 0.9,
+                scaffolds: 5,
+                sprouting: 8,
+                stubs: 3,
+                ..Growth::default()
+            },
+            mesh: MeshDetail {
+                // Its twigs carry the leaves at the crown's outside,
+                // so the farther copies keep fewer.
+                lods: MeshDetail::default()
+                    .lods
+                    .into_iter()
+                    .zip([0.4, 0.2, 0.1])
+                    .map(|(lod, leaves)| LodDetail { leaves, ..lod })
+                    .collect(),
+                // Its stout limbs take more of the stand-in, so it
+                // has room for its cards still.
+                proxy: MeshDetail::default().proxy.map(|proxy| LodDetail {
+                    triangles: 1_800,
+                    ..proxy
+                }),
+                // A full crown of smaller leaves (2026-12-25 review).
+                triangles: 100_000,
+                ..MeshDetail::default()
+            },
+            ..base
+        }
+    }
+
+    /// An open-grown English oak at its real height, about 22 m (it was
+    /// 9 m, 2026-12-29 review): a short, stout trunk under a broad crown
+    /// about as wide as tall, in 60 cm shoots of real-size lobed leaves
+    /// (`bake.py` `bake_oak`).
+    fn real_oak(mut self) -> Self {
+        let sink = self.trunk.sink;
+        self.set_height(OAK_HEIGHT);
+        self.trunk.sink = sink;
+        // A trunk about 1.3 m through at chest height, not the 2.6 m that
+        // scaling the old one gave.
+        self.trunk.radius = 2.0;
+        // Its crown in clumps on a few big, crooked limbs from low on the
+        // trunk, with sky between (Paul's reference oak): the old crown
+        // made big read as one dense dome.
+        let growth = &mut self.growth;
+        (growth.crown_base, growth.leader, growth.fullness) = (0.2, 0.15, 1.8);
+        (growth.gaps, growth.lobe_size) = (0.45, 0.3);
+        // A few heavy limbs at different heights, the trunk dividing into
+        // them, leaving wide and wandering on without a sag (the next
+        // review: they dipped in a U and hooked up), thick where they
+        // join, over a foot of root ridges: standing out further, with
+        // hollows between, running up to about 1.5 m (the next review: it
+        // read as a smooth bell).
+        (growth.scaffolds, growth.straightness, growth.up) = (4, 0.7, 0.25);
+        self.mesh.collar = 0.7;
+        (self.trunk.buttress, self.trunk.buttress_count) = (0.7, 6);
+        self.trunk.buttress_height = 1.5 / 0.35;
+        let leaves = &mut self.leaves;
+        *leaves = Leaves {
+            size: OAK_SHOOT,
+            clusters: 4.0,
+            per_cluster: 3,
+            pockets: 0.45,
+            pocket_size: 6.0,
+            ..leaves.clone()
+        };
+        LeafLook::named("Oak (any color)").apply(leaves);
+        leaves.color = sunlit([0.17, 0.23, 0.08]);
+        leaves.translucency = SUNLIT_TRANSLUCENCY;
+        self.mesh.triangles = 100_000;
+        // (its big shoot cards grown more on the farther copies, which
+        // keep fewer of them, so their outline stays full)
+        for (lod, (triangles, growth)) in
+            self.mesh
+                .lods
+                .iter_mut()
+                .zip([(12_000, 2.2), (5_000, 2.6), (1_500, 2.6)])
+        {
+            (lod.triangles, lod.growth) = (triangles, growth);
+        }
+        self
+    }
+
+    /// The Maple as it passed its 2026-12-28 reviews, 22 units tall: the
+    /// Swamp Tupelo's starting point, and the Maple's before it grows to
+    /// its real height.
+    fn maple_as_it_passed(base: TreeRecipe, level: &BranchLevel, twigs: &BranchLevel) -> Self {
+        TreeRecipe {
+            trunk: Trunk {
+                length: 22.0,
+                // Slim, and bare a little higher, so the crown stands on
+                // a trunk rather than a pedestal (2026-12-29 review).
+                radius: 0.55,
+                tip_radius: 0.2,
+                lean: 3.0,
+                wobble: 0.5,
+                // A maple's foot flares only a little: a column, not
+                // a stump.
+                flare: 0.3,
+                buttress: 0.2,
+                ..Trunk::default()
+            },
+            levels: vec![
+                BranchLevel {
+                    count: 8,
+                    start: 0.3,
+                    angle: 42.0,
+                    angle_spread: 12.0,
+                    length: 0.62,
+                    // Longest in the middle: a dome.
+                    length_along: Curve::new(&[[0.0, 0.8], [0.45, 1.0], [1.0, 0.45]]),
+                    gravity: 0.2,
+                    upward: 0.45,
+                    ..level.clone()
+                },
+                BranchLevel {
+                    name: "Limbs".to_owned(),
+                    count: 6,
+                    angle: 42.0,
+                    length: 0.5,
+                    gravity: 0.2,
+                    upward: 0.35,
+                    randomness: 0.35,
+                    ..twigs.clone()
+                },
+                BranchLevel {
+                    count: 8,
+                    length: 0.4,
+                    terminal: true,
+                    ..twigs.clone()
+                },
+            ],
+            bark: Bark {
+                twist: 1.0,
+                weathering: 0.15,
+                ..BarkLook::named("Plated (pine)").bark()
+            },
+            leaves: Leaves {
+                clusters: 1.2,
+                per_cluster: 3,
+                // Five-lobed leaves big enough on their card that the
+                // lobes read 10 m off, what tells a maple from an oak.
+                size: 2.3,
+                size_jitter: 0.2,
+                spread: 55.0,
+                droop: 0.1,
+                fold: 0.04,
+                face_out: 0.6,
+                twig_start: 0.2,
+                limb_start: 0.35,
+                crossed: 0.35,
+                // Air between its leaf masses, as an open-grown maple
+                // has (2026-12-28 review, beside a photo).
+                pockets: 0.35,
+                pocket_size: 2.5,
+                color: sunlit([0.16, 0.24, 0.07]),
+                translucency: SUNLIT_TRANSLUCENCY,
+                ..LeafLook::named("Maple (any color)").leaves()
+            },
+            // An open-grown sugar maple: a short trunk putting out six
+            // limbs over about a metre, one or two carrying on as
+            // leaders, climbing steeply into a crown a little taller
+            // than wide with a rounded top, broken into a few
+            // overlapping leaf masses with a few small gaps of sky
+            // between (2026-12-28 and 29 reviews; one big window read
+            // as bare limbs).
+            growth: Growth {
+                crown_base: 0.3,
+                crown_width: 0.37,
+                widest: 0.45,
+                fullness: 1.6,
+                lobes: 0.9,
+                lobe_size: 0.3,
+                gaps: 0.4,
+                variety: 0.6,
+                leader: 0.35,
+                up: 0.5,
+                scaffolds: 6,
+                stubs: 0,
+                ..old_maple_growth()
+            },
+            mesh: MeshDetail {
+                lods: MeshDetail::default()
+                    .lods
+                    .into_iter()
+                    .zip([0.4, 0.2, 0.1])
+                    .map(|(lod, leaves)| LodDetail { leaves, ..lod })
+                    .collect(),
+                ..MeshDetail::default()
+            },
+            ..base
+        }
+    }
+
     /// Reads a recipe from its file's text.
     pub fn from_json(text: &str) -> Result<TreeRecipe, String> {
         let recipe: TreeRecipe =
@@ -2841,6 +3045,68 @@ impl TreeRecipe {
 /// ([`sunlit`]).
 const SUNLIT_TRANSLUCENCY: f32 = 0.85;
 
+impl TreeRecipe {
+    /// `preset` at the size a street is planted with, if it has one: a
+    /// younger, smaller tree whose crown is lifted clear of the cars and
+    /// people under it, as a city prunes its street trees. Its leaves and
+    /// bark are the species' own size (a young tree's leaves are as big as
+    /// an old one's), and it keeps the species' name, so it opens in the
+    /// Tree Studio as that species at this size. Insert ▸ Nature offers it
+    /// beside the full-size tree.
+    pub fn street_size(preset: Preset) -> Option<Self> {
+        match preset {
+            Preset::Maple => {
+                let mut recipe = Self::preset(preset);
+                let (sink, leaves, tile) =
+                    (recipe.trunk.sink, recipe.leaves.size, recipe.bark.uv_tile);
+                recipe.set_height(MAPLE_STREET_HEIGHT);
+                (recipe.trunk.sink, recipe.leaves.size, recipe.bark.uv_tile) = (sink, leaves, tile);
+                // 0.38 m across at chest height.
+                recipe.trunk.radius = 0.5;
+                // Its crown starts higher up the trunk and is narrower, so
+                // its lowest leaves are 2.6 to 3.9 m up (seeds 0 to 5),
+                // clear of a van's roof and a walker's head, and it is
+                // about 10 m across, as tall as it is wide.
+                (recipe.growth.crown_base, recipe.growth.crown_width) = (0.4, 0.32);
+                // A smaller crown covered by fewer leaves. Its farther
+                // copies' budgets go down with its crown, a sixth of the
+                // full size's outline: at the full size's 12,000, 4,000 and
+                // 1,200 they drew as much leaf card area as the full-size
+                // tree's (32 layers deep instead of 7), so a street of them
+                // would cast shadows as dear as the big trees'. At these
+                // they're about as deep (10 layers and 7) and shade 98% of
+                // the ground the crown covers, for a third of the card area.
+                recipe.mesh.triangles = 60_000;
+                for (lod, triangles) in recipe.mesh.lods.iter_mut().zip([4_000, 1_500, 600]) {
+                    lod.triangles = triangles;
+                }
+                if let Some(proxy) = &mut recipe.mesh.proxy {
+                    proxy.triangles = 600;
+                }
+                Some(recipe)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The street-size Maple's trunk in units, for a tree 10.5 to 12.5 m tall
+/// ([`TreeRecipe::street_size`]).
+const MAPLE_STREET_HEIGHT: f32 = 29.0;
+
+/// The Maple's height in units: 20 m, an open-grown sugar maple's.
+const MAPLE_HEIGHT: f32 = 57.0;
+/// The Maple's card in units: a 90 cm shoot (the "Maple" look's).
+const MAPLE_SHOOT: f32 = 2.6;
+
+/// The Oak's height (22 m) and its cards' size: a 60 cm shoot.
+const OAK_HEIGHT: f32 = 62.0;
+const OAK_SHOOT: f32 = 1.8;
+
+/// The Birch's height (17 m) and its cards' size: a 50 cm shoot.
+const BIRCH_HEIGHT: f32 = 53.0;
+const BIRCH_SHOOT: f32 = 1.45;
+
 /// A broadleaf's summer leaves as the reference photographs show them in
 /// sun: `base`, the species' own colour, made warmer and lighter (more red
 /// and green, less blue), so a crown reads yellow-green with its leaves
@@ -2863,7 +3129,7 @@ fn old_bush(preset: Preset) -> TreeRecipe {
     // (the small sprays, not the Bush's whole shoots since 2026-12-29)
     LeafLook::named("Small (any color)").apply(leaves);
     (leaves.face_out, leaves.top_lift, leaves.droop, leaves.fold) = (0.6, 0.0, 0.08, 0.04);
-    leaves.pocket_size = 0.8;
+    (leaves.pocket_size, leaves.top_scale) = (0.8, 1.0);
     (leaves.shade_thinning, leaves.pockets) = (0.7, 0.45);
     (leaves.clusters, leaves.per_cluster, leaves.spread) = (3.2, 8, 60.0);
     (leaves.size, leaves.twig_start, leaves.limb_start) = (0.2, 0.1, 0.35);

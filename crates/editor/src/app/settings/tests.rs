@@ -1026,7 +1026,7 @@ fn viewport_overlays_stay_behind_settings_and_theme_cards_stay_inside() {
                     None,
                     std::time::Duration::ZERO,
                 );
-                crate::viewport::ray_badge::paint(ui, rect, &badge);
+                crate::viewport::ray_badge::paint(ui, rect, &badge, rect.bottom() - 10.0);
             });
             app.settings_window(&ctx);
         });

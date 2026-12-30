@@ -60,6 +60,43 @@ const STEP: u32 = 8;
 pub(super) const LOCAL_GRID: [u32; 3] = [32, 18, 10];
 /// The most stops local exposure moves a pixel either way.
 const LOCAL_MOST_STOPS: f32 = 4.0;
+/// The most automatic white balance moves red or blue, in stops.
+const BALANCE_MOST_STOPS: f32 = 1.5;
+/// The way a grey's colour moves under warmer light (auto_exposure.wgsl's
+/// `WARM`), in log2 of red over green and of blue over green: only the
+/// light's warmth is taken out, never a green or a magenta, so a room
+/// painted green stays green.
+const WARM: [f32; 2] = [0.5, -0.866];
+/// How clear a cast must be (its warmth along [`WARM`], in stops) before
+/// the white balance takes any of it out, and from where it takes its whole
+/// share, rising smoothly between. A daylit room metered 0.42 warm (its
+/// wood floor and ceiling, cream walls) and overcast 0.19, and taking half
+/// of that out turned the white wall between two windows blue-grey at
+/// noon (the coordinator's review of 2183, 2026-12-30); the same room by
+/// its 2,700 K lamps at 19:30 metered 2.25, and a lone 2,700 K light on a
+/// grey about 1.
+const BALANCE_CLEAR: [f32; 2] = [0.5, 1.0];
+
+/// The log2 gains on red and blue that take `strength` of a cast `warmth`
+/// warm out, times `indoors`, once the cast is clear ([`BALANCE_CLEAR`]),
+/// at most [`BALANCE_MOST_STOPS`] either way.
+fn balance_target(warmth: f32, strength: f32, indoors: f32) -> [f32; 2] {
+    let [from, whole] = BALANCE_CLEAR;
+    let t = ((warmth.abs() - from) / (whole - from)).clamp(0.0, 1.0);
+    let clear = t * t * (3.0 - 2.0 * t);
+    WARM.map(|c| {
+        (-c * warmth * clear * strength * indoors).clamp(-BALANCE_MOST_STOPS, BALANCE_MOST_STOPS)
+    })
+}
+
+/// Gains on red, green and blue from log2 gains on red and blue, scaled
+/// so that a colour keeps its brightness (Rec. 709).
+fn balance_gains([red, blue]: [f32; 2]) -> [f32; 3] {
+    let gains = [2f32.powf(red), 1.0, 2f32.powf(blue)];
+    let brightness = 0.2126 * gains[0] + 0.7152 * gains[1] + 0.0722 * gains[2];
+    gains.map(|gain| gain / brightness)
+}
+
 /// A change of exposure smaller than this, in stops, is done adapting.
 const SETTLED_STOPS: f32 = 0.02;
 /// The longest step of time one frame eases by, in seconds, so a hitch
@@ -94,6 +131,8 @@ pub(super) struct AutoExposureMeter {
     uniform: wgpu::Buffer,
     histogram: wgpu::Buffer,
     result: wgpu::Buffer,
+    /// Automatic white balance's sums (auto_exposure.wgsl's `balance`).
+    balance_sums: wgpu::Buffer,
     grid_pipeline: wgpu::ComputePipeline,
     /// Local exposure's grid of sums and counts.
     grid: wgpu::Buffer,
@@ -105,6 +144,16 @@ pub(super) struct AutoExposureMeter {
     current: Option<f32>,
     /// The last metered mean log2 brightness.
     metered: Option<f32>,
+    /// The last metered light's colour: log2 of red over green and of
+    /// blue over green among the near-grey samples.
+    metered_tint: Option<[f32; 2]>,
+    /// The white balance in use: log2 of red's and blue's gains.
+    balance: Option<[f32; 2]>,
+    /// The time [`exposure`](Self::exposure) last eased by, in seconds.
+    last_step: f32,
+    /// Whether that frame took its metering at once (the first, or after
+    /// loading or a cut).
+    jumped: bool,
     /// The draw list's time at the last frame.
     last_time: Option<f32>,
     adapting: bool,
@@ -181,6 +230,7 @@ impl AutoExposureMeter {
                 storage(2),
                 storage(3),
                 storage(4),
+                storage(6),
                 wgpu::BindGroupLayoutEntry {
                     binding: 5,
                     visibility: wgpu::ShaderStages::COMPUTE,
@@ -252,10 +302,19 @@ impl AutoExposureMeter {
                 16,
                 wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
             ),
+            balance_sums: buffer(
+                "automatic white balance sums",
+                16,
+                wgpu::BufferUsages::STORAGE,
+            ),
             readbacks,
             copying: None,
             current: None,
             metered: None,
+            metered_tint: None,
+            balance: None,
+            last_step: 0.0,
+            jumped: false,
             last_time: None,
             adapting: false,
             frame: 0,
@@ -287,15 +346,17 @@ impl AutoExposureMeter {
                             .ok()
                             .and_then(|bytes| {
                                 let words: &[f32] = bytemuck::cast_slice(&bytes);
-                                (words[1] > 0.5).then_some(words[0])
+                                (words[1] > 0.5).then_some((words[0], [words[2], words[3]]))
                             });
                     readback.buffer.unmap();
                     readback.state.store(IDLE, Ordering::Release);
-                    if let Some(value) = value.filter(|value| value.is_finite())
-                        && newest.is_none_or(|frame| readback.frame > frame)
+                    if let Some((value, tint)) = value.filter(|(value, tint)| {
+                        value.is_finite() && tint.iter().all(|c| c.is_finite())
+                    }) && newest.is_none_or(|frame| readback.frame > frame)
                     {
                         newest = Some(readback.frame);
                         self.metered = Some(value);
+                        self.metered_tint = Some(tint);
                     }
                 }
                 FAILED => readback.state.store(IDLE, Ordering::Release),
@@ -315,6 +376,8 @@ impl AutoExposureMeter {
         if time.is_finite() {
             self.last_time = Some(time);
         }
+        self.last_step = step;
+        self.jumped = jump || self.current.is_none();
         let compensation = settings.compensation;
         let Some(metered) = self.metered else {
             self.adapting = true;
@@ -336,6 +399,41 @@ impl AutoExposureMeter {
         2f32.powf(current)
     }
 
+    /// The white balance for this frame, as gains on red, green and blue
+    /// that keep a colour's brightness, after [`exposure`](Self::exposure):
+    /// `strength` (0 to 1) of the way from the light's metered warmth to
+    /// daylight's white, times `indoors` (0 to 1: how much the camera is in
+    /// a room), only for a clear cast ([`balance_target`]), eased at the
+    /// exposure's speed. 0 (off) is the light as drawn, and forgets.
+    pub(super) fn white_balance(&mut self, settings: &Settings, indoors: f32) -> [f32; 3] {
+        let strength = if settings.white_balance.is_finite() {
+            settings.white_balance.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let Some(tint) = self.metered_tint.filter(|_| strength > 0.0) else {
+            self.balance = None;
+            return [1.0; 3];
+        };
+        let indoors = if indoors.is_finite() {
+            indoors.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let warmth = tint[0] * WARM[0] + tint[1] * WARM[1];
+        let target = balance_target(warmth, strength, indoors);
+        let balance = match self.balance {
+            Some(_) if self.jumped => target,
+            None => target,
+            Some(now) => {
+                let eased = 1.0 - (-settings.speed.max(0.0) * self.last_step).exp();
+                [0, 1].map(|c| now[c] + (target[c] - now[c]) * eased)
+            }
+        };
+        self.balance = Some(balance);
+        balance_gains(balance)
+    }
+
     /// The exposure it last drew with, as a multiplier, once it has
     /// metered the scene.
     pub(super) fn current(&self) -> Option<f32> {
@@ -352,6 +450,8 @@ impl AutoExposureMeter {
     pub(super) fn reset(&mut self) {
         self.current = None;
         self.metered = None;
+        self.metered_tint = None;
+        self.balance = None;
         self.last_time = None;
         self.adapting = false;
         self.jump_from = None;
@@ -377,6 +477,7 @@ impl AutoExposureMeter {
         size: (u32, u32),
         (grid, local): (&wgpu::TextureView, f32),
         read_back: bool,
+        balance: bool,
     ) {
         let frame = self.frame;
         if read_back {
@@ -404,7 +505,7 @@ impl AutoExposureMeter {
                 local,
                 if local > 0.0 { 1.0 } else { 0.0 },
                 LOCAL_MOST_STOPS,
-                0.0,
+                if balance { 1.0 } else { 0.0 },
             ],
         };
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
@@ -435,6 +536,10 @@ impl AutoExposureMeter {
                 wgpu::BindGroupEntry {
                     binding: 5,
                     resource: wgpu::BindingResource::TextureView(grid),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: self.balance_sums.as_entire_binding(),
                 },
             ],
         });
@@ -491,7 +596,7 @@ impl AutoExposureMeter {
 
 #[cfg(test)]
 mod tests {
-    use super::{KEY_LOG2, Settings, easing_speed, target_stops};
+    use super::{KEY_LOG2, Settings, balance_target, easing_speed, target_stops};
 
     fn settings() -> Settings {
         Settings {
@@ -518,6 +623,39 @@ mod tests {
             ..settings()
         };
         assert_eq!(target_stops(&all, dark), 0.0);
+    }
+
+    /// A room near neutral (a daylit room's 0.42 warm, overcast 0.19) is
+    /// left as it is; a clear cast, warm or cool, loses its share; and
+    /// between the two the share rises smoothly.
+    #[test]
+    fn white_balance_leaves_a_near_neutral_room_alone() {
+        for warmth in [0.0, 0.19, 0.42, -0.42] {
+            assert_eq!(balance_target(warmth, 0.5, 1.0), [0.0, 0.0], "{warmth}");
+        }
+        // The 2,700 K room at 19:30: half of it out, red down and blue up.
+        let evening = balance_target(2.25, 0.5, 1.0);
+        assert!((evening[0] + 0.5 * 2.25 * 0.5).abs() < 1e-5, "{evening:?}");
+        assert!(
+            (evening[1] - 0.866 * 2.25 * 0.5).abs() < 1e-5,
+            "{evening:?}"
+        );
+        // A cool lamp's cast is warmed the same way round.
+        let cool = balance_target(-1.2, 0.5, 1.0);
+        assert!(cool[0] > 0.0 && cool[1] < 0.0, "{cool:?}");
+        // Outdoors, none.
+        assert_eq!(balance_target(2.25, 0.5, 0.0), [0.0, 0.0]);
+        // Smoothly, never past the whole share.
+        let mut last = 0.0;
+        for step in 0..=40 {
+            let warmth = step as f32 * 0.05;
+            let blue = balance_target(warmth, 1.0, 1.0)[1];
+            assert!(
+                blue >= last && blue <= 0.866 * warmth + 1e-5,
+                "{warmth}: {blue}"
+            );
+            last = blue;
+        }
     }
 
     #[test]
