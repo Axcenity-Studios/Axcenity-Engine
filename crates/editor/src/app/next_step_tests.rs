@@ -76,7 +76,14 @@ fn every_situation() -> Vec<Situation> {
             kind: GuideToolKind::Angle,
             typing: flag,
         });
-        all.push(S::Road { started: flag });
+        all.push(S::Road {
+            started: flag,
+            track: false,
+        });
+        all.push(S::Road {
+            started: flag,
+            track: true,
+        });
         all.push(S::AddStops { bus: flag });
         for tool in SketchTool::ALL {
             all.push(S::Sketch {
@@ -196,5 +203,37 @@ fn the_next_step_follows_what_the_editor_is_doing() {
         app.appearance.next_step = false;
         assert!(app.next_step(&ctx).is_none());
         let _ = std::fs::remove_dir_all(&folder);
+    });
+}
+
+/// Laying a railway, the words say track, not road (the transit walk
+/// pictures showed "Enter finishes the road" and "Beside road").
+#[test]
+fn drawing_a_railway_says_track() {
+    for started in [false, true] {
+        let text = sentence(
+            &Situation::Road {
+                started,
+                track: true,
+            },
+            &keys(),
+        );
+        assert!(text.contains("track") && !text.contains("road"), "{text}");
+    }
+    use crate::viewport::road_draw::Snapped;
+    assert_eq!(Snapped::Parallel.label(true), "Beside track");
+    assert_eq!(Snapped::Road.label(true), "On track");
+    assert_eq!(Snapped::Parallel.label(false), "Beside road");
+    super::tests::with_big_stack(|| {
+        let folder = copy_of_example("touched", "next-step-track");
+        let mut app = EditorApp::new(Some(&folder));
+        app.toggle_road_tool(axcenity_procedural::PathPreset::DoubleTrack);
+        assert_eq!(
+            app.situation(),
+            Some(Situation::Road {
+                started: false,
+                track: true
+            })
+        );
     });
 }

@@ -353,7 +353,7 @@ Gives this Terrain's water (its flood and painted water) one of the editor's wat
 Terrain:GetWaterPresetNames(): { string }
 ```
 
-The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean and Stormy Ocean.
+The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean, Stormy Ocean and Pond.
 
 #### Raise
 

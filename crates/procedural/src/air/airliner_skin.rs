@@ -23,6 +23,8 @@ use crate::street_kit::{Part, put, shapes};
 /// The seams' grey, and how far over the skin the sheets lie.
 const SEAM: Color3 = Color3::new(0.45, 0.47, 0.5);
 const LIFT: f64 = 0.012;
+/// The cabin windows' glass, seen from outside.
+const GLASS: Color3 = Color3::new(0.2, 0.24, 0.28);
 /// The passenger doors: how far back from the nose's tip each starts,
 /// how long each is, and its sill's height over BODY_Y.
 pub(super) const DOORS: [f64; 2] = [5.12, 29.6];
@@ -263,13 +265,22 @@ pub(super) fn cockpit(side: f64) -> Vec<Body> {
 /// on the left (its frame lines the opening).
 pub(super) fn skin(parts: &mut Vec<Part>, door_open: bool) {
     let mut windows = Vec::new();
+    let mut glass = Vec::new();
     let mut seams = Vec::new();
     let z = |d: f64| NOSE + d;
     for side in [-1.0, 1.0] {
         windows.extend(cockpit(side));
-        // The cabin windows.
+        // The cabin windows: glass where daylight comes in through a
+        // hole behind (see window_holes), dark where a galley or toilet
+        // stands behind.
+        let lit = super::window_holes::lit_windows();
         for middle in window_middles() {
-            windows.push(sheet_high(
+            let into = if lit.contains(&middle) {
+                &mut glass
+            } else {
+                &mut windows
+            };
+            into.push(sheet_high(
                 side,
                 middle - WINDOW_WIDE / 2.0,
                 middle + WINDOW_WIDE / 2.0,
@@ -332,6 +343,17 @@ pub(super) fn skin(parts: &mut Vec<Part>, door_open: bool) {
                 in_units(body),
                 Material::SmoothPlastic,
                 DARK,
+            ),
+        );
+    }
+    for body in glass {
+        put(
+            parts,
+            Part::new(
+                "AirlinerWindowGlass",
+                in_units(body),
+                Material::Glass,
+                GLASS,
             ),
         );
     }

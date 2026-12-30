@@ -347,6 +347,7 @@ impl Viewport {
         rect: egui::Rect,
         screen: &Screen,
         world: &World,
+        assets: &Assets,
         ui_scene: &UiScene,
     ) -> Option<DropTarget> {
         if !egui::DragAndDrop::has_any_payload(ui.ctx()) {
@@ -356,7 +357,9 @@ impl Viewport {
             ui.input(|input| (input.pointer.latest_pos(), input.pointer.any_released()));
         let pointer = pointer.filter(|pointer| rect.contains(*pointer))?;
         let ray = screen.ray(pointer);
-        let hit = axcenity_scene::pick_hit(world, ray, None);
+        // What it rests on as it's drawn: a MeshPart by its model, so a
+        // room's baseboard doesn't hold it up across the floor its box covers.
+        let hit = axcenity_scene::pick_drawn(world, assets, ray, |_, _| true);
         let (point, normal) = match &hit {
             Some(hit) => (ray.at(hit.distance), hit.normal),
             // The ground, if the mouse points down at it, near enough.
@@ -384,6 +387,7 @@ impl Viewport {
         response: &egui::Response,
         screen: &Screen,
         world: &World,
+        assets: &Assets,
         chosen: DragSelection,
         tool: Option<Tool>,
         snap: Snap,
@@ -771,7 +775,7 @@ impl Viewport {
                         })
                     }
                     Dragging::Body(place, others) => {
-                        place.update(world, ray, &snap).map(|position| {
+                        place.update(world, assets, ray, &snap).map(|position| {
                             let start = place.start;
                             let mut moved = position
                                 .as_vector3()

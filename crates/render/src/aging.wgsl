@@ -20,7 +20,8 @@
 //   little at its edges and foot instead;
 // - damp rising up to `aging_place.z` from the ground (`aging_place.y`, or
 //   the item's own bottom), darkest at the foot, its top wandering;
-// - grime streaked down walls by the rain, splashed up near the ground,
+// - grime faintly uneven down walls (streaks hang under what drips),
+//   splashed up near the ground,
 //   settled in cracks and under shelter;
 // - moss last, on what faces up in the rain, near the ground and in
 //   cracks, with pale lichen at its thin edges.
@@ -40,6 +41,9 @@ const WOOD_UNDER: vec3<f32> = vec3<f32>(0.28, 0.24, 0.19);
 const DAMP_DARKENING: f32 = 0.5;
 // Dirt multiplies the colour by this where it's thickest.
 const GRIME_TINT: vec3<f32> = vec3<f32>(0.55, 0.5, 0.42);
+// How much of the grime streaked down open wall is left: rain streaks
+// under what drips, not evenly over a wall.
+const OPEN_WALL_STREAKS: f32 = 0.2;
 // How high rain splashes dirt up a wall from the ground, in units (about
 // 40 cm).
 const SPLASH_HEIGHT: f32 = 1.2;
@@ -511,8 +515,12 @@ fn aged_by(
 
     // Grime.
     {
+        // Rain streaks a wall only under what it drips from (a sill, a
+        // coping, a gutter: a floor plan's own wear decals draw those), so
+        // open wall gets no more than a faint unevenness down it.
         let streak_noise = cloud_noise3(vec3<f32>(p.x * 2.2, p.y * 0.18, p.z * 2.2) + 31.0);
-        let streaks = smoothstep(0.45, 0.85, streak_noise) * wall * (0.35 + 0.65 * open);
+        let streaks = OPEN_WALL_STREAKS * smoothstep(0.45, 0.85, streak_noise) * wall
+            * (0.35 + 0.65 * open);
         let splash = (1.0 - smoothstep(0.0, SPLASH_HEIGHT * (0.6 + 0.8 * detail), height)) * wall
             * open;
         let settled = 0.8 * low_spot + 0.35 * (1.0 - open) + 0.3 * max(up, 0.0);
