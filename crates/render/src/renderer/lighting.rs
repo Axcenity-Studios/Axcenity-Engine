@@ -812,7 +812,20 @@ fn light_spans(
     light_slices(light, camera)
         .filter_map(|slice| {
             let (near, far) = slice_reach(slice);
-            let (near, far) = (near.max(distance - range), far.min(distance + range));
+            let (start, end) = (distance - range, distance + range);
+            let (near, far) = (near.max(start), far.min(end));
+            // `light_slices` takes a slice a hair past the sphere's ends,
+            // which it may only just miss: then the piece is the end it's
+            // nearest, so a pixel there still finds the light (2026-12-29:
+            // a streetlight's reach ending at 45.7082 beside a slice ending
+            // at 45.7074 made `clamp` panic, closing the game).
+            let (near, far) = match (near, far) {
+                _ if near <= far => (near, far),
+                _ if far >= end => (far, far),
+                _ if near > far => (near, near),
+                // Not a number: its whole tiles.
+                _ => return Some((slice, whole)),
+            };
             // The widest the sphere is seen from the camera between them,
             // as the cosine of the angle off the way to its middle: where a
             // line from the camera grazes it, or the nearest end to that.
@@ -3239,6 +3252,7 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         && aging_place[0] == 0.0
         && item.material.wire_radius <= 0.0
         && retro == 0.0
+        && item.material.mouth_shade.is_none()
     {
         return MaterialKey::default();
     }
@@ -3349,11 +3363,36 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         ],
         // (Set by the scene's material loop: `cut_out_levels.rs`.)
         coverage: [[1.0; 4]; 3],
+        mouth: mouth_uniform(&item.material, standard),
     };
     MaterialKey {
         textures,
         maps: bytemuck::cast(uniform),
         terrain: Default::default(),
+    }
+}
+
+/// A mouth's shade as the shader takes it ([`crate::MouthShade`]): its
+/// front, where it starts to darken behind it, over how far, and its
+/// darkest share, standard shading only; all 0 (none) for anything else,
+/// or one that doesn't darken over any distance.
+fn mouth_uniform(material: &Material, standard: bool) -> [f32; 4] {
+    match material.mouth_shade {
+        Some(shade)
+            if standard
+                && shade.to > shade.from
+                && [shade.front, shade.from, shade.to]
+                    .iter()
+                    .all(|v| v.is_finite()) =>
+        {
+            [
+                shade.front,
+                shade.from,
+                shade.to - shade.from,
+                shade.darkest.clamp(0.0, 1.0),
+            ]
+        }
+        _ => [0.0; 4],
     }
 }
 
@@ -3428,6 +3467,7 @@ pub(super) fn maps_uniform_of(key: &MaterialKey) -> MapsUniform {
             aging_place: [0.0; 4],
             levels: [0.0; 4],
             coverage: [[1.0; 4]; 3],
+            mouth: [0.0; 4],
         };
     }
     bytemuck::cast(key.maps)
@@ -3618,6 +3658,84 @@ pub(super) fn forward_lobe_scale(g: f32) -> f32 {
         * std::f32::consts::PI
         / STEPS as f32;
     1.0 / integral
+}
+
+#[cfg(test)]
+mod light_spans_tests {
+    use super::*;
+
+    fn lamp(position: Vec3, range: f32) -> Light {
+        Light {
+            position,
+            color: [1.0; 3],
+            brightness: 1.0,
+            range,
+            cone: None,
+            rect: None,
+            point_shadows: None,
+            highlights: Default::default(),
+            radius: 0.0,
+        }
+    }
+
+    /// However far a light stands and however far it reaches, its slices
+    /// are worked out without a panic, and each slice it reaches lists it
+    /// on the tile under the middle of its sphere when that's in view.
+    #[test]
+    fn a_lights_spans_are_found_at_every_distance_and_reach() {
+        let size = (1920, 1080);
+        let tile_size = 64;
+        let camera = Vec3::new(-4.0, 4.6, -56.0);
+        let mut list = super::super::tests::list_of(Vec::new());
+        list.camera = Camera {
+            position: camera,
+            look_at: Vec3::new(-6.0, 3.5, -22.0),
+            fov_y_degrees: 70.0,
+        };
+        let view_proj = view_projection(&list, 16.0 / 9.0);
+        let forward = (Vec3::new(-6.0, 3.5, -22.0) - camera).normalize();
+        let mut checked = 0;
+        for step in 0..4000 {
+            let distance = 0.5 + step as f32 * 0.0731;
+            for range in [0.3, 1.0, 4.0, 12.5, 30.0, 48.0, 47.9917, 120.0] {
+                let light = lamp(camera + forward * distance, range);
+                let Some(whole) = light_tiles(view_proj, &light, size, tile_size) else {
+                    continue;
+                };
+                let spans = light_spans(view_proj, &light, camera, whole, size, tile_size);
+                // The slice of the sphere's middle, if it's past the camera,
+                // lists it.
+                if distance > range {
+                    let slice = light_slice(distance);
+                    assert!(
+                        spans.iter().any(|&(listed, _)| listed == slice),
+                        "a light {distance} away reaching {range} is in its middle's slice"
+                    );
+                }
+                checked += 1;
+            }
+        }
+        assert!(checked > 10_000);
+        // The streetlight that closed the game: its reach ends just past a
+        // slice's far edge.
+        let edge = slice_reach(10).1;
+        for nudge in [-2e-3, -1e-4, 0.0, 1e-4, 8e-4, 2e-3] {
+            let light = lamp(camera + forward * (edge - 48.0 + nudge), 48.0);
+            if let Some(whole) = light_tiles(view_proj, &light, size, tile_size) {
+                light_spans(view_proj, &light, camera, whole, size, tile_size);
+            }
+        }
+        // Nor does a light that isn't a number.
+        let light = lamp(Vec3::new(f32::NAN, 0.0, 0.0), 10.0);
+        light_spans(
+            view_proj,
+            &light,
+            camera,
+            ((0, 0), (29, 16)),
+            size,
+            tile_size,
+        );
+    }
 }
 
 #[cfg(test)]

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "A tree grabbed by its crown no longer jumps when you start dragging it"
+details = "Dragging a selected terrain plant in the Scene View moves it as far as the mouse moves over the ground. Before, a tree grabbed by its crown first jumped so its foot sat under the mouse, which put it somewhere behind where you grabbed it."
+features = ["editor.properties"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

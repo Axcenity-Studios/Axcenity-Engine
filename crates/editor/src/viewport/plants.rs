@@ -21,6 +21,11 @@ pub(super) const MAX_PLANT_BOXES: usize = 400;
 pub struct PlantDrag {
     /// The plant the drag started on, as it was then.
     pub grabbed: PlantRef,
+    /// Where on its terrain's ground the mouse was when the drag began.
+    /// The plants move as far as the mouse has gone from here, so a tree
+    /// grabbed by its crown doesn't first jump to put its foot under the
+    /// mouse.
+    pub from: Vec3,
     /// Where on its terrain's ground the mouse is now (world units).
     pub to: Vec3,
     /// True on the frame the button is let go, which ends the undo step.
@@ -86,9 +91,12 @@ impl Viewport {
             && !ui.input(|input| input.modifiers.alt)
             && let Some(plant) = grab
         {
-            self.plant_grab = Some(plant);
+            let from = ui
+                .input(|input| input.pointer.press_origin())
+                .and_then(|at| ground_point(world, plant.terrain, screen.ray(at)));
+            self.plant_grab = Some((plant, from));
         }
-        let Some(grabbed) = self.plant_grab.clone() else {
+        let Some((grabbed, from)) = self.plant_grab.clone() else {
             return (false, None);
         };
         let (down, escape) = ui.input(|input| {
@@ -104,13 +112,25 @@ impl Viewport {
         if let Some(to) = to {
             self.plant_last = Some(to);
         }
+        // Pressed where no ground is under the mouse: the drag goes from
+        // the first ground it finds.
+        let from = from.or(to);
+        if let Some((_, start @ None)) = &mut self.plant_grab {
+            *start = from;
+        }
         let done = !down || escape;
         if done {
             self.plant_grab = None;
             self.plant_last = None;
         }
         ui.ctx().request_repaint();
-        (true, to.map(|to| PlantDrag { grabbed, to, done }))
+        let drag = to.zip(from).map(|(to, from)| PlantDrag {
+            grabbed,
+            from,
+            to,
+            done,
+        });
+        (true, drag)
     }
 }
 
@@ -119,6 +139,29 @@ impl Viewport {
 /// outline on the ground round them all, as 44 boxes over each other
 /// can't be read and see-through boxes hide the trees (2026-12-29 review).
 pub(super) const FEW_PLANT_BOXES: usize = 5;
+
+/// A plant's box narrower or lower than this on the screen, in points, also
+/// gets a frame this size round it.
+pub(super) const THIN_PLANT: f32 = 14.0;
+
+/// The frame drawn round a selected plant whose box's screen `lines` are
+/// under [`THIN_PLANT`] across either way: at least that size, centred on
+/// it, a little outside it. None for a plant that's big enough to see.
+pub(super) fn thin_frame(lines: &[[egui::Pos2; 2]]) -> Option<egui::Rect> {
+    let mut points = lines.iter().flatten();
+    let first = *points.next()?;
+    let shown = points.fold(egui::Rect::from_min_max(first, first), |rect, point| {
+        rect.union(egui::Rect::from_min_max(*point, *point))
+    });
+    if shown.width() >= THIN_PLANT && shown.height() >= THIN_PLANT {
+        return None;
+    }
+    let size = egui::vec2(
+        (shown.width() + 6.0).max(THIN_PLANT),
+        (shown.height() + 6.0).max(THIN_PLANT),
+    );
+    Some(egui::Rect::from_center_size(shown.center(), size))
+}
 
 /// The selected plants: a blue box round each of a few, or a ring under
 /// each of many (up to [`MAX_PLANT_BOXES`]) and one outline on the ground
@@ -167,6 +210,13 @@ pub(super) fn paint_plant_boxes(
         }
         for line in &lines {
             painter.line_segment(*line, stroke);
+        }
+        // A grass card seen edge on is a box a few points wide: a frame
+        // round it on the screen shows what's selected (the plant walk).
+        if let Some(frame) = thin_frame(&lines) {
+            let corner = egui::CornerRadius::same(3);
+            painter.rect_stroke(frame, corner, glow, egui::StrokeKind::Middle);
+            painter.rect_stroke(frame, corner, stroke, egui::StrokeKind::Middle);
         }
     }
     let mut terrains: Vec<InstanceId> = bases.iter().map(|(terrain, ..)| *terrain).collect();
@@ -360,5 +410,27 @@ mod tests {
             assert!(hull.contains(&corner));
         }
         assert_eq!(convex_hull(vec![[1.0, 1.0]]), vec![[1.0, 1.0]]);
+    }
+    /// The plant walk, 2026-12-29: a selected grass card seen edge on was
+    /// a box 3 points wide. It gets a frame at least `THIN_PLANT` across.
+    #[test]
+    fn a_thin_plant_gets_a_frame_big_enough_to_see_and_a_tree_none() {
+        let p = egui::pos2;
+        let card = [
+            [p(100.0, 50.0), p(103.0, 50.0)],
+            [p(103.0, 50.0), p(102.0, 90.0)],
+        ];
+        let frame = thin_frame(&card).unwrap();
+        assert!(
+            frame.width() >= THIN_PLANT && frame.height() >= 40.0,
+            "{frame:?}"
+        );
+        assert!(frame.contains(p(100.0, 50.0)) && frame.contains(p(102.0, 90.0)));
+        let tree = [
+            [p(100.0, 50.0), p(160.0, 50.0)],
+            [p(160.0, 50.0), p(150.0, 200.0)],
+        ];
+        assert_eq!(thin_frame(&tree), None);
+        assert_eq!(thin_frame(&[]), None);
     }
 }

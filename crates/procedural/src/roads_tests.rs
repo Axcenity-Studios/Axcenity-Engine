@@ -1438,6 +1438,13 @@ fn a_curb_and_its_gutter_pan_are_street_sized_and_the_same_on_roads_and_corners(
         let ground = f64::from(settings.ground_offset(away as f32 - 1e-4));
         assert!(ground < pan - 0.01, "{away}: ground {ground}, pan {pan}");
     }
+    // Even drawn straight between two samples of an ordinary terrain (2
+    // units apart), the nearer just inside the surface (at the line), the
+    // ground at the pan's foot stays under it, where a curb ramp comes
+    // down to it.
+    let foot_share = gutter / 2.0;
+    let between = foot_share * f64::from(crate::paths::UNDER_PAN);
+    assert!(between < foot.y - 0.01, "{between} {foot:?}");
     // A road's own edge is the same outline moved out to its face.
     let edge = crate::roads::outlines(&settings)
         .into_iter()

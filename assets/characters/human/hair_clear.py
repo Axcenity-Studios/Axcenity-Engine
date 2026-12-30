@@ -29,7 +29,8 @@ the arms follow, where they lie within `GLASSES_REACH` of the skin: from
 `ARMS_FROM` behind the front, wholly from twice that. The front (rims,
 bridge, pads) keeps its own shapes, as one piece: following the cheeks
 and nose under it corner by corner broke the rims up on faces the
-sliders change. Then
+sliders change. The arms' moves are then averaged over the corners round
+each (`round_glasses.evening`), so a thin arm doesn't zigzag. Then
 `hair_strands.py --only <key>` for hair (the strands follow the cards) and
 `shipped_versions.py`. Writes the shapes in 16 bits (`pack_shapes.py`)
 and marks each file (`extras.axcenity_hair_clear`), so a second run
@@ -51,6 +52,7 @@ sys.path.insert(0, HERE)
 from glb import Glb  # noqa: E402
 from pack_shapes import EXTENSION, small_shape  # noqa: E402
 from refine import Writer, read  # noqa: E402
+from round_glasses import evening  # noqa: E402
 
 PARTS_FILE = "HumanParts.glb"
 #: Metres: the least a hair corner sits off the skin at rest (the check
@@ -267,6 +269,12 @@ def cleared(path, head, clear=True, follow=FOLLOW, reach=REACH, arms_only=False)
                 share = share * np.clip((behind - ARMS_FROM) / ARMS_FROM, 0.0, 1.0)
             followed = max(followed, int((share > 0).sum()))
             layers = None if arms_only else layered(points, share)
+            # Glasses: the arm's corners round the wire sit nearer and further
+            # from the skin and over different skin triangles, so the moves
+            # they take ripple from corner to corner (by up to a millimetre on
+            # the thin round pair, as thick as its wire): averaged over the
+            # corners round each, the arm bends as one.
+            even = evening(points) if arms_only else None
             for k, name in enumerate(names):
                 if name not in shapes or k >= len(primitive.get("targets", [])):
                     continue
@@ -277,7 +285,8 @@ def cleared(path, head, clear=True, follow=FOLLOW, reach=REACH, arms_only=False)
                 if layers is not None:
                     sources, weights = layers
                     change = (weights[:, :, None] * change[sources]).sum(axis=1)
-                target["POSITION"] = small_shape(writer, own + change)
+                move = own + change
+                target["POSITION"] = small_shape(writer, even @ move if arms_only else move)
     writer.done()
     for key in ("extensionsUsed", "extensionsRequired"):
         used = model.json.setdefault(key, [])

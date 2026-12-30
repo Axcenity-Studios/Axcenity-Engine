@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Enemy fighters with no script"
+details = "Insert > Enemy Fighter puts in a character that fights you by itself: it walks up, circles just out of reach, steps in to punch and raises its guard. A Skill slider runs from Easy to Hard. Any Fighter can be set to Controlled by Player, Computer or Nothing; in multiplayer games the computer's fighters run on the server."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

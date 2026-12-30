@@ -117,3 +117,21 @@ fn a_point_light_on_the_roof_offers_a_ceiling_lamp_instead() {
     });
     assert_eq!(app.toasts.offer, None);
 }
+
+#[test]
+fn the_wall_fixture_tool_goes_by_the_lamp_picked() {
+    let index = |kind| FixtureKind::ALL.iter().position(|&k| k == kind).unwrap();
+    let name = super::wall_fixtures::tool_name;
+    assert_eq!(
+        name(PlanTool::Fixture, index(FixtureKind::WallLantern)),
+        "Wall Lantern"
+    );
+    assert_eq!(
+        name(PlanTool::Fixture, index(FixtureKind::HoseTap)),
+        "Wall Fixture"
+    );
+    assert_eq!(
+        name(PlanTool::CeilingLight, index(FixtureKind::WallLantern)),
+        "Ceiling Light"
+    );
+}

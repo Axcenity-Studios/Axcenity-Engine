@@ -635,3 +635,75 @@ fn rain_falls_through_a_pergola_so_the_main_roofs_downspouts_go_on_down() {
     let spouts = named(&parts(&world, &[roof]), "Downspout").len();
     assert_eq!(spouts, 4);
 }
+
+/// On a two-storey house the roof is upstairs, and the ground floor's
+/// porch is covered like it: before 2026-12-29 it had no main roof to
+/// match and fell back to the built-in Slate, which reads as cobbles.
+#[test]
+fn a_ground_floor_porch_is_covered_like_the_roof_upstairs() {
+    let mut world = World::new();
+    let (plan, roof) = house(&mut world);
+    set(
+        &mut world,
+        roof,
+        &[("Covering", item("PlanRoofCovering", "StandingSeam"))],
+    );
+    let upstairs = floor_plan(&mut world);
+    world.set_parent(upstairs, Some(plan)).unwrap();
+    world
+        .set_property(
+            upstairs,
+            "Position",
+            Value::Vector3(axcenity_core::Vector3::new(0.0, 11.0, 0.0)),
+        )
+        .unwrap();
+    for (a, b) in [
+        ((0.0, 0.0), (30.0, 0.0)),
+        ((30.0, 0.0), (30.0, 20.0)),
+        ((30.0, 20.0), (0.0, 20.0)),
+        ((0.0, 20.0), (0.0, 0.0)),
+    ] {
+        wall(&mut world, upstairs, a, b);
+    }
+    world.set_parent(roof, Some(upstairs)).unwrap();
+    let id = porch(&mut world, plan, (4.0, 0.0), (16.0, 0.0));
+    make(&mut world);
+    let variants = |of: InstanceId| -> Vec<String> {
+        world
+            .get(of)
+            .unwrap()
+            .children()
+            .iter()
+            .filter_map(|&c| world.get(c))
+            .filter(|part| part.name() == "Roof")
+            .filter_map(|part| match part.property("MaterialVariant") {
+                Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    let porch_roof = variants(id);
+    assert!(!porch_roof.is_empty(), "the porch's roof is in no roofing");
+    assert!(
+        porch_roof.iter().all(|f| f.contains("roofing")),
+        "{porch_roof:?}"
+    );
+    // And its standing seams stand on it as the main roof's do, across
+    // its length, each running down its slope (out from the wall).
+    let seams: Vec<axcenity_core::Vector3> = world
+        .get(id)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&c| world.get(c))
+        .filter(|part| part.name() == "Covering")
+        .filter_map(|part| match part.property("Size") {
+            Some(Value::Vector3(size)) => Some(*size),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(seams.len(), 1, "the porch's roof has no seams");
+    let size = seams[0];
+    assert!(size.x > 10.0, "seams across only {} of its 12", size.x);
+    assert!(size.z > 4.0, "seams only {} down its slope", size.z);
+}

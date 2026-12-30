@@ -324,7 +324,7 @@
     {
       "id": "makehuman/camisole-top",
       "manifest": "human/wardrobe/camisole_top/CamisoleTop.item.json",
-      "label": "Camisole top",
+      "label": "Cropped camisole",
       "kind": "garment",
       "slot": "top",
       "tier": "built_in",
@@ -1458,7 +1458,7 @@
     {
       "id": "makehuman/turtleneck-halter",
       "manifest": "human/wardrobe/turtleneck_halter/TurtleneckHalter.item.json",
-      "label": "Halter turtleneck",
+      "label": "Cropped halter turtleneck",
       "kind": "garment",
       "slot": "top",
       "tier": "built_in",
