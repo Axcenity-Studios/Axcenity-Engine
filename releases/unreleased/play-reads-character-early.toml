@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Play starts without a two-second freeze"
+details = "The editor reads the models your player character is made of (its body, clothes and hair) in the background as soon as a project opens, so pressing Play no longer freezes for two to three seconds on its first frame while it reads them. Pressing Play straight away still works; it only waits for whatever is left to read."
+features = ["editor.play-mode"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

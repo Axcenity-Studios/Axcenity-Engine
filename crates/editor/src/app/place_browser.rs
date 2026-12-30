@@ -301,6 +301,18 @@ pub(in crate::app) fn items() -> impl Iterator<Item = Item> {
                 vehicle: None,
             })
     });
+    // The bed plants, after the shrubs and palms.
+    let garden = super::place_plants::GARDEN_PLANTS.iter().map(|plant| Item {
+        piece: plant.id,
+        category: Category::Plants,
+        section: tr_key("Garden plants"),
+        label: plant.name,
+        about: plant.about,
+        plan: None,
+        part: None,
+        light: None,
+        vehicle: None,
+    });
     building
         .chain(parts)
         .chain(lamps)
@@ -308,6 +320,7 @@ pub(in crate::app) fn items() -> impl Iterator<Item = Item> {
         .chain(vehicles)
         .chain(debris)
         .chain(plants)
+        .chain(garden)
         .chain(street)
 }
 
@@ -621,6 +634,7 @@ impl EditorApp {
         if super::place_vehicles::vehicle_of(piece).is_some()
             || super::place_debris::kind_of(piece).is_some()
             || super::place_plants::species_of(piece).is_some()
+            || super::place_plants::garden_plant_of(piece).is_some()
         {
             // Its front toward the camera, as a street piece's.
             return Some(Pose {
@@ -730,6 +744,9 @@ impl EditorApp {
                 _ if let Some(species) = super::place_plants::species_of(piece) => {
                     tree_look(&self.assets, species, camera)
                 }
+                _ if super::place_plants::garden_plant_of(piece).is_some() => {
+                    garden_look(&self.assets, piece, camera)
+                }
                 _ => piece_look(&self.assets, piece, camera),
             };
             if let Some(placing) = self.placing.as_mut() {
@@ -791,6 +808,9 @@ impl EditorApp {
             _ if let Some(species) = super::place_plants::species_of(piece) => {
                 self.put_tree(species, pose.foot, pose.yaw)
             }
+            _ if let Some(plant) = super::place_plants::garden_plant_of(piece) => {
+                self.put_garden_plant(plant, pose.foot, pose.yaw)
+            }
             _ => self.put_street_piece(piece, pose.foot, pose.yaw, pose.lines_to, None),
         };
         if put {
@@ -825,6 +845,9 @@ impl EditorApp {
             }
             _ if let Some(species) = super::place_plants::species_of(piece) => {
                 self.put_tree(species, foot, facing)
+            }
+            _ if let Some(plant) = super::place_plants::garden_plant_of(piece) => {
+                self.put_garden_plant(plant, foot, facing)
             }
             _ => self.put_street_piece(piece, foot, facing, None, None),
         };
@@ -1349,6 +1372,40 @@ fn debris_look(
     scratch.world.set_parent(id, Some(workspace)).ok()?;
     let items = scratch.draw_items(assets, camera, &[id]);
     (!items.is_empty()).then_some((items, scratch, size.y))
+}
+
+/// A garden plant's ghost look standing at its own origin: the plant
+/// itself, read from the editor's copy and kept in `assets` in memory under
+/// a name of its own (`place_plants::garden_plant_model`).
+fn garden_look(
+    assets: &axcenity_assets::Assets,
+    piece: &str,
+    camera: axcenity_render::Camera,
+) -> Option<Look> {
+    let name = piece.strip_prefix(super::place_plants::GARDEN)?;
+    let mesh_id = format!(":runtime/place-garden/{name}.glb");
+    let model = match assets.model_slot(&mesh_id) {
+        axcenity_assets::Slot::Ready(model) => model,
+        _ => assets.insert(
+            &mesh_id,
+            super::place_plants::garden_plant_model(piece).ok()?,
+        ),
+    };
+    let [x, y, z] = model.size;
+    let [cx, cy, cz] = model.center;
+    let mut scratch = Scratch::of(&World::new(), &[]);
+    let workspace = scratch.world.workspace();
+    let id = scratch.world.create(ClassName::MeshPart).ok()?;
+    for (property, value) in [
+        ("MeshId", Value::String(mesh_id)),
+        ("Size", Value::Vector3(Vector3::new(x, y, z))),
+        ("Position", Value::Vector3(Vector3::new(cx, cy, cz))),
+    ] {
+        let _ = scratch.world.set_property(id, property, value);
+    }
+    scratch.world.set_parent(id, Some(workspace)).ok()?;
+    let items = scratch.draw_items(assets, camera, &[id]);
+    (!items.is_empty()).then_some((items, scratch, y))
 }
 
 /// A tree's ghost look standing at its own origin: a blueprint stand-in

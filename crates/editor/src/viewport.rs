@@ -1337,6 +1337,9 @@ pub struct Viewport {
     /// dragged, as a ghost at its real height (`app/road_ghost.rs`): kept
     /// apart from [`Self::ghost`], which the other tools clear each frame.
     pub road_ghost: ghost::GhostCache,
+    /// The ghosts whose meshes were last sent to the GPU at once (their
+    /// keys), so a ghost made again is sent in the frame that shows it.
+    ghosts_sent: [Option<u64>; 2],
     /// The ray under the mouse while it's over the Scene view (last
     /// frame), for inserting where the mouse is (`spawn_spot_under_mouse`).
     pub pointer_ray: Option<axcenity_scene::Ray>,
@@ -1578,6 +1581,7 @@ impl Viewport {
             plan: floor_plan::PlanInput::default(),
             ghost: ghost::GhostCache::default(),
             road_ghost: ghost::GhostCache::default(),
+            ghosts_sent: [None; 2],
             pointer_ray: None,
             inside_floor: None,
             light_placed: false,
@@ -2927,7 +2931,18 @@ impl Viewport {
         // GPU in the frame that draws it, so what it replaces shows till
         // then: left to the upload thread, a road made again showed only
         // its curbs for a few frames, the grass where its sidewalks were.
-        target.renderer.upload_at_once(self.terrain.replaced_meshes());
+        let mut at_once = self.terrain.replaced_meshes().to_vec();
+        // And a ghost made again: left to the upload thread, a road's
+        // ghost blinked out for a few frames each time the mouse moved it
+        // (Paul 2026-12-30, "flickering and stuttering").
+        let ghosts = [self.ghost.key(), self.road_ghost.key()];
+        if ghosts != self.ghosts_sent {
+            self.ghosts_sent = ghosts;
+            for ghost in [self.ghost.ghost(), self.road_ghost.ghost()].into_iter().flatten() {
+                at_once.extend(ghost.mesh_keys());
+            }
+        }
+        target.renderer.upload_at_once(&at_once);
         if let Err(error) = target.renderer.render(&draw_list) {
             log::error!("could not render the viewport: {error:#}");
         }

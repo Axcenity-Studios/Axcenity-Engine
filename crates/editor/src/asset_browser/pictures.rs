@@ -311,12 +311,18 @@ fn cache_file(cache: &Path, (root, path): &Key) -> Option<PathBuf> {
             "debris, with its maps, bright\n{name}\n{}",
             recipe.to_json()
         )
+    } else if path.starts_with(look::GARDEN) {
+        // A built-in garden plant: its model's bytes, so one baked again
+        // is drawn again.
+        let bytes = crate::app::garden_plant_bytes(path)?;
+        format!("garden plant, bright\n{path}\n{:016x}", fnv1a(bytes))
     } else if root.as_os_str().is_empty() {
         // A built-in prop: its parts are the picture.
         let prop = PROPS.iter().find(|prop| prop.name == path)?;
         format!("prop\n{}\n{}", prop.name, prop.prefab)
     } else {
-        let relative = axcenity_assets::safe_path(path)?;
+        // One object of a file (`file.glb#Object`) changes with its file.
+        let relative = axcenity_assets::safe_path(super::objects::file_of(path))?;
         let meta = std::fs::metadata(root.join(relative)).ok()?;
         let changed = meta
             .modified()
