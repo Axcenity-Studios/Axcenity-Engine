@@ -1756,7 +1756,7 @@ pub fn apply_line(
 /// once the road changes (`ground_back::lay_back_within`).
 pub fn laid_reach(line: &[Vec3], held: &[Held], under: &[Option<f32>], path: &PathSettings) -> f32 {
     let reach = (path.level_span() + path.falloff).max(path.paint_reach());
-    let shapes = crate::elevation::shapes(line, held, under);
+    let shapes = crate::elevation::shapes(line, held, under, crate::elevation::Clearance::of(path));
     let skirts = line
         .iter()
         .zip(&shapes)
