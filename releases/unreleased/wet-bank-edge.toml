@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Lake and river banks have a darker wet strip, an uneven waterline and more stones"
+details = "A lake's or a river's bank used to be a smooth brown band down to one clean curve of water. Bank Mud is now wet further up, and the wet ground only shines right at the water, so the strip along the water reads darker instead of mirroring the sky. On still water the edge of the water draws back a little in some stretches and not others, so the waterline wanders. Bank Stones also plant more small stones along the edge. Beaches by the sea keep the edge their surf draws."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

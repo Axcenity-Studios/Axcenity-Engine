@@ -1012,13 +1012,16 @@ fn terrain_shore(
     // Under water, its own colour there, more of it deeper.
     let sunk = smoothstep(0.0, SHORE_DEPTH, -above) * reached;
     out.base_color *= mix(vec3<f32>(1.0), under, sunk);
-    // A film over the damp grains, a little smoother, and no more: water
-    // standing between them, as a smooth, levelled surface, mirrored the
-    // sky in blue patches and streaks along banks, glared in the sun and
-    // speckled bumpy mud (2026-12-25, three terrain engine checks). Pools
-    // are only ever placed water. Only above the water: under it the mud
-    // keeps its own roughness.
-    out.roughness = mix(roughness, ground_film(roughness, 0.0), damp * aired);
+    // A film over the wet grains at the water, a little smoother, and no
+    // more: water standing between them, as a smooth, levelled surface,
+    // mirrored the sky in blue patches and streaks along banks, glared in
+    // the sun and speckled bumpy mud (2026-12-25, three terrain engine
+    // checks). Pools are only ever placed water. Only above the water:
+    // under it the mud keeps its own roughness. Only in the wet band, not
+    // the damp one above it: damp soil is darker but still matte, and a
+    // film over the whole band mirrored the sky at standing height, so a
+    // wider wet bank read paler instead of darker (2026-12-30).
+    out.roughness = mix(roughness, ground_film(roughness, 0.0), wet * aired);
     shore_soaked = soaked;
     return out;
 }

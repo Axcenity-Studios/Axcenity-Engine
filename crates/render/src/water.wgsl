@@ -776,6 +776,15 @@ const SHORE_FLATTEST: f32 = 0.02;
 // facet's edge then fades in over this, not cut hard by the depth test
 // with a bright line of the surf's edge along it.
 const SHORE_CUT: f32 = 0.03;
+// How far (units across the ground) a still water's edge draws back from
+// the line the ground map gives, by a noise `WATERLINE_RAGGED_SIZE` units
+// across and finer: shallows a hand deep thin out over mud in some
+// stretches and not in others, so a lake's or a river's edge isn't one
+// clean curve (2026-12-30: "a straight waterline"). Only where the water
+// has no swell: a sea's surf draws its own edge.
+const WATERLINE_RAGGED: f32 = 1.5;
+const WATERLINE_RAGGED_SIZE: f32 = 3.3;
+const WATERLINE_RAGGED_SWELL: vec2<f32> = vec2<f32>(0.05, 0.3);
 // How far across the ground (units) the shore's surf reaches at most: a
 // sea beach (1 in 12 or steeper under the water) keeps its whole `foam`
 // (at 2.5 its swash line thinned to nothing, the coast check, 2026-12-29),
@@ -1539,7 +1548,11 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
         let ground = water_ground_smooth(in.rest);
         var shore_fade = smoothstep(0.0, 0.14, vertical_depth);
         if ground.x >= 0.0 {
-            let across = ground.x / max(length(ground.yz), SHORE_FLATTEST);
+            let still = 1.0 - smoothstep(WATERLINE_RAGGED_SWELL.x, WATERLINE_RAGGED_SWELL.y, look.swell_height);
+            let ragged = 0.7 * water_noise(in.rest / WATERLINE_RAGGED_SIZE + vec2<f32>(3.1, 7.7)).x
+                + 0.3 * water_noise(in.rest * (3.6 / WATERLINE_RAGGED_SIZE) + vec2<f32>(-2.0, 5.0)).x;
+            let across = ground.x / max(length(ground.yz), SHORE_FLATTEST)
+                - WATERLINE_RAGGED * still * smoothstep(-0.35, 0.55, ragged);
             shore_fade = min(mix(smoothstep(0.0, SHORE_EDGE, across), shore_fade, steep),
                 smoothstep(0.0, SHORE_CUT, vertical_depth));
         }

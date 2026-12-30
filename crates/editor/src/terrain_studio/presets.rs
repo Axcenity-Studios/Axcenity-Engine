@@ -273,9 +273,13 @@ pub const SHINGLE: LayerPreset = LayerPreset {
     ripples: None,
 };
 
-/// A bank's soil: wet at the water, silty under it.
+/// A bank's soil: wet at the water, silty under it. Wet 0.8 units up, so
+/// a darker strip shows along the water from across a lake (at 0.3 the
+/// bank read as one smooth brown band down to a clean waterline,
+/// 2026-12-30); it only reads darker since the wet film keeps to the
+/// waterline (terrain.wgsl `terrain_shore`).
 pub const BANK_SHORE: WetShore = WetShore {
-    wetness: 0.3,
+    wetness: 0.8,
     submerged: [0.78, 0.8, 0.66],
 };
 /// The soil along a lake's or a river's bank: brown earth, wet and darker
