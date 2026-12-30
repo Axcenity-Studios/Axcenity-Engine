@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "Navy shirt hides no skin it doesn't cover under the arms"
+details = "The navy shirt hid a patch of skin under each armpit that its cloth no longer covered once it was given more room, so with the arm hanging there was a gap where neither showed. That skin is drawn again."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
