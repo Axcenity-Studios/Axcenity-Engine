@@ -21,7 +21,8 @@ use axcenity_procedural::floor_plan::{RoofCovering, WallFinish};
 use super::EditorApp;
 use super::built_in_materials::{self, BuiltInMaterial};
 use super::{
-    awning_canvas, glass_finishes, roads, roadside_materials, roof_coverings, wall_finishes,
+    awning_canvas, curtain_cloth, glass_finishes, roads, roadside_materials, roof_coverings,
+    wall_finishes,
 };
 use axcenity_locale::tr;
 
@@ -33,6 +34,7 @@ enum Tool {
     Walls,
     Awnings,
     Glass,
+    Curtains,
 }
 
 impl Tool {
@@ -47,6 +49,7 @@ impl Tool {
             (Tool::Walls, false) => tr("Added {count} wall finishes to this project."),
             (Tool::Awnings, _) => tr("Added the awning canvas to this project."),
             (Tool::Glass, _) => tr("Added leaded and stained glass to this project."),
+            (Tool::Curtains, _) => tr("Added the curtain cloth to this project."),
         };
         axcenity_locale::fill(template, &[("count", &count.to_string())])
     }
@@ -67,6 +70,9 @@ fn source(file: &str) -> Option<(Source, Tool)> {
     }
     if let Some((material, own)) = awning_canvas::built_in(file) {
         return Some((Source::BuiltInAs(material, Box::new(own)), Tool::Awnings));
+    }
+    if let Some((material, own)) = curtain_cloth::built_in(file) {
+        return Some((Source::BuiltInAs(material, Box::new(own)), Tool::Curtains));
     }
     if let Some((material, own)) = glass_finishes::built_in(file) {
         return Some((Source::BuiltInAs(material, Box::new(own)), Tool::Glass));
@@ -263,7 +269,13 @@ impl EditorApp {
                 )),
             }
         }
-        for tool in [Tool::Roads, Tool::Roofs, Tool::Walls, Tool::Awnings] {
+        for tool in [
+            Tool::Roads,
+            Tool::Roofs,
+            Tool::Walls,
+            Tool::Awnings,
+            Tool::Curtains,
+        ] {
             let count = added
                 .iter()
                 .filter(|&&(t, quiet)| t == tool && !quiet)
@@ -413,9 +425,12 @@ mod tests {
 
     #[test]
     fn a_footpath_or_trail_on_a_baseplate_shows_in_the_terrains_gravel_or_earth() {
-        use axcenity_procedural::bare_paths::{DIRT_PATH_MATERIAL, GRAVEL_PATH_MATERIAL};
+        use axcenity_procedural::bare_paths::{
+            DIRT_PATH_MATERIAL, GRAVEL_PATH_MATERIAL, PATH_GRAVEL_MATERIAL,
+        };
         for (preset, file, maps) in [
-            (PathPreset::Footpath, GRAVEL_PATH_MATERIAL, "gravel"),
+            (PathPreset::Footpath, PATH_GRAVEL_MATERIAL, "path_gravel"),
+            (PathPreset::GravelRoad, GRAVEL_PATH_MATERIAL, "gravel"),
             (PathPreset::Trail, DIRT_PATH_MATERIAL, "dirt"),
         ] {
             let folder =

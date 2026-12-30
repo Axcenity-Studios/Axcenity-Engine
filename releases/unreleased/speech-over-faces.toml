@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Talking over a smile no longer tears the cheeks"
+details = "While a character says a line, speech now shapes the mouth's opening and rounding, and the expression keeps its cheeks, eyes, brows and corners a little quieter, so a smile still reads as a smile. An \"oo\" or a closed \"m\" draws a smile's corners in for the sound, as a real mouth does. Before, an \"oo\" said over a smile pushed red patches of the mouth's inside through both cheeks and pulled the lower lip into a V."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -176,8 +176,9 @@ pub fn lift_clear(world: &mut World, id: InstanceId, normal: Vec3) {
 }
 
 /// A part at least this wide both ways is ground (a baseplate or a
-/// field), not something standing on it, in units.
-const GROUND_PLATE: f32 = 60.0;
+/// field), not something standing on it, in units. A new project's
+/// ground plate is 40 wide (the Ground template), so it counts.
+const GROUND_PLATE: f32 = 32.0;
 /// How far from the focus open ground for a character is looked for, in
 /// units.
 const OPEN_REACH: f32 = 24.0;
@@ -322,6 +323,46 @@ pub fn in_the_way(world: &World, middle: Vec3, size: Vec2, degrees: f32) -> Opti
     }
     None
 }
+
+/// Whether a part sized `size` with its middle at `center` (not turned)
+/// stands on a SpawnPoint, or is in one: over the pad's footprint, with
+/// its bottom no higher than a unit above the pad's top. A new piece
+/// there would be where players start (the game jobs walk, 2026-12-30).
+pub fn on_a_spawn_pad(world: &World, center: Vec3, size: Vec3) -> bool {
+    let half = size.abs() / 2.0;
+    let (bottom, top) = (center.y - half.y, center.y + half.y);
+    world
+        .all_below(world.workspace(), |class| {
+            class == axcenity_core::ClassName::SpawnLocation
+        })
+        .into_iter()
+        .filter_map(|id| world.get(id).and_then(Pose::of))
+        .any(|pad| {
+            let pad_half = pad.size.abs() / 2.0;
+            let reach = pad_half + half;
+            let apart = (pad.position - center).abs();
+            apart.x < reach.x
+                && apart.z < reach.z
+                && bottom <= pad.position.y + pad_half.y + 1.0
+                && top >= pad.position.y - pad_half.y
+        })
+}
+
+/// What a new piece of play (a SpawnPoint, a Damage Zone) or a part that
+/// would land on a spawn pad stands on instead: open ground beside where
+/// the view is aimed, `None` when there's none within [`OPEN_REACH`].
+/// The point is on the ground, under the piece's middle, with `room` units
+/// of open ground round it (a Damage Zone takes [`BESIDE_ROOM`], so a
+/// player stepping off the pad doesn't step straight into it).
+pub fn open_ground_beside(world: &World, at: Vec3, size: Vec3, room: f32) -> Option<Vec3> {
+    let room = 2.0 * room;
+    let footprint = Vec2::new(size.x.abs() + room, size.z.abs() + room);
+    open_ground_for(world, at, footprint, OPEN_REACH)
+}
+
+/// How much open ground a new Damage Zone leaves round itself
+/// ([`open_ground_beside`]).
+pub const BESIDE_ROOM: f32 = 2.0;
 
 #[cfg(test)]
 mod tests {

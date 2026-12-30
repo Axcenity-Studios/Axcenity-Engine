@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Lay steps where the path climbs steeper than about 1 in 7. Turn it off for a path for bikes or wheelchairs, which keeps its slope.": "Legt Stufen, wo der Weg steiler als etwa 1 zu 7 ansteigt. Für einen Weg für Fahrräder oder Rollstühle ausschalten, dann behält er seine Steigung.",
+    "Steps on steep parts": "Stufen an steilen Stellen"
+  },
+  "es": {
+    "Lay steps where the path climbs steeper than about 1 in 7. Turn it off for a path for bikes or wheelchairs, which keeps its slope.": "Pone escalones donde el camino sube con más pendiente que 1 de cada 7. Desactívalo en un camino para bicicletas o sillas de ruedas, que conserva su pendiente.",
+    "Steps on steep parts": "Escalones en las partes empinadas"
+  },
+  "fr": {
+    "Lay steps where the path climbs steeper than about 1 in 7. Turn it off for a path for bikes or wheelchairs, which keeps its slope.": "Pose des marches là où le chemin monte plus fort qu'environ 1 sur 7. Désactivez-le pour un chemin pour vélos ou fauteuils roulants, qui garde sa pente.",
+    "Steps on steep parts": "Marches dans les parties raides"
+  },
+  "it": {
+    "Lay steps where the path climbs steeper than about 1 in 7. Turn it off for a path for bikes or wheelchairs, which keeps its slope.": "Mette gradini dove il sentiero sale più ripido di circa 1 su 7. Disattivalo per un percorso per bici o sedie a rotelle, che mantiene la sua pendenza.",
+    "Steps on steep parts": "Gradini nei tratti ripidi"
+  },
+  "ja": {
+    "Lay steps where the path climbs steeper than about 1 in 7. Turn it off for a path for bikes or wheelchairs, which keeps its slope.": "道が約7分の1より急に上る所に階段を置きます。自転車や車いす用の道ではオフにすると、坂のままになります。",
+    "Steps on steep parts": "急な所に階段"
+  },
+  "ko": {
+    "Lay steps where the path climbs steeper than about 1 in 7. Turn it off for a path for bikes or wheelchairs, which keeps its slope.": "길이 약 7분의 1보다 가파르게 오르는 곳에 계단을 놓습니다. 자전거나 휠체어용 길이라면 끄세요. 경사가 그대로 남습니다.",
+    "Steps on steep parts": "가파른 곳에 계단"
+  },
+  "pl": {
+    "Lay steps where the path climbs steeper than about 1 in 7. Turn it off for a path for bikes or wheelchairs, which keeps its slope.": "Układa stopnie tam, gdzie ścieżka wznosi się bardziej stromo niż około 1 do 7. Wyłącz dla ścieżki dla rowerów lub wózków, która zachowa swój spadek.",
+    "Steps on steep parts": "Schody na stromych odcinkach"
+  },
+  "pt-BR": {
+    "Lay steps where the path climbs steeper than about 1 in 7. Turn it off for a path for bikes or wheelchairs, which keeps its slope.": "Coloca degraus onde o caminho sobe mais íngreme que cerca de 1 em 7. Desligue para um caminho de bicicletas ou cadeiras de rodas, que mantém a rampa.",
+    "Steps on steep parts": "Degraus nas partes íngremes"
+  },
+  "ru": {
+    "Lay steps where the path climbs steeper than about 1 in 7. Turn it off for a path for bikes or wheelchairs, which keeps its slope.": "Кладёт ступени там, где тропа поднимается круче примерно 1 к 7. Выключите для дорожки для велосипедов или колясок — она сохранит уклон.",
+    "Steps on steep parts": "Ступени на крутых участках"
+  },
+  "tr": {
+    "Lay steps where the path climbs steeper than about 1 in 7. Turn it off for a path for bikes or wheelchairs, which keeps its slope.": "Yolun yaklaşık 7'de 1'den dik çıktığı yerlere basamak koyar. Bisiklet ya da tekerlekli sandalye yolu için kapatın, eğimi kalır.",
+    "Steps on steep parts": "Dik yerlerde basamak"
+  },
+  "zh-Hans": {
+    "Lay steps where the path climbs steeper than about 1 in 7. Turn it off for a path for bikes or wheelchairs, which keeps its slope.": "在小路坡度大于约 1:7 的地方铺台阶。若是供自行车或轮椅通行的路，请关闭，保持原来的坡道。",
+    "Steps on steep parts": "陡处设台阶"
+  }
+}

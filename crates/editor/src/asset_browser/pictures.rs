@@ -316,7 +316,8 @@ fn cache_file(cache: &Path, (root, path): &Key) -> Option<PathBuf> {
         let prop = PROPS.iter().find(|prop| prop.name == path)?;
         format!("prop\n{}\n{}", prop.name, prop.prefab)
     } else {
-        let relative = axcenity_assets::safe_path(path)?;
+        // One object of a file (`file.glb#Object`) changes with its file.
+        let relative = axcenity_assets::safe_path(super::objects::file_of(path))?;
         let meta = std::fs::metadata(root.join(relative)).ok()?;
         let changed = meta
             .modified()
