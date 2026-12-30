@@ -35,6 +35,10 @@ use crate::widgets::Tip;
 /// The tools whose options can show at the top of Properties: every tool
 /// menu, the Draw Road tool's Roads panel, the Transit panel while a
 /// line is edited, and the Terrain Studio.
+/// Egui memory: whether the selected Terrain's own rows are shown under
+/// the Terrain Studio ([`EditorApp::terrain_properties_folded`]).
+const TERRAIN_PROPERTIES_OPEN: &str = "terrain own properties open";
+
 pub(super) const TOOL_OPTIONS: &[Pane] = &[
     Pane::ToolOptions,
     Pane::Sketch,
@@ -320,7 +324,18 @@ impl EditorApp {
         let palette = theme::palette(&ctx);
         // The Terrain Studio is a whole step's options (pictures, sliders,
         // its buttons): most of the column, the selection's rows under it.
-        let share = if pane == Pane::Terrain { 0.92 } else { 0.6 };
+        // Selected plants keep room for their own rows under it.
+        let share = match pane {
+            Pane::Terrain if !self.plants.picked.is_empty() => 0.45,
+            // The terrain's own rows folded to their header under it.
+            Pane::Terrain if self.terrain_properties_folded(&ctx) => 0.9,
+            Pane::Terrain
+                if self.terrain.tool == Some(crate::terrain_studio::TerrainTool::Generate) =>
+            {
+                0.92
+            }
+            _ => 0.6,
+        };
         let most = (ui.available_height() * share).max(160.0);
         egui::Frame::new()
             .fill(palette.elevated)
@@ -337,6 +352,76 @@ impl EditorApp {
             });
         ui.add_space(theme::space::S);
         true
+    }
+
+    /// Whether the Terrain Studio is in Properties with its own terrain
+    /// selected, whose rows then sit folded to a header line under it
+    /// ([`terrain_properties_line`](Self::terrain_properties_line)).
+    pub(super) fn terrain_properties_foldable(&self, ctx: &egui::Context) -> bool {
+        // Nothing selected too: the scene's own settings, which in a new
+        // project hid the empty studio's Create terrain below them (the
+        // 2026-12-29 beginner's pass).
+        self.tool_options_now(ctx) == Some(Pane::Terrain)
+            && self.selection.len() <= 1
+            && self.selected.is_none_or(|id| {
+                self.world
+                    .get(id)
+                    .is_some_and(|instance| instance.class() == axcenity_core::ClassName::Terrain)
+            })
+    }
+
+    /// Whether the selected Terrain's own rows are folded under the
+    /// Terrain Studio, so the studio has the column's height (2026-12-29
+    /// review: Water already there was cut off).
+    pub(super) fn terrain_properties_folded(&self, ctx: &egui::Context) -> bool {
+        self.terrain_properties_foldable(ctx)
+            && !ctx
+                .data(|data| data.get_temp::<bool>(egui::Id::new(TERRAIN_PROPERTIES_OPEN)))
+                .unwrap_or(false)
+    }
+
+    /// The header line the folded Terrain's rows sit under: a click opens
+    /// them (or folds them again). True while they're open.
+    pub(super) fn terrain_properties_line(&mut self, ui: &mut egui::Ui) -> bool {
+        let id = egui::Id::new(TERRAIN_PROPERTIES_OPEN);
+        let open = ui
+            .ctx()
+            .data(|data| data.get_temp::<bool>(id))
+            .unwrap_or(false);
+        let name = self
+            .selected
+            .and_then(|id| self.world.get(id))
+            .map(|instance| instance.name().to_owned());
+        let palette = theme::palette(ui.ctx());
+        let chevron = if open {
+            icons::CARET_DOWN
+        } else {
+            icons::CARET_RIGHT
+        };
+        let response = ui
+            .add(
+                egui::Button::new(
+                    egui::RichText::new(format!(
+                        "{chevron}  {}",
+                        match &name {
+                            Some(name) => axcenity_locale::tr_args(
+                                "{name}'s own properties",
+                                &[("name", name)]
+                            ),
+                            None => axcenity_locale::tr("The scene's settings").to_owned(),
+                        }
+                    ))
+                    .color(palette.text_secondary),
+                )
+                .frame(false),
+            )
+            .on_hover_text(axcenity_locale::tr(
+                "Folded while Terrain Studio is open, so it has the room. Click to show them.",
+            ));
+        if response.clicked() {
+            ui.ctx().data_mut(|data| data.insert_temp(id, !open));
+        }
+        open
     }
 
     /// Notes the tools with a panel of their own (not a tool menu) that

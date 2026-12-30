@@ -2031,6 +2031,18 @@ declare extern type EnumFighterMovesetItems with
 	function GetEnumItems(self): { EnumFighterMoveset }
 end
 
+--- One choice of `Enum.FighterControl`.
+declare extern type EnumFighterControl extends EnumItem with
+end
+
+--- The choices of `Enum.FighterControl`.
+declare extern type EnumFighterControlItems with
+	Player: EnumFighterControl
+	Computer: EnumFighterControl
+	Nothing: EnumFighterControl
+	function GetEnumItems(self): { EnumFighterControl }
+end
+
 --- One choice of `Enum.GearDirection`.
 declare extern type EnumGearDirection extends EnumItem with
 end
@@ -2486,6 +2498,7 @@ declare extern type EnumLibrary with
 	SweepJoins: EnumSweepJoinsItems
 	MechanismMotion: EnumMechanismMotionItems
 	FighterMoveset: EnumFighterMovesetItems
+	FighterControl: EnumFighterControlItems
 	GearDirection: EnumGearDirectionItems
 	RevolveAxis: EnumRevolveAxisItems
 	SunMode: EnumSunModeItems
@@ -2768,6 +2781,8 @@ declare extern type Players extends Instance with
 	CharacterAutoLoads: boolean
 	--- Seconds between a character's Avatar dying and its player getting a new character, while CharacterAutoLoads is on.
 	RespawnTime: number
+	--- The world height a character falls out of the world below: once every part of a Model with a Health is lower than this (or lower than 100 under the bottom of the lowest Terrain, if that's further down), its Health goes to 0, so a player's character respawns on a SpawnPoint after RespawnTime. -500 by default.
+	FallOutHeight: number
 	--- If false, the default leaderboard isn't drawn, for a game that makes its own. It shows each Player's `scoreboard` Folder of Value objects (a `leaderstats` Folder, its old name, works too), top right, and Tab shows and hides it.
 	LeaderboardEnabled: boolean
 	--- How many players a hosted game takes, the host's own player among them. A player who joins a full game is refused, and their `NetworkService.ConnectionFailed` says the game is full.
@@ -2809,6 +2824,8 @@ declare extern type Lighting extends Instance with
 	SkyHorizonColor: Color
 	--- The color of the ground below the horizon, as the sky and reflections see it.
 	GroundColor: Color
+	--- If true, the light bounced up off the ground comes from the ground round the camera, what's really drawn there (grass, a road, sand), instead of GroundColor, so a wall in the shade over a lawn is lit as brightly and warmly as the lawn makes it. It changes over a couple of seconds as the camera moves from one ground to another. It needs SkyOcclusion's grid round the camera; without it, or until enough of the ground is known, GroundColor is used. Off for worlds made before it; new projects turn it on.
+	GroundFromWorld: boolean
 	--- How strongly the sky lights and is reflected by parts. 0 turns it off.
 	EnvironmentIntensity: number
 	--- If true (the default), the sky's light is dimmed under roofs and floors, so rooms are darker than the open street instead of lit as if they had no ceiling. Lit rooms still get their light from lamps, light probe volumes and ray traced GI. Turn it off for the older look.
@@ -2899,6 +2916,8 @@ declare extern type PlayerSetup extends Instance with
 	CharacterFootPlacement: boolean
 	--- If true, each player's character spawns reacting to its surroundings: its controller's FootPlacement, LookAround and HandPlacement on and BodyLean at 1, and its face's Reactions at 1 (with a FaceControls added to the MeshPart its Animator is in, at Liveliness 0.7, if it has none). What a StarterCharacter prefab already turned on stays on. New projects start with it on; an older project keeps its characters as they were until it's turned on.
 	CharacterReactions: boolean
+	--- If true, every player can punch with left click (held for a heavy blow) and guard with F, and a knocked-out character falls. Off by default. Each player's character gets a Fighter (with FallWhenKnockedOut on) if it has none, and its controller's FootPlacement is turned on so its feet step as it moves in and out to punch; a Fighter a StarterCharacter prefab already has is left as it is.
+	CharacterFighting: boolean
 	[string]: any
 end
 
@@ -6570,6 +6589,10 @@ declare extern type SplineScatter extends Instance with
 	MaxSlope: number
 	--- If true (the default), the models it places collide.
 	CanCollide: boolean
+	--- Where the models taken away by hand grew, across the ground (X,Z), separated by spaces, such as "12,3 7.5,-1": in the editor, select one of its models in the Scene View and press Delete. When the layout is made again, the spot nearest each place within half the spacing stays empty, so it stays where it was taken away when the line gets longer or its spacing changes. Empty by default.
+	RemovedSpots: string
+	--- The models moved by hand, separated by `;`, each as where it grew and where it was put across the ground, its turn in degrees, its scale and its model file, such as "5,1>7,3 45 1 assets/models/tree.glb": in the editor, drag one of its models in the Scene View. When the layout is made again, the spot nearest where it grew within half the spacing is left out and it stands where it was put. Empty by default.
+	MovedSpots: string
 	[string]: any
 end
 
@@ -7795,13 +7818,17 @@ declare extern type Mechanism extends Instance with
 	function Unlock(self): ()
 end
 
---- Inside a character's Model: makes it fight hand to hand. With PlayerControlled, Primary attacks (hold it for a heavy attack) and Block holds the guard up; scripts call Attack, HeavyAttack and Block, as an enemy's AI would. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked and Parried.
+--- Inside a character's Model: makes it fight hand to hand. ControlledBy Player: Primary attacks (hold it for a heavy attack) and Block holds the guard up. ControlledBy Computer: it fights by itself as an enemy, as well as its Skill says. Scripts call Attack, HeavyAttack and Block. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked and Parried.
 declare extern type Fighter extends Instance with
 	--- Off, it doesn't attack, block or react, and its character moves as it would without it.
 	Enabled: boolean
 	--- The attacks it plays. Unarmed: a jab, a cross and a hook that chain into each other (holding Primary through the jab finishes with the hook), and a shoulder charge from rest that knocks down. Sword (with a Tool in the right hand): three slashes and a heavy combo. Each plays its Animator state from the character's state machine, such as BoxingJab. With bare hands and AutoTarget on, the character stands in a fighting stance (FightStance) between blows, and holds Guard while the guard is up.
 	Moveset: EnumFighterMoveset | "Unarmed" | "Sword"
-	--- On, the player whose character it's in fights with their keys: Primary attacks (hold it for a heavy attack) and Block (F, or the left trigger) holds the guard up. Off, only scripts make it fight, as an enemy's would.
+	--- Who fights with it. Player (the default): the player whose character it's in, with their keys: Primary attacks (hold it for a heavy attack) and Block (F, or the left trigger) holds the guard up. Computer: the game itself, as an enemy, with no script: it walks up to the nearest player's fighter (or, with none, the nearest other fighter), circles just out of a jab's reach, steps in to throw a jab, a combo or a heavy blow, and sometimes raises its guard as the other swings, as its Skill says. It runs on the server in a multiplayer game. A character whose Fighter is the computer's never becomes a player's character, even placed in the World before Play. Nothing: only scripts make it fight (Attack, HeavyAttack, Block).
+	ControlledBy: EnumFighterControl | "Player" | "Computer" | "Nothing"
+	--- How well the computer fights with it (ControlledBy Computer), from 0 (easy) to 1 (hard): harder, it waits less between attacks, closes in faster, combos and throws heavy blows more often and guards more. 0.5 is the combat sample's opponent.
+	Skill: number
+	--- The older switch for ControlledBy, kept for games made before it: off, a Fighter ControlledBy Player is left to scripts, as Nothing is. New games set ControlledBy instead.
 	PlayerControlled: boolean
 	--- Times every blow's damage: 2 hits twice as hard. The damage goes through the struck character's Health.
 	DamageScale: number
@@ -7809,6 +7836,8 @@ declare extern type Fighter extends Instance with
 	AutoTarget: boolean
 	--- How far it looks for an opponent to turn to, in units (12 is about 4 m).
 	TargetRange: number
+	--- If true, its character falls to the floor as a ragdoll when its Health runs out, as an Avatar's RagdollOnDeath makes it, with or without an Avatar. A character with no Avatar that a script has already put down (a ragdoll on, or its controller's Movement "Dead") is left alone. False for a Fighter made by Instance.new, so a game that handles its own knockouts plays as before; true for one made by Insert > Fighter or PlayerSetup's CharacterFighting.
+	FallWhenKnockedOut: boolean
 	--- Read-only: "Ready", "Attacking", "Blocking" or "Stunned" (reeling from a hit, a blocked blow or a parry, or knocked down).
 	State: string
 	--- Read-only: the name of the attack playing, such as "Jab", or empty.
@@ -9883,20 +9912,47 @@ declare extern type PlanChimney extends Instance with
 	[string]: any
 end
 
---- Inside a FloorPlan: a fixture on the outside of its Wall, Offset along it: an electric meter, a hose tap, a dryer vent or an air conditioner's outdoor unit (Kind), each built at its real size, its middle Height over the ground (0: its kind's own). Its parts are made again on every device whenever the plan changes and are never saved.
+--- Inside a FloorPlan: a fixture on the outside of its Wall, Offset along it: an electric meter, a hose tap, a dryer vent, an air conditioner's outdoor unit, or a wall lantern or sconce shining a real light (Kind), each built at its real size, its middle Height over the ground (0: its kind's own). Its parts are made again on every device whenever the plan changes and are never saved.
 declare extern type PlanFixture extends Instance with
 	--- The PlanWall it's on, on the outside (on the side away from the room it closes), past the wall's cladding.
 	Wall: Instance?
-	--- What it is (`PlanFixtureKind`): ElectricMeter (the default: a round glass meter on its grey socket box, with its conduit down into the ground), HoseTap (a brass frost-free tap with a red wheel), DryerVent (a louvred hood with three flaps) or AirConditioner (an outdoor unit on a concrete pad 30 cm out from the wall, its pipes running along the ground to the wall and in, with a disconnect box on the wall beside it).
+	--- What it is (`PlanFixtureKind`): ElectricMeter (the default: a round glass meter on its grey socket box, with its conduit down into the ground), HoseTap (a brass frost-free tap with a red wheel), DryerVent (a louvred hood with three flaps), AirConditioner (an outdoor unit on a concrete pad 30 cm out from the wall, its pipes running along the ground to the wall and in, with a disconnect box on the wall beside it), WallLantern (a black coach lantern, a bulb shining inside its glass) or WallSconce (an up-and-down cylinder, washing the wall above and below it with two beams).
 	Kind: any
 	--- Units along its wall from the wall's Start to its middle.
 	Offset: number
-	--- Units its middle stands over the ground under it; an AirConditioner's is where its pipes go into the wall. 0 (the default) for its kind's own: a meter 1.5 m up, a tap and a vent 45 cm, an air conditioner's pipes 60 cm. On a level above, over its floor.
+	--- Units its middle stands over the ground under it; an AirConditioner's is where its pipes go into the wall. 0 (the default) for its kind's own: a meter 1.5 m up, a tap and a vent 45 cm, an air conditioner's pipes 60 cm, a lantern or sconce 1.75 m. On a level above, over its floor.
 	Height: number
 	--- Its painted body: a meter's box, a vent's hood, an air conditioner's casing (light grey by default). A tap stays brass.
 	Color: Color
 	--- On the wall's other side (off by default).
 	Flip: boolean
+	--- When its light is on (`PlanLightSwitch`): DuskToDawn (the default: from when the sun is about 5° over the horizon in the evening until it is again in the morning, as Lighting's sun says), On or Off. Off, it shines nothing and its glass stops glowing. A lamp's only (WallLantern, WallSconce).
+	Switch: any
+	--- Its light, times its kind's usual bulb (1, the default): in Lighting's Artistic units its Brightness, in Physical its lumens, 450 lm for a lantern, two 400 lm beams for a sconce. 0 shines nothing.
+	Brightness: number
+	--- Its light's colour temperature in kelvin, and its glass's glow: 2700 (the default) is a warm white household bulb, 4000 a neutral white.
+	Temperature: number
+	[string]: any
+end
+
+--- Inside a FloorPlan: a light on the ceiling over Point (a Flush drum with a frosted diffuser, or a Pendant's bowl shade on its rod, Kind), shining a real, warm light when its Switch says it's on. It hangs under its room's ceiling, or with none under the floor of the level above or the roof (at its walls' top), or under its own Height. Its parts and light are made again on every device whenever the plan changes, and at dusk and dawn, and are never saved.
+declare extern type PlanCeilingLight extends Instance with
+	--- Where it is on the plan, inside a room.
+	Point: Vector2
+	--- What it is (`PlanCeilingLightKind`): Flush (the default: a drum 33 cm across against the ceiling, a frosted diffuser in two metal bands) or Pendant (a wide metal bowl shade 38 cm across, white inside, a brass band under its rounded collar, an Edison bulb inside, on a brass rod).
+	Kind: any
+	--- Units a Pendant's rod hangs from the ceiling to its shade's top (2.5, about 90 cm, by default). It stops 30 cm over the floor.
+	Drop: number
+	--- Units its ceiling stands over the floor. 0 (the default) for the plan's own: its room's ceiling's underside, or with none its walls' top.
+	Height: number
+	--- Its metal: a flush light's bands and base, a pendant's collar, bowl and canopy (near black by default). A pendant's band and rod stay brass.
+	Color: Color
+	--- When its light is on (`PlanLightSwitch`): DuskToDawn (the default: from when the sun is about 5° over the horizon in the evening until it is again in the morning, as Lighting's sun says), On or Off. Off, it shines nothing and its glass stops glowing.
+	Switch: any
+	--- Its light, times its kind's usual bulb (1, the default): in Lighting's Artistic units its Brightness, in Physical its lumens, 1,600 lm for a flush light, 1,000 lm for a pendant. 0 shines nothing.
+	Brightness: number
+	--- Its light's colour temperature in kelvin, and its glass's glow: 2700 (the default) is a warm white household bulb, 4000 a neutral white.
+	Temperature: number
 	[string]: any
 end
 
@@ -10010,6 +10066,35 @@ declare extern type PlanBay extends Instance with
 	--- Its windows' kind (`PlanWindowType`) when MatchHouseWindows is off (DoubleHung by default). A face wider than a sash is made is split into two or three units, except for Fixed.
 	WindowType: any
 	--- Out from the wall's other side (off by default).
+	Flip: boolean
+	[string]: any
+end
+
+--- Inside a FloorPlan: a balcony standing out from the outside of its Wall at the plan's floor, Offset along it: Width along the wall and Depth out. A cantilevered concrete slab with a drip groove under its edge, a deck hung on steel brackets, or a Juliet rail across the wall with no floor (Kind), railed round its open sides in one of the railing kit's styles (RailingStyle). Put a door in the wall behind it. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanBalcony extends Instance with
+	--- The PlanWall it stands out from, on the outside (on the side away from the room the wall closes; Flip: the other side).
+	Wall: Instance?
+	--- What it is (`PlanBalconyKind`): Slab (the default: a concrete slab out from the floor, 21 cm thick, its top a step below the floor inside, with a drip groove under its edge), Brackets (a deck hung off the wall on steel brackets under it) or Juliet (no floor: a rail across the wall a little out from it, for a door or a tall window).
+	Kind: any
+	--- Units along its wall from the wall's Start to its middle (kept on the wall).
+	Offset: number
+	--- Units along the wall (8 by default), at most the wall's length less its ends.
+	Width: number
+	--- Units out from the wall's face (4 by default, 1.4 m); a Juliet rail stands 0.4 out whatever it is.
+	Depth: number
+	--- Its railing's style (`PlanRailingStyle`, Metal by default): any of the railing kit's, Porch, Turned and Modern in its Material.
+	RailingStyle: any
+	--- Its railing's top over its floor (3 by default, 1.05 m).
+	RailingHeight: number
+	--- Its slab's or deck's material (Concrete by default), and a wood railing's.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file drawn instead of Material, or "" for none.
+	MaterialVariant: string
+	--- Its slab's or deck's colour, and a wood railing's.
+	Color: Color
+	--- Its metal railing's and brackets' paint (near black by default).
+	MetalColor: Color
+	--- Stands out on the wall's other side.
 	Flip: boolean
 	[string]: any
 end
@@ -10563,6 +10648,17 @@ declare extern type FerrySlip extends Instance with
 	[string]: any
 end
 
+--- An airliner of our own design (transit planes), a twin jet with one aisle at its real size, 38 m long with a 35.8 m wingspan: parked on its wheels at its Position, its nose along its front (-Z), with boarding stairs at its front door on the left while Stairs is on. People walk round it and under its wings but not through it. An Attachment named FrontDoor marks where that door opens, for a stair or a jet bridge to meet. It's parked: it can't be flown yet. Its parts are made again whenever it changes and are never saved.
+declare extern type Airliner extends Instance with
+	--- Where it stands, in units: the ground under its middle, where its wheels stand.
+	Position: Vector3
+	--- Its turn in degrees: its nose faces its front (-Z), and its doors are on its left.
+	Orientation: Vector3
+	--- Whether a set of boarding stairs stands at its front door on the left, its platform level with the door's sill. On by default.
+	Stairs: boolean
+	[string]: any
+end
+
 --- A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. It puts up its stations' signs: a pylon naming each station and the lines calling there, and an arrival board over each platform (lines sharing a station share one set). In the editor, the Lines panel makes one: click its stations in the Scene view in order.
 declare extern type TransitLine extends Instance with
 	--- The name its signs show and its announcements read, such as "Copper Line". Copper Line by default.
@@ -10795,10 +10891,12 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanSkylight") -> PlanSkylight)
 		& ((className: "PlanChimney") -> PlanChimney)
 		& ((className: "PlanFixture") -> PlanFixture)
+		& ((className: "PlanCeilingLight") -> PlanCeilingLight)
 		& ((className: "PlanGutter") -> PlanGutter)
 		& ((className: "PlanDownspout") -> PlanDownspout)
 		& ((className: "PlanPorch") -> PlanPorch)
 		& ((className: "PlanBay") -> PlanBay)
+		& ((className: "PlanBalcony") -> PlanBalcony)
 		& ((className: "PlanUnderlay") -> PlanUnderlay)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
@@ -10818,6 +10916,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Station") -> Station)
 		& ((className: "Ferry") -> Ferry)
 		& ((className: "FerrySlip") -> FerrySlip)
+		& ((className: "Airliner") -> Airliner)
 		& ((className: "TransitLine") -> TransitLine)
 		& ((className: "TransitStop") -> TransitStop)
 		& ((className: "CFrameValue") -> TransformValue)

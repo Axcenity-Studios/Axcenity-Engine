@@ -8,7 +8,11 @@
 //! sunk as `foliage.rs` draws it. A plant much taller than wide (a tree) is
 //! two boxes, its stems (the lower part, a quarter of its width) and its
 //! crown, so a click beside a trunk under the leaves goes past it, as the
-//! Scatter pane's keep-out test shapes plants (`terrain::keep_out`).
+//! Scatter pane's keep-out test shapes plants (`terrain::keep_out`). So is
+//! a broad tall tree such as the Tree Studio's Maple (about 19 high and as
+//! wide): picked as one box from the ground up, it took every click on the
+//! ground or a bush up to 9 units from its trunk (the forest walk,
+//! 2026-12-29).
 
 use std::collections::HashMap;
 
@@ -25,6 +29,13 @@ const STEMS: f32 = 0.4;
 const STEM_WIDTH: f32 = 0.25;
 /// A plant this many times taller than wide is picked as stems and crown.
 const SLENDER: f32 = 1.3;
+/// So is one taller than this, in units, and at least `BROAD` times as
+/// tall as wide: a broad tree, not a bush or a rock.
+const TREE_TALL: f32 = 8.0;
+const BROAD: f32 = 0.6;
+/// A tree's stems are at most this share of its height wide, so a broad
+/// tree's aren't a quarter of its crown.
+const STEM_OF_HEIGHT: f32 = 0.15;
 
 /// One plant on a terrain, as the editor selects it: painted ones are in
 /// the terrain's foliage list, generated ones were placed by its rules.
@@ -118,9 +129,13 @@ impl<'a> PlantSizes<'a> {
         };
         let whole = place(low, high);
         let size = high - low;
-        let parts = if size.y > SLENDER * size.x.max(size.z) {
+        let wide = size.x.max(size.z);
+        let tree = size.y > SLENDER * wide || (size.y > TREE_TALL && size.y > BROAD * wide);
+        let parts = if tree {
             let middle = (low + high) * 0.5;
-            let stem_half = Vec3::new(size.x, 0.0, size.z) * STEM_WIDTH * 0.5;
+            let stem_half = (Vec3::new(size.x, 0.0, size.z) * STEM_WIDTH)
+                .min(Vec3::splat(size.y * STEM_OF_HEIGHT))
+                * 0.5;
             let top_of_stems = low.y + size.y * STEMS;
             let stems = place(
                 Vec3::new(middle.x - stem_half.x, low.y, middle.z - stem_half.z),
@@ -253,6 +268,62 @@ pub fn plants_in_screen_box(
     found
 }
 
+/// The ground samples a screen box reaches on each terrain `skip` doesn't
+/// leave out, as indices (`z * size_x + x`), for taking the grass there
+/// away. Blocks of samples wholly outside the box are passed over, so a
+/// big terrain costs only the part of it the box reaches.
+pub fn ground_in_screen_box(
+    world: &World,
+    corners: [Ray; 4],
+    skip: impl Fn(InstanceId) -> bool,
+) -> Vec<(InstanceId, Vec<u32>)> {
+    const BLOCK: usize = 32;
+    let Some(sides) = box_sides(corners) else {
+        return Vec::new();
+    };
+    let inside = |point: Vec3| {
+        sides
+            .iter()
+            .all(|&(origin, normal)| (point - origin).dot(normal) >= 0.0)
+    };
+    let mut found = Vec::new();
+    for (terrain, placement, data) in terrains(world, &skip) {
+        let (size_x, size_z) = data.size();
+        let (low, high) = (placement.world_y(0.0), placement.world_y(1.0));
+        let mut samples = Vec::new();
+        for z0 in (0..size_z).step_by(BLOCK) {
+            for x0 in (0..size_x).step_by(BLOCK) {
+                let (x1, z1) = ((x0 + BLOCK).min(size_x - 1), (z0 + BLOCK).min(size_z - 1));
+                let a = placement.to_world_xz(data, Vec2::new(x0 as f32, z0 as f32));
+                let b = placement.to_world_xz(data, Vec2::new(x1 as f32, z1 as f32));
+                let (min, max) = (
+                    Vec3::new(a.x.min(b.x), low, a.y.min(b.y)),
+                    Vec3::new(a.x.max(b.x), high, a.y.max(b.y)),
+                );
+                let block = Mat4::from_scale_rotation_translation(
+                    (max - min).max(Vec3::splat(1e-3)),
+                    Quat::IDENTITY,
+                    (min + max) / 2.0,
+                );
+                if !in_box_sides(block, &sides, false) {
+                    continue;
+                }
+                for z in z0..(z0 + BLOCK).min(size_z) {
+                    for x in x0..(x0 + BLOCK).min(size_x) {
+                        if inside(placement.sample_point(data, x, z)) {
+                            samples.push((z * size_x + x) as u32);
+                        }
+                    }
+                }
+            }
+        }
+        if !samples.is_empty() {
+            found.push((terrain, samples));
+        }
+    }
+    found
+}
+
 /// The plant `plant` stands for as its terrain holds it now (it may have
 /// been edited, or taken away), by its source and sample.
 pub fn find_plant(world: &World, plant: &PlantRef) -> Option<FoliageInstance> {
@@ -267,6 +338,81 @@ pub fn find_plant(world: &World, plant: &PlantRef) -> Option<FoliageInstance> {
     } else {
         data.generated_foliage().find(same).cloned()
     }
+}
+
+/// Which of `points` a plant hides from `eye`: true where the line from
+/// the eye to the point goes through a plant's stems or crown first, so a
+/// line drawn on the ground can be drawn faintly there and not look as if
+/// it floats in front of the trees. Only plants near the line of sight are
+/// placed, so a big terrain costs one pass over its plants.
+pub fn hidden_by_plants(world: &World, assets: &Assets, eye: Vec3, points: &[Vec3]) -> Vec<bool> {
+    if points.is_empty() {
+        return Vec::new();
+    }
+    // Where every line of sight runs, seen from above.
+    let (low, high) = points.iter().fold(
+        (Vec2::new(eye.x, eye.z), Vec2::new(eye.x, eye.z)),
+        |(low, high), point| {
+            let at = Vec2::new(point.x, point.z);
+            (low.min(at), high.max(at))
+        },
+    );
+    let mut sizes = PlantSizes::new(assets);
+    // Each stems or crown box with a ball round it, for a quick miss.
+    let mut covers: Vec<(Mat4, Vec3, f32)> = Vec::new();
+    for (_, placement, data) in terrains(world, &|_| false) {
+        for (_, instance) in plants(data) {
+            let Some((box_low, box_high)) = sizes.local_box(&instance.source) else {
+                continue;
+            };
+            let reach = (box_high - box_low).length() * instance.scale.max(0.01);
+            let xz = placement.to_world_xz(data, Vec2::new(instance.x, instance.z));
+            if xz.x < low.x - reach
+                || xz.y < low.y - reach
+                || xz.x > high.x + reach
+                || xz.y > high.y + reach
+            {
+                continue;
+            }
+            let Some(boxes) = sizes.boxes(&placement, data, instance) else {
+                continue;
+            };
+            for part in boxes.parts.into_iter().flatten() {
+                let middle = part.w_axis.truncate();
+                let radius = (part.x_axis.truncate().length_squared()
+                    + part.y_axis.truncate().length_squared()
+                    + part.z_axis.truncate().length_squared())
+                .sqrt()
+                    * 0.5;
+                covers.push((part, middle, radius));
+            }
+        }
+    }
+    points
+        .iter()
+        .map(|&point| {
+            let along = point - eye;
+            let length_squared = along.length_squared();
+            if length_squared < 1e-6 {
+                return false;
+            }
+            // Along the line, 1 is the point: a box entered a little before
+            // it hides it (one the point is in, such as a crown low over
+            // the ground, too).
+            let ray = Ray {
+                origin: eye,
+                direction: along,
+            };
+            let short = 1.0 - 0.05 / length_squared.sqrt();
+            covers.iter().any(|&(part, middle, radius)| {
+                let t = ((middle - eye).dot(along) / length_squared).clamp(0.0, 1.0);
+                if (eye + along * t).distance_squared(middle) > radius * radius {
+                    return false;
+                }
+                box_reach(part, ray).is_some_and(|enter| enter < short)
+            })
+        })
+        .collect()
 }
 
 /// `plant`'s whole box in the world (the unit cube's transform), for its
@@ -322,6 +468,55 @@ mod tests {
         (world, terrain)
     }
 
+    /// A screen box seen from straight above the origin, reaching the
+    /// ground at X and Z from -11 to 11 (the terrain's samples are 2 apart).
+    #[test]
+    fn a_screen_box_reaches_the_ground_samples_under_it() {
+        let (world, terrain) = world();
+        let ground = Placement::of(world.get(terrain).unwrap())
+            .unwrap()
+            .world_y(0.0);
+        let corner = |x: f32, z: f32| Ray {
+            origin: Vec3::new(0.0, ground + 100.0, 0.0),
+            direction: Vec3::new(x, -100.0, z).normalize(),
+        };
+        let corners = [
+            corner(-11.0, -11.0),
+            corner(11.0, -11.0),
+            corner(11.0, 11.0),
+            corner(-11.0, 11.0),
+        ];
+        let found = ground_in_screen_box(&world, corners, |_| false);
+        assert_eq!(found.len(), 1);
+        let (id, samples) = &found[0];
+        assert_eq!(*id, terrain);
+        // -10 to 10 is 11 samples each way, about sample 32 (the middle).
+        assert_eq!(samples.len(), 11 * 11);
+        assert!(samples.contains(&(32 * 65 + 32)));
+        assert!(!samples.contains(&(32 * 65 + 40)));
+        assert!(ground_in_screen_box(&world, corners, |id| id == terrain).is_empty());
+    }
+
+    /// The tree stands at world X 20 (10 wide or so, about 15 high): a
+    /// point on the ground behind it, seen low from in front, is hidden;
+    /// one off to the side, and one in front of it, are not.
+    #[test]
+    fn a_tree_hides_the_ground_behind_it_only() {
+        let (world, terrain) = world();
+        let assets = Assets::default();
+        let ground = Placement::of(world.get(terrain).unwrap())
+            .unwrap()
+            .world_y(0.0);
+        let eye = Vec3::new(-20.0, ground + 4.0, 0.0);
+        let behind = Vec3::new(40.0, ground + 0.15, 0.0);
+        let beside = Vec3::new(40.0, ground + 0.15, 40.0);
+        let in_front = Vec3::new(-10.0, ground + 0.15, 0.0);
+        assert_eq!(
+            hidden_by_plants(&world, &assets, eye, &[behind, beside, in_front]),
+            [true, false, false]
+        );
+    }
+
     fn down_at(x: f32, z: f32) -> Ray {
         Ray {
             origin: Vec3::new(x, 200.0, z),
@@ -357,6 +552,42 @@ mod tests {
                 .source,
             FoliageSource::Prop(FoliageProp::Rock)
         );
+    }
+
+    /// A broad tree, 20 wide and 19 high like the Tree Studio's Maple, is
+    /// picked by its trunk and its crown, not as one box from the ground:
+    /// a click on the ground or a bush under its crown, a few units from
+    /// the trunk, goes past it.
+    #[test]
+    fn a_broad_tree_is_picked_by_its_trunk_and_crown() {
+        let (world, terrain) = world();
+        let assets = Assets::default();
+        let mut sizes = PlantSizes::new(&assets);
+        let maple = "assets/trees/Maple.glb".to_owned();
+        sizes.models.insert(
+            maple.clone(),
+            Some((Vec3::new(-10.0, 0.0, -10.0), Vec3::new(10.0, 19.0, 10.0))),
+        );
+        let placement = Placement::of(world.get(terrain).unwrap()).unwrap();
+        let data = world.terrain(terrain).unwrap();
+        let mut tree = data.foliage()[1].clone();
+        tree.source = FoliageSource::Model(maple);
+        let boxes = sizes.boxes(&placement, data, &tree).unwrap();
+        let ground = placement.world_y(0.0);
+        let along = |z: f32| Ray {
+            origin: Vec3::new(-30.0, ground + 1.0, z),
+            direction: Vec3::X,
+        };
+        let reaches = |ray: Ray| {
+            boxes
+                .parts
+                .iter()
+                .flatten()
+                .any(|&b| entered(b, ray).is_some())
+        };
+        assert!(reaches(along(0.0)), "its trunk");
+        assert!(!reaches(along(5.0)), "the ground 5 units from its trunk");
+        assert!(reaches(down_at(25.0, 5.0)), "its crown, from above");
     }
 
     #[test]

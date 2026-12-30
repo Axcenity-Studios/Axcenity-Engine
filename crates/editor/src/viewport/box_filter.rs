@@ -199,7 +199,9 @@ pub fn kind_of(world: &World, id: InstanceId) -> BoxKind {
         | ClassName::PlanBeam
         | ClassName::PlanSkylight
         | ClassName::PlanFixture
+        | ClassName::PlanCeilingLight
         | ClassName::PlanBay
+        | ClassName::PlanBalcony
         | ClassName::PlanPorch => BoxKind::Buildings,
         ClassName::TerrainPath
         | ClassName::Spline

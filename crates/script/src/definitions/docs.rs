@@ -2301,6 +2301,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Lighting,
+        "GroundFromWorld",
+        "If true, the light bounced up off the ground comes from the ground round the camera, what's really drawn there (grass, a road, sand), instead of GroundColor, so a wall in the shade over a lawn is lit as brightly and warmly as the lawn makes it. It changes over a couple of seconds as the camera moves from one ground to another. It needs SkyOcclusion's grid round the camera; without it, or until enough of the ground is known, GroundColor is used. Off for worlds made before it; new projects turn it on.",
+    ),
+    (
+        ClassName::Lighting,
         "SkyOcclusion",
         "If true (the default), the sky's light is dimmed under roofs and floors, so rooms are darker than the open street instead of lit as if they had no ceiling. Lit rooms still get their light from lamps, light probe volumes and ray traced GI. Turn it off for the older look.",
     ),
@@ -5734,6 +5739,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Its turn in degrees: its ramp reaches out along its front (-Z), over the water; its approach runs back behind it.",
     ),
     (
+        ClassName::Airliner,
+        "Position",
+        "Where it stands, in units: the ground under its middle, where its wheels stand.",
+    ),
+    (
+        ClassName::Airliner,
+        "Orientation",
+        "Its turn in degrees: its nose faces its front (-Z), and its doors are on its left.",
+    ),
+    (
+        ClassName::Airliner,
+        "Stairs",
+        "Whether a set of boarding stairs stands at its front door on the left, its platform level with the door's sill. On by default.",
+    ),
+    (
         ClassName::TransitLine,
         "LineName",
         "The name its signs show and its announcements read, such as \"Copper Line\". Copper Line by default.",
@@ -6687,7 +6707,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanFixture,
         "Kind",
-        "What it is (`PlanFixtureKind`): ElectricMeter (the default: a round glass meter on its grey socket box, with its conduit down into the ground), HoseTap (a brass frost-free tap with a red wheel), DryerVent (a louvred hood with three flaps) or AirConditioner (an outdoor unit on a concrete pad 30 cm out from the wall, its pipes running along the ground to the wall and in, with a disconnect box on the wall beside it).",
+        "What it is (`PlanFixtureKind`): ElectricMeter (the default: a round glass meter on its grey socket box, with its conduit down into the ground), HoseTap (a brass frost-free tap with a red wheel), DryerVent (a louvred hood with three flaps), AirConditioner (an outdoor unit on a concrete pad 30 cm out from the wall, its pipes running along the ground to the wall and in, with a disconnect box on the wall beside it), WallLantern (a black coach lantern, a bulb shining inside its glass) or WallSconce (an up-and-down cylinder, washing the wall above and below it with two beams).",
     ),
     (
         ClassName::PlanFixture,
@@ -6697,7 +6717,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanFixture,
         "Height",
-        "Units its middle stands over the ground under it; an AirConditioner's is where its pipes go into the wall. 0 (the default) for its kind's own: a meter 1.5 m up, a tap and a vent 45 cm, an air conditioner's pipes 60 cm. On a level above, over its floor.",
+        "Units its middle stands over the ground under it; an AirConditioner's is where its pipes go into the wall. 0 (the default) for its kind's own: a meter 1.5 m up, a tap and a vent 45 cm, an air conditioner's pipes 60 cm, a lantern or sconce 1.75 m. On a level above, over its floor.",
     ),
     (
         ClassName::PlanFixture,
@@ -6708,6 +6728,61 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanFixture,
         "Flip",
         "On the wall's other side (off by default).",
+    ),
+    (
+        ClassName::PlanFixture,
+        "Switch",
+        "When its light is on (`PlanLightSwitch`): DuskToDawn (the default: from when the sun is about 5° over the horizon in the evening until it is again in the morning, as Lighting's sun says), On or Off. Off, it shines nothing and its glass stops glowing. A lamp's only (WallLantern, WallSconce).",
+    ),
+    (
+        ClassName::PlanFixture,
+        "Brightness",
+        "Its light, times its kind's usual bulb (1, the default): in Lighting's Artistic units its Brightness, in Physical its lumens, 450 lm for a lantern, two 400 lm beams for a sconce. 0 shines nothing.",
+    ),
+    (
+        ClassName::PlanFixture,
+        "Temperature",
+        "Its light's colour temperature in kelvin, and its glass's glow: 2700 (the default) is a warm white household bulb, 4000 a neutral white.",
+    ),
+    (
+        ClassName::PlanCeilingLight,
+        "Point",
+        "Where it is on the plan, inside a room.",
+    ),
+    (
+        ClassName::PlanCeilingLight,
+        "Kind",
+        "What it is (`PlanCeilingLightKind`): Flush (the default: a drum 33 cm across against the ceiling, a frosted diffuser in two metal bands) or Pendant (a wide metal bowl shade 38 cm across, white inside, a brass band under its rounded collar, an Edison bulb inside, on a brass rod).",
+    ),
+    (
+        ClassName::PlanCeilingLight,
+        "Drop",
+        "Units a Pendant's rod hangs from the ceiling to its shade's top (2.5, about 90 cm, by default). It stops 30 cm over the floor.",
+    ),
+    (
+        ClassName::PlanCeilingLight,
+        "Height",
+        "Units its ceiling stands over the floor. 0 (the default) for the plan's own: its room's ceiling's underside, or with none its walls' top.",
+    ),
+    (
+        ClassName::PlanCeilingLight,
+        "Color",
+        "Its metal: a flush light's bands and base, a pendant's collar, bowl and canopy (near black by default). A pendant's band and rod stay brass.",
+    ),
+    (
+        ClassName::PlanCeilingLight,
+        "Switch",
+        "When its light is on (`PlanLightSwitch`): DuskToDawn (the default: from when the sun is about 5° over the horizon in the evening until it is again in the morning, as Lighting's sun says), On or Off. Off, it shines nothing and its glass stops glowing.",
+    ),
+    (
+        ClassName::PlanCeilingLight,
+        "Brightness",
+        "Its light, times its kind's usual bulb (1, the default): in Lighting's Artistic units its Brightness, in Physical its lumens, 1,600 lm for a flush light, 1,000 lm for a pendant. 0 shines nothing.",
+    ),
+    (
+        ClassName::PlanCeilingLight,
+        "Temperature",
+        "Its light's colour temperature in kelvin, and its glass's glow: 2700 (the default) is a warm white household bulb, 4000 a neutral white.",
     ),
     (
         ClassName::PlanBay,
@@ -6803,6 +6878,66 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanBay,
         "Flip",
         "Out from the wall's other side (off by default).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Wall",
+        "The PlanWall it stands out from, on the outside (on the side away from the room the wall closes; Flip: the other side).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Kind",
+        "What it is (`PlanBalconyKind`): Slab (the default: a concrete slab out from the floor, 21 cm thick, its top a step below the floor inside, with a drip groove under its edge), Brackets (a deck hung off the wall on steel brackets under it) or Juliet (no floor: a rail across the wall a little out from it, for a door or a tall window).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Offset",
+        "Units along its wall from the wall's Start to its middle (kept on the wall).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Width",
+        "Units along the wall (8 by default), at most the wall's length less its ends.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Depth",
+        "Units out from the wall's face (4 by default, 1.4 m); a Juliet rail stands 0.4 out whatever it is.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "RailingStyle",
+        "Its railing's style (`PlanRailingStyle`, Metal by default): any of the railing kit's, Porch, Turned and Modern in its Material.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "RailingHeight",
+        "Its railing's top over its floor (3 by default, 1.05 m).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Material",
+        "Its slab's or deck's material (Concrete by default), and a wood railing's.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "MaterialVariant",
+        "A material file drawn instead of Material, or \"\" for none.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Color",
+        "Its slab's or deck's colour, and a wood railing's.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "MetalColor",
+        "Its metal railing's and brackets' paint (near black by default).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Flip",
+        "Stands out on the wall's other side.",
     ),
     (
         ClassName::PlanGutter,
@@ -8808,6 +8943,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "CharacterReactions",
         "If true, each player's character spawns reacting to its surroundings: its controller's FootPlacement, LookAround and HandPlacement on and BodyLean at 1, and its face's Reactions at 1 (with a FaceControls added to the MeshPart its Animator is in, at Liveliness 0.7, if it has none). What a StarterCharacter prefab already turned on stays on. New projects start with it on; an older project keeps its characters as they were until it's turned on.",
     ),
+    (
+        ClassName::StarterPlayer,
+        "CharacterFighting",
+        "If true, every player can punch with left click (held for a heavy blow) and guard with F, and a knocked-out character falls. Off by default. Each player's character gets a Fighter (with FallWhenKnockedOut on) if it has none, and its controller's FootPlacement is turned on so its feet step as it moves in and out to punch; a Fighter a StarterCharacter prefab already has is left as it is.",
+    ),
     (ClassName::WeldConstraint, "BreakForce", BREAK_FORCE_DOC),
     (ClassName::WeldConstraint, "BreakTorque", BREAK_TORQUE_DOC),
     (ClassName::HingeConstraint, "BreakForce", BREAK_FORCE_DOC),
@@ -9100,8 +9240,18 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Fighter,
+        "ControlledBy",
+        "Who fights with it. Player (the default): the player whose character it's in, with their keys: Primary attacks (hold it for a heavy attack) and Block (F, or the left trigger) holds the guard up. Computer: the game itself, as an enemy, with no script: it walks up to the nearest player's fighter (or, with none, the nearest other fighter), circles just out of a jab's reach, steps in to throw a jab, a combo or a heavy blow, and sometimes raises its guard as the other swings, as its Skill says. It runs on the server in a multiplayer game. A character whose Fighter is the computer's never becomes a player's character, even placed in the World before Play. Nothing: only scripts make it fight (Attack, HeavyAttack, Block).",
+    ),
+    (
+        ClassName::Fighter,
+        "Skill",
+        "How well the computer fights with it (ControlledBy Computer), from 0 (easy) to 1 (hard): harder, it waits less between attacks, closes in faster, combos and throws heavy blows more often and guards more. 0.5 is the combat sample's opponent.",
+    ),
+    (
+        ClassName::Fighter,
         "PlayerControlled",
-        "On, the player whose character it's in fights with their keys: Primary attacks (hold it for a heavy attack) and Block (F, or the left trigger) holds the guard up. Off, only scripts make it fight, as an enemy's would.",
+        "The older switch for ControlledBy, kept for games made before it: off, a Fighter ControlledBy Player is left to scripts, as Nothing is. New games set ControlledBy instead.",
     ),
     (
         ClassName::Fighter,
@@ -9117,6 +9267,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Fighter,
         "TargetRange",
         "How far it looks for an opponent to turn to, in units (12 is about 4 m).",
+    ),
+    (
+        ClassName::Fighter,
+        "FallWhenKnockedOut",
+        "If true, its character falls to the floor as a ragdoll when its Health runs out, as an Avatar's RagdollOnDeath makes it, with or without an Avatar. A character with no Avatar that a script has already put down (a ragdoll on, or its controller's Movement \"Dead\") is left alone. False for a Fighter made by Instance.new, so a game that handles its own knockouts plays as before; true for one made by Insert > Fighter or PlayerSetup's CharacterFighting.",
     ),
     (
         ClassName::Fighter,
@@ -9347,6 +9502,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Players,
         "RespawnTime",
         "Seconds between a character's Avatar dying and its player getting a new character, while CharacterAutoLoads is on.",
+    ),
+    (
+        ClassName::Players,
+        "FallOutHeight",
+        "The world height a character falls out of the world below: once every part of a Model with a Health is lower than this (or lower than 100 under the bottom of the lowest Terrain, if that's further down), its Health goes to 0, so a player's character respawns on a SpawnPoint after RespawnTime. -500 by default.",
     ),
     (
         ClassName::Players,
@@ -9840,6 +10000,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SplineMesh,
         "CastShadow",
         "If true (the default), its pieces cast shadows.",
+    ),
+    (
+        ClassName::SplineScatter,
+        "RemovedSpots",
+        "Where the models taken away by hand grew, across the ground (X,Z), separated by spaces, such as \"12,3 7.5,-1\": in the editor, select one of its models in the Scene View and press Delete. When the layout is made again, the spot nearest each place within half the spacing stays empty, so it stays where it was taken away when the line gets longer or its spacing changes. Empty by default.",
+    ),
+    (
+        ClassName::SplineScatter,
+        "MovedSpots",
+        "The models moved by hand, separated by `;`, each as where it grew and where it was put across the ground, its turn in degrees, its scale and its model file, such as \"5,1>7,3 45 1 assets/models/tree.glb\": in the editor, drag one of its models in the Scene View. When the layout is made again, the spot nearest where it grew within half the spacing is left out and it stands where it was put. Empty by default.",
     ),
     (
         ClassName::SplineScatter,
@@ -12036,6 +12206,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::FerrySlip => {
             "A ferry slip on a quay (transit ferries): a 22 m steel ramp hinged at its Position on the quay's top, reaching out along its front (-Z), its tip hung between two lifting towers level with a ferry's car deck on the water there (never steeper than 1 in 8), with a hinged apron, a walkway, timber wingwalls with fenders, dolphins, bollards and a paved approach. With no water under its ramp, the quay stands 1.4 m over the water. People and vehicles go down its approach, ramp and apron onto a Ferry docked at it. They are made again whenever it or the water changes and are never saved."
         }
+        ClassName::Airliner => {
+            "An airliner of our own design (transit planes), a twin jet with one aisle at its real size, 38 m long with a 35.8 m wingspan: parked on its wheels at its Position, its nose along its front (-Z), with boarding stairs at its front door on the left while Stairs is on. People walk round it and under its wings but not through it. An Attachment named FrontDoor marks where that door opens, for a stair or a jet bridge to meet. It's parked: it can't be flown yet. Its parts are made again whenever it changes and are never saved."
+        }
         ClassName::TransitLine => {
             "A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. It puts up its stations' signs: a pylon naming each station and the lines calling there, and an arrival board over each platform (lines sharing a station share one set). In the editor, the Lines panel makes one: click its stations in the Scene view in order."
         }
@@ -12085,10 +12258,16 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a FloorPlan: a chimney at Point, up through the roof inside the walls or against the nearest wall outside them; outside the building it stands against the nearest wall from below the ground, wide at its base for a fireplace, with sloped shoulders narrowing to its stack. Its top stands 3 ft over where it comes through the roof and 2 ft over any roof within 10 ft (plus ExtraHeight), with step flashing round it, a cricket on the high side of a wide one, a crown, Corbel courses and Pots or a Cap. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanFixture => {
-            "Inside a FloorPlan: a fixture on the outside of its Wall, Offset along it: an electric meter, a hose tap, a dryer vent or an air conditioner's outdoor unit (Kind), each built at its real size, its middle Height over the ground (0: its kind's own). Its parts are made again on every device whenever the plan changes and are never saved."
+            "Inside a FloorPlan: a fixture on the outside of its Wall, Offset along it: an electric meter, a hose tap, a dryer vent, an air conditioner's outdoor unit, or a wall lantern or sconce shining a real light (Kind), each built at its real size, its middle Height over the ground (0: its kind's own). Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanCeilingLight => {
+            "Inside a FloorPlan: a light on the ceiling over Point (a Flush drum with a frosted diffuser, or a Pendant's bowl shade on its rod, Kind), shining a real, warm light when its Switch says it's on. It hangs under its room's ceiling, or with none under the floor of the level above or the roof (at its walls' top), or under its own Height. Its parts and light are made again on every device whenever the plan changes, and at dusk and dawn, and are never saved."
         }
         ClassName::PlanBay => {
             "Inside a FloorPlan: a bay window standing out from the outside of its Wall, Offset along it: Width across and Depth out, angled, square or bowed (Shape), with a window in each face. It stands on the ground or hangs off the wall on brackets (Base), under a hipped, bell-cast or flat roof of its own or up to the house's soffit (Roof). The wall is opened behind it, so the room runs into it, its floor and ceiling carried in; its walls take the house's cladding, finish and trim, and by default its windows and roofing match the house's. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanBalcony => {
+            "Inside a FloorPlan: a balcony standing out from the outside of its Wall at the plan's floor, Offset along it: Width along the wall and Depth out. A cantilevered concrete slab with a drip groove under its edge, a deck hung on steel brackets, or a Juliet rail across the wall with no floor (Kind), railed round its open sides in one of the railing kit's styles (RailingStyle). Put a door in the wall behind it. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanGutter => {
             "Inside a FloorPlan: a gutter placed by hand on the stretch of eaves nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Gutter tool places them). It makes nothing itself: the roof hangs the gutter, with its downspouts from PlanDownspouts."
@@ -12239,7 +12418,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "How InteractPrompts look: a template to adjust in the Properties panel, no CSS needed. The first PromptStyle in the game styles every prompt that doesn't name its own in its PromptStyle property, floor plan doors' and windows' prompts included. Size scales the whole prompt, Placement and Offset set where it shows, ShowBackground and ShowObjectText what it shows, and the colours its box, text, key and hold ring. Put it anywhere, such as in StarterGui; a project's CSS (`InteractPrompt` rules) still wins over it."
         }
         ClassName::Fighter => {
-            "Inside a character's Model: makes it fight hand to hand. With PlayerControlled, Primary attacks (hold it for a heavy attack) and Block holds the guard up; scripts call Attack, HeavyAttack and Block, as an enemy's AI would. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked and Parried."
+            "Inside a character's Model: makes it fight hand to hand. ControlledBy Player: Primary attacks (hold it for a heavy attack) and Block holds the guard up. ControlledBy Computer: it fights by itself as an enemy, as well as its Skill says. Scripts call Attack, HeavyAttack and Block. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked and Parried."
         }
         ClassName::Mechanism => {
             "Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. It turns around (Motion Hinge) or slides along (Slide) its Pivot Attachment's X axis by OpenAmount while IsOpen, over OpenTime seconds, from where its parts were placed (closed, unless the editor left it open). IsLocked keeps it as it is (a player holding its KeyItem unlocks it), and one that NeedsPower only moves while IsPowered. With Interactive, players open and close it with its Prompt. The server moves the parts, so every player sees the same; scripts call Open, Close, Toggle, Lock and Unlock and hear Opened, Closed, StateChanged and Denied. Its parts should be Anchored."

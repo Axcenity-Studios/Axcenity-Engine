@@ -30,6 +30,7 @@ use crate::building::{
 use crate::rotation_from_orientation;
 use crate::v3;
 
+mod balconies;
 mod bays;
 mod brackets;
 mod canopies;
@@ -45,6 +46,7 @@ mod gable_accents;
 mod gables;
 mod grade;
 mod hoppers;
+mod lamps;
 mod openings;
 mod porches;
 mod railings;
@@ -70,8 +72,12 @@ mod sweeps;
 mod trims;
 mod undersides;
 mod vents;
+mod wall_caps;
 mod wall_fixtures;
 mod wall_sides;
+pub use balconies::{
+    Balcony, BalconyKind, BalconyMisfit, balcony_blocks, balcony_misfit, place_balcony,
+};
 pub use bays::{Bay, BayBase, BayMisfit, BayPanels, BayRoof, BayShape, bay_blocks, bay_misfit};
 pub use brackets::Brackets;
 pub use canopies::{AWNING_CANVAS, Canopy, CanopyStyle, Valance};
@@ -130,12 +136,15 @@ pub use styles::{LIBRARY_FOLDER, STYLES, Style};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
 pub use undersides::{Underside, first_above};
 pub use vents::{GableVent, RoofVents, SoffitVents, vent_blocks};
-pub use wall_fixtures::{FixtureKind, WallFixture, fixture_blocks};
+pub use lamps::{CeilingKind, CeilingLight, Lamp, LightSwitch, ceiling_light_blocks, ceiling_lights};
+pub use wall_fixtures::{FixtureKind, WallFixture, fixture_blocks, fixture_lights};
 pub(crate) use wall_sides::relief_drawn_within;
 pub use wall_sides::{
     Finish as WallFinish, Relief as WallRelief, Side as WallSide, WAINSCOT_HEIGHT, inside_finish,
     outside_finish,
 };
+#[cfg(test)]
+pub(crate) use wall_sides::Units as WallUnits;
 
 /// Wall ends (and an end on another wall) closer than this, in units,
 /// are one corner.
@@ -509,6 +518,9 @@ pub struct Hole {
     /// through it, so the wall under it is the floor's concrete slab
     /// running through rather than the wall's own look.
     pub drive_through: bool,
+    /// An open passage's (an Opening: no frame, no casing): its sides are
+    /// the wall's own, so a room's baseboard turns into them.
+    pub passage: bool,
 }
 
 /// One room, on the plan.
@@ -547,6 +559,10 @@ pub struct Plan {
     pub rooms: Vec<Room>,
     pub stairs: Vec<Stair>,
     pub roofs: Vec<Roof>,
+    /// With no roof of its own, the roof of the levels above it, if any:
+    /// what its porches' roofs are covered like (before 2026-12-29 a
+    /// two-storey house's porch was the built-in Slate's cobbled look).
+    pub roof_above: Option<Roof>,
     pub railings: Vec<Railing>,
     /// Its PlanFences, round its plot.
     pub fences: Vec<Fence>,
@@ -558,9 +574,13 @@ pub struct Plan {
     pub chimneys: Vec<Chimney>,
     /// Its PlanFixtures, on its walls outside.
     pub fixtures: Vec<WallFixture>,
+    /// Its PlanCeilingLights.
+    pub ceiling_lights: Vec<CeilingLight>,
     pub porches: Vec<Porch>,
     /// Its PlanBays: bay and bow windows out of its walls.
     pub bays: Vec<Bay>,
+    /// Its PlanBalconies, out from its walls at its floor.
+    pub balconies: Vec<Balcony>,
     /// A bay's own plan, whose lights it lays out itself: openings keep
     /// the width and place they're given however near a corner, and
     /// windows have slim frames, mulled into the bay's corner posts.
@@ -583,7 +603,7 @@ pub struct Plan {
     pub ground: f32,
     /// The terrain under it, if any ([`Grade`]): `None` from
     /// [`Plan::of`], which `Generators::update` fills in.
-    pub grade: Option<std::rc::Rc<Grade>>,
+    pub grade: Option<std::sync::Arc<Grade>>,
     // Gutter layout:
     /// Gutters and downspouts placed by hand (PlanGutter, PlanDownspout),
     /// for roofs whose GutterLayout is ByHand.
@@ -641,6 +661,84 @@ fn flag(instance: &axcenity_core::Instance, name: &str, default: bool) -> bool {
     }
 }
 
+/// The PlanRoof `item` (`id`).
+fn roof_of(id: InstanceId, item: &axcenity_core::Instance) -> Roof {
+    Roof {
+        id,
+        shape: RoofShape::of(item.property("Shape")),
+        pitch: number(item, "Pitch", 30.0).clamp(0.0, 75.0).to_radians(),
+        height: number(item, "Height", 0.0).clamp(0.0, 1000.0),
+        lower_pitch: number(item, "LowerPitch", 0.0).clamp(0.0, 85.0),
+        break_height: number(item, "BreakHeight", 0.0).clamp(0.0, 1000.0),
+        parapet: number(item, "Parapet", 1.5).clamp(0.0, 100.0),
+        overhang: number(item, "Overhang", 1.0).clamp(0.0, 50.0),
+        thickness: number(item, "Thickness", 0.5).clamp(0.05, 10.0),
+        material: material(item, "Material", Material::Slate),
+        variant: path(item, "MaterialVariant"),
+        color: color(item, "Color", Color3::new(0.32, 0.3, 0.32)),
+        base: number(item, "Base", 0.0).clamp(0.0, 1000.0),
+        fascia: !matches!(item.property("Fascia"), Some(Value::Bool(false))),
+        gutters: !matches!(item.property("Gutters"), Some(Value::Bool(false))),
+        splash_blocks: !matches!(item.property("SplashBlocks"), Some(Value::Bool(false))),
+        under_eaves: UnderEaves::of(item.property("Eaves")),
+        ridge_caps: flag(item, "RidgeCaps", true),
+        flashing: flag(item, "ValleyFlashing", true),
+        brackets: Brackets::of(item),
+        gable_accent: GableAccent::of(item),
+        // Roofing materials:
+        covering: roofing::Covering::of(item.property("Covering")),
+        // Belly band:
+        belly_band: flag(item, "BellyBand", true),
+        // Roof trim and flashing:
+        trim: roof_trim::RoofTrim::of(&path(item, "Trim").unwrap_or_default()),
+        // Gutter layout:
+        gutter_layout: roof_edges::GutterLayout::of(item.property("GutterLayout")),
+        // Drawn roofs:
+        outline: drawn_roofs::drawn_outline(&path(item, "Outline").unwrap_or_default()),
+        // Downspout heads and straps:
+        downspouts: hoppers::Fittings::of(item),
+        // Roof handles:
+        gable_points: drawn_roofs::gable_points(&path(item, "GableEnds").unwrap_or_default()),
+        // Roof joins: worked out as it's built.
+        against: Vec::new(),
+    }
+}
+
+/// The roof over the levels above `plan` (a FloorPlan with none of its
+/// own): the first PlanRoof in a FloorPlan inside it, however deep. A
+/// porch on the ground floor of a house with its roof upstairs is
+/// covered like it ([`Plan::roof_above`]).
+fn roof_above(world: &World, plan: InstanceId) -> Option<Roof> {
+    let mut levels: Vec<InstanceId> = world
+        .get(plan)?
+        .children()
+        .iter()
+        .copied()
+        .filter(|&c| {
+            world
+                .get(c)
+                .is_some_and(|i| i.class() == ClassName::FloorPlan)
+        })
+        .collect();
+    levels.reverse();
+    while let Some(level) = levels.pop() {
+        let Some(instance) = world.get(level) else {
+            continue;
+        };
+        for &child in instance.children() {
+            let Some(item) = world.get(child) else {
+                continue;
+            };
+            match item.class() {
+                ClassName::PlanRoof => return Some(roof_of(child, item)),
+                ClassName::FloorPlan => levels.insert(0, child),
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
 /// The FloorPlan `id` is in, or `id` itself if it's one.
 pub fn plan_of(world: &World, id: InstanceId) -> Option<InstanceId> {
     let instance = world.get(id)?;
@@ -654,6 +752,7 @@ pub fn plan_of(world: &World, id: InstanceId) -> Option<InstanceId> {
 impl Plan {
     /// The FloorPlan `plan`, or `None` if it isn't one.
     pub fn of(world: &World, plan: InstanceId) -> Option<Plan> {
+        let plan_id = plan;
         let instance = world.get(plan)?;
         if instance.class() != ClassName::FloorPlan {
             return None;
@@ -731,8 +830,12 @@ impl Plan {
         let mut skylights = Vec::new();
         let mut chimneys = Vec::new();
         let mut fixtures = Vec::new();
+        let mut ceiling_lights = Vec::new();
+        // Whether lamps switched on from dusk to dawn are on.
+        let dusk = crate::after_dusk(world);
         let mut porches = Vec::new();
         let mut bays = Vec::new();
+        let mut balconies = Vec::new();
         let mut by_hand = roof_edges::ByHand::default();
         for &child in instance.children() {
             let Some(item) = world.get(child) else {
@@ -851,50 +954,7 @@ impl Plan {
                     wall_finish: wall_sides::Side::of(item, "WallFinish", "WallFinishColor"),
                     has_roof: flag(item, "HasRoof", true),
                 }),
-                ClassName::PlanRoof => roofs.push(Roof {
-                    id: child,
-                    shape: RoofShape::of(item.property("Shape")),
-                    pitch: number(item, "Pitch", 30.0).clamp(0.0, 75.0).to_radians(),
-                    height: number(item, "Height", 0.0).clamp(0.0, 1000.0),
-                    lower_pitch: number(item, "LowerPitch", 0.0).clamp(0.0, 85.0),
-                    break_height: number(item, "BreakHeight", 0.0).clamp(0.0, 1000.0),
-                    parapet: number(item, "Parapet", 1.5).clamp(0.0, 100.0),
-                    overhang: number(item, "Overhang", 1.0).clamp(0.0, 50.0),
-                    thickness: number(item, "Thickness", 0.5).clamp(0.05, 10.0),
-                    material: material(item, "Material", Material::Slate),
-                    variant: path(item, "MaterialVariant"),
-                    color: color(item, "Color", Color3::new(0.32, 0.3, 0.32)),
-                    base: number(item, "Base", 0.0).clamp(0.0, 1000.0),
-                    fascia: !matches!(item.property("Fascia"), Some(Value::Bool(false))),
-                    gutters: !matches!(item.property("Gutters"), Some(Value::Bool(false))),
-                    splash_blocks: !matches!(
-                        item.property("SplashBlocks"),
-                        Some(Value::Bool(false))
-                    ),
-                    under_eaves: UnderEaves::of(item.property("Eaves")),
-                    ridge_caps: flag(item, "RidgeCaps", true),
-                    flashing: flag(item, "ValleyFlashing", true),
-                    brackets: Brackets::of(item),
-                    gable_accent: GableAccent::of(item),
-                    // Roofing materials:
-                    covering: roofing::Covering::of(item.property("Covering")),
-                    // Belly band:
-                    belly_band: flag(item, "BellyBand", true),
-                    // Roof trim and flashing:
-                    trim: roof_trim::RoofTrim::of(&path(item, "Trim").unwrap_or_default()),
-                    // Gutter layout:
-                    gutter_layout: roof_edges::GutterLayout::of(item.property("GutterLayout")),
-                    // Drawn roofs:
-                    outline: drawn_roofs::drawn_outline(&path(item, "Outline").unwrap_or_default()),
-                    // Downspout heads and straps:
-                    downspouts: hoppers::Fittings::of(item),
-                    // Roof handles:
-                    gable_points: drawn_roofs::gable_points(
-                        &path(item, "GableEnds").unwrap_or_default(),
-                    ),
-                    // Roof joins: worked out as it's built.
-                    against: Vec::new(),
-                }),
+                ClassName::PlanRoof => roofs.push(roof_of(child, item)),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,
                     start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
@@ -968,6 +1028,16 @@ impl Plan {
                     height: number(item, "Height", 0.0).clamp(0.0, 1000.0),
                     color: color(item, "Color", Color3::new(0.74, 0.75, 0.74)),
                     flip: flag(item, "Flip", false),
+                    lamp: Lamp::of(item, dusk),
+                }),
+                ClassName::PlanCeilingLight => ceiling_lights.push(CeilingLight {
+                    id: child,
+                    at: vector2(item, "Point").unwrap_or(Vec2::ZERO),
+                    kind: CeilingKind::of(item.property("Kind")),
+                    drop: number(item, "Drop", 2.5).clamp(0.0, 100.0),
+                    height: number(item, "Height", 0.0).clamp(0.0, 1000.0),
+                    color: color(item, "Color", Color3::new(0.07, 0.07, 0.075)),
+                    lamp: Lamp::of(item, dusk),
                 }),
                 ClassName::PlanBay => bays.push(Bay {
                     id: child,
@@ -992,6 +1062,24 @@ impl Plan {
                     window_height: number(item, "WindowHeight", 5.0).clamp(0.5, 100.0),
                     window: WindowType::of(item.property("WindowType")),
                     match_windows: flag(item, "MatchHouseWindows", true),
+                    flip: flag(item, "Flip", false),
+                }),
+                ClassName::PlanBalcony => balconies.push(Balcony {
+                    id: child,
+                    wall: match item.property("Wall") {
+                        Some(Value::Instance(wall)) => *wall,
+                        _ => None,
+                    },
+                    kind: BalconyKind::of(item.property("Kind")),
+                    offset: number(item, "Offset", 8.0),
+                    width: number(item, "Width", 8.0).clamp(1.0, 100.0),
+                    depth: number(item, "Depth", 4.0).clamp(0.5, 50.0),
+                    railing: railings::Style::of(item.property("RailingStyle")),
+                    railing_height: number(item, "RailingHeight", 3.0).clamp(0.5, 20.0),
+                    material: material(item, "Material", Material::Concrete),
+                    variant: path(item, "MaterialVariant"),
+                    color: color(item, "Color", Color3::new(0.78, 0.77, 0.74)),
+                    metal_color: color(item, "MetalColor", Color3::new(0.1, 0.1, 0.11)),
                     flip: flag(item, "Flip", false),
                 }),
                 ClassName::PlanPorch => porches.push(Porch {
@@ -1141,9 +1229,12 @@ impl Plan {
             skylights,
             chimneys,
             fixtures,
+            ceiling_lights,
             porches,
             bays,
+            balconies,
             bay_lights: false,
+            roof_above: None,
             wells_below: Vec::new(),
             guards_below: Vec::new(),
             openings_below: Vec::new(),
@@ -1159,6 +1250,9 @@ impl Plan {
             by_hand,
             roof_vents,
         };
+        if plan.roofs.is_empty() {
+            plan.roof_above = roof_above(world, plan_id);
+        }
         // A level above: the level below's stairs come up through it.
         if let Some(below) = instance
             .parent()
@@ -1262,6 +1356,7 @@ impl Plan {
             free,
             surround: Default::default(),
             drive_through: door && opening.operation.rises() && sill < 0.05,
+            passage: opening.kind == OpeningKind::Opening && opening.model.is_none(),
         };
         let index = self.wall_index(opening.wall?)?;
         hole.surround = openings::surrounds::surround(self, index, opening, &hole);
@@ -2380,6 +2475,7 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             out.extend(prism("Wall", triangle, (base, hub.height), &look));
         }
     }
+    out.extend(wall_caps::cap_blocks(plan, layout, index));
     out.extend(cladding::cladding_blocks(plan, layout, index));
     out.extend(wall_sides::blocks(plan, layout, index));
     out.extend(foundation::foundation_blocks(plan, layout, index));
@@ -2469,6 +2565,7 @@ pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
             .iter()
             .map(lined_up),
         );
+        out.extend(finish::passage_floors(plan, &inner, &look).iter().map(lined_up));
     }
     if room.ceiling {
         let look = part(Material::Plastic, room.ceiling_color, 0.0);

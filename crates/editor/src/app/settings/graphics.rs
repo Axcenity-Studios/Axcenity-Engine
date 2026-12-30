@@ -364,9 +364,10 @@ pub(super) fn graphics_page(
             tr_key("Global illumination"),
             Cost::Low,
             tr_key(
-                "Baked probes cost nothing a frame. Ray traced GI added 0 to 2 fps on top of \
-             traced shadows and ambient occlusion in Desert Homestead; not measured in other \
-             worlds, nor traced in software.",
+                "Baked probes cost nothing a frame. Traced in software, on a forest at 1080p, \
+             its pass took about 1.7 ms at Low, 3.4 at Medium and 5.9 at High, which is traced \
+             at Medium unless Full quality is ticked. With hardware ray tracing it added 0 to \
+             2 fps on top of traced shadows and ambient occlusion in Desert Homestead.",
             ),
             |ui| {
                 let realtime = settings.realtime_gi();
@@ -407,6 +408,7 @@ pub(super) fn graphics_page(
                         ));
                     },
                 );
+                software_gi_cap(ui, settings, capabilities);
             },
         );
         row(
@@ -1650,6 +1652,57 @@ pub(super) fn gi_traced_in_software(
         && capabilities.compute_shaders
 }
 
+/// Beside Global illumination, while it's traced in software above
+/// [`SOFTWARE_GI_CAP`]: that it's traced at the cap there, and why, with
+/// Full quality to trace it at the level chosen. High looked the same as
+/// Medium on a forest and its pass cost 5.9 ms against 3.4 (RX 9070 XT,
+/// 1080p, 2026-12-29).
+fn software_gi_cap(
+    ui: &mut egui::Ui,
+    settings: &mut GraphicsSettings,
+    capabilities: &Capabilities,
+) {
+    let level = settings.ray_traced_global_illumination();
+    if level <= SOFTWARE_GI_CAP || !gi_traced_in_software(settings, capabilities) {
+        return;
+    }
+    let palette = theme::palette(ui.ctx());
+    let mut full = settings.software_gi_full_quality();
+    let text = if full {
+        tr_args(
+            "Traced in software at {level}.",
+            &[("level", &tr(level.label()))],
+        )
+    } else {
+        tr_args(
+            "Traced in software at {cap}: {level} looked the same and costs more.",
+            &[
+                ("cap", &tr(SOFTWARE_GI_CAP.label())),
+                ("level", &tr(level.label())),
+            ],
+        )
+    };
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(text)
+                .size(type_scale::SMALL)
+                .color(palette.text_secondary),
+        )
+        .wrap(),
+    );
+    if ui
+        .checkbox(&mut full, tr("Full quality"))
+        .tip(tr_args(
+            "Traces ray traced GI at {level} in software too. On a forest at 1080p its pass \
+             took 5.9 ms at High against 3.4 at Medium.",
+            &[("level", &tr(level.label()))],
+        ))
+        .changed()
+    {
+        settings.software_gi_full_quality = full.then_some(true);
+    }
+}
+
 /// Under Hardware ray tracing: that unticking it switched GI to probes, with
 /// Keep software GI, or that GI is still traced in software, with Use probes.
 fn software_gi_notes(
@@ -1701,15 +1754,16 @@ fn software_gi_notes(
         ui.add_space(space::XS);
         responsive::toolbar(ui, |ui| {
             pill(ui, tr("Software GI on"), palette.warning);
+            let mut traced = settings.ray_traced_global_illumination();
+            if !settings.software_gi_full_quality() {
+                traced = traced.min(SOFTWARE_GI_CAP);
+            }
             note(
                 ui,
                 tr_args(
                     "Ray traced GI {quality} is still on: without hardware ray tracing it is \
                      traced in software, which costs GPU time every frame.",
-                    &[(
-                        "quality",
-                        &tr(settings.ray_traced_global_illumination().label()),
-                    )],
+                    &[("quality", &tr(traced.label()))],
                 ),
                 palette.warning,
             );

@@ -1,5 +1,6 @@
 use super::atmosphere_sky::SkyLook;
 use super::lamp_shadows::LampDraw;
+use super::lit_pipelines::{LitSlot, ShadingKind};
 use super::*;
 use rustc_hash::FxHashMap;
 
@@ -242,7 +243,7 @@ impl ScenePipeline {
 
         let samples = graphics.anti_aliasing.samples();
         let cloud_trace = cloud_trace::CloudTrace::new(&device);
-        let (sky_pipeline, item_pipelines, outline_pipeline, prefill_pipelines) = scene_pipelines(
+        let (sky_pipeline, outline_pipeline, prefill_pipelines) = scene_pipelines(
             &device,
             [&frame_layout, &material_layout, &skinning.layout],
             cloud_trace.sky_layout(),
@@ -339,7 +340,9 @@ impl ScenePipeline {
             device,
             queue,
             sky_pipeline,
-            item_pipelines,
+            lit_pipelines: super::lit_pipelines::LitPipelines::new(samples),
+            #[cfg(test)]
+            lit_pipelines_as_shown: false,
             prefill_pipelines,
             plant_probe,
             depth_start,
@@ -351,6 +354,7 @@ impl ScenePipeline {
             cut_out_cascades: lighting::cut_out_cascades(),
             cascades_drawn: [None; SHADOW_CASCADES],
             casters_planned: 0,
+            far_cascades: FarCascadeCost::default(),
             eye: EyeTurn::Whole,
             eye_lamps: Vec::new(),
             eye_exposure: 1.0,
@@ -384,6 +388,7 @@ impl ScenePipeline {
             volumetric_fog: None,
             gpu_particles: None,
             grass: None,
+            grass_warming: None,
             water,
             water_frame_bind_group: None,
             cloud_drift: Default::default(),
@@ -391,6 +396,7 @@ impl ScenePipeline {
             frame_entries,
             sun_disc: true,
             sky_band0: glam::Vec3::ZERO,
+            ground_ratio: None,
             no_occlusion_view,
             occlusion_sampler,
             targets_alive,
@@ -626,6 +632,8 @@ impl ScenePipeline {
         // within their range.
         match self.graphics.dynamic_resolution {
             Some(dynamic) => {
+                // In order and in range, however the settings came.
+                let dynamic = dynamic.checked();
                 let steer = self
                     .steer
                     .get_or_insert_with(|| ResolutionSteer::new(&dynamic));
@@ -682,7 +690,6 @@ impl ScenePipeline {
             let building = web_time::Instant::now();
             (
                 self.sky_pipeline,
-                self.item_pipelines,
                 self.outline_pipeline,
                 self.prefill_pipelines,
             ) = scene_pipelines(
@@ -695,6 +702,7 @@ impl ScenePipeline {
                 self.cloud_trace.sky_layout(),
                 samples,
             );
+            self.lit_pipelines.set_samples(samples);
             self.edge_pipeline =
                 create_edge_pipeline(&self.device, &self.occlusion.layout, samples);
             self.plant_probe = probe::PlantProbe::from_environment(
@@ -857,6 +865,9 @@ impl ScenePipeline {
     /// stars, and a creator's sky picture dimmed at night as the colors
     /// are. Keeps the sky's first light band for the probes' bakes.
     fn light_sky(&mut self, frame_uniform: &mut FrameUniform, list: &DrawList, sky: &SkyLook) {
+        let sun_on_ground = glam::Vec3::from_slice(&frame_uniform.sun_radiance[..3])
+            * frame_uniform.sun_direction[1].max(0.0);
+        self.environment.light(&list.clouds, sun_on_ground);
         (frame_uniform.environment, frame_uniform.sky_light) = self.environment.uniform();
         let sky_colors = [
             &mut frame_uniform.sky_top,
@@ -866,6 +877,17 @@ impl ScenePipeline {
         for (slot, color) in sky_colors.into_iter().zip(sky.colors) {
             slot[..3].copy_from_slice(&color.to_array());
         }
+        // The ground round the camera in place of the sky's fixed one: the
+        // gradient's ground takes it, and what the maps' harmonics hold of
+        // the fixed one is made up for by `ground_bounce`.
+        let ratio = ground_ratio(&mut self.ground_ratio, &list.sky, list.time);
+        let ground = sky.colors[2] * ratio;
+        frame_uniform.sky_ground[..3].copy_from_slice(&ground.to_array());
+        frame_uniform.ground_bounce = if frame_uniform.environment[0] > 0.5 {
+            (ground - sky.colors[2]).extend(0.0).to_array()
+        } else {
+            [0.0; 4]
+        };
         let stars = if list.sky.stars.is_finite() {
             list.sky.stars.clamp(0.0, 1.0)
         } else {
@@ -1751,6 +1773,26 @@ impl ScenePipeline {
             )
         };
         self.culling_bounds = seen;
+        // The lit pipelines this frame's scene pass will draw with, built
+        // now if they aren't (with any a pass asked for last frame), or, in
+        // a shown view on a real GPU, in the background meanwhile.
+        self.want_lit_pipelines(&batches);
+        // A headset's eyes are shown too.
+        let shown = (self.one_frame_ahead || self.eye != EyeTurn::Whole)
+            && !gpu::is_software(&self.device)
+            && !gpu::ONE_AT_A_TIME;
+        #[cfg(test)]
+        let shown = shown || self.lit_pipelines_as_shown;
+        self.lit_pipelines.build_wanted(
+            &self.device,
+            [
+                &self.frame_layout,
+                &self.material_layout,
+                &self.skinning.layout,
+            ],
+            scene_shader_source,
+            shown,
+        );
         // Only the capture reads which draw each instance is of.
         #[cfg(not(feature = "debug-views"))]
         let _ = instance_draws;
@@ -2052,21 +2094,47 @@ impl ScenePipeline {
                 );
         }
 
-        // Grass layers, where compute shaders run.
-        if list.grass.is_empty() || !self.capabilities.compute_shaders {
+        // Grass layers, where compute shaders run. In a shown view their
+        // pass is made in the background from the first frame with a
+        // terrain (`Warming`), so a first grass stroke doesn't wait for its
+        // pipelines, and kept once made; while it's still being made, grass
+        // waits a few frames rather than the frame waiting for it.
+        if !self.capabilities.compute_shaders {
             self.grass = None;
+            self.grass_warming = None;
         } else {
             let samples = self.frame_targets.samples;
-            self.grass
-                .get_or_insert_with(|| Box::new(grass::GrassPass::new(&self.device)))
-                .prepare(
-                    (&self.device, &self.queue),
-                    list,
-                    view_proj,
-                    &self.frame_layout,
-                    samples,
-                    self.graphics.grass_detail.reach(),
-                );
+            if let Some(made) = self.grass_warming.as_ref().and_then(grass::Warming::take) {
+                self.grass_warming = None;
+                if self.grass.is_none() {
+                    self.grass = made;
+                }
+            }
+            if shown
+                && self.grass.is_none()
+                && self.grass_warming.is_none()
+                && list.grass.is_empty()
+                && list
+                    .items
+                    .iter()
+                    .any(|item| item.material.terrain.is_some())
+            {
+                self.grass_warming =
+                    grass::Warming::start(&self.device, &self.frame_layout, samples);
+            }
+            let wanted = !list.grass.is_empty() && self.grass_warming.is_none();
+            if wanted || self.grass.is_some() {
+                self.grass
+                    .get_or_insert_with(|| Box::new(grass::GrassPass::new(&self.device)))
+                    .prepare(
+                        (&self.device, &self.queue),
+                        list,
+                        view_proj,
+                        &self.frame_layout,
+                        samples,
+                        self.graphics.grass_detail.reach(),
+                    );
+            }
         }
 
         // The spot and point lights' shadow maps exist only while one of
@@ -2661,7 +2729,7 @@ impl ScenePipeline {
         {
             timer.mark_cascade(&mut encoder, SHADOW_CASCADES);
         }
-        if let Some(grass) = &self.grass {
+        if let Some(grass) = self.grass.as_deref().filter(|grass| grass.drawing()) {
             grass.place(&mut encoder);
         }
         let frame_bind_group = &self.frame_bind_group;
@@ -2715,7 +2783,7 @@ impl ScenePipeline {
                     let drawn = (batch, virtual_geometry::Drawn::Prepass);
                     self.virtual_geometry.draw(&mut pass, drawn, mesh, indices);
                 }
-                if let Some(grass) = &self.grass {
+                if let Some(grass) = self.grass.as_deref().filter(|grass| grass.drawing()) {
                     stamp_part(&mut pass, PartPass::Prepass, Some(DrawnPart::Grass));
                     prepass_draws += grass.draw(&mut pass, grass::Drawn::Prepass, false);
                 }
@@ -2819,6 +2887,7 @@ impl ScenePipeline {
                 (rays, prepass),
                 (&self.light_buffer, &self.tile_buffer),
                 uniform,
+                timer.filter(|timer| timer.splits_ray_steps()),
             );
             true
         } else {
@@ -3068,7 +3137,7 @@ impl ScenePipeline {
                 );
             }
             // Grass layers, after the solid items (renderer/grass.rs).
-            if let Some(grass) = &self.grass {
+            if let Some(grass) = self.grass.as_deref().filter(|grass| grass.drawing()) {
                 stamp_part(&mut pass, PartPass::Scene, Some(DrawnPart::Grass));
                 grass_draws = grass.draw(&mut pass, grass::Drawn::Scene, !depth_started);
             }
@@ -3335,6 +3404,9 @@ impl ScenePipeline {
         counts.shadow_casters_drawn = shadow_casters_drawn;
         counts.cascade_casters = cascade_counts.map(|(casters, _, _)| casters);
         counts.cascade_triangles = cascade_counts.map(|(_, triangles, _)| triangles);
+        if self.eye != EyeTurn::Second {
+            self.far_cascades.drew(counts.cascade_triangles);
+        }
         counts.cascade_draws = cascade_counts.map(|(_, _, draws)| draws);
         counts.lamp_shadow_draws = lamp_shadow_draws;
         counts.lamp_views_kept = lamp_views_kept as u32;
@@ -3368,7 +3440,8 @@ impl ScenePipeline {
     }
 
     /// Which of the sun's cascades this frame draws. In a heavy scene (more
-    /// shadow casters than [`HEAVY_SHADOW_CASTERS`]) the two farthest take
+    /// shadow casters than [`HEAVY_SHADOW_CASTERS`], or far cascades that
+    /// cost a lot to draw, [`FarCascadeCost`]) the two farthest take
     /// turns, so each frame draws one: they hold most of its shadow
     /// triangles and cover what's far away, where one frame's lag doesn't
     /// show. With four cascades (Ultra) the farthest, which covers only
@@ -3389,7 +3462,13 @@ impl ScenePipeline {
         };
         let cascades = size.cascades as usize;
         let map_fits = self.shadow_map.as_ref().map(|map| map.size) == Some(size);
-        let heavy = self.casters_planned > HEAVY_SHADOW_CASTERS;
+        let measured = self
+            .gpu_timer
+            .as_ref()
+            .filter(|_| self.time_gpu)
+            .map_or([None; SHADOW_CASCADES], gpu_timer::GpuTimer::last_cascades);
+        let costly = self.far_cascades.update(measured, cascades);
+        let heavy = self.casters_planned > HEAVY_SHADOW_CASTERS || costly;
         // The nearest cascades that ray traced shadows make unneeded cover
         // nothing (`shadow_setup`) and aren't drawn.
         let under_rays = super::lighting::cascades_under_rays(list, &self.graphics, aspect);
@@ -3473,33 +3552,29 @@ impl ScenePipeline {
                 .as_ref()
                 .filter(|_| kind == BatchPass::Scene)
                 .and_then(|probe| probe.pipeline(batch));
-            let pipeline = match (prepass, batch.double_sided, surface) {
-                _ if kind == BatchPass::DepthFill => &self.prefill_pipelines.depth[side],
-                // Water is never in the prepass.
-                _ if batch.water => water,
-                _ if probe.is_some() => probe?,
-                (false, _, None) if batch.prefilled => &self.prefill_pipelines.lit[side],
-                // A section cuts with `discard` (`fs_capped`, which also
-                // fills what it opens), so solids aren't lit without one.
-                (false, _, None)
-                    if !batch.transparent
-                        && !batch.fading
-                        && self.whole_solids
-                        && !self.sectioned =>
-                {
-                    &self.prefill_pipelines.whole[side]
-                }
-                (false, _, Some(surface)) => surface.items.of(batch, self.sectioned),
-                (false, _, None) => self.item_pipelines.of(batch, self.sectioned),
-                (true, double_sided, Some(surface)) => surface.prepass(double_sided),
-                (true, false, None) => &self.occlusion.prepass,
-                (true, true, None) => &self.occlusion.double_sided_prepass,
-            };
             let material = self
                 .materials
                 .get(&batch.material)
                 .and_then(|cached| cached.gpu.as_ref())
                 .unwrap_or(&self.plain_material);
+            let pipeline = match (prepass, batch.double_sided, surface) {
+                _ if kind == BatchPass::DepthFill => &self.prefill_pipelines.depth[side],
+                // Water is never in the prepass.
+                _ if batch.water => water,
+                _ if probe.is_some() => probe?,
+                (false, _, Some(surface)) => surface.items.of(batch, self.sectioned),
+                // Not built yet: built before the next frame, this batch
+                // left out of this one (`LitPipelines::get`).
+                (false, _, None) => {
+                    let slot = LitSlot::of(batch, self.sectioned, self.whole_solids);
+                    self.lit_pipelines
+                        .get(material.kind, slot)
+                        .or_else(|| self.lit_pipelines.stand_in(material.kind, slot))?
+                }
+                (true, double_sided, Some(surface)) => surface.prepass(double_sided),
+                (true, false, None) => &self.occlusion.prepass,
+                (true, true, None) => &self.occlusion.double_sided_prepass,
+            };
             pass.set_pipeline(pipeline);
             pass.set_bind_group(1, &material.bind_group, &[]);
             pass.set_bind_group(2, self.skin_group(mesh), &[]);
@@ -3513,6 +3588,42 @@ impl ScenePipeline {
         pass.set_vertex_buffer(0, mesh.vertices.slice(..));
         pass.set_index_buffer(mesh.indices.slice(..), mesh.index_format);
         Some(mesh)
+    }
+
+    /// Builds the standard kind's lit pipelines now (renderer/lit_pipelines.rs
+    /// `LitPipelines::prepare`), for a shown view's first frame.
+    pub(super) fn prepare_lit_pipelines(&mut self) {
+        self.lit_pipelines.prepare(
+            &self.device,
+            [
+                &self.frame_layout,
+                &self.material_layout,
+                &self.skinning.layout,
+            ],
+            scene_shader_source,
+        );
+    }
+
+    /// Notes each lit pipeline the scene pass will light `batches` with, as
+    /// [`ScenePipeline::bind_batch`] picks it, so that it's built before
+    /// they're drawn.
+    fn want_lit_pipelines(&self, batches: &[Batch]) {
+        for batch in batches {
+            let surface = batch.shader.and_then(|key| self.surface_shaders.get(key));
+            if batch.water
+                || surface.is_some()
+                || batch.material.terrain != terrain::TerrainKey::default()
+            {
+                continue;
+            }
+            let kind = self
+                .materials
+                .get(&batch.material)
+                .and_then(|cached| cached.gpu.as_ref())
+                .map_or(ShadingKind::Standard, |material| material.kind);
+            self.lit_pipelines
+                .want(kind, LitSlot::of(batch, self.sectioned, self.whole_solids));
+        }
     }
 
     /// The group 2 binding `mesh` is drawn with: empty since CO8, as
@@ -3985,6 +4096,10 @@ impl ScenePipeline {
                 .as_ref()
                 .filter(|_| self.time_gpu)
                 .map_or([None; RayStep::COUNT], gpu_timer::GpuTimer::last_ray_steps),
+            ray_shadow_step_times: self.gpu_timer.as_ref().filter(|_| self.time_gpu).map_or(
+                [None; RayShadowStep::COUNT],
+                gpu_timer::GpuTimer::last_ray_shadow_steps,
+            ),
             ray_cpu_times: self
                 .ray_scene
                 .as_ref()
@@ -4043,6 +4158,24 @@ impl ScenePipeline {
                     }
                     stats
                 }),
+            gi: {
+                let mut gi = crate::GiStats::default();
+                if let Some(pass) = &self.ray_gi {
+                    pass.stats(&mut gi);
+                }
+                if let Some(soft) = &self.soft_scene {
+                    let scene = soft.stats;
+                    gi.items = scene.items;
+                    gi.meshes = scene.meshes;
+                    gi.triangles = scene.triangles;
+                    gi.meshes_waiting = scene.meshes_waiting;
+                    gi.terrain_items = scene.terrain_items;
+                    gi.terrain_triangles = scene.terrain_triangles;
+                    gi.scattered_items = scene.scattered_items;
+                    gi.scattered_triangles = scene.scattered_triangles;
+                }
+                gi
+            },
             posing: self.posing.stats(),
             texture_bytes: self.texture_bytes.total(),
             mesh_bytes: self.mesh_bytes.total(),
@@ -4764,6 +4897,64 @@ impl ScenePipeline {
 /// averaged into the HDR texture as it ends. `keep` keeps the samples and
 /// depth for a later pass (water's copy reads the depth); otherwise they're
 /// thrown away.
+/// How many seconds the world's ground takes to bring the light it
+/// bounces most of the way (63%) to a new ground's, as the camera moves
+/// from grass onto a road or sand: slow enough that crossing a kerb shows
+/// no step.
+const GROUND_EASE_SECONDS: f32 = 2.0;
+
+/// The least and most albedo the world's ground is taken to have.
+const GROUND_ALBEDO: [f32; 2] = [0.02, 0.9];
+
+/// How much of the world's ground's colour its bounced light keeps (the
+/// rest goes to the grey of the same brightness). Taken whole, a lawn lit
+/// a white wall in the shade mint green and gave a face a green chin, and
+/// sand turned a face orange (the coordinator's sheet, 2026-12-29): light
+/// bounced off real ground comes from leaves and grains of many colours,
+/// soil and shade among them, and is paler than the ground's own colour
+/// seen from above.
+const GROUND_COLOR_KEEP: f32 = 0.6;
+
+/// The world's ground's albedo over `sky.ground_color`'s, channel by
+/// channel, eased in `kept` toward `sky.world_ground` from frame to frame
+/// by the draw list's `time` (seconds): taken at once the first time, held
+/// while time stands still, and back toward 1 (the fixed ground) when the
+/// host stops saying.
+pub(super) fn ground_ratio(
+    kept: &mut Option<(glam::Vec3, f32)>,
+    sky: &crate::Sky,
+    time: f32,
+) -> glam::Vec3 {
+    use glam::Vec3;
+    let fixed = super::lighting::linear_color(sky.ground_color).max(Vec3::splat(1.0e-3));
+    let target = match sky.world_ground {
+        Some(albedo) if albedo.iter().all(|c| c.is_finite()) => {
+            let albedo = Vec3::from(albedo);
+            let grey = Vec3::splat(albedo.dot(Vec3::new(0.2126, 0.7152, 0.0722)));
+            grey.lerp(albedo, GROUND_COLOR_KEEP)
+                .clamp(Vec3::splat(GROUND_ALBEDO[0]), Vec3::splat(GROUND_ALBEDO[1]))
+                / fixed
+        }
+        _ => Vec3::ONE,
+    };
+    let time = if time.is_finite() { time } else { 0.0 };
+    let ratio = match *kept {
+        // Nothing kept and nothing asked: the fixed ground, as before.
+        None if sky.world_ground.is_none() => return Vec3::ONE,
+        None => target,
+        Some((ratio, then)) => {
+            let seconds = (time - then).clamp(0.0, 1.0);
+            ratio.lerp(target, 1.0 - (-seconds / GROUND_EASE_SECONDS).exp())
+        }
+    };
+    *kept = if sky.world_ground.is_none() && (ratio - Vec3::ONE).abs().max_element() < 1.0e-3 {
+        None
+    } else {
+        Some((ratio, time))
+    };
+    ratio
+}
+
 /// More shadow casters a frame than this and the far cascades take turns
 /// (see [`ScenePipeline::schedule_cascades`]).
 const HEAVY_SHADOW_CASTERS: usize = 12000;
@@ -4896,46 +5087,28 @@ fn begin_scene_pass<'a>(
     })
 }
 
-/// The scene pass's sky pipeline, its pipelines for items and for their
-/// outlines, for drawing with `samples` per pixel, with `layouts` the
-/// frame's, the material's and the skin's bindings.
+/// The scene pass's sky pipeline, its pipeline for items' outlines and its
+/// depth fill's, for drawing with `samples` per pixel, with `layouts` the
+/// frame's, the material's and the skin's bindings. The lit pipelines for
+/// items are each built when first drawn with ([`LitPipelines`]).
+///
+/// [`LitPipelines`]: super::lit_pipelines::LitPipelines
 fn scene_pipelines(
     device: &wgpu::Device,
     layouts: [&wgpu::BindGroupLayout; 3],
     clouds_layout: &wgpu::BindGroupLayout,
     samples: u32,
-) -> (
-    wgpu::RenderPipeline,
-    ItemPipelines,
-    wgpu::RenderPipeline,
-    PrefillPipelines,
-) {
+) -> (wgpu::RenderPipeline, wgpu::RenderPipeline, PrefillPipelines) {
     let frame_layout = layouts[0];
-    let shader = match scene_shader_override() {
-        Some(source) => device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("scene"),
-            source: wgpu::ShaderSource::Wgsl(gpu::for_this_device(&source).into_owned().into()),
-        }),
-        None => shader_module(device, "scene", gpu::SCENE_SHADER),
-    };
-    let pipeline = |transparent, double_sided| {
-        create_pipeline(
-            device,
-            &shader,
-            (
-                "vs_main",
-                if transparent {
-                    "fs_see_through"
-                } else {
-                    "fs_main"
-                },
-            ),
-            &layouts,
-            (HDR_FORMAT, samples),
-            (transparent, double_sided),
-        )
-    };
-    let prefill = |fragment, double_sided, depth| {
+    // The standard kind's shader: these never reach `lit_pixel`, whose
+    // other kinds only add to what the driver reads.
+    let standard = (!super::lit_pipelines::one_shader()).then(|| ShadingKind::Standard.name());
+    let source = gpu::kind_version(&scene_shader_source(), standard);
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("scene"),
+        source: wgpu::ShaderSource::Wgsl(gpu::for_this_device(&source)),
+    });
+    let prefill = |fragment, double_sided| {
         create_pipeline_for(
             device,
             &shader,
@@ -4943,7 +5116,7 @@ fn scene_pipelines(
             &layouts,
             (HDR_FORMAT, samples),
             (false, double_sided),
-            depth,
+            DepthUse::Fill,
         )
     };
     // With one sample per pixel there's nothing for coverage to share out.
@@ -4955,28 +5128,10 @@ fn scene_pipelines(
     // Built at once on threads of their own: each compiles its shaders for
     // the GPU (on DirectX 12 through DXC, which takes a while for this
     // big shader), and wgpu lets pipelines be made from any thread.
-    let [
-        sky,
-        opaque,
-        transparent,
-        double_sided,
-        double_sided_transparent,
-        outline,
-        depth,
-        depth_double,
-        lit,
-        lit_double,
-        whole,
-        whole_double,
-        capped,
-    ] = gpu::in_parallel(
+    let [sky, outline, depth, depth_double] = gpu::in_parallel(
         gpu::is_software(device),
         [
             &|| create_sky_pipeline(device, frame_layout, clouds_layout, samples),
-            &|| pipeline(false, false),
-            &|| pipeline(true, false),
-            &|| pipeline(false, true),
-            &|| pipeline(true, true),
             &|| {
                 create_pipeline(
                     device,
@@ -4987,41 +5142,26 @@ fn scene_pipelines(
                     (false, true),
                 )
             },
-            &|| prefill(depth_fill, false, DepthUse::Fill),
-            &|| prefill(depth_fill, true, DepthUse::Fill),
-            &|| prefill("fs_prefilled", false, DepthUse::Filled),
-            &|| prefill("fs_prefilled", true, DepthUse::Filled),
-            &|| prefill("fs_prefilled", false, DepthUse::Plain),
-            &|| prefill("fs_prefilled", true, DepthUse::Plain),
-            // Drawn from both sides, so the cut shows the back faces inside.
-            &|| {
-                create_pipeline(
-                    device,
-                    &shader,
-                    ("vs_main", "fs_capped"),
-                    &layouts,
-                    (HDR_FORMAT, samples),
-                    (false, true),
-                )
-            },
+            &|| prefill(depth_fill, false),
+            &|| prefill(depth_fill, true),
         ],
     );
     (
         sky,
-        ItemPipelines {
-            opaque,
-            transparent,
-            double_sided,
-            double_sided_transparent,
-            capped,
-        },
         outline,
         PrefillPipelines {
             depth: [depth, depth_double],
-            lit: [lit, lit_double],
-            whole: [whole, whole_double],
         },
     )
+}
+
+/// The scene shader with every kind of lighting: [`gpu::SCENE_SHADER`], or
+/// the file [`SCENE_SHADER_VARIABLE`] names.
+pub(super) fn scene_shader_source() -> std::borrow::Cow<'static, str> {
+    match scene_shader_override() {
+        Some(source) => std::borrow::Cow::Owned(source),
+        None => std::borrow::Cow::Borrowed(gpu::SCENE_SHADER),
+    }
 }
 
 /// The frame's bindings (group 0 in lighting.wgsl), as the scene's shaders

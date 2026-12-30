@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "The tucked T-shirt tucks into the trousers"
+details = "The tucked T-shirt stopped above the trousers, leaving a band of bare skin round the waist. It is now longer and goes into the trousers on every men's body, standing and walking."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1977]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

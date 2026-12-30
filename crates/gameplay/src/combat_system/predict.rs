@@ -49,7 +49,7 @@ impl Guess {
         Guess {
             fighter,
             moveset: moveset.to_owned(),
-            rules: Fighter::new(moveset_named(moveset)),
+            rules: varied(Fighter::new(moveset_named(moveset)), fighter),
             own: HashMap::new(),
             clips: Vec::new(),
             playing: None,
@@ -291,7 +291,7 @@ impl State {
             match event {
                 FighterEvent::Started { attack } => {
                     guess.take_back(world, FADE_IN);
-                    let speed = guess.rules.attack().map_or(1.0, |a| a.speed);
+                    let speed = guess.rules.attack().map_or(1.0, |a| a.speed) * guess.rules.pace;
                     if let Some(ready) = prepared.get(&attack)
                         && let Some(track) = guess.play_own(world, animator, &ready.clip, speed)
                     {

@@ -218,10 +218,17 @@ fn it_fades_in_at_its_source_and_its_width_wanders() {
     let n = even.halves.len();
     let source = even.halves[0];
     let middle = even.halves[n / 2];
-    assert!(source < middle * 0.5, "source {source}, middle {middle}");
     assert!(
-        source < middle * 0.2,
-        "a spring, not a full river: {source}"
+        source < middle * 0.45,
+        "a spring, not a full river: {source}, middle {middle}"
+    );
+    // A rounded start, not a long spike: one width on, it's most of the
+    // way open (2026-12-29 review).
+    let one_width = ((RIVER_WIDTH / 300.0) * (n - 1) as f32).round() as usize;
+    assert!(
+        even.halves[one_width] > middle * 0.7,
+        "{} at one width, middle {middle}",
+        even.halves[one_width]
     );
     // Its first stretch is a damp groove; water shows a little way on.
     let (mut dug, placement) = (data.clone(), placement);
@@ -417,4 +424,119 @@ fn too_short_a_line_or_one_off_the_terrain_does_nothing() {
     assert!(!plan(&data, &placement, &River::new(vec![Vec2::ZERO])).any());
     assert!(!plan(&data, &placement, &straight(900.0, 1200.0)).any());
     assert_eq!(data.water().iter().filter(|&&w| w != NO_WATER).count(), 0);
+}
+
+/// Sinks a round hollow `depth` deep and `r` across round (`x`, 0).
+fn hollow(data: &mut TerrainData, placement: &Placement, x: f32, r: f32, depth: f32) {
+    let (size_x, size_z) = data.size();
+    let heights = data.heights_mut_in(SampleRect::new(0, 0, size_x, size_z));
+    for gz in 0..size_z {
+        for gx in 0..size_x {
+            let (wx, wz) = (gx as f32 * 2.0 - 256.0, gz as f32 * 2.0 - 256.0);
+            let d = ((wx - x).powi(2) + wz.powi(2)).sqrt() / r;
+            if d < 1.0 {
+                let sink = depth * 0.5 * (1.0 + (d * std::f32::consts::PI).cos());
+                heights[gz * size_x + gx] -= sink / placement.size.y;
+            }
+        }
+    }
+}
+
+/// Paints a lake at world Y `level` over the cells round (`x`, `z`), `r`
+/// units across each way, where the ground is under it.
+fn paint_lake(data: &mut TerrainData, placement: &Placement, x: f32, z: f32, r: f32, level: f32) {
+    let (size_x, size_z) = data.size();
+    let height = placement.height_of(level);
+    let grounds: Vec<f32> = data.heights().to_vec();
+    let water = data.water_mut_in(SampleRect::new(0, 0, size_x, size_z));
+    for gz in 0..size_z - 1 {
+        for gx in 0..size_x - 1 {
+            let (wx, wz) = (gx as f32 * 2.0 - 256.0 + 1.0, gz as f32 * 2.0 - 256.0 + 1.0);
+            if (wx - x).abs() <= r && (wz - z).abs() <= r && grounds[gz * size_x + gx] < height {
+                water[gz * size_x + gx] = height;
+            }
+        }
+    }
+}
+
+/// Out of a lake, or into one, a river keeps its full width (spreading a
+/// little at the lake) and its water meets the lake's at the lake's level:
+/// no spring narrowing to a thread at the shore (coordinator 2026-12-29,
+/// from the layout thread's walk: a river drawn into a painted lake higher
+/// than its other end ran out of it as a spring).
+#[test]
+fn out_of_a_lake_it_starts_at_full_width_and_at_the_lakes_level() {
+    let (mut data, placement) = valley(0.05, 0.0);
+    // A lake in a hollow 6 deep round x = -130, at Y 55: its downhill
+    // rim stands about half a unit over it.
+    hollow(&mut data, &placement, -130.0, 16.0, 6.0);
+    paint_lake(&mut data, &placement, -130.0, 0.0, 20.0, 55.0);
+    // Drawn from the far end into the lake: it runs out of it.
+    let river = straight(150.0, -130.0);
+    let planned = apply(&mut data, &placement, &river);
+    assert_eq!(planned.head, Some(55.0));
+    assert!(planned.reversed, "it runs from the lake");
+    let n = planned.halves.len();
+    let middle = planned.halves[n / 2];
+    assert!(
+        planned.halves[0] >= middle,
+        "full width at the lake: {} against {middle}",
+        planned.halves[0]
+    );
+    assert!(
+        (planned.surface[0].y - 55.0).abs() < 1e-3,
+        "{:?}",
+        planned.surface[0]
+    );
+    assert!(planned.surface.iter().all(|p| p.y <= 55.0 + 1e-3));
+    // Along its middle the water has no step where it leaves the lake.
+    let levels: Vec<f32> = (-130..=0)
+        .filter_map(|x| water(&data, &placement, x as f32, 0.0))
+        .collect();
+    assert!(levels.len() > 100, "{}", levels.len());
+    for pair in levels.windows(2) {
+        assert!((pair[0] - pair[1]).abs() < 0.15, "{pair:?}");
+    }
+}
+
+/// An end drawn to the shore of a lake, not into it, joins it too.
+#[test]
+fn an_end_beside_a_lake_joins_it() {
+    let (mut data, placement) = valley(0.05, 0.0);
+    // A lake past x = 110 at Y 44, low on the slope.
+    paint_lake(&mut data, &placement, 140.0, 0.0, 30.0, 44.0);
+    let shore = (50.0 - 44.0) / 0.05;
+    let river = straight(-150.0, shore - 4.0);
+    let planned = plan(&data, &placement, &river);
+    assert_eq!(planned.mouth, Some(44.0));
+    let n = planned.halves.len();
+    assert!(planned.halves[n - 1] > planned.halves[n / 2] * 1.3);
+}
+
+/// A river drawn into another one keeps its width to the join, and its
+/// water comes down to the other's level there.
+#[test]
+fn a_river_drawn_into_another_meets_it_at_its_level() {
+    let (mut data, placement) = valley(0.05, 0.0);
+    // The main river runs down the slope along z = 0.
+    let main = apply(&mut data, &placement, &straight(-150.0, 150.0));
+    let level_at = |x: f32| water(&data, &placement, x, 0.0).unwrap();
+    let joined = level_at(40.0);
+    // A side stream comes in from the side, its end on the main river.
+    let side = River {
+        wander: 0.0,
+        ..River::new(vec![Vec2::new(-20.0, 90.0), Vec2::new(40.0, 2.0)])
+    };
+    let planned = plan(&data, &placement, &side);
+    assert!(main.surface.len() > 10);
+    let mouth = planned.mouth.expect("it runs into the main river");
+    assert!((mouth - joined).abs() < 0.3, "{mouth} against {joined}");
+    let n = planned.halves.len();
+    assert!(
+        planned.halves[n - 1] >= planned.halves[n / 2],
+        "{:?}",
+        &planned.halves[n - 5..]
+    );
+    let end = planned.surface[n - 1];
+    assert!((end.y - mouth).abs() < 1e-3, "{end:?} against {mouth}");
 }

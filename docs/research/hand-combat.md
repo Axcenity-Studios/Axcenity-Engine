@@ -13,7 +13,7 @@ Paul's ask of 2026-12-25: hand combat and attacks that feel as fluid as the move
 
 ## What the engine already had
 
-- Starter clips (Quaternius's Universal Animation Library, CC0, in `HumanoidAnimations.glb`), each a state of the default state machine: `PunchJab`, `PunchCross`, `Hook`/`HookRecover`, `SwordSlashA/B/C` with recovers, `SwordCombo`, `SwordHeavyCombo`, `SwordBlock`, `ShieldBash`, `HitReact`, `HitHead`, `Knockback`, `Death`, `GetUp`, `Roll`. No Mixamo. Round 2 (2026-12-29) gave the unarmed moveset its own takes, made by script from a boxer's stance: `FightStance`, `Guard`, `BoxingJab`, `BoxingCross`, `BoxingHook`, `ShoulderCharge` and `KnockedDown` (`assets/characters/human/fight_stance.py`, `punches.py`, `body_blows.py`); the library's `Hook` dropped the head to the waist and its `Knockback` kicked the feet about a metre up.
+- Starter clips (Quaternius's Universal Animation Library, CC0, in `HumanoidAnimations.glb`), each a state of the default state machine: `PunchJab`, `PunchCross`, `Hook`/`HookRecover`, `SwordSlashA/B/C` with recovers, `SwordCombo`, `SwordHeavyCombo`, `SwordBlock`, `ShieldBash`, `HitReact`, `HitHead`, `Knockback`, `Death`, `GetUp`, `Roll`. No Mixamo. Round 2 (2026-12-29) gave the unarmed moveset its own takes, made by script from a boxer's stance: `FightStance`, `Guard`, `BoxingJab`, `BoxingCross`, `BoxingHook`, `ShoulderCharge` and `KnockedDown` (`assets/characters/human/fight_stance.py`, `punches.py`, `body_blows.py`; the reactions `hit_reactions.py` and `contact_reactions.py`); the library's `Hook` dropped the head to the waist and its `Knockback` kicked the feet about a metre up.
 - Animator layers with bone masks and `SetLayerWeight`, clip events (`AnimationEvent`), inertial transitions (MM1).
 - `BodyCapsules` (sixteen capsules fitted to the skin, posed each frame), the ragdoll on the anatomy table, `Ragdoll:Hit` (a flinch while the ragdoll is off, `anim/hit_reaction.rs`), powered ragdolls (`Strength`), `GetUpState`/`GetUpFaceDownState`.
 - `Health:TakeDamage(amount, source)`, factions, Tools with a hold clip, Shield's lag-compensated hit claims for guns.
@@ -37,5 +37,5 @@ Paul's ask of 2026-12-25: hand combat and attacks that feel as fluid as the move
 
 ## Limits
 
-- The starter library has front hit reactions only; side and back blows read through the physical flinch (which turns the body the way it's struck) rather than their own clips.
+- The starter library has front hit reactions only; side and back blows read through the physical flinch (which turns the body the way it's struck) rather than their own clips. A fighter in the stance has the boxer's own front, side and back reactions (`hit_reactions.py`).
 - Its clips are snappy (a fist peaks at 10–16 m/s), so found windows are short (two to five frames at 60 a second); swept contacts cover the motion between frames.

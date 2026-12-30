@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **A boxer struck keeps its guard** (`docs/scripting/api-combat.md`, The stance and the guard): a fighter in the stance struck by a blow below a knockdown plays `BoxingHitHead`, `BoxingHitLeft` or `BoxingHitRight` by the blow's direction across it (`combat_system.rs` `boxer_reaction`, straight on below 0.4 sideways), with no ragdoll flinch, so the hands stay at the head (new takes by `assets/characters/human/hit_reactions.py`; the default humanoid now has 110). The boxing punches' and the charge's `HitStart` moved to the frame the fist or shoulder reaches near full reach (`project` `default_humanoid.rs` `HIT_WINDOWS`). `KnockedDown` falls from the moment it's struck (`body_blows.py` v2: on its back by 0.4 s, hands reaching back); the knockdown push is 11 (was 15), since the fall carries the body back about 0.8 m itself.

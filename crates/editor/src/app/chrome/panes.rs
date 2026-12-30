@@ -80,6 +80,11 @@ impl EditorApp {
         // A tool in use: its options first (`app/tool_panel.rs`).
         self.tool_options_section(ui);
         let editing = !self.playing();
+        // The Terrain Studio's terrain selected: its own rows folded to a
+        // line, so the studio has the room.
+        if self.terrain_properties_foldable(ui.ctx()) && !self.terrain_properties_line(ui) {
+            return;
+        }
         // In Collaborate, who else has this selected: their changes may
         // land while you edit (the later one wins).
         if editing && let Some(selected) = self.selected {
@@ -113,6 +118,10 @@ impl EditorApp {
                 ui.add_space(theme::space::XS);
             }
         }
+        // Walls selected: their finish first (`app/wall_finishes.rs`).
+        if editing {
+            self.selected_walls_finish(ui);
+        }
         // A junction clicked in the Scene view: its intersection card
         // (`app/intersections.rs`), in place of "Nothing selected".
         let junction = editing.then(|| self.shown_junction()).flatten();
@@ -126,10 +135,20 @@ impl EditorApp {
         }
         // Plants on terrains alone selected: the Plant panel
         // (`app/plant_selection.rs`), in place of "Nothing selected".
-        if editing && self.selection.is_empty() && !self.plants.picked.is_empty() {
+        if editing
+            && self.selection.is_empty()
+            && !(self.plants.picked.is_empty() && self.plants.pieces.is_empty())
+        {
             egui::ScrollArea::vertical()
                 .auto_shrink(false)
-                .show(ui, |ui| self.plant_panel(ui));
+                .show(ui, |ui| {
+                    self.plant_panel(ui);
+                    // Single trees of tree lines and scatters.
+                    if !self.plants.picked.is_empty() && !self.plants.pieces.is_empty() {
+                        ui.separator();
+                    }
+                    self.piece_panel(ui);
+                });
             return;
         }
         let intersection_card = junction
@@ -1454,6 +1473,10 @@ impl EditorApp {
             }
             self.road_lines.refresh(&self.world, self.laying_road);
         }
+        if let Some(preset) = self.road_tool {
+            self.road_lines
+                .refresh_carry_on(&self.world, preset, self.laying_road);
+        }
         self.refresh_utility_line();
         self.follow_transit_steps();
         self.refresh_transit_view();
@@ -1471,6 +1494,10 @@ impl EditorApp {
         } else {
             self.junction_corner_handles()
         };
+        // Placing something inside: the building under the pointer cut
+        // open to its storey (`app/inside_cutaway.rs`).
+        self.inside_cutaway_keys(&ctx);
+        self.update_inside_cutaway();
         // What a Floor Plan tool's click would add, see-through.
         self.update_plan_ghost();
         // What a Scatter Single click would place, or Fill's outline.
@@ -1478,6 +1505,10 @@ impl EditorApp {
         // The road the Draw Road tool would lay, or one being reshaped.
         self.viewport.lift_handle = self.road_lift_handle();
         if let Some(wait) = self.update_road_ghost() {
+            ctx.request_repaint_after(wait);
+        }
+        // The roads being made on their own threads, outlined.
+        if let Some(wait) = self.update_roads_being_made() {
             ctx.request_repaint_after(wait);
         }
         // What a click with a piece armed in the Place panel would place.
@@ -1576,11 +1607,21 @@ impl EditorApp {
         };
         let spline_editing = self.spline_editing();
         self.viewport.spline_segments = self.live_segments(spline_editing);
-        let floor_plan = self.floor_plan_editing();
+        // A ceiling light or wall fixture goes in the storey a house is
+        // opened to (`app/inside_cutaway.rs`), else the plan selected.
+        let floor_plan = self
+            .inside_level()
+            .filter(|_| self.plan_tool_places_inside() && !self.playing())
+            .or(self.floor_plan_editing());
         let sketch = self.sketch_editing();
         let others = self.team_selections();
         let has_sequence = sequence.is_some();
         let plants_shown = !self.playing();
+        let pieces = if plants_shown {
+            self.piece_parts()
+        } else {
+            Vec::new()
+        };
         let mut output = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| match render_state {
@@ -1607,6 +1648,7 @@ impl EditorApp {
                             } else {
                                 &[]
                             },
+                            pieces: &pieces,
                             tool,
                             snap: self.snap,
                             modes: self.modes,

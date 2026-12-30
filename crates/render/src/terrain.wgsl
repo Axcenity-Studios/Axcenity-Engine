@@ -1157,8 +1157,13 @@ fn terrain_shore(
     // Soaked as rain soaks it: porous ground darkens and deepens in colour.
     let porous = (1.0 - metalness) * mix(WET_SEALED, 1.0, smoothstep(0.25, 0.7, roughness));
     let soaked = damp * porous;
+    // Water standing over the grains (the waterline's band, where a wave
+    // has just drawn back) darkens it again, but not under the water: sand
+    // under it is as dark as soaked sand, and darkened twice there it read
+    // as dark as the deep a metre out (2026-12-29).
+    let aired = 1.0 - smoothstep(0.0, SHORE_GLOSS_DEPTH, -above);
     let darker = base_color * mix(1.0, WET_DARKENING, soaked)
-        * mix(1.0, WET_GATHERED_DARKENING, wet * porous);
+        * mix(1.0, WET_GATHERED_DARKENING, wet * porous * aired);
     let grey = dot(darker, vec3<f32>(0.2126, 0.7152, 0.0722));
     out.base_color = max(mix(vec3<f32>(grey), darker, 1.0 + WET_SATURATION * soaked), vec3<f32>(0.0));
     // Under water, its own colour there, more of it deeper.
@@ -1170,7 +1175,6 @@ fn terrain_shore(
     // speckled bumpy mud (2026-12-25, three terrain engine checks). Pools
     // are only ever placed water. Only above the water: under it the mud
     // keeps its own roughness.
-    let aired = 1.0 - smoothstep(0.0, SHORE_GLOSS_DEPTH, -above);
     out.roughness = mix(roughness, ground_film(roughness, 0.0), damp * aired);
     shore_soaked = soaked;
     return out;

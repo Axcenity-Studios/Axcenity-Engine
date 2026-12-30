@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Walk-through airliner cabin"
+details = "A parked Airliner now has a cabin inside: 162 seats, three either side of the aisle with room for your knees, overhead bins, galleys and lavatories. With its boarding stairs, the front door stands open, so you can climb the stairs and walk down the aisle. The cabin is in plain shapes for now."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

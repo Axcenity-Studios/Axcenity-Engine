@@ -215,6 +215,12 @@ fn turned_normals(
 /// Fits a primitive's shapes as its corners were fitted: moves scaled by
 /// `scale`, and each normal change worked out again from the corner's
 /// `normals` before fitting, scaled by `normal_scale` as the normals were.
+///
+/// These changes are what the CPU's posing adds (`morph::apply`, a baked
+/// identity, the posed meshes the garment checks and the fit gate read),
+/// and garments were fitted against them. One shape alone at its full
+/// weight comes out as the file's; two or more at once stack in the
+/// squashed fitted space, so drawing adds [`drawn_normals`] instead.
 pub(super) fn fit(primitive: &mut Primitive, before: &[[f32; 3]], scale: Vec3, normal_scale: Vec3) {
     for morph in &mut primitive.morphs {
         for delta in &mut morph.positions {
@@ -228,6 +234,49 @@ pub(super) fn fit(primitive: &mut Primitive, before: &[[f32; 3]], scale: Vec3, n
             *delta = (fitted(normal + Vec3::from(*delta)) - fitted(normal)).to_array();
         }
     }
+}
+
+/// A fitted shape's normal changes as drawing adds them: so that several
+/// at once add as the file's do. glTF adds a corner's normal changes to its
+/// normal and only then makes it unit length; drawn, the fitted normal is
+/// turned back by the inverse of the fit's squash (`normal_scale`,
+/// [`super::Model::normal_scale`]), so each change must be the file's
+/// times that squash, over what the corner's own normal was divided by to
+/// be unit length. [`fit`]'s changes, each made unit length in the squashed
+/// space, stacked wrongly: a body is about five and a half times taller
+/// than it is deep, and the feminine frame with a raised cheek turned
+/// normals under the lower lids up to 76° away from the file's blend, so
+/// they faced away from a front light in thin black lines (2026-12-29, the
+/// face's cloud captures). Worked out from `morph`'s changes and the
+/// primitive's fitted `normals`, taking the shape's normal in the file as
+/// unit length (as a glTF shape's is); one shape alone at its full weight
+/// is drawn as before. The CPU's posing keeps [`fit`]'s changes.
+pub fn drawn_normals(
+    morph: &PrimitiveMorph,
+    normals: &[[f32; 3]],
+    normal_scale: Vec3,
+) -> Vec<[f32; 3]> {
+    morph
+        .corners
+        .iter()
+        .zip(&morph.normals)
+        .map(|(corner, delta)| {
+            let Some(normal) = normals.get(*corner as usize).map(|n| Vec3::from(*n)) else {
+                return *delta;
+            };
+            // The corner's fitted normal with the shape at full weight, and
+            // how long each would be turned back into the file's space.
+            let shaped = normal + Vec3::from(*delta);
+            let (own, with) = (
+                (normal / normal_scale).length(),
+                (shaped / normal_scale).length(),
+            );
+            if own <= 1e-12 || with <= 1e-12 {
+                return *delta;
+            }
+            (shaped * (own / with) - normal).to_array()
+        })
+        .collect()
 }
 
 /// `morphs` for a copy keeping only the corners `used` (by their places in
@@ -337,6 +386,64 @@ mod tests {
             vec![[0.0, 0.0, 1.0]; 4],
             vec![0, 1, 2, 0, 2, 3],
         )
+    }
+
+    /// A fitted primitive's shape normal changes, as drawing adds them and
+    /// turns them back out of the fit, blend as the file's do: added, then
+    /// made unit length. The CPU's ([`fit`]'s) are right for one shape at
+    /// its full weight.
+    #[test]
+    fn fitted_normal_changes_add_as_the_files_do() {
+        let normal = Vec3::new(0.0, 0.3, 0.95).normalize();
+        // Each shape's normal in the file is unit length, as a glTF one is.
+        let first = Vec3::new(0.0, 0.9, 0.4).normalize() - normal;
+        let second = Vec3::new(0.3, 0.6, 0.7).normalize() - normal;
+        let mut primitive = Primitive::new(
+            vec![[0.0; 3]],
+            vec![normal.to_array()],
+            Vec::new(),
+            Vec::new(),
+            super::super::ModelMaterial::default(),
+        );
+        primitive.morphs = [first, second]
+            .iter()
+            .enumerate()
+            .map(|(target, change)| PrimitiveMorph {
+                target: target as u16,
+                corners: vec![0],
+                positions: vec![[0.0; 3]],
+                normals: vec![change.to_array()],
+            })
+            .collect();
+        // A body's proportions: tall, narrower, shallow.
+        let size = Vec3::new(1.33, 1.75, 0.31);
+        fit(&mut primitive, &[normal.to_array()], size.recip(), size);
+        let fitted_rest = (normal * size).normalize();
+        let back = |fitted: Vec3| (fitted.normalize() / size).normalize();
+        let cpu_alone = fitted_rest + Vec3::from(primitive.morphs[0].normals[0]);
+        assert!(back(cpu_alone).dot((normal + first).normalize()) > 0.99999);
+        let drawn: Vec<Vec<[f32; 3]>> = primitive
+            .morphs
+            .iter()
+            .map(|morph| drawn_normals(morph, &[fitted_rest.to_array()], size))
+            .collect();
+        for (weights, wanted) in [
+            ([1.0, 0.0], normal + first),
+            ([1.0, 1.0], normal + first + second),
+            ([0.5, 1.0], normal + first * 0.5 + second),
+            ([0.3, 0.6], normal + first * 0.3 + second * 0.6),
+        ] {
+            let mut fitted = fitted_rest;
+            for (changes, weight) in drawn.iter().zip(weights) {
+                fitted += Vec3::from(changes[0]) * weight;
+            }
+            assert!(
+                back(fitted).dot(wanted.normalize()) > 0.99999,
+                "weights {weights:?}: {} for {}",
+                back(fitted),
+                wanted.normalize()
+            );
+        }
     }
 
     #[test]

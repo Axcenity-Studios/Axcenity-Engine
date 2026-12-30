@@ -53,7 +53,7 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
     ("RightFootSocket", "RightFoot"),
 ];
 
-/// Its 107 starter animations (`HumanoidAnimations.glb`): the 84 takes of
+/// Its 113 starter animations (`HumanoidAnimations.glb`): the 84 takes of
 /// Quaternius's Universal Animation Library (CC0), baked onto this
 /// skeleton (`assets/characters/human/mocap.py`), its walk and jog again
 /// with root motion, a natural jump, fall and landing made from its own
@@ -64,7 +64,9 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
 /// from a ledge, going along it (`hang.py`) and pulling up from it
 /// (`pull_up.py`), a boxer's stance and guard (`fight_stance.py`), punches
 /// (`punches.py`), and a shoulder charge and a fall onto the back
-/// (`body_blows.py`). `assets/characters/human/README.md` lists every step.
+/// (`body_blows.py`) and getting up from it with the hands in, a boxer struck (`hit_reactions.py`,
+/// `contact_reactions.py`), and the stance eased between exchanges (`stance_breath.py`).
+/// `assets/characters/human/README.md` lists every step.
 pub static DEFAULT_HUMANOID_ANIMATIONS: &[u8] =
     include_bytes!("../../../assets/characters/human/HumanoidAnimations.glb");
 
@@ -139,7 +141,7 @@ const STUDS: f64 = axcenity_core::units::UNITS_PER_METRE;
 /// every other take of the file, so each can be played by name. A state
 /// whose take doesn't loop says where it goes when the take has played
 /// ([`End`]).
-const STATES: [State; 105] = {
+const STATES: [State; 113] = {
     use End::*;
     const fn s(name: &'static str, take: &'static str, speed: f64, end: End) -> State {
         State {
@@ -249,6 +251,22 @@ const STATES: [State; 105] = {
         // ends as GetUp starts (`body_blows.py`).
         t("ShoulderCharge", ReturnsToIdle),
         t("KnockedDown", Holds),
+        // Getting up with the hands brought in to the chest, for the
+        // stance's guard to take over from (`body_blows.py`).
+        t("BoxingGetUp", ReturnsToIdle),
+        // A boxer struck: the head and shoulders give way the way the blow
+        // goes, the guard up (`hit_reactions.py`).
+        t("BoxingHitHead", ReturnsToIdle),
+        t("BoxingHitLeft", ReturnsToIdle),
+        t("BoxingHitRight", ReturnsToIdle),
+        t("BoxingHitBack", ReturnsToIdle),
+        // A blow on the raised guard and one to the body
+        // (`contact_reactions.py`).
+        t("BoxingBlocked", ReturnsToIdle),
+        t("BoxingHitBody", ReturnsToIdle),
+        // The stance eased between exchanges: taller, the hands a little
+        // lower, breathing and rocking (`stance_breath.py`).
+        t("FightStanceEasy", Loops),
         t("PunchJab", ReturnsToIdle),
         t("PunchCross", ReturnsToIdle),
         t("Hook", GoesTo("HookRecover")),
@@ -375,9 +393,9 @@ fn body_box(min: [f32; 3], max: [f32; 3]) -> (Vector3, Vector3) {
 /// the front rather than out and the charge's arm folds in before the
 /// body drives, so the window found from the motion alone missed the blow.
 const HIT_WINDOWS: [(&str, f64, f64); 4] = [
-    ("BoxingJab", 0.05, 0.16),
-    ("BoxingCross", 0.07, 0.21),
-    ("BoxingHook", 0.12, 0.30),
+    ("BoxingJab", 0.1, 0.16),
+    ("BoxingCross", 0.14, 0.22),
+    ("BoxingHook", 0.18, 0.30),
     ("ShoulderCharge", 0.16, 0.42),
 ];
 
@@ -760,7 +778,7 @@ mod tests {
         );
         // Every take of the file can be played by a state, but the
         // versions with root motion (clips of a creator's own).
-        assert_eq!(takes.len(), 107);
+        assert_eq!(takes.len(), 115);
         let played: std::collections::BTreeSet<&str> =
             STATES.iter().map(|state| state.take).collect();
         let unplayed: Vec<&str> = takes
@@ -1569,7 +1587,8 @@ mod tests {
     /// The shoulder charge (`body_blows.py`, 2026-12-29) leads with the
     /// lead shoulder, the head out of the way to the rear side, and comes
     /// back to the stance; the knockdown goes from the stance onto the back
-    /// with the feet on the floor (not thrown), ending as GetUp starts.
+    /// with the feet on the floor (not thrown), the head landing after the
+    /// shoulders, lies a while, and ends as GetUp starts.
     #[test]
     fn the_charge_and_knockdown_stay_on_the_floor() {
         let model = axcenity_assets::load_model(
@@ -1626,15 +1645,330 @@ mod tests {
                 assert!(y < 0.18, "knocked down at {step}: {foot} is up at {y:.2} m");
             }
         }
+        // It ends near where GetUp starts (the Fighter fades GetUp in over
+        // it, the raised knee and the arm out as they lie).
         let (end, up) = (posed("KnockedDown", down), posed("GetUp", 0.0));
-        for bone in ["Hips", "Head", "LeftHand", "LeftFoot"] {
+        for bone in ["Hips", "Head", "LeftFoot"] {
             let off = place(&end, bone).distance(place(&up, bone));
             assert!(
                 off < 0.05,
-                "knocked down doesn't end as GetUp starts: {bone} {off:.3} m"
+                "knocked down doesn't end near where GetUp starts: {bone} {off:.3} m"
             );
         }
         assert!(place(&end, "Head").y < 0.3, "it ends lying down");
+        // The head lands after the shoulders (the chin tucked as it goes
+        // down), at least 0.1 s after.
+        let frames: Vec<_> = (0..=(down * 60.0) as usize)
+            .map(|frame| posed("KnockedDown", frame as f32 / 60.0))
+            .collect();
+        let lowest = |bone: &str| {
+            frames
+                .iter()
+                .map(|pose| place(pose, bone).y)
+                .fold(f32::MAX, f32::min)
+        };
+        let landed = |bone: &str| {
+            let floor = lowest(bone);
+            frames
+                .iter()
+                .position(|pose| place(pose, bone).y < floor + 0.02)
+                .unwrap() as f32
+                / 60.0
+        };
+        let (shoulders, head) = (landed("UpperChest"), landed("Head"));
+        assert!(
+            head > shoulders + 0.1,
+            "the head lands at {head:.2} s, the shoulders at {shoulders:.2} s"
+        );
+        // It lies a while, not dead straight: the right knee up and the
+        // left arm out on the floor, to the end.
+        assert!(down > 1.6, "it lies {down:.2} s");
+        let lying = posed("KnockedDown", 1.2);
+        let settled = place(&end, "RightLowerLeg").y - place(&up, "RightLowerLeg").y;
+        assert!(settled > 0.1, "the knee goes flat again: {settled:.2} m");
+        let knee = place(&lying, "RightLowerLeg").y - place(&up, "RightLowerLeg").y;
+        assert!(knee > 0.1, "the right knee is up {knee:.2} m");
+        let arm = place(&lying, "LeftHand").x - place(&up, "LeftHand").x;
+        assert!(arm > 0.15, "the left arm is out {arm:.2} m");
+    }
+
+    /// Getting up into the guard (`body_blows.py`, 2026-12-29): the body
+    /// rises as in `GetUp`, and the hands come in to the chest, the elbows
+    /// bent, as it comes up (over `GetUp`, the stance's guard came in with
+    /// both forearms pointing ahead a moment).
+    #[test]
+    fn getting_up_into_the_guard_brings_the_hands_in() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let take = |name: &str| takes.iter().find(|take| take.name == name).unwrap();
+        let posed = |name: &str, at: f32| {
+            let take = take(name);
+            let mut pose = rig.rest_pose();
+            take.sample(at, &take.bind(rig), rig, &mut pose);
+            pose
+        };
+        let place = |pose: &axcenity_assets::Pose, name: &str| {
+            rig.world(pose)[rig.bone(name).unwrap()].w_axis.truncate()
+        };
+        let length = take("GetUp").duration;
+        assert!((take("BoxingGetUp").duration - length).abs() < 0.02);
+        for step in 0..=15 {
+            let at = length * step as f32 / 15.0;
+            let (boxer, plain) = (posed("BoxingGetUp", at), posed("GetUp", at));
+            for bone in ["Hips", "Head", "LeftFoot", "RightFoot"] {
+                let off = place(&boxer, bone).distance(place(&plain, bone));
+                assert!(
+                    off < 0.01,
+                    "at {at:.2} s the {bone} is {off:.3} m off GetUp"
+                );
+            }
+        }
+        for at in [1.2, 1.28, 1.36] {
+            let pose = posed("BoxingGetUp", at);
+            let chest = place(&pose, "UpperChest");
+            for side in ["Left", "Right"] {
+                let [shoulder, elbow, hand] = ["UpperArm", "LowerArm", "Hand"]
+                    .map(|bone| place(&pose, &format!("{side}{bone}")));
+                let bend = (shoulder - elbow).angle_between(hand - elbow).to_degrees();
+                assert!(
+                    bend < 75.0,
+                    "at {at} s the {side} elbow is open {bend:.0} degrees"
+                );
+                let away = hand.distance(chest);
+                assert!(
+                    away < 0.4,
+                    "at {at} s the {side} hand is {away:.2} m from the chest"
+                );
+            }
+        }
+    }
+
+    /// A boxer struck (`hit_reactions.py`, 2026-12-29): the head gives way
+    /// the way the blow goes (back for a straight one, away for one on the
+    /// side), the fists stay at the face, the feet stay put, and it comes
+    /// back to the stance.
+    #[test]
+    fn the_boxing_hit_reactions_keep_the_guard_up() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let take = |name: &str| takes.iter().find(|take| take.name == name).unwrap();
+        let posed = |name: &str, at: f32| {
+            let take = take(name);
+            let mut pose = rig.rest_pose();
+            take.sample(at, &take.bind(rig), rig, &mut pose);
+            pose
+        };
+        let world =
+            |pose: &axcenity_assets::Pose, name: &str| rig.world(pose)[rig.bone(name).unwrap()];
+        let place = |pose: &axcenity_assets::Pose, name: &str| world(pose, name).w_axis.truncate();
+        // Where the face looks: the head bone's own ahead (+Z).
+        let face = |pose: &axcenity_assets::Pose| world(pose, "Head").z_axis.truncate().normalize();
+        let stance = posed("FightStance", 0.0);
+        // How far the face turns the blow's way, at least: a hook turns
+        // the head well round to the side.
+        for (name, way, least) in [
+            ("BoxingHitHead", [0.0, 1.0, 0.0], 0.35),
+            // Struck on its left, it turns to its right (-X), and the
+            // other way.
+            ("BoxingHitLeft", [-1.0, 0.0, 0.0], 0.6),
+            ("BoxingHitRight", [1.0, 0.0, 0.0], 0.6),
+            // From behind, the head is knocked forward and down.
+            ("BoxingHitBack", [0.0, -1.0, 0.0], 0.35),
+        ] {
+            let length = take(name).duration;
+            for at in [0.0, length] {
+                let off = place(&posed(name, at), "Head").distance(place(&stance, "Head"));
+                assert!(
+                    off < 0.01,
+                    "{name} at {at}: the head {off:.3} m from the stance"
+                );
+            }
+            let hit = posed(name, 0.06);
+            let gave = face(&hit) - face(&stance);
+            let along = gave.x * way[0] + gave.y * way[1] + gave.z * way[2];
+            assert!(along > least, "{name}: the face went {gave:?}");
+            let head = place(&hit, "Head");
+            for side in ["LeftHand", "RightHand"] {
+                let hand = place(&hit, side);
+                assert!(
+                    hand.distance(head) < 0.4 && hand.y > head.y - 0.3,
+                    "{name}: the {side} drops to {hand:?}, the head at {head:?}"
+                );
+            }
+            for foot in ["LeftFoot", "RightFoot"] {
+                let off = place(&hit, foot).distance(place(&stance, foot));
+                assert!(off < 0.005, "{name}: the {foot} moves {off:.3} m");
+            }
+        }
+    }
+
+    /// A blow on the guard drives the fists back toward the face and rocks
+    /// the head back; one to the body folds the chest forward; both keep
+    /// the guard up and the feet still, and start and end in the pose they
+    /// play over (the guard, the stance: `contact_reactions.py`).
+    #[test]
+    fn a_blocked_blow_and_a_body_shot_move_the_boxer_their_own_ways() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let take = |name: &str| takes.iter().find(|take| take.name == name).unwrap();
+        let posed = |name: &str, at: f32| {
+            let take = take(name);
+            let mut pose = rig.rest_pose();
+            take.sample(at, &take.bind(rig), rig, &mut pose);
+            pose
+        };
+        let place = |pose: &axcenity_assets::Pose, name: &str| {
+            rig.world(pose)[rig.bone(name).unwrap()].w_axis.truncate()
+        };
+        let stance = posed("FightStance", 0.0);
+        let guard = posed("Guard", 0.0);
+        // Each from the pose it plays over.
+        let base = |name: &str| {
+            if name == "BoxingBlocked" {
+                &guard
+            } else {
+                &stance
+            }
+        };
+        for name in ["BoxingBlocked", "BoxingHitBody"] {
+            let length = take(name).duration;
+            let stance = base(name);
+            for at in [0.0, length] {
+                let off = place(&posed(name, at), "Head").distance(place(stance, "Head"));
+                assert!(
+                    off < 0.01,
+                    "{name} at {at}: the head {off:.3} m from the stance"
+                );
+            }
+            let hit = posed(name, if name == "BoxingBlocked" { 0.04 } else { 0.07 });
+            let head = place(&hit, "Head");
+            for side in ["LeftHand", "RightHand"] {
+                let hand = place(&hit, side);
+                assert!(
+                    hand.distance(head) < 0.45 && hand.y > head.y - 0.35,
+                    "{name}: the {side} drops to {hand:?}, the head at {head:?}"
+                );
+            }
+            for foot in ["LeftFoot", "RightFoot"] {
+                let off = place(&hit, foot).distance(place(stance, foot));
+                assert!(off < 0.005, "{name}: the {foot} moves {off:.3} m");
+            }
+        }
+        // Blocked: the head goes back (-Z), and the fists come back with it.
+        let hit = posed("BoxingBlocked", 0.04);
+        let back = place(&guard, "Head").z - place(&hit, "Head").z;
+        assert!(back > 0.03, "the head rocks back {back:.3} m");
+        for side in ["LeftHand", "RightHand"] {
+            let back = place(&guard, side).z - place(&hit, side).z;
+            assert!(back > 0.04, "the {side} is driven back {back:.3} m");
+        }
+        // A body shot: the upper chest goes forward (+Z), not up.
+        let hit = posed("BoxingHitBody", 0.07);
+        let moved = place(&hit, "UpperChest") - place(&stance, "UpperChest");
+        assert!(
+            moved.z > 0.04 && moved.y < 0.02,
+            "the chest folds: {moved:?}"
+        );
+    }
+
+    /// Between exchanges the eased stance stands a little taller than the
+    /// stance, breathes (the shoulders rise and fall) and rocks its weight
+    /// over the feet, which stay where the stance's stand; it loops as
+    /// the stance does (`stance_breath.py`).
+    #[test]
+    fn the_easy_stance_breathes_and_shifts_its_weight_with_the_feet_still() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let take = |name: &str| takes.iter().find(|take| take.name == name).unwrap();
+        let posed = |name: &str, at: f32| {
+            let take = take(name);
+            let mut pose = rig.rest_pose();
+            take.sample(at, &take.bind(rig), rig, &mut pose);
+            pose
+        };
+        let place = |pose: &axcenity_assets::Pose, name: &str| {
+            rig.world(pose)[rig.bone(name).unwrap()].w_axis.truncate()
+        };
+        let length = take("FightStance").duration;
+        assert!((take("FightStanceEasy").duration - length).abs() < 0.02);
+        let (mut shoulders, mut hips, mut taller) = (Vec::new(), Vec::new(), f32::MAX);
+        for step in 0..=40 {
+            let at = length * step as f32 / 40.0;
+            let (stance, easy) = (posed("FightStance", at), posed("FightStanceEasy", at));
+            for foot in ["LeftFoot", "RightFoot"] {
+                let off = place(&easy, foot).distance(place(&stance, foot));
+                assert!(off < 0.01, "at {at:.2}: the {foot} moves {off:.3} m");
+            }
+            let rise = place(&easy, "LeftUpperArm").y - place(&stance, "LeftUpperArm").y;
+            shoulders.push(rise);
+            for hand in ["LeftHand", "RightHand"] {
+                let up = place(&easy, hand).y - place(&stance, hand).y;
+                assert!(up < 0.01, "at {at:.2}: the {hand} rises {up:.3} m");
+            }
+            hips.push(place(&easy, "Hips") - place(&stance, "Hips"));
+            taller = taller.min(place(&easy, "Head").y - place(&stance, "Head").y);
+        }
+        let range = |values: &[f32]| {
+            values.iter().copied().fold(f32::MIN, f32::max)
+                - values.iter().copied().fold(f32::MAX, f32::min)
+        };
+        assert!(
+            taller > 0.005,
+            "it stands taller: {taller:.3} m at the least"
+        );
+        assert!(range(&shoulders) > 0.01, "it breathes: {shoulders:.3?}");
+        let across: Vec<f32> = hips.iter().map(|h| h.x.hypot(h.z)).collect();
+        assert!(
+            across.iter().copied().fold(0.0, f32::max) > 0.035,
+            "the weight rocks: {hips:.3?}"
+        );
+        // It loops.
+        let (start, end) = (
+            posed("FightStanceEasy", 0.0),
+            posed("FightStanceEasy", length),
+        );
+        let off = place(&start, "Head").distance(place(&end, "Head"));
+        assert!(off < 0.01, "start and end {off:.3} m apart");
     }
 
     #[test]

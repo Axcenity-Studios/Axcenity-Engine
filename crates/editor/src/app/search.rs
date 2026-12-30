@@ -338,6 +338,7 @@ pub(super) fn command_category(command: &Command) -> Category {
         | Command::Road(_)
         | Command::PlanTool(_)
         | Command::AddPlanRoof
+        | Command::PlaceLamp(_)
         | Command::Constraint(_)
         | Command::RibbonTab(_)
         | Command::Mode(_) => Category::Tool,
@@ -474,6 +475,10 @@ fn command_description(command: &Command) -> String {
         Command::Solid(action) => action.hover(),
         Command::TerrainTool(tool) => tool.hint(),
         Command::PlanTool(tool) => tool.hint(),
+        Command::QuickHouse(index) => super::quick_houses::HOUSES
+            .get(*index)
+            .map_or("", |house| house.about),
+        Command::PlaceLamp(lamp) => lamp.hint(),
         Command::AddPlanRoof => {
             "Add a gable roof over the floor plan's walls. Change its shape and pitch in the Floor Plan panel."
         }

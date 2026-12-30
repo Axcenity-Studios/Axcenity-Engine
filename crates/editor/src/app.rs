@@ -140,6 +140,7 @@ mod project_upgrade;
 mod point_keys;
 mod road_ground;
 mod road_ghost;
+mod road_laying;
 mod road_reshape;
 mod road_segments;
 mod pull;
@@ -158,6 +159,9 @@ mod session;
 pub(crate) mod settings;
 mod shaping;
 mod status_bar;
+mod inside_cutaway;
+mod quick_house_menu;
+mod quick_houses;
 mod studios;
 mod style_pictures;
 mod update_scripts;
@@ -213,7 +217,10 @@ mod plan_print;
 mod plan_sheet;
 mod porch_options;
 mod wall_fixtures;
+mod building_lamps;
+mod ceiling_lights;
 mod bay_windows;
+mod balconies;
 mod intersections;
 mod road_kinds;
 mod road_panel;
@@ -248,7 +255,9 @@ mod tree_ops;
 mod trees;
 mod utility_line;
 mod transit_ferry;
+mod transit_land;
 mod transit_lines;
+mod transit_pill;
 mod transit_steps;
 mod transit_voices;
 mod vehicles;
@@ -267,6 +276,7 @@ mod voice_settings;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use debris::debris_model_in_memory;
+pub(crate) use road_panel::{KIND_TILES_SHOWN, kind_tile};
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
 mod scene_pill;
@@ -722,8 +732,12 @@ pub struct EditorApp {
     laying_road: Option<InstanceId>,
     /// Where the drawing laying it began, and the road it carries on.
     laying_run: Option<roads::LayingRun>,
-    /// When the road tool's ghost was last made (`app/road_ghost.rs`).
-    road_ghost_pace: road_ghost::RoadGhostPace,
+    /// The road tool's ghost being made on its own thread
+    /// (`app/road_ghost.rs`).
+    road_ghost_job: road_ghost::RoadGhostJob,
+    /// Whether this test lays roads in the background, as the editor does
+    /// (`road_laying`).
+    lay_roads_in_tests: bool,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
     /// A junction clicked in the Scene view that has no Intersection yet
@@ -767,6 +781,8 @@ pub struct EditorApp {
     /// How the Scene view is cut open (Model > Measure > Section), if it
     /// is. Not saved: a project always opens whole.
     section: Option<crate::viewport::section::SectionCut>,
+    /// The cut placing something inside made ([`inside_cutaway`]).
+    inside_cut: Option<inside_cutaway::InsideCut>,
     /// The Quantities panel's tab, scope and takeoff (`app/quantities.rs`).
     quantities: quantities::QuantitiesPanel,
     /// The Variant being recorded in the Layers panel (`app/variants.rs`).
@@ -1729,7 +1745,8 @@ impl EditorApp {
             transit: transit_lines::TransitLines::default(),
             laying_road: None,
             laying_run: None,
-            road_ghost_pace: Default::default(),
+            road_ghost_job: Default::default(),
+            lay_roads_in_tests: false,
             road_options: road_panel::RoadOptions::default(),
             picked_junction: None,
             copied_intersection: None,
@@ -1748,6 +1765,7 @@ impl EditorApp {
             lane_lines: lane_lines::LanePicker::default(),
             clearances: None,
             section: None,
+            inside_cut: None,
             quantities: Default::default(),
             variant_recording: None,
             importing: None,
@@ -2616,6 +2634,8 @@ impl EditorApp {
         color_palette::install(ctx, &self.colors);
         style_pictures::keep_gpu(ctx, render_state);
         self.plants_frame();
+        // Fill the low ground's preview goes once the Water step isn't shown.
+        self.settle_fill_preview();
         // The Assets panel draws its 3D tiles' pictures and live views on it.
         if self.asset_browser.render_state.is_none() {
             self.asset_browser.render_state = render_state.cloned();
@@ -2736,6 +2756,8 @@ impl EditorApp {
             ctx.request_repaint_after(every);
         }
         self.generate_frame();
+        // Single trees of lines selected are looked for in what was made.
+        self.keep_standing_pieces();
         // Draw again when a traffic signal's lamp changes.
         if self.play.is_none()
             && let Some(wait) = self
@@ -3069,9 +3091,15 @@ impl EditorApp {
             let dropped = clicked
                 .part
                 .is_some_and(|part| self.material_dropper_clicked(part));
+            let piece = clicked
+                .scattered
+                .and_then(|part| self.scatter_piece_of(part));
             if let Some(plant) = clicked.plant {
                 self.picked_junction = None;
                 self.select_plant_clicked(plant, clicked.modifiers);
+            } else if let Some(piece) = piece {
+                self.picked_junction = None;
+                self.select_piece_clicked(piece, clicked.modifiers);
             } else if !dropped && !(self.tool == Tool::Select && self.junction_clicked(&clicked)) {
                 self.picked_junction = None;
                 self.plants_part_clicked(clicked.modifiers);
@@ -3083,13 +3111,20 @@ impl EditorApp {
             ctx.request_repaint();
         }
         if let Some(boxed) = output.boxed.take() {
-            let (plants, mode) = (boxed.plants.clone(), boxed.mode);
+            let (plants, grass, mode) = (boxed.plants.clone(), boxed.grass.clone(), boxed.mode);
+            let pieces = boxed.pieces.clone();
             self.select_boxed(boxed);
             self.select_boxed_plants(plants, mode);
+            self.select_boxed_pieces(&pieces, mode);
+            self.remove_area_boxed(grass, mode);
             ctx.request_repaint();
         }
         if let Some(drag) = output.plant_drag.take() {
             self.drag_plants(drag);
+            ctx.request_repaint();
+        }
+        if let Some(drag) = output.piece_drag.take() {
+            self.drag_pieces(drag);
             ctx.request_repaint();
         }
         if let Some(pointer) = output.terrain.take() {
@@ -3173,6 +3208,12 @@ impl EditorApp {
         if let Some(aim) = output.light_aim.take() {
             self.aim_light(aim);
             ctx.request_repaint();
+        }
+        if output.clicked_grass {
+            self.output.info(axcenity_locale::tr(
+                "Grass grows here as a layer, so it isn't picked blade by blade. Right-click \
+                 it to thin it or take it away here.",
+            ));
         }
         if let Some(pick) = output.grass.take() {
             self.grass_picked(pick);
@@ -3263,6 +3304,7 @@ impl EditorApp {
             self.tool_panel(ctx, rect);
             self.floor_plan_panel(ctx, rect);
             self.terrain_pill(ctx, rect);
+            self.transit_pill(ctx, rect);
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
             self.section_panel(ctx, rect);
@@ -3432,6 +3474,8 @@ mod bookmark_tests;
 #[cfg(test)]
 mod box_select_tests;
 #[cfg(test)]
+mod box_tree_line_tests;
+#[cfg(test)]
 mod building_tests;
 #[cfg(test)]
 mod camera_tests;
@@ -3540,6 +3584,8 @@ mod palette_tests;
 #[cfg(test)]
 mod editor_overview;
 #[cfg(test)]
+mod first_jobs_walk;
+#[cfg(test)]
 mod panel_gallery;
 #[cfg(test)]
 mod phases_tests;
@@ -3588,6 +3634,8 @@ mod intersections_tests;
 #[cfg(test)]
 mod road_ground_tests;
 #[cfg(test)]
+mod road_laying_tests;
+#[cfg(test)]
 mod road_segments_tests;
 #[cfg(test)]
 mod point_keys_tests;
@@ -3632,7 +3680,17 @@ mod utility_line_tests;
 #[cfg(test)]
 mod transit_lines_tests;
 #[cfg(test)]
+mod transit_pill_tests;
+#[cfg(test)]
+mod transit_land_tests;
+#[cfg(test)]
+mod transit_extend_tests;
+#[cfg(test)]
 mod transit_ferry_tests;
+#[cfg(test)]
+mod airliner_tests;
+#[cfg(test)]
+mod quick_house_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]
@@ -3743,4 +3801,10 @@ mod version_history_tests;
 #[cfg(test)]
 mod wall_fixtures_tests;
 #[cfg(test)]
+mod building_lamps_tests;
+#[cfg(test)]
+mod ceiling_lights_tests;
+#[cfg(test)]
 mod bay_windows_tests;
+#[cfg(test)]
+mod balconies_tests;

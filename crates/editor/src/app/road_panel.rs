@@ -43,6 +43,9 @@ use axcenity_render::glam::{Vec2, Vec3};
 /// Points across a kind's card and its picture's size: three cards
 /// fit across the panel at its usual width, two at its narrowest.
 pub(super) const KIND_CARD_WIDTH: f32 = 96.0;
+/// The pass the Roads options last drew their kind tiles in (egui temp
+/// data), so Properties shows the kinds once.
+pub(crate) const KIND_TILES_SHOWN: &str = "road kind tiles shown";
 pub(super) const KIND_PICTURE: egui::Vec2 = vec2(84.0, 58.0);
 
 /// The options the next road is drawn with: its kind's own, until they're
@@ -806,12 +809,33 @@ impl RoadDrawSettings {
 pub(crate) struct RoadLines {
     revision: Option<(u64, Option<InstanceId>)>,
     pub roads: Vec<NearbyRoad>,
+    /// The open ends a road of the tool's kind carries on when a leg
+    /// starts or ends there ([`EditorApp::carried_on`]), for the words at
+    /// the mouse: made again when the world or the kind changes.
+    carry_on: Option<(u64, Option<InstanceId>, PathPreset)>,
+    pub carry_on_ends: Vec<Vec3>,
 }
 
 /// Units between the points of a road the tool snaps to.
 const SNAP_SPACING: f32 = 4.0;
 
 impl RoadLines {
+    /// The ends in `world` that a road of `preset` drawn now carries on
+    /// (not `laying`'s), unless they're up to date.
+    pub fn refresh_carry_on(
+        &mut self,
+        world: &axcenity_core::World,
+        preset: PathPreset,
+        laying: Option<InstanceId>,
+    ) {
+        let key = (world.revision_version(), laying, preset);
+        if self.carry_on == Some(key) {
+            return;
+        }
+        self.carry_on = Some(key);
+        self.carry_on_ends = super::roads::carry_on_ends(world, preset, laying);
+    }
+
     /// Every TerrainPath's road in `world` but `laying` (the road being
     /// laid as it's drawn), unless they're up to date. The road being laid
     /// isn't snapped to: its own end is under the mouse as the next leg
@@ -903,6 +927,12 @@ impl RoadDrawSettings {
             roads: &lines.roads,
             lay_as_you_go: self.lay_as_you_go,
             raise: (self.elevation == Elevation::Automatic).then_some(self.raise as f32),
+            carry_on_ends: &lines.carry_on_ends,
+            carry_on_words: if options.kind.surface() == Surface::Track {
+                tr("Click to extend this track")
+            } else {
+                tr("Click to carry this road on")
+            },
         }
     }
 }
@@ -945,6 +975,21 @@ pub(crate) fn steepest(kind: PathPreset) -> f32 {
 
 impl EditorApp {
     /// The Roads tab: the kinds of road to draw and the next one's options.
+    /// The road selected: a TerrainPath, or the one in a selected Spline.
+    pub(super) fn selected_terrain_path(&self) -> Option<InstanceId> {
+        let id = self.selected?;
+        let instance = self.world.get(id)?;
+        match instance.class() {
+            ClassName::TerrainPath => Some(id),
+            ClassName::Spline => instance.children().iter().copied().find(|&child| {
+                self.world
+                    .get(child)
+                    .is_some_and(|c| c.class() == ClassName::TerrainPath)
+            }),
+            _ => None,
+        }
+    }
+
     pub(super) fn road_pane(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().show(ui, |ui| {
             let right = ui.max_rect().right();
@@ -1027,8 +1072,19 @@ impl EditorApp {
                 draw_setting(ui, tr("Keep my options"), tip, keep, &start);
                 crate::widgets::toggle(ui, keep).on_hover_text(tip);
             });
+            // These tiles are the kinds Properties shows for a selected
+            // road, so it leaves its own out this frame.
+            let pass = ui.ctx().cumulative_pass_nr();
+            ui.data_mut(|data| data.insert_temp(egui::Id::new(KIND_TILES_SHOWN), pass));
             if let Some(kind) = picked {
                 self.pick_built_in_kind(kind);
+                // The road just drawn (or picked) takes the kind too.
+                if let Some(path) = self.selected_terrain_path() {
+                    let index = PathPreset::ALL.iter().position(|&k| k == kind);
+                    if let Some(index) = index {
+                        self.apply(path, Edit::TerrainPathPreset(index));
+                    }
+                }
             }
             ui.add_space(6.0);
             self.utility_line_row(ui, playing);
@@ -3894,7 +3950,12 @@ fn length_box(ui: &mut egui::Ui, value: &mut f64, low: f64, high: f64) {
 /// under it, lit while it's being drawn, faded while it can't be picked
 /// (`enabled` off: a click then does nothing). The tip says what it is
 /// for and how wide it is.
-fn kind_tile(ui: &mut egui::Ui, kind: PathPreset, on: bool, enabled: bool) -> egui::Response {
+pub(crate) fn kind_tile(
+    ui: &mut egui::Ui,
+    kind: PathPreset,
+    on: bool,
+    enabled: bool,
+) -> egui::Response {
     let response = super::option_pictures::card(
         ui,
         on,

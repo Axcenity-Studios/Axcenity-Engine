@@ -28,6 +28,9 @@ pub const TEXTURE_MAP_PROPERTIES: [&str; 9] = [
 
 pub const DEFAULT_CLOCK_TIME: f64 = 10.2748873292782;
 pub const DEFAULT_LATITUDE: f64 = 14.0362434679265;
+/// A floor plan lamp's light's usual color temperature, in kelvin: a warm
+/// white household bulb.
+pub const LAMP_KELVIN: f64 = 2700.0;
 
 pub const INSTANCE_EVENTS: [&str; 10] = [
     "Changed",
@@ -684,10 +687,15 @@ pub enum ClassName {
     /// whenever the plan changes and never saved.
     PlanChimney,
     /// Inside a FloorPlan: a fixture on the outside of its `Wall`
-    /// (an electric meter, a hose tap, a dryer vent or an air
-    /// conditioner's outdoor unit), `Offset` along it. Made again whenever
-    /// the plan changes and never saved.
+    /// (an electric meter, a hose tap, a dryer vent, an air conditioner's
+    /// outdoor unit, or a wall lantern or sconce with its light),
+    /// `Offset` along it. Made again whenever the plan changes and never
+    /// saved.
     PlanFixture,
+    /// Inside a FloorPlan: a light on the ceiling over `Point` on the
+    /// plan (a flush light, or a pendant hung on its cord), shining a
+    /// real light. Made again whenever the plan changes and never saved.
+    PlanCeilingLight,
     /// Inside a FloorPlan: a gutter placed by hand on the eave nearest
     /// `Point` on the plan, for a roof whose GutterLayout is ByHand. It
     /// makes nothing itself; the roof hangs the gutter.
@@ -707,6 +715,11 @@ pub enum ClassName {
     /// a seat inside, and a hip or flat roof of its own. Made again
     /// whenever the plan changes and never saved.
     PlanBay,
+    /// Inside a FloorPlan: a balcony out from its `Wall` `Offset` along
+    /// it, at the plan's floor: a cantilevered slab, a deck on brackets or
+    /// a Juliet rail across the wall, railed in the railing kit's styles.
+    /// Made again whenever the plan changes and never saved.
+    PlanBalcony,
     /// Inside a FloorPlan: a 2D drawing (a DXF floor plan) laid faintly on
     /// the plan's ground to trace walls over, `File` in the project, placed
     /// by `Offset`, `Rotation` and `Scale` (units per drawing unit). Only
@@ -806,6 +819,12 @@ pub enum ClassName {
     /// the water there, between towers, fenders and dolphins. Its parts
     /// are made again whenever it or the water changes and never saved.
     FerrySlip,
+    /// An airliner of our own design (a twin jet with one aisle), parked
+    /// on its wheels on the ground at its `Position`, its nose along its
+    /// front (-Z), with boarding stairs at its front door while `Stairs`
+    /// is on. It can't be flown yet. Its parts are made again whenever it
+    /// changes and never saved.
+    Airliner,
     /// A metro, train or bus line: its name, colour and badge, how often
     /// it runs, and its TransitStops (its children) in the order it calls
     /// at them. Its route is found along the railways or roads joining
@@ -1015,10 +1034,12 @@ impl ClassName {
         ClassName::PlanSkylight,
         ClassName::PlanChimney,
         ClassName::PlanFixture,
+        ClassName::PlanCeilingLight,
         ClassName::PlanGutter,
         ClassName::PlanDownspout,
         ClassName::PlanPorch,
         ClassName::PlanBay,
+        ClassName::PlanBalcony,
         ClassName::PlanUnderlay,
         ClassName::Sketch,
         ClassName::SketchProfile,
@@ -1038,6 +1059,7 @@ impl ClassName {
         ClassName::Station,
         ClassName::Ferry,
         ClassName::FerrySlip,
+        ClassName::Airliner,
         ClassName::TransitLine,
         ClassName::TransitStop,
     ];
@@ -1226,10 +1248,12 @@ impl ClassName {
             ClassName::PlanSkylight => "PlanSkylight",
             ClassName::PlanChimney => "PlanChimney",
             ClassName::PlanFixture => "PlanFixture",
+            ClassName::PlanCeilingLight => "PlanCeilingLight",
             ClassName::PlanGutter => "PlanGutter",
             ClassName::PlanDownspout => "PlanDownspout",
             ClassName::PlanPorch => "PlanPorch",
             ClassName::PlanBay => "PlanBay",
+            ClassName::PlanBalcony => "PlanBalcony",
             ClassName::PlanUnderlay => "PlanUnderlay",
             ClassName::Sketch => "Sketch",
             ClassName::SketchProfile => "SketchProfile",
@@ -1248,6 +1272,7 @@ impl ClassName {
             ClassName::Station => "Station",
             ClassName::Ferry => "Ferry",
             ClassName::FerrySlip => "FerrySlip",
+            ClassName::Airliner => "Airliner",
             ClassName::TransitLine => "TransitLine",
             ClassName::TransitStop => "TransitStop",
             ClassName::WorkZoneDevice => "WorkZoneDevice",
@@ -1628,6 +1653,10 @@ impl ClassName {
                 // again `RespawnTime` seconds after it dies.
                 ("CharacterAutoLoads", Value::Bool(true)),
                 ("RespawnTime", Value::Number(5.0)),
+                // A character whose every part is below this world height
+                // (or below the lowest Terrain's bottom less 100, if that's
+                // lower) has fallen out of the world: it dies, and respawns.
+                ("FallOutHeight", Value::Number(-500.0)),
                 // Off, the default leaderboard (each Player's `scoreboard`)
                 // isn't drawn, for a game's own.
                 ("LeaderboardEnabled", Value::Bool(true)),
@@ -1653,6 +1682,9 @@ impl ClassName {
                 // hands on walls and rails, and a face that answers the
                 // body. New projects start with it on.
                 ("CharacterReactions", Value::Bool(false)),
+                // On, each player's character fights hand to hand: it gets
+                // a Fighter (falling when knocked out) if it has none.
+                ("CharacterFighting", Value::Bool(false)),
             ],
             ClassName::Player => vec![
                 // The character Model it plays as, or none.
@@ -1812,6 +1844,10 @@ impl ClassName {
                     Value::Color3(Color3::new(0.63, 0.8, 0.95)),
                 ),
                 ("GroundColor", Value::Color3(Color3::new(0.35, 0.33, 0.3))),
+                // The light bounced up off the ground comes from the ground
+                // round the camera (what's drawn there), not GroundColor.
+                // Off for worlds made before it; new projects turn it on.
+                ("GroundFromWorld", Value::Bool(false)),
                 ("EnvironmentIntensity", Value::Number(0.6)),
                 // Under a roof, the sky's light (and the flat ambient light)
                 // is dimmed, so rooms aren't lit as if they stood in the open.
@@ -3238,6 +3274,12 @@ impl ClassName {
                 // Surfaces steeper than this, in degrees, get none.
                 ("MaxSlope", Value::Number(35.0)),
                 ("CanCollide", Value::Bool(true)),
+                // Where the trees taken away by hand in the Scene View grew
+                // ("12,3 7.5,-1"), and the trees moved by hand ("5,1>7,3 45
+                // 1 model.glb"): they stay so when it's made again
+                // (`procedural::scatter`).
+                ("RemovedSpots", Value::String(String::new())),
+                ("MovedSpots", Value::String(String::new())),
             ],
             ClassName::Sound => vec![
                 ("SoundId", Value::String(String::new())),
@@ -4920,8 +4962,9 @@ impl ClassName {
                 // The PlanWall it's on, on the outside (Flip: the other
                 // side).
                 ("Wall", Value::Instance(None)),
-                // An ElectricMeter, a HoseTap, a DryerVent or an
-                // AirConditioner's outdoor unit.
+                // An ElectricMeter, a HoseTap, a DryerVent, an
+                // AirConditioner's outdoor unit, a WallLantern or a
+                // WallSconce.
                 ("Kind", enum_item("PlanFixtureKind", "ElectricMeter")),
                 // Units along its wall from the wall's Start to its middle.
                 ("Offset", Value::Number(8.0)),
@@ -4932,6 +4975,59 @@ impl ClassName {
                 // Its painted body: a meter's box, a vent's hood, an air
                 // conditioner's casing.
                 ("Color", Value::Color3(Color3::new(0.74, 0.75, 0.74))),
+                ("Flip", Value::Bool(false)),
+                // A lamp's (a WallLantern's or WallSconce's): when its
+                // light is on.
+                ("Switch", enum_item("PlanLightSwitch", "DuskToDawn")),
+                // A lamp's light, times its kind's usual bulb.
+                ("Brightness", Value::Number(1.0)),
+                // A lamp's light's color temperature in kelvin: 2700 is a
+                // warm white household bulb.
+                ("Temperature", Value::Number(LAMP_KELVIN)),
+            ],
+            ClassName::PlanCeilingLight => vec![
+                // Where it is on the plan; it hangs from the ceiling of
+                // the room there.
+                ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // A Flush light against the ceiling or a Pendant on a
+                // rod.
+                ("Kind", enum_item("PlanCeilingLightKind", "Flush")),
+                // Units a Pendant's rod hangs from the ceiling to the
+                // top of its shade.
+                ("Drop", Value::Number(2.5)),
+                // Units the ceiling stands over the floor; 0 for the
+                // plan's own (its room's ceiling, or its walls' top).
+                ("Height", Value::Number(0.0)),
+                // Its metal: a flush light's bands, a pendant's shade.
+                ("Color", Value::Color3(Color3::new(0.07, 0.07, 0.075))),
+                ("Switch", enum_item("PlanLightSwitch", "DuskToDawn")),
+                ("Brightness", Value::Number(1.0)),
+                ("Temperature", Value::Number(LAMP_KELVIN)),
+            ],
+            ClassName::PlanBalcony => vec![
+                // The PlanWall it stands out from, on the outside (Flip:
+                // the other side).
+                ("Wall", Value::Instance(None)),
+                // Slab (a concrete slab out from the floor), Brackets (a
+                // deck hung on steel brackets) or Juliet (no floor: a rail
+                // across the wall a little out from it).
+                ("Kind", enum_item("PlanBalconyKind", "Slab")),
+                // Units along its wall from the wall's Start to its middle.
+                ("Offset", Value::Number(8.0)),
+                // Units along the wall, and out from its face.
+                ("Width", Value::Number(8.0)),
+                ("Depth", Value::Number(4.0)),
+                // Its railing: a style of the railing kit, and its top
+                // over the floor (3 units, 1.05 m).
+                ("RailingStyle", enum_item("PlanRailingStyle", "Metal")),
+                ("RailingHeight", Value::Number(3.0)),
+                // Its slab's or deck's look (and a wood railing's).
+                ("Material", Value::Material(Material::Concrete)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.78, 0.77, 0.74))),
+                // Its metal railing's and brackets' paint.
+                ("MetalColor", Value::Color3(Color3::new(0.1, 0.1, 0.11))),
                 ("Flip", Value::Bool(false)),
             ],
             ClassName::PlanBay => vec![
@@ -5543,6 +5639,15 @@ impl ClassName {
                 ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
             ],
+            ClassName::Airliner => vec![
+                // Where it stands (the ground under its middle, where its
+                // wheels stand) and its turn; its nose faces its front
+                // (-Z).
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Whether boarding stairs stand at its front door.
+                ("Stairs", Value::Bool(true)),
+            ],
             ClassName::TransitLine => vec![
                 // What it's called on its signs and in its announcements.
                 ("LineName", Value::String("Copper Line".to_owned())),
@@ -6044,8 +6149,17 @@ impl ClassName {
                 // charge) or "Sword" (three slashes and a heavy combo, with
                 // a Tool in the right hand).
                 ("Moveset", enum_item("FighterMoveset", "Unarmed")),
-                // On, the player whose character it's in fights with
-                // Primary (held for a heavy attack) and Block.
+                // Who fights with it: "Player", the player whose
+                // character it's in (Primary, held for a heavy attack, and
+                // Block); "Computer", the game itself, as an enemy that
+                // circles, steps in to punch and guards (on the server
+                // only); or "Nothing", only scripts.
+                ("ControlledBy", enum_item("FighterControl", "Player")),
+                // How well the computer fights, from 0 (easy: slow, rarely
+                // guards or combos) to 1 (hard). Only with "Computer".
+                ("Skill", Value::Number(0.5)),
+                // The older switch: off, a "Player" Fighter is left to
+                // scripts as "Nothing" is (games made before ControlledBy).
                 ("PlayerControlled", Value::Bool(true)),
                 // Times every blow's damage.
                 ("DamageScale", Value::Number(1.0)),
@@ -6054,6 +6168,12 @@ impl ClassName {
                 ("AutoTarget", Value::Bool(true)),
                 // Units it looks for an opponent within (12 is about 4 m).
                 ("TargetRange", Value::Number(12.0)),
+                // On, its character falls as a ragdoll when its Health runs
+                // out, as an Avatar's RagdollOnDeath makes it (with or
+                // without an Avatar). Off for a Fighter a script makes, so a game
+                // that handles its own knockouts plays as before; on for
+                // one Insert > Fighter or PlayerSetup makes.
+                ("FallWhenKnockedOut", Value::Bool(false)),
                 // Read-only in scripts: "Ready", "Attacking", "Blocking" or
                 // "Stunned".
                 ("State", Value::String("Ready".to_owned())),
@@ -6659,10 +6779,12 @@ impl ClassName {
             | ClassName::PlanSkylight
             | ClassName::PlanChimney
             | ClassName::PlanFixture
+            | ClassName::PlanCeilingLight
             | ClassName::PlanGutter
             | ClassName::PlanDownspout
             | ClassName::PlanPorch
             | ClassName::PlanBay
+            | ClassName::PlanBalcony
             | ClassName::PlanUnderlay
             | ClassName::Sketch
             | ClassName::SketchProfile
@@ -6682,6 +6804,7 @@ impl ClassName {
             | ClassName::Station
             | ClassName::Ferry
             | ClassName::FerrySlip
+            | ClassName::Airliner
             | ClassName::TransitLine
             | ClassName::TransitStop
             | ClassName::Checkpoint

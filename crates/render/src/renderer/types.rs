@@ -291,6 +291,11 @@ pub(super) struct FrameUniform {
     /// ends (world X and Z), then its bottom, top, radius and strength,
     /// below 0 along a trail (lighting.wgsl's `plant_touch_at`).
     pub(super) plant_touches: [[f32; 4]; 2 * crate::MAX_PLANT_TOUCHES],
+    /// The light the ground round the camera bounces up beyond what the
+    /// environment maps' harmonics hold from `Sky::ground_color` (rgb, 0
+    /// without `Sky::world_ground` or the maps; lighting.wgsl's
+    /// `sky_diffuse`), then unused.
+    pub(super) ground_bounce: [f32; 4],
 }
 
 /// One weather box. Must match `WeatherBox` in lighting.wgsl.
@@ -818,6 +823,10 @@ pub(super) struct MapsUniform {
     /// its largest covers (`cut_out_levels.rs`; set by the scene's
     /// material loop, all 1 in keys and for everything else).
     pub(super) coverage: [[f32; 4]; 3],
+    /// The inside of a mouth's shade ([`crate::MouthShade`]): its front,
+    /// where it starts to darken behind it, over how far (0: none), and
+    /// the darkest share of the light.
+    pub(super) mouth: [f32; 4],
 }
 
 /// [`MapsUniform::shading`]'s models, as shader.wgsl names them.
@@ -857,6 +866,8 @@ pub(super) struct GpuMaterial {
     /// lamp's kept shadow view can tell a cut-out's binding made again
     /// (its textures arrived or shrank) from the one it was drawn with.
     pub(super) serial: u64,
+    /// Which of the scene's lit pipelines draw it (from its shading).
+    pub(super) kind: super::lit_pipelines::ShadingKind,
 }
 
 /// The number of textures a material can have: base color, normal,
@@ -869,7 +880,7 @@ pub(super) const MATERIAL_TEXTURES: usize = 8;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct MaterialKey {
     pub(super) textures: [Option<u64>; MATERIAL_TEXTURES],
-    pub(super) maps: [[u32; 4]; 18 + SURFACE_PARAMETERS],
+    pub(super) maps: [[u32; 4]; 19 + SURFACE_PARAMETERS],
     /// A terrain chunk's binding (see `terrain::TerrainKey`), all 0 for
     /// everything else.
     pub(super) terrain: terrain::TerrainKey,
@@ -1085,7 +1096,7 @@ pub(super) struct Batch {
     /// its level of detail is changing, or it is foliage near its cull
     /// distance (`dithered_out` in shader.wgsl). A batch with none draws
     /// every pixel it covers, so it is lit by a shader with no `discard`
-    /// ([`PrefillPipelines::whole`]). Always false for a cut-out, a
+    /// (`LitSlot::Whole`, renderer/lit_pipelines.rs). Always false for a cut-out, a
     /// see-through item, terrain or a surface shader's, whose pipeline
     /// doesn't depend on it.
     pub(super) fading: bool,
@@ -1351,6 +1362,75 @@ pub(super) struct DrawnCascade {
     pub(super) camera: glam::Vec3,
 }
 
+/// What the sun's far cascades cost, as last drawn: a few big casters (a
+/// 512-unit terrain at Ultra's 4096 texels) can cost more than thousands
+/// of small ones, so the far cascades take turns by their cost as well as
+/// by the caster count (2026-12-29: the owner's terrain project spent
+/// 7.6 ms a frame of GPU in cascades 3 and 4 with 1,190 items). The GPU
+/// time is used where it's measured (the editor, `--bench`, a shown fps);
+/// the triangles always, as a game nobody is measuring times nothing.
+#[derive(Clone, Copy, Default)]
+pub(super) struct FarCascadeCost {
+    /// Each cascade's GPU time when last measured drawn, in ms.
+    pub(super) ms: [Option<f32>; SHADOW_CASCADES],
+    /// Each cascade's shadow triangles when last drawn.
+    pub(super) triangles: [u64; SHADOW_CASCADES],
+    pub(super) costly: bool,
+}
+
+impl FarCascadeCost {
+    /// Takes in the triangles each cascade drew this frame (0 for one not
+    /// drawn, which keeps its last count).
+    pub(super) fn drew(&mut self, triangles: [u64; SHADOW_CASCADES]) {
+        for (kept, drawn) in self.triangles.iter_mut().zip(triangles) {
+            if drawn > 0 {
+                *kept = drawn;
+            }
+        }
+    }
+
+    /// Takes in the cascades the timer measured (`None` for those not
+    /// drawn that frame, which keep their last time) and works out whether
+    /// the two farthest of `cascades` are costly, with a gap between
+    /// turning it on and off so it doesn't flicker.
+    pub(super) fn update(
+        &mut self,
+        measured: [Option<std::time::Duration>; SHADOW_CASCADES],
+        cascades: usize,
+    ) -> bool {
+        for (kept, measured) in self.ms.iter_mut().zip(measured) {
+            if let Some(time) = measured {
+                *kept = Some(time.as_secs_f32() * 1000.0);
+            }
+        }
+        let cascades = cascades.min(SHADOW_CASCADES);
+        if cascades < 3 {
+            self.costly = false;
+            return false;
+        }
+        let far = cascades - 2..cascades;
+        let ms: f32 = self.ms[far.clone()]
+            .iter()
+            .map(|ms| ms.unwrap_or(0.0))
+            .sum();
+        let triangles: u64 = self.triangles[far].iter().sum();
+        self.costly = if self.costly {
+            ms > FAR_CASCADES_CHEAP_MS || triangles > FAR_CASCADES_CHEAP_TRIANGLES
+        } else {
+            ms > FAR_CASCADES_COSTLY_MS || triangles > FAR_CASCADES_COSTLY_TRIANGLES
+        };
+        self.costly
+    }
+}
+
+/// The two farthest cascades taking more GPU time than this together, in
+/// ms, or drawing more triangles, take turns ([`FarCascadeCost`]); they
+/// stop once under both of the lower lines.
+pub(super) const FAR_CASCADES_COSTLY_MS: f32 = 3.0;
+pub(super) const FAR_CASCADES_CHEAP_MS: f32 = 1.5;
+pub(super) const FAR_CASCADES_COSTLY_TRIANGLES: u64 = 2_000_000;
+pub(super) const FAR_CASCADES_CHEAP_TRIANGLES: u64 = 1_000_000;
+
 /// The pipelines that light solid items with no `discard`.
 ///
 /// A shader that can `discard` and writes depth is tested against the
@@ -1365,13 +1445,13 @@ pub(super) struct DrawnCascade {
 /// they're lit by the same shader with the plain depth test. What's left
 /// to `fs_main` and its `discard`: fading items, see-through ones (which
 /// don't write depth, so the GPU tests first anyway) and surface shaders.
+///
+/// The lit ones are each kind of lighting's (`LitSlot::Prefilled` and
+/// `LitSlot::Whole` in renderer/lit_pipelines.rs); the depth pass's are
+/// here.
 pub(super) struct PrefillPipelines {
     /// The depth pass's, by `double_sided`.
     pub(super) depth: [wgpu::RenderPipeline; 2],
-    /// The lit pass's, by `double_sided`.
-    pub(super) lit: [wgpu::RenderPipeline; 2],
-    /// Solid items with nothing left out, by `double_sided`.
-    pub(super) whole: [wgpu::RenderPipeline; 2],
 }
 
 /// The GPU objects for drawing a scene, whatever it's drawn into. Both
@@ -1393,7 +1473,13 @@ pub(super) struct ScenePipeline {
     pub(super) device: wgpu::Device,
     pub(super) queue: wgpu::Queue,
     pub(super) sky_pipeline: wgpu::RenderPipeline,
-    pub(super) item_pipelines: ItemPipelines,
+    /// The lit pipelines for parts and models, each kind's built when it's
+    /// first drawn with (renderer/lit_pipelines.rs).
+    pub(super) lit_pipelines: super::lit_pipelines::LitPipelines,
+    /// Builds lit pipelines and the grass's as a shown view does on a real
+    /// GPU, in the background, whatever the GPU (tests on a software one).
+    #[cfg(test)]
+    pub(super) lit_pipelines_as_shown: bool,
     pub(super) prefill_pipelines: PrefillPipelines,
     /// The measuring switch for scattered items, while its variable is set
     /// (renderer/probe.rs).
@@ -1405,7 +1491,7 @@ pub(super) struct ScenePipeline {
     /// compute shaders (renderer/auto_exposure.rs).
     pub(super) auto_exposure: Option<auto_exposure::AutoExposureMeter>,
     /// Whether solid items with nothing left out are lit by a shader with
-    /// no `discard` ([`PrefillPipelines::whole`]).
+    /// no `discard` (`LitSlot::Whole`, renderer/lit_pipelines.rs).
     pub(super) whole_solids: bool,
     /// Whether this frame's draw list has a section (`DrawList::section`):
     /// solid items are then lit by `fs_capped`, which cuts and fills.
@@ -1419,6 +1505,10 @@ pub(super) struct ScenePipeline {
     /// How many shadow casters the last frame planned, whose far cascades
     /// take turns when it's many (see `ScenePipeline::schedule_cascades`).
     pub(super) casters_planned: usize,
+    /// Each sun cascade's GPU time when last measured drawn, in ms, and
+    /// whether the two farthest cost enough together that they take turns
+    /// whatever the caster count ([`FarCascadeCost`]).
+    pub(super) far_cascades: FarCascadeCost,
     /// Which of a frame's views the draw under way is: a headset's frame
     /// is two (`ScenePipeline::draw_eyes`).
     pub(super) eye: EyeTurn,
@@ -1500,9 +1590,13 @@ pub(super) struct ScenePipeline {
     /// The list's GPU particle emitters, while it has some and the device
     /// runs compute shaders; `None` otherwise.
     pub(super) gpu_particles: Option<Box<gpu_particles::GpuParticles>>,
-    /// Grass layers, placed and drawn on the GPU while the list has one
-    /// (renderer/grass.rs).
+    /// Grass layers, placed and drawn on the GPU (renderer/grass.rs): made
+    /// once the list has a terrain or grass, then kept with its pipelines
+    /// (its fields go once they're no longer drawn).
     pub(super) grass: Option<Box<grass::GrassPass>>,
+    /// The grass pass being made in the background, from the first frame
+    /// with a terrain in it.
+    pub(super) grass_warming: Option<grass::Warming>,
     pub(super) water: water::WaterPass,
     /// The frame bindings with water's copy of the scene in ambient
     /// occlusion's place, while there's a copy.
@@ -1519,6 +1613,10 @@ pub(super) struct ScenePipeline {
     /// The sky's average light in the last frame drawn
     /// (`Environment::sky_band0`, roadmap R18.3).
     pub(super) sky_band0: Vec3,
+    /// The world's ground's albedo over `Sky::ground_color`'s, eased
+    /// toward the draw list's `Sky::world_ground` (channel by channel),
+    /// and the list's time when it last was.
+    pub(super) ground_ratio: Option<(Vec3, f32)>,
     /// A 1×1 white texture, bound in place of the ambient occlusion while
     /// it's off, and the sampler the scene pass reads occlusion with.
     pub(super) no_occlusion_view: wgpu::TextureView,

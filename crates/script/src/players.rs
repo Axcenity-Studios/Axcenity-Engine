@@ -338,8 +338,10 @@ fn free_spot_around(world: &World, top: Vector3, reach: f32, player: InstanceId)
 /// with `CharacterFootPlacement`, each controller's FootPlacement; with
 /// `CharacterReactions`, everything that has it react to its surroundings
 /// (the feet, a lean, looking around, hands on walls and rails, and a face
-/// that answers the body). It only turns things on: what a prefab already
-/// set stays.
+/// that answers the body); with `CharacterFighting`, a Fighter that falls
+/// when knocked out, if it has none, and the feet planted too (so they step
+/// rather than slide as it steps in and out to punch). It only turns things
+/// on: what a prefab already set stays.
 fn starter_switches(world: &mut World, character: InstanceId) {
     let switch = |world: &World, name: &str| {
         world
@@ -348,8 +350,23 @@ fn starter_switches(world: &mut World, character: InstanceId) {
             .and_then(Value::as_bool)
             == Some(true)
     };
-    let feet = switch(world, "CharacterFootPlacement");
+    let fighting = switch(world, "CharacterFighting");
+    let feet = switch(world, "CharacterFootPlacement") || fighting;
     let reactions = switch(world, "CharacterReactions");
+    if fighting {
+        let has_one = world.get(character).is_some_and(|model| {
+            model.children().iter().any(|&child| {
+                world
+                    .get(child)
+                    .is_some_and(|c| c.class() == ClassName::Fighter)
+            })
+        });
+        if !has_one && let Ok(fighter) = world.create(ClassName::Fighter) {
+            let _ = world.set_name(fighter, "Fighter");
+            let _ = world.set_property(fighter, "FallWhenKnockedOut", Value::Bool(true));
+            let _ = world.set_parent(fighter, Some(character));
+        }
+    }
     if !feet && !reactions {
         return;
     }
@@ -438,8 +455,9 @@ fn copy_of(lua: &Lua, world: &mut World, template: InstanceId) -> Option<Instanc
 /// Workspace (`CharacterRemoving`, then it's destroyed), and a new copy of
 /// the StarterCharacter stands on one of the player's SpawnLocations,
 /// chosen at random, with a ForceField for the SpawnLocation's `Duration`
-/// (`CharacterAdded`). With no SpawnLocation it stands at the origin, and
-/// Output warns, or (as a copy of a placed character) where that was.
+/// (`CharacterAdded`). With no SpawnLocation it stands at the origin (on
+/// any Terrain there), and Output warns, or (as a copy of a placed
+/// character) where that was.
 pub fn load_character(lua: &Lua, player: InstanceId) -> mlua::Result<InstanceId> {
     let mut events = Vec::new();
     let mut warning = None;
@@ -484,7 +502,11 @@ pub fn load_character(lua: &Lua, player: InstanceId) -> mlua::Result<InstanceId>
             // A copy of a placed character stands where that one was.
             None if starter.is_none() && placed.is_some() => {}
             None => {
-                let spot = free_spot_around(&world, Vector3::default(), ORIGIN_REACH, player);
+                // On the ground of a Terrain there, not inside it.
+                let spot = on_ground(
+                    &world,
+                    free_spot_around(&world, Vector3::default(), ORIGIN_REACH, player),
+                );
                 stand_at(&mut world, character, spot);
                 warning = Some(format!(
                     "{name} has no enabled SpawnPoint to spawn on{}, so their character \

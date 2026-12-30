@@ -27,6 +27,19 @@ pub(crate) fn kind_label(kind: FixtureKind) -> &'static str {
         FixtureKind::HoseTap => "Hose Tap",
         FixtureKind::DryerVent => "Dryer Vent",
         FixtureKind::AirConditioner => "Air Conditioner",
+        FixtureKind::WallLantern => "Wall Lantern",
+        FixtureKind::WallSconce => "Wall Sconce",
+    }
+}
+
+/// The name the floor plan's pill and status line give `tool`: the Wall
+/// Fixture tool goes by the lamp it puts up while a lamp is picked
+/// (`FixtureKind::ALL[fixture_kind]`), the name the Lights menu and the new
+/// lamp have.
+pub(crate) fn tool_name(tool: PlanTool, fixture_kind: usize) -> &'static str {
+    match FixtureKind::ALL.get(fixture_kind) {
+        Some(&kind) if tool == PlanTool::Fixture && kind.is_lamp() => kind_label(kind),
+        _ => tool.label(),
     }
 }
 
@@ -39,6 +52,12 @@ pub(crate) fn kind_tip(kind: FixtureKind) -> &'static str {
         FixtureKind::DryerVent => "A louvred vent hood with three flaps, 45 cm up.",
         FixtureKind::AirConditioner => {
             "An air conditioner's outdoor unit on a pad 30 cm out from the wall, its pipes running in, with a disconnect box on the wall beside it."
+        }
+        FixtureKind::WallLantern => {
+            "A black coach lantern 1.75 m up, its bulb shining a warm light from dusk to dawn."
+        }
+        FixtureKind::WallSconce => {
+            "An up-and-down cylinder 1.75 m up, washing the wall above and below it with warm light from dusk to dawn."
         }
     }
 }
@@ -226,6 +245,46 @@ pub(crate) fn draw_kind(painter: &Painter, rect: Rect, kind: FixtureKind) {
                 egui::StrokeKind::Inside,
             );
             painter.line_segment([at(0.82, 0.4), at(0.66, 0.6)], Stroke::new(1.2, INK));
+        }
+        FixtureKind::WallLantern => {
+            // Its plate and arm, the cage round a glowing bulb, its cap.
+            painter.rect_filled(Rect::from_min_max(at(0.3, 0.12), at(0.36, 0.62)), 1.0, INK);
+            painter.line_segment([at(0.36, 0.18), at(0.52, 0.18)], Stroke::new(2.0, INK));
+            painter.line_segment([at(0.36, 0.36), at(0.52, 0.2)], Stroke::new(1.2, INK));
+            let cage = Rect::from_min_max(at(0.42, 0.26), at(0.62, 0.6));
+            painter.rect_filled(cage, 0.0, Color32::from_rgb(255, 214, 140));
+            painter.circle_filled(
+                cage.center(),
+                rect.height() * 0.05,
+                Color32::from_rgb(255, 246, 220),
+            );
+            painter.rect_stroke(cage, 0.0, Stroke::new(1.5, INK), egui::StrokeKind::Inside);
+            painter.line_segment([at(0.52, 0.26), at(0.52, 0.6)], Stroke::new(1.0, INK));
+            painter.add(egui::Shape::convex_polygon(
+                vec![at(0.4, 0.27), at(0.64, 0.27), at(0.56, 0.2), at(0.48, 0.2)],
+                INK,
+                Stroke::NONE,
+            ));
+            painter.rect_filled(Rect::from_min_max(at(0.4, 0.6), at(0.64, 0.64)), 0.0, INK);
+        }
+        FixtureKind::WallSconce => {
+            // Warm light fanning up and down the wall from the cylinder.
+            let glow = Color32::from_rgba_unmultiplied(255, 210, 130, 90);
+            for (tip, end) in [(0.22, 0.02), (0.58, 0.8)] {
+                painter.add(egui::Shape::convex_polygon(
+                    vec![at(0.44, tip), at(0.56, tip), at(0.7, end), at(0.3, end)],
+                    glow,
+                    Stroke::NONE,
+                ));
+            }
+            painter.rect_filled(Rect::from_min_max(at(0.43, 0.22), at(0.57, 0.58)), 2.0, INK);
+            for y in [0.22, 0.58] {
+                painter.rect_filled(
+                    Rect::from_center_size(at(0.5, y), vec2(rect.width() * 0.12, 2.0)),
+                    1.0,
+                    Color32::from_rgb(255, 214, 140),
+                );
+            }
         }
     }
 }

@@ -293,7 +293,12 @@
                 172
               ],
               "Text": "Left click: punch. Click again during it for a combo (jab, cross, hook).\nHold left click: a heavy blow. From standing, a shoulder charge that knocks down.\nF (or the left trigger): hold up your guard. Raise it just as a blow comes to parry.\nW A S D: move. Shift: run. Space: jump.",
-              "BackgroundTransparency": 0,
+              "BackgroundColor": [
+                0.047,
+                0.055,
+                0.078
+              ],
+              "BackgroundTransparency": 0.22,
               "Class": "hud-controls"
             }
           }
@@ -326,7 +331,8 @@
   },
   "starter_player": {
     "properties": {
-      "StarterCharacter": "assets/prefabs/Character.prefab.json"
+      "StarterCharacter": "assets/prefabs/Character.prefab.json",
+      "CharacterFootPlacement": true
     }
   },
   "players": {
@@ -342,6 +348,19 @@
       "ExposureBrightenSpeed": 0.5,
       "ShadowSoftness": 0.35,
       "ClockTime": 15
-    }
+    },
+    "children": [
+      {
+        "class": "Atmosphere",
+        "name": "Atmosphere"
+      },
+      {
+        "class": "Clouds",
+        "name": "Clouds",
+        "properties": {
+          "Cover": 0.3
+        }
+      }
+    ]
   }
 }

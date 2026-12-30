@@ -33,6 +33,7 @@ mod fog;
 mod foliage;
 mod garment_cloth;
 mod graphics_volumes;
+mod ground_bounce;
 mod grass;
 mod lens;
 pub use lens::look_through as look_through_camera;
@@ -93,8 +94,8 @@ pub use pick::{
     pick_hit_where, visible_box_edges,
 };
 pub use plant_pick::{
-    PlantBoxes, PlantHit, PlantRef, PlantSizes, find_plant, pick_plant, plant_box,
-    plants_in_screen_box,
+    PlantBoxes, PlantHit, PlantRef, PlantSizes, find_plant, ground_in_screen_box, hidden_by_plants,
+    pick_plant, plant_box, plants_in_screen_box,
 };
 pub use preload::{AssetFile, asset_files};
 pub use streaming::Streaming;

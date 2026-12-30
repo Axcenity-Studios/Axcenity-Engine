@@ -21,8 +21,24 @@ use crate::sketch::material_look;
 use crate::{NEXT_MODEL, Outcome, add_result, vector3};
 
 /// How long a station's platforms are unless set, units (140 m): six
-/// metro cars (about 23 m each) with room to spare.
+/// metro cars (about 23 m each) with room to spare ([`platform_for`]).
 pub const STATION_LENGTH: f64 = 140.0 / 0.35;
+/// Room left at a platform's ends past its train, metres in all.
+const PLATFORM_SPARE: f64 = 140.0 - 6.0 * super::stock::metro::LENGTH;
+
+/// How long platforms for a train of `cars` metro cars are, units: the
+/// train and a little room (140 m for six, 50 m for two), at least
+/// [`platforms::SHORTEST_PLATFORM`].
+pub fn platform_for(cars: usize) -> f64 {
+    u(cars as f64 * super::stock::metro::LENGTH + PLATFORM_SPARE).max(platforms::SHORTEST_PLATFORM)
+}
+
+/// How much track (metres) a line of two stations with platforms `long`
+/// units long needs, straight: both platforms, [`STATION_GAP`] between
+/// them and [`END_CLEAR`] past each end, as [`station_footprint`] asks.
+pub fn two_stations_need(long: f64) -> f64 {
+    2.0 * long * 0.35 + STATION_GAP + 2.0 * END_CLEAR
+}
 /// How near a station's platforms may come to an end of its railway, and
 /// to another station's platforms on it, metres.
 pub const END_CLEAR: f64 = 10.0;
@@ -279,17 +295,74 @@ pub enum TooClose {
     },
     /// No railway there to stand on.
     NoRailway,
+    /// The whole track is too short for these platforms: it's `metres`
+    /// long, and takes platforms for trains of `cars` cars at most (0:
+    /// none at all).
+    TooShort {
+        metres: f64,
+        cars: usize,
+    },
 }
 
-/// Where a Station of the default size with platforms both sides would
+/// The most cars (up to [`MOST_CARS`]) a train may have for a station
+/// of their platforms, [`END_CLEAR`] past each end, to fit a track
+/// `length` units long; 0 if not even one.
+pub fn most_cars(length: f64) -> usize {
+    (1..=MOST_CARS)
+        .rev()
+        .find(|&cars| platform_for(cars) + 2.0 * u(END_CLEAR) <= length)
+        .unwrap_or(0)
+}
+
+/// The longest metro train a line runs.
+pub const MOST_CARS: usize = 8;
+
+/// The nearest place to `along` the railway `railway` that a station of
+/// platforms `long` units long keeps [`END_CLEAR`] from both its ends,
+/// or why there's none: the track is too short.
+pub fn clear_of_the_ends(
+    world: &World,
+    railway: InstanceId,
+    along: f64,
+    long: f64,
+) -> Result<f64, TooClose> {
+    let line = RailLine::of(world, railway).ok_or(TooClose::NoRailway)?;
+    let length = line.length();
+    let half = long / 2.0 + u(END_CLEAR);
+    if length < 2.0 * half + 1e-5 {
+        return Err(TooClose::TooShort {
+            metres: length * 0.35,
+            cars: most_cars(length),
+        });
+    }
+    // A hair inside, so the ends' own check doesn't refuse it by rounding.
+    let hair = 1e-6;
+    Ok(along.clamp(half + hair, length - half - hair))
+}
+
+/// Where `along` the railway `railway` is, in the world (units).
+pub fn point_along(world: &World, railway: InstanceId, along: f64) -> Option<DVec3> {
+    let line = RailLine::of(world, railway)?;
+    let k = line
+        .alongs
+        .windows(2)
+        .position(|w| along <= w[1])
+        .unwrap_or(line.alongs.len().saturating_sub(2));
+    let (a0, a1) = (line.alongs[k], line.alongs[k + 1]);
+    let t = ((along - a0) / (a1 - a0).max(1e-9)).clamp(0.0, 1.0);
+    Some(line.line[k].lerp(line.line[k + 1], t))
+}
+
+/// Where a Station with platforms `long` units long both sides would
 /// go `along` the railway `railway` (units from its first point), or why
 /// it can't.
 pub fn station_footprint(
     world: &World,
     railway: InstanceId,
     along: f64,
+    long: f64,
 ) -> Result<Footprint, TooClose> {
-    footprint(world, railway, along, STATION_LENGTH, Platforms::Both, None)
+    footprint(world, railway, along, long, Platforms::Both, None)
 }
 
 /// Where platforms `long` units long on `sides` would go `along`
@@ -380,14 +453,19 @@ fn platform_tops(
     (left, right, outline)
 }
 
-/// Where a default Station's platforms would be `along` the railway
+/// Where a Station's platforms `long` units long would be `along` the railway
 /// `railway` if they were allowed there (kept on the railway), as
 /// [`Footprint::outline`]'s quads: for a ghost of one that doesn't fit.
-pub fn refused_outline(world: &World, railway: InstanceId, along: f64) -> Vec<[DVec3; 4]> {
+pub fn refused_outline(
+    world: &World,
+    railway: InstanceId,
+    along: f64,
+    long: f64,
+) -> Vec<[DVec3; 4]> {
     let Some(line) = RailLine::of(world, railway) else {
         return Vec::new();
     };
-    let (from, to) = span(along, STATION_LENGTH, line.length());
+    let (from, to) = span(along, long, line.length());
     platform_tops(&line, from, to, Platforms::Both).2
 }
 
@@ -454,7 +532,7 @@ pub(crate) fn make_station(world: &mut World, assets: &Assets, id: InstanceId) -
             TooClose::NearStation { name: other, metres } => Some(format!(
                 "The Station `{name}` is {metres:.0} m from `{other}` on the same railway: move one, so their platforms are at least {STATION_GAP:.0} m apart."
             )),
-            TooClose::NearEnd { .. } | TooClose::NoRailway => None,
+            TooClose::NearEnd { .. } | TooClose::NoRailway | TooClose::TooShort { .. } => None,
         });
     let (results, models) = add_pieces(
         world,
@@ -503,7 +581,10 @@ fn add_pieces(
             ":runtime/station{}.glb",
             NEXT_MODEL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         );
-        let (center, size) = (Vec3::from(model.center), Vec3::from(model.size));
+        let (center, size) = (
+            Vec3::from(model.center),
+            roads::drawn_size(Vec3::from(model.size)),
+        );
         assets.insert(&model_id, model);
         let mut properties = vec![
             ("Anchored", Value::Bool(true)),

@@ -295,7 +295,14 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // The fence or wall along a TerrainPath's right of way.
     PropertyEnum {
         name: "TerrainPathRoadsideFence",
-        items: &["None", "WovenWire", "ChainLink", "Ranch", "SplitRail", "NoiseWall"],
+        items: &[
+            "None",
+            "WovenWire",
+            "ChainLink",
+            "Ranch",
+            "SplitRail",
+            "NoiseWall",
+        ],
     },
     // What holds a road up from a SplinePoint to the next.
     PropertyEnum {
@@ -360,7 +367,25 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What a FloorPlan's PlanFixture is (world building).
     PropertyEnum {
         name: "PlanFixtureKind",
-        items: &["ElectricMeter", "HoseTap", "DryerVent", "AirConditioner"],
+        items: &[
+            "ElectricMeter",
+            "HoseTap",
+            "DryerVent",
+            "AirConditioner",
+            "WallLantern",
+            "WallSconce",
+        ],
+    },
+    // When a floor plan lamp's light is on (world building): from dusk to
+    // dawn as the sun says, always, or never.
+    PropertyEnum {
+        name: "PlanLightSwitch",
+        items: &["DuskToDawn", "On", "Off"],
+    },
+    // What a FloorPlan's PlanCeilingLight is (world building).
+    PropertyEnum {
+        name: "PlanCeilingLightKind",
+        items: &["Flush", "Pendant"],
     },
     // A PlanOpening's doorbell (world building).
     PropertyEnum {
@@ -531,6 +556,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanBayRoof",
         items: &["Hip", "Bell", "Flat", "None"],
     },
+    // What a PlanBalcony is (balconies).
+    PropertyEnum {
+        name: "PlanBalconyKind",
+        items: &["Slab", "Brackets", "Juliet"],
+    },
     // A PlanPorch's roof shape (simple porches).
     PropertyEnum {
         name: "PlanPorchRoof",
@@ -695,6 +725,12 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "FighterMoveset",
         items: &["Unarmed", "Sword"],
+    },
+    // Who fights with a Fighter: the player whose character it's in, the
+    // computer (an enemy), or nothing but scripts.
+    PropertyEnum {
+        name: "FighterControl",
+        items: &["Player", "Computer", "Nothing"],
     },
     // How a Mechanism moves (interactive props).
     PropertyEnum {

@@ -11,7 +11,6 @@ use super::sedan::{self, Zone};
 use super::shell::push;
 use super::wheel::{beam, revolve};
 use super::{Look, Mesh};
-use crate::signals::work_zone::glyph;
 use crate::street_kit::KitLight;
 
 pub mod mirrors;
@@ -115,37 +114,36 @@ pub fn sedan_trim() -> Mesh {
     }
     // The headlamps' two projectors each, deep in the housing, each in a
     // bright reflector bowl as wide as the lamp is tall.
-    for (a, v) in [(0.47, 9.0), (0.6, 9.05)] {
-        let (p, n) = sedan::surface(Zone::Front(a), v);
-        side.extend(projector(p - n * 0.05, n, 1.0, 0.045));
+    for a in [0.5, 0.64] {
+        let (p, n) = sedan::surface(Zone::Front(a), 9.5);
+        side.extend(projector(p - n * 0.045, n, 0.75, 0.034));
     }
-    // A bright reflector strip just behind the lens along its top, tipped
-    // up to the sky, so the lamp is bright right up to the bonnet's shut
-    // line (the deep housing's top is in its own shade there).
+    // A pale satin strip just behind the lens along its top, tipped up to
+    // the sky, so the lamp is bright right up to the bonnet's shut line
+    // (the deep housing's top is in its own shade there). Satin, and
+    // stopping short of the lamp's corner: a mirror there caught the sun
+    // as a glare spot at the wing's end.
     let top: Vec<(DVec3, DVec3)> = (0..=16)
         .map(|k| {
-            let a = 0.36 + 0.6 * k as f64 / 16.0;
+            let a = 0.4 + 0.46 * k as f64 / 16.0;
             sedan::surface(Zone::Front(a), sedan::HEADLAMP_TOP - 0.3)
         })
         .collect();
     let points: Vec<DVec3> = top.iter().map(|(p, n)| *p - *n * 0.018).collect();
     let tilt = (top[8].1 + DVec3::Y * 0.9).normalize();
-    side.add(Look::LampChrome, beam(&points, &|_| 0.03, 0.003, tilt));
+    side.add(Look::LampHousing, beam(&points, &|_| 0.03, 0.003, tilt));
     // The running lamp: a thin light guide along the headlamp's foot,
-    // round the corner with it and on into the wing.
+    // stopping short of the corner: where the lamp narrows to its tip on
+    // the wing the lens is too thin to hold it, and its glow lit the
+    // paint round the tip.
     let row = sedan::HEADLAMP_FOOT + 0.25;
-    let mut guide: Vec<DVec3> = (0..=16)
+    let guide: Vec<DVec3> = (0..=16)
         .map(|k| {
-            let a = 0.36 + 0.63 * k as f64 / 16.0;
+            let a = 0.38 + 0.52 * k as f64 / 16.0;
             let (p, n) = sedan::surface(Zone::Front(a), row);
             p - n * 0.03
         })
         .collect();
-    for k in 1..=7 {
-        let z = -1.80 + 0.024 * k as f64;
-        let (p, n) = sedan::surface(Zone::Side(z), row);
-        guide.push(p - n * 0.03);
-    }
     side.add(Look::RunningLamp, beam(&guide, &|_| 0.009, 0.012, DVec3::Z));
     // The tail lamps' light bars, behind their lenses.
     for row in [8.3, 8.6] {
@@ -210,14 +208,15 @@ pub fn sedan_trim() -> Mesh {
                 .collect();
             mesh.add(look, beam(&points, &|_| width, thick, DVec3::Z));
         };
-    for row in [4.15, 4.35] {
-        bars(row, 0.026, 0.55, Look::BlackPlastic, 0.008, 0.03, &mut side);
+    for row in [4.35, 4.65] {
+        bars(row, 0.026, 0.48, Look::BlackPlastic, 0.008, 0.03, &mut side);
     }
     // The grille: slats and upright bars well back in its opening, a
-    // lattice, and round its edge a wide rounded bright surround with
-    // round corners, laid on the nose so it follows its curve.
+    // lattice, and round its edge a slim rounded bright surround with
+    // round corners, laid on the nose so it follows its curve; its top
+    // runs on into the headlamps' foot.
     let edge = sedan::GRILLE_HALF - 0.002;
-    let slats = 7;
+    let slats = 6;
     for k in 0..slats {
         let row = sedan::GRILLE_FOOT
             + (sedan::GRILLE_TOP - sedan::GRILLE_FOOT) * (k as f64 + 0.5) / slats as f64;
@@ -249,18 +248,18 @@ pub fn sedan_trim() -> Mesh {
     }
     let outline = round_outline(
         (0.0, sedan::GRILLE_HALF + 0.001),
-        (sedan::GRILLE_FOOT, sedan::GRILLE_TOP - 0.12),
-        (0.025, 0.35),
+        (sedan::GRILLE_FOOT, sedan::GRILLE_TOP - 0.04),
+        (0.02, 0.3),
         true,
     );
     side.add(
         Look::Chrome,
-        ridge(&on_nose(&outline, 0.0005), &dome(0.026, 0.011)),
+        ridge(&on_nose(&outline, 0.0005), &dome(0.009, 0.004)),
     );
     // The fog lamps, each in a pocket at an end of the intake: a black
     // bezel with round corners whose inner face slopes down into the
     // pocket, and a round lamp in its middle.
-    let outline = round_outline(FOG_POCKET.0, FOG_POCKET.1, (0.045, 0.32), false);
+    let outline = round_outline(FOG_POCKET.0, FOG_POCKET.1, (0.06, 0.3), false);
     let bezel = [
         DVec2::new(-0.017, 0.0008),
         DVec2::new(-0.008, 0.004),
@@ -273,15 +272,15 @@ pub fn sedan_trim() -> Mesh {
         Zone::Front((FOG_POCKET.0.0 + FOG_POCKET.0.1) / 2.0),
         (FOG_POCKET.1.0 + FOG_POCKET.1.1) / 2.0,
     );
-    side.extend(projector(p - n * 0.045, n, 1.15, 0.036));
+    side.extend(projector(p - n * 0.04, n, 1.0, 0.03));
     let mut mesh = side.mirrored_too();
     mesh.extend(mirrors::glass());
     // Number plates in their holders, each holder's back following the
     // body: the front one on the bumper bar under the grille, the back
     // one centred in its recess in the boot lid. Their numbers are made
     // up, plain black on white.
-    mesh.extend(plate(&Zone::Front, 5.0, 0.0, PLATE_FRONT));
-    mesh.extend(plate(&Zone::Rear, 7.5, 0.022, PLATE_REAR));
+    mesh.extend(plate(&Zone::Front, 6.0, 0.0, PLATE_FRONT_SIZE, PLATE_FRONT));
+    mesh.extend(plate(&Zone::Rear, 7.48, 0.022, PLATE_REAR_SIZE, PLATE_REAR));
     // Wipers lying on the foot of the windshield: each point just over the
     // glass, found up the station's rows from the roof rail to the middle.
     let on_glass = |x: f64, z: f64| {
@@ -324,9 +323,9 @@ pub fn sedan_trim() -> Mesh {
 }
 
 /// The fog lamps' pockets round the nose: the corner's fraction and the
-/// rows, on the grid's cell edges (`cage_body`'s `FOG_LAMPS`, from row
-/// 3.875 to 5.25).
-const FOG_POCKET: ((f64, f64), (f64, f64)) = ((0.6, 0.80625), (3.875, 5.25));
+/// rows, on the grid's cell edges (`cage_body`'s `FOG_LAMPS`: from the
+/// lower opening's end to the bumper's crease, rows 4 to 5.375).
+const FOG_POCKET: ((f64, f64), (f64, f64)) = ((0.5, 0.82), (4.0, 5.375));
 /// The plates' made-up numbers.
 const PLATE_FRONT: &str = "KVR 4126";
 const PLATE_REAR: &str = "KVR 4126";
@@ -534,10 +533,20 @@ fn body_at(zone: &dyn Fn(f64) -> Zone, x: f64, y: f64, mut a: f64, mut v: f64) -
     (p * mirror, n * mirror)
 }
 
-/// A number plate with `number` on it in a black holder, square to the
-/// car on its middle line at `row` round the end `zone` gives, the
-/// holder's back following the body `sink` in from its surface.
-fn plate(zone: &dyn Fn(f64) -> Zone, row: f64, sink: f64, number: &str) -> Mesh {
+/// The plate holders' half widths and heights: the front one long and low
+/// on the bumper bar (small enough that the bumper's curve doesn't leave
+/// its flat face standing well off the body at the ends), the back one a
+/// plate 30.5 by 15.2 cm, the common size where cars of this kind are
+/// sold, in a thin frame.
+const PLATE_FRONT_SIZE: DVec2 = DVec2::new(0.224, 0.05);
+const PLATE_REAR_SIZE: DVec2 = DVec2::new(0.1685, 0.082);
+
+/// A number plate with `number` on it in a black holder `size` (half
+/// width, half height), square to the car on its middle line at `row`
+/// round the end `zone` gives, the holder's back following the body
+/// `sink` in from its surface.
+fn plate(zone: &dyn Fn(f64) -> Zone, row: f64, sink: f64, size: DVec2, number: &str) -> Mesh {
+    let half_h = size.y;
     let mut mesh = Mesh::default();
     let (on, n) = sedan::surface(zone(0.0), row);
     let n = (n * DVec3::new(0.0, 1.0, 1.0)).normalize();
@@ -545,7 +554,7 @@ fn plate(zone: &dyn Fn(f64) -> Zone, row: f64, sink: f64, number: &str) -> Mesh 
     let right = DVec3::Y.cross(n).normalize();
     let up = n.cross(right);
     // The holder: its back on the body, its front flat.
-    let (half_w, half_h, front) = (0.28, 0.068, 0.012);
+    let (half_w, front) = (size.x, 0.012);
     let mut holder = Body::default();
     let columns = 24;
     let corner = |k: usize, top: bool| {
@@ -584,42 +593,100 @@ fn plate(zone: &dyn Fn(f64) -> Zone, row: f64, sink: f64, number: &str) -> Mesh 
             on + n * (front + 0.0008),
             right,
             up,
-            DVec2::new(0.26, 0.055),
+            DVec2::new(half_w - 0.016, half_h - 0.006),
         ),
     );
-    // The number, each character five by seven squares, each row's run of
-    // lit squares one bar.
+    // The number in a plain smooth face of our own: each character's
+    // strokes, a unit wide and 1.6 high, laid flat on the plate.
     let chars: Vec<char> = number.chars().collect();
-    let (cell_w, cell_h) = (0.0095, 0.0098);
-    let pitch = cell_w * 6.5;
-    let start = -pitch * chars.len() as f64 / 2.0 + cell_w * 0.75;
+    // As large as the plate's width leaves room for.
+    let unit = (0.036f64).min((half_w - 0.03) * 2.0 / (1.3 * (chars.len() as f64 - 1.0) + 1.0));
+    let pitch = unit * if unit < 0.036 { 1.3 } else { 1.38 };
+    let start = -pitch * (chars.len() as f64 - 1.0) / 2.0 - unit / 2.0;
     let mut letters = Body::default();
     for (i, c) in chars.iter().enumerate() {
-        for (r, bits) in glyph(*c).into_iter().enumerate() {
-            let mut col = 0;
-            while col < 5 {
-                if bits & (16 >> col) == 0 {
-                    col += 1;
-                    continue;
-                }
-                let first = col;
-                while col < 5 && bits & (16 >> col) != 0 {
-                    col += 1;
-                }
-                let x = start + i as f64 * pitch + (first + col) as f64 / 2.0 * cell_w;
-                let y = (3.0 - r as f64) * cell_h;
-                let bar = panel(
-                    on + n * (front + 0.0016) + right * x + up * y,
-                    right,
-                    up,
-                    DVec2::new((col - first) as f64 * cell_w / 2.0, cell_h / 2.0),
-                );
-                crate::street_kit::shapes::add(&mut letters, bar);
-            }
+        for stroke in strokes(*c) {
+            let points: Vec<DVec3> = stroke
+                .iter()
+                .map(|q| {
+                    on + n * (front + 0.0016)
+                        + right * (start + i as f64 * pitch + q.x * unit)
+                        + up * ((q.y - 0.8) * unit)
+                })
+                .collect();
+            crate::street_kit::shapes::add(&mut letters, beam(&points, &|_| 0.0068, 0.0006, n));
         }
     }
     mesh.add(Look::BlackPlastic, letters);
     mesh
+}
+
+/// A character's strokes in our plate face, each a line of points, a unit
+/// wide and 1.6 high from its foot; none for a space or one it hasn't.
+fn strokes(c: char) -> Vec<Vec<DVec2>> {
+    let line = |points: &[(f64, f64)]| points.iter().map(|&(x, y)| DVec2::new(x, y)).collect();
+    // An elliptical arc from `from` to `to` degrees (anticlockwise if
+    // `to` is greater).
+    let arc = |centre: (f64, f64), radius: (f64, f64), from: f64, to: f64| -> Vec<DVec2> {
+        let steps = (((to - from).abs() / 12.0).ceil() as usize).max(2);
+        (0..=steps)
+            .map(|k| {
+                let t = (from + (to - from) * k as f64 / steps as f64).to_radians();
+                DVec2::new(centre.0 + radius.0 * t.cos(), centre.1 + radius.1 * t.sin())
+            })
+            .collect()
+    };
+    let joined = |mut a: Vec<DVec2>, b: Vec<DVec2>| {
+        a.extend(b);
+        a
+    };
+    match c {
+        '0' => vec![arc((0.5, 0.8), (0.48, 0.78), 0.0, 360.0)],
+        '1' => vec![line(&[(0.2, 1.25), (0.56, 1.6), (0.56, 0.0)])],
+        '2' => vec![joined(
+            arc((0.5, 1.15), (0.44, 0.43), 165.0, -35.0),
+            line(&[(0.02, 0.0), (1.0, 0.0)]),
+        )],
+        '3' => vec![
+            arc((0.5, 1.22), (0.4, 0.37), 155.0, -90.0),
+            arc((0.5, 0.43), (0.46, 0.42), 90.0, -155.0),
+        ],
+        '4' => vec![line(&[(0.74, 0.0), (0.74, 1.6), (0.0, 0.46), (1.0, 0.46)])],
+        '5' => vec![joined(
+            line(&[(0.9, 1.6), (0.12, 1.6), (0.07, 0.9)]),
+            arc((0.48, 0.5), (0.47, 0.5), 125.0, -150.0),
+        )],
+        '6' => vec![
+            arc((0.5, 0.48), (0.46, 0.47), 0.0, 360.0),
+            line(&[(0.78, 1.6), (0.08, 0.62)]),
+        ],
+        '7' => vec![line(&[(0.0, 1.6), (1.0, 1.6), (0.34, 0.0)])],
+        '8' => vec![
+            arc((0.5, 1.22), (0.38, 0.37), 0.0, 360.0),
+            arc((0.5, 0.44), (0.46, 0.43), 0.0, 360.0),
+        ],
+        '9' => vec![
+            arc((0.5, 1.12), (0.46, 0.47), 0.0, 360.0),
+            line(&[(0.92, 1.0), (0.22, 0.0)]),
+        ],
+        'K' => vec![
+            line(&[(0.04, 0.0), (0.04, 1.6)]),
+            line(&[(0.95, 1.6), (0.04, 0.58)]),
+            line(&[(0.36, 0.94), (1.0, 0.0)]),
+        ],
+        'V' => vec![line(&[(0.0, 1.6), (0.5, 0.0), (1.0, 1.6)])],
+        'R' => vec![
+            joined(
+                line(&[(0.04, 0.0), (0.04, 1.6), (0.55, 1.6)]),
+                joined(
+                    arc((0.55, 1.2), (0.4, 0.4), 90.0, -90.0),
+                    line(&[(0.04, 0.8)]),
+                ),
+            ),
+            line(&[(0.5, 0.8), (0.97, 0.0)]),
+        ],
+        _ => Vec::new(),
+    }
 }
 
 /// `body`, built along +X from the origin, carried to `at` and turned so

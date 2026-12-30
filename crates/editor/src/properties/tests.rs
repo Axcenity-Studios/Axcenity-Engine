@@ -830,6 +830,34 @@ mod decal_section_tests {
         }
     }
 
+    /// PlayerSetup's character switches read as plain words, the fighting
+    /// one off until turned on; scripts still use the code names.
+    #[test]
+    fn player_setup_says_players_fight_hand_to_hand() {
+        let world = World::new();
+        let instance = world.get(world.starter_player()).unwrap();
+        let sections = sections(instance);
+        assert_eq!(sections.len(), 1, "{sections:?}");
+        let names: Vec<String> = sections[0]
+            .properties
+            .iter()
+            .map(|(name, _)| shown_name(ClassName::StarterPlayer, sections[0].title, name))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "Character",
+                "Plant feet",
+                "React to surroundings",
+                "Players fight hand to hand"
+            ]
+        );
+        assert_eq!(
+            instance.property("CharacterFighting"),
+            Some(&Value::Bool(false))
+        );
+    }
+
     /// The building tools' objects (floor plans and sketches) each have
     /// sections of their own: nothing is left in Other, every setting shows
     /// once, and each goes by a plain name. Before, their Height, Width,
@@ -839,7 +867,9 @@ mod decal_section_tests {
     fn building_settings_have_their_own_sections_and_plain_names() {
         let mut world = World::new();
         for layout in labels::LAYOUTS {
-            let id = world.create(layout.class).unwrap();
+            let id = world
+                .service(layout.class)
+                .unwrap_or_else(|| world.create(layout.class).unwrap());
             let instance = world.get(id).unwrap();
             let sections = sections(instance);
             let names: Vec<&str> = sections
@@ -2088,6 +2118,39 @@ mod water_emitter_and_joint_tests {
             .set_property(terrain, "Buoyancy", Value::Bool(false))
             .unwrap();
         assert!(hidden(&world, "FluidDrag") && hidden(&world, "WavePhysics"));
+    }
+
+    /// A tree line shows Spacing first, under its own Tree line section,
+    /// not far down under Other (the plant walk, 2026-12-29), and Density
+    /// only once it fills its inside.
+    #[test]
+    fn a_tree_line_shows_its_spacing_first() {
+        let mut world = World::new();
+        let line = placed(&mut world, ClassName::SplineScatter);
+        let shown = shown_with_filter(&world, line, "");
+        let at = |text: &str| shown.iter().position(|t| t == text);
+        // A section's title has its icon before it.
+        let section = shown.iter().position(|t| t.ends_with("  Tree line"));
+        let (Some(section), Some(spacing)) = (section, at("Spacing")) else {
+            panic!("{shown:?}");
+        };
+        let other = shown.iter().any(|t| t.ends_with("  Other"));
+        assert!(spacing > section && !other, "{shown:?}");
+        for later in ["Models", "Size range", "Can collide"] {
+            assert!(
+                at(later).is_some_and(|row| row > spacing),
+                "{later}: {shown:?}"
+            );
+        }
+        assert!(at("Per 100 square units").is_none() && at("Trees moved").is_none());
+        world
+            .set_property(line, "FillInside", Value::Bool(true))
+            .unwrap();
+        let shown = shown_with_filter(&world, line, "");
+        assert!(
+            shown.iter().any(|t| t == "Per 100 square units"),
+            "{shown:?}"
+        );
     }
 
     /// An emitter's size, color and transparency at birth and death are

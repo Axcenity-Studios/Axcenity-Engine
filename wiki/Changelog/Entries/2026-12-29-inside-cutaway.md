@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **Placing lights inside a building opens it** (`editor` `app/inside_cutaway.rs`): with the Lighting tool, or the Floor Plan panel's Ceiling Light or wall fixture tool, in hand, the floor plan building under the pointer is cut away 1.2 m over the storey the pointer is on, through the view's section, so its rooms show and a light lands on their floor, walls or ceiling instead of the roof (`viewport/light_place.rs` picks through the cut). Page Up and Page Down (or the Floor menu in the Section menu's place) open another floor, named by the pointer; a light clicked onto a floor stands just under the cut. Every section now leaves a stair's parts it would slice out whole, so a flight shows its steps up to the cut (`viewport/section.rs` `whole_items`). A section set by hand is left alone; the view is put back when the tool is put down, as Play starts and when another project opens. Tests in `app/inside_cutaway.rs`. `docs/rendering/lights.md`.

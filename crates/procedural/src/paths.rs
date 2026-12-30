@@ -324,6 +324,13 @@ impl Bigger {
         crate::plan_index::nearest_on(&self.line, &self.blocks, at)
     }
 
+    /// Whether it brings a smaller road at `at` none of the way to its
+    /// height (`weight` 0): beyond its reach, told without finding its
+    /// nearest point.
+    fn out_of_reach(&self, at: Vec2) -> bool {
+        self.reach > self.half && self.blocks.all_farther_than(at, self.reach)
+    }
+
     /// How much of the way to its height a smaller road is brought
     /// `away` units from its line, as
     /// [`junctions::meet_majors`](crate::junctions::meet_majors) brings
@@ -403,8 +410,7 @@ impl PavedBeside {
     }
 
     /// Most times its share of a point's height on its line a point beside
-    /// it keeps of its own height before it met the bigger roads, where
-    /// several blend into it.
+    /// it keeps of its own height before it met the bigger roads.
     const MOST_OWN: f32 = 4.0;
 
     /// Units to raise the road at world `at` (X, Z), whose own line's
@@ -418,20 +424,12 @@ impl PavedBeside {
     /// a step either side of where the line meets it (0.7 units at a
     /// corner 16 out on an 8% slope).
     pub fn grade(&self, at: Vec2, on_line: Vec2, line_y: f32) -> f32 {
-        let several = self
-            .bigger
-            .iter()
-            .filter(|bigger| {
-                bigger
-                    .nearest(on_line)
-                    .is_some_and(|(away, ..)| bigger.weight(away) > 0.0)
-            })
-            .count()
-            > 1;
-        let most = if several { Self::MOST_OWN } else { f32::MAX };
         self.bigger
             .iter()
             .filter_map(|bigger| {
+                if bigger.out_of_reach(at) && bigger.out_of_reach(on_line) {
+                    return None;
+                }
                 let (away, there, ..) = bigger.nearest(at)?;
                 let (line_away, line_there, ..) = bigger.nearest(on_line)?;
                 let (weight, line_weight) = (bigger.weight(away), bigger.weight(line_away));
@@ -442,15 +440,18 @@ impl PavedBeside {
                 // stood from its height now (`line_weight` times its step
                 // over the bigger road's, over what's left of it), as much
                 // of it as is left at `at`: its share there over its share
-                // on the line. Where several bigger roads blend into the
-                // line, that share is held to [`Self::MOST_OWN`], since one
-                // alone can't take its height apart (a mouth's corner fell
-                // hundreds of units at a five-way crossing).
+                // on the line, held to [`Self::MOST_OWN`]. Where several
+                // bigger roads blend into the line one alone can't take its
+                // height apart (a mouth's corner fell hundreds of units at a
+                // five-way crossing), and just past a bigger road's edge its
+                // line is all but at its height, so what's left is a float's
+                // rounding and dividing by it lifted the ground 1.7 units
+                // through a T's asphalt.
                 let left = 1.0 - weight;
                 let share = if left <= 0.0 {
                     0.0
                 } else if line_weight < 1.0 {
-                    (left / (1.0 - line_weight)).min(most)
+                    (left / (1.0 - line_weight)).min(Self::MOST_OWN)
                 } else {
                     Self::MOST_OWN
                 };
@@ -553,6 +554,14 @@ pub const GUTTER: f32 = 1.3;
 /// 12 as a pan is laid. It's deeper than [`SURFACE_RISE`], so Apply sinks
 /// the ground under the pan to keep it out of sight.
 pub const GUTTER_FALL: f32 = 0.1;
+/// Units above a road's line Apply lays the ground under its gutter pans
+/// and the solid pieces behind its curbs: well under the pan's foot at
+/// the curb, as the ground between a terrain's samples (2 units apart in
+/// an ordinary one) is drawn straight from the one under the surface (at
+/// the line) to the next, and at the pan's foot, 1.3 units from the
+/// surface's edge, it can still be a third of the way up to it. A curb
+/// ramp comes down to the pan there, and shows any ground above it.
+pub const UNDER_PAN: f32 = SURFACE_RISE - GUTTER_FALL - 0.1;
 /// Units a mulch planting strip's top lies under the curb's
 /// ([`streetscape::verge_sink`](crate::streetscape)).
 pub const MULCH_SINK: f32 = 0.08;
@@ -795,7 +804,7 @@ impl PathSettings {
     pub fn ground_offset(&self, away: f32) -> f32 {
         let half = self.width / 2.0;
         if self.curbs && away > half && away < self.solid_behind_curb() - 0.01 {
-            return SURFACE_RISE - GUTTER_FALL - 0.02;
+            return UNDER_PAN;
         }
         if self.curbs && away > half {
             // Under a mulch planting strip, below the mulch.
@@ -812,7 +821,7 @@ impl PathSettings {
         }
         if self.curbs && away > half - GUTTER.min(half) {
             // Under the gutter pan, a little below its foot at the curb.
-            return SURFACE_RISE - GUTTER_FALL - 0.02;
+            return UNDER_PAN;
         }
         if self.has_wheel_tracks() {
             return -(self.dip + wheel_tracks::RUT_SINK) * wheel_tracks::rut(away);
@@ -1079,6 +1088,47 @@ fn control_points(world: &World, spline: InstanceId) -> Vec<(InstanceId, Elevati
         .collect()
 }
 
+/// The top of a block under `at` that the path lies on ([`Tops::at`]
+/// under `up_to`), `along` the way it runs there. A railway lies only on
+/// a block that holds its whole bed: one as wide as the track at least,
+/// its top level under both of the bed's edges. A train can't climb a
+/// step, so a small block under the ballast (the sample scenes' red
+/// Block) is buried, not ridden over in a hump. A road lies on any block
+/// it crosses.
+///
+/// [`Tops::at`]: crate::part_tops::Tops::at
+fn block_top(
+    tops: &crate::part_tops::Tops,
+    settings: &PathSettings,
+    at: Vec2,
+    along: Vec2,
+    up_to: f32,
+) -> Option<f32> {
+    let top = tops.at(at, up_to)?;
+    if settings.surface != Surface::Track {
+        return Some(top);
+    }
+    let right = Vec2::new(-along.y, along.x) * (settings.width / 2.0);
+    [right, -right]
+        .into_iter()
+        .all(|out| {
+            tops.at(at + out, up_to)
+                .is_some_and(|edge| (edge - top).abs() <= BED_LEVEL)
+        })
+        .then_some(top)
+}
+
+/// How much a block's top may differ under a railway's bed, units: a
+/// few centimetres.
+const BED_LEVEL: f32 = 0.2;
+
+/// The way `line` runs at its point `i`, seen from above.
+fn along_at(line: &[Vec3], i: usize) -> Vec2 {
+    let before = line[i.saturating_sub(1)];
+    let after = line[(i + 1).min(line.len() - 1)];
+    Vec2::new(after.x - before.x, after.z - before.z).normalize_or_zero()
+}
+
 /// The ground under each of `points` ([`ground_under_points`]).
 fn under_points(
     world: &World,
@@ -1088,14 +1138,20 @@ fn under_points(
     let terrains = ground(world);
     let tops = crate::part_tops::Tops::of(world);
     let read = settings.level_span() + settings.falloff + GROUND_READ;
+    let line: Vec<Vec3> = points.iter().map(|point| point.2).collect();
     (0..points.len())
         .map(|i| {
             let p = points[i].2;
             let at = Vec2::new(p.x, p.z);
             let terrain = ground_at(&terrains, at);
-            let top = tops
-                .at(at, p.y + crate::part_tops::TOP_REACH)
-                .filter(|&top| terrain.is_none_or(|g| top > g));
+            let top = block_top(
+                &tops,
+                settings,
+                at,
+                along_at(&line, i),
+                p.y + crate::part_tops::TOP_REACH,
+            )
+            .filter(|&top| terrain.is_none_or(|g| top > g));
             top.or_else(|| {
                 let before = points[i.saturating_sub(1)].2;
                 let after = points[(i + 1).min(points.len() - 1)].2;
@@ -1206,12 +1262,14 @@ pub fn road_line_held(
         let on_top: Vec<Option<f32>> = line
             .iter()
             .zip(&held)
-            .map(|(p, held)| {
+            .enumerate()
+            .map(|(i, (p, held))| {
                 if tops.is_empty() || held.lift > 0.0 {
                     return None;
                 }
                 let at = Vec2::new(p.x, p.z);
-                let top = tops.at(at, p.y + crate::part_tops::TOP_REACH)?;
+                let up_to = p.y + crate::part_tops::TOP_REACH;
+                let top = block_top(&tops, &settings, at, along_at(&line, i), up_to)?;
                 let terrain = ground_at(&terrains, at);
                 terrain.is_none_or(|g| top > g).then_some(top)
             })
@@ -1315,12 +1373,13 @@ pub fn road_line_held(
         let tops = crate::part_tops::Tops::of(world);
         let terrains = ground(world);
         if !tops.is_empty() {
-            for (p, held) in line.iter().zip(held.iter_mut()) {
+            for (i, (p, held)) in line.iter().zip(held.iter_mut()).enumerate() {
                 if held.on_ground() || held.lift < 1.0 {
                     continue;
                 }
                 let at = Vec2::new(p.x, p.z);
-                let top = tops.at(at, p.y + crate::part_tops::TOP_REACH);
+                let up_to = p.y + crate::part_tops::TOP_REACH;
+                let top = block_top(&tops, &settings, at, along_at(&line, i), up_to);
                 let terrain = ground_at(&terrains, at);
                 held.on_part |= top.is_some_and(|top| {
                     p.y - top < crate::part_tops::TOP_REACH && terrain.is_none_or(|g| top > g)
@@ -1830,7 +1889,7 @@ pub fn apply_line_held(
                     // (Under a corner's curb and sidewalk too, which reach
                     // down: by how far this is from the side road, it was
                     // the verge's height, over them.)
-                    SURFACE_RISE - GUTTER_FALL - 0.02
+                    UNDER_PAN
                 } else {
                     path.ground_offset(away.min(half))
                 };

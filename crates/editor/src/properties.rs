@@ -345,7 +345,9 @@ pub fn show(
                     | ClassName::PlanSkylight
                     | ClassName::PlanChimney
                     | ClassName::PlanFixture
+                    | ClassName::PlanCeilingLight
                     | ClassName::PlanBay
+                    | ClassName::PlanBalcony
                     | ClassName::PlanGutter
                     | ClassName::PlanDownspout
                     | ClassName::PlanPorch
@@ -410,22 +412,29 @@ pub fn show(
             if !playing && instance.class() == ClassName::TerrainPath {
                 // One click sets every road setting (in one undo step);
                 // the kind it's set up as now is lit.
+                // As picture tiles, the Roads options' own; left out while
+                // those show this frame (the road tool's options on top,
+                // where they set this road too).
                 let current = axcenity_procedural::PathPreset::of(instance);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(tr("Kind"));
-                    for (index, preset) in axcenity_procedural::PathPreset::ALL.into_iter().enumerate() {
-                        if ui
-                            .selectable_label(
-                                current == Some(preset),
-                                crate::app::road_preset_label(preset),
-                            )
-                            .tip(tr(crate::app::road_preset_hint(preset)))
-                            .clicked()
-                        {
-                            edit = Some(Edit::TerrainPathPreset(index));
-                        }
-                    }
+                let pass = ui.ctx().cumulative_pass_nr();
+                let shown = ui.data(|data| {
+                    data.get_temp::<u64>(egui::Id::new(crate::app::KIND_TILES_SHOWN))
                 });
+                if shown != Some(pass) {
+                    crate::widgets::section_label(ui, tr("Kind"));
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+                        for (index, preset) in
+                            axcenity_procedural::PathPreset::ALL.into_iter().enumerate()
+                        {
+                            if crate::app::kind_tile(ui, preset, current == Some(preset), true)
+                                .clicked()
+                            {
+                                edit = Some(Edit::TerrainPathPreset(index));
+                            }
+                        }
+                    });
+                }
                 ui.horizontal_wrapped(|ui| {
                     if ui
                         .button(theme::with_icon(icons::MOUNTAINS, tr("Apply to Terrain")))
@@ -1917,6 +1926,18 @@ fn weather_share_control(ui: &mut egui::Ui, name: &str, mut share: f64) -> Optio
         .then_some(share)
 }
 
+/// A computer Fighter's Skill: a slider from Easy (0) to Hard (1).
+fn skill_control(ui: &mut egui::Ui, name: &str, mut skill: f64) -> Option<f64> {
+    ui.horizontal(|ui| {
+        ui.weak(tr("Easy"));
+        let changed =
+            axcenity_editor_kit::numeric::slider(ui, name, &mut skill, 0.0..=1.0, "").changed();
+        ui.weak(tr("Hard"));
+        changed.then_some(skill)
+    })
+    .inner
+}
+
 /// Draws the control for one property of a `class` and returns the edit
 /// if the user changed it this frame.
 fn value_control(
@@ -1934,6 +1955,9 @@ fn value_control(
         {
             weather_share_control(ui, name, share)
                 .map(|share| Edit::Property(name, Value::Number(share)))
+        }
+        Value::Number(skill) if class == ClassName::Fighter && name == "Skill" => {
+            skill_control(ui, name, skill).map(|skill| Edit::Property(name, Value::Number(skill)))
         }
         // A door's leaves, by what they make rather than a count.
         Value::Number(leaves) if class == ClassName::PlanOpening && name == "Leaves" => {

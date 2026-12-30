@@ -74,10 +74,12 @@ pub use animation::{
 };
 pub use arena::{Arena, Id};
 pub use class::{
-    ClassName, DEFAULT_ANGULAR_DRAG, DEFAULT_CLOCK_TIME, DEFAULT_LATITUDE, INSTANCE_EVENTS,
+    ClassName, DEFAULT_ANGULAR_DRAG, DEFAULT_CLOCK_TIME, DEFAULT_LATITUDE, INSTANCE_EVENTS, LAMP_KELVIN,
     TEXTURE_MAP_PROPERTIES,
 };
-pub use collision_groups::{CollisionGroups, DEFAULT_GROUP, MAX_COLLISION_GROUPS};
+pub use collision_groups::{
+    CollisionGroups, DEFAULT_GROUP, MAX_COLLISION_GROUPS, STOPS_CHARACTERS,
+};
 pub use enums::{
     KeyCode, Material, MaterialPreset, MouseBehavior, PartType, ParticleType, TextureChannel,
     ToneMapping, UserInputState, UserInputType,

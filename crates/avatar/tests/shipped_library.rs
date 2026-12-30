@@ -913,10 +913,10 @@ fn randomize_draws_the_human_bases_hairstyles_and_no_other_draft() {
             bald += usize::from(!has_hair);
         }
         if base.id == "axcenity/human" {
-            assert_eq!(hair.len(), 21, "every shipped hairstyle is drawn: {hair:?}");
+            assert_eq!(hair.len(), 23, "every shipped hairstyle is drawn: {hair:?}");
             // Wearing nothing is one choice among a body type's own and
-            // the unisex styles: one in twelve for a male character, one
-            // in eighteen for a female one, about 28 of 400.
+            // the unisex styles: one in fourteen for a male character, one
+            // in eighteen for a female one, about 25 of 400.
             assert!((12..50).contains(&bald), "{bald} of 400 are bald");
         }
     }

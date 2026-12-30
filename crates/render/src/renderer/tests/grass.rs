@@ -337,6 +337,64 @@ fn grass_is_in_the_depth_prepass() {
 }
 
 #[test]
+fn a_shown_view_makes_the_grass_pass_before_the_first_grass_without_waiting() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let bare = daylight(Vec3::new(0.0, 2.0, 12.0), Vec3::new(0.0, 0.5, 0.0));
+    let mut grassy = bare.clone();
+    grassy.grass.push(GrassField {
+        id: 3,
+        terrain: 0,
+        ground: flat_ground(3, 20.0, |_, _| 1.0),
+        look: GrassLook::default(),
+    });
+    let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+    renderer.set_graphics(&GraphicsSettings {
+        anti_aliasing: Some(AntiAliasing::Off),
+        ambient_occlusion: Some(AmbientOcclusion::Off),
+        ..msaa_preset(Quality::High)
+    });
+    renderer.scene.lit_pipelines_as_shown = true;
+    // A terrain without grass starts the grass's pass in the background.
+    renderer.render(&bare).unwrap();
+    assert!(renderer.scene.grass.is_none());
+    assert!(
+        renderer.scene.grass_warming.is_some(),
+        "the grass pass is being made"
+    );
+    // Grass while it's still on its way waits (no fields are drawn), and
+    // the frame doesn't make a pass of its own meanwhile.
+    renderer.render(&grassy).unwrap();
+    if renderer.scene.grass_warming.is_some() {
+        assert!(renderer.scene.grass.is_none(), "the frame didn't wait");
+    }
+    let started = std::time::Instant::now();
+    while renderer.scene.grass_warming.is_some() {
+        assert!(
+            started.elapsed().as_secs() < 900,
+            "the grass pass never came"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        renderer.render(&grassy).unwrap();
+    }
+    // It came with its pipelines: drawing grass builds none in the frame.
+    let pass = renderer.scene.grass.as_ref().expect("the pass came");
+    assert!(pass.has_pipelines());
+    renderer.render(&grassy).unwrap();
+    assert!(
+        renderer.stats().prepass_draws >= 9,
+        "the grass is drawn: {}",
+        renderer.stats().prepass_draws
+    );
+    // And it's kept once the grass is gone, for the next stroke.
+    renderer.render(&bare).unwrap();
+    assert!(renderer.scene.grass.is_some());
+    assert!(renderer.scene.grass_warming.is_none());
+}
+
+#[test]
 fn lying_snow_buries_the_grass_and_mats_most_of_it_down() {
     let Some((device, queue)) = test_device() else {
         eprintln!("skipped: no graphics adapter on this machine");

@@ -191,6 +191,10 @@ struct Frame {
     // the ground starts and zw where it ends (world X and Z), then its
     // bottom, top, radius and strength (below 0 along a trail).
     plant_touches: array<vec4<f32>, 64>,
+    // rgb: the light the ground round the camera bounces up beyond what
+    // `sky_light`'s harmonics hold of the sky's fixed ground
+    // (`Sky::world_ground`, `sky_diffuse`).
+    ground_bounce: vec4<f32>,
 }
 
 // The most things pushing plants aside drawn at once (`Frame::plant_touches`
@@ -1176,8 +1180,8 @@ fn sky_irradiance(n: vec3<f32>) -> vec3<f32> {
     return max(light, vec3<f32>(0.0));
 }
 
-// The sky's light as it arrives under the clouds. The environment maps and
-// the harmonics hold the clear sky (clouds aren't in them), so under an
+// The sky's light as it arrives under the clouds. The environment maps
+// hold the clear sky (clouds aren't in them), so under an
 // overcast everything was still lit, and every puddle mirrored, a clear
 // blue sky the clouds hid. From broken cloud on (`OVERCAST_FROM`: none at
 // the first cover, all of it from the second) the sky's light turns the
@@ -1188,7 +1192,15 @@ const OVERCAST_FROM: vec2<f32> = vec2<f32>(0.4, 0.9);
 const OVERCAST_LIGHT: f32 = 0.8;
 // How far the light under them goes toward the clouds' own color.
 const OVERCAST_TINT: f32 = 0.5;
+//
+// The diffuse light read from the harmonics already has the clouds laid
+// over it on the CPU (`Environment::light`, 2026-12-29), so this leaves it
+// as it is; the gradient's at Low, and reflections (`sky_specular`), still
+// turn grey here.
 fn under_clouds(light: vec3<f32>) -> vec3<f32> {
+    if frame.environment.x > 0.5 {
+        return light;
+    }
     return under_clouds_tinted(light, OVERCAST_TINT);
 }
 
@@ -1214,7 +1226,10 @@ fn under_clouds_tinted(light: vec3<f32>, tint: f32) -> vec3<f32> {
 // arrives under the clouds.
 fn sky_diffuse(n: vec3<f32>) -> vec3<f32> {
     if frame.environment.x > 0.5 {
-        return under_clouds(sky_irradiance(n)) * falling_fill();
+        // The ground under the horizon lights the share of the half a
+        // surface faces that's below it: (1 - n.y) / 2 of it.
+        let ground = frame.ground_bounce.rgb * (0.5 - 0.5 * n.y);
+        return under_clouds(max(sky_irradiance(n) + ground, vec3<f32>(0.0))) * falling_fill();
     }
     return under_clouds(environment_diffuse(n)) * falling_fill();
 }
@@ -1245,8 +1260,8 @@ fn falling_fill() -> f32 {
 fn sky_specular(dir: vec3<f32>, roughness: f32) -> vec3<f32> {
     if frame.environment.x > 0.5 {
         let level = roughness * frame.environment.y;
-        return under_clouds(textureSampleLevel(environment_map, environment_sampler, dir, level).rgb
-            * frame.night.z);
+        return under_clouds_tinted(textureSampleLevel(environment_map, environment_sampler, dir, level).rgb
+            * frame.night.z, OVERCAST_TINT);
     }
     return under_clouds(environment_specular(dir, roughness));
 }
@@ -5562,12 +5577,17 @@ var<private> micro_open: f32 = 1.0;
 // Duty: WWII", as Filament's `computeMicroShadowing`). 1 where it's open.
 fn micro_shadow(n_dot_l: f32) -> f32 {
     if micro_open >= 0.999 {
-        return 1.0;
+        return direct_open;
     }
     let aperture = inverseSqrt(1.0 - min(micro_open, 0.9999));
     let lit = saturate(n_dot_l * aperture);
-    return lit * lit;
+    return lit * lit * direct_open;
 }
+
+// The share of the sun's and lamps' light a surface lets in besides
+// `micro_shadow`'s: 1 (the default) everywhere but deep in a mouth, which
+// shader.wgsl's `lit_pixel` sets (`MOUTH_DIRECT`).
+var<private> direct_open: f32 = 1.0;
 
 // A clear coat over the surface (car paint, lacquered wood): x how much of
 // one, 0 to 1, y its roughness. The item shader sets it for a standard

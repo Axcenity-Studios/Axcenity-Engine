@@ -1,5 +1,6 @@
 //! The Place panel's Building group (`place_browser.rs`): each door,
-//! window and opening preset, stair shape, porch kind and wall fixture,
+//! window and opening preset, stair shape, porch kind, wall fixture and
+//! lamp (a wall lantern or sconce, a ceiling light),
 //! and the Floor Plan tools that place one thing (ramps, railings, fences,
 //! columns, beams, skylights, chimneys, gutters and downspouts), as a
 //! tile with the Floor Plan panel's own picture of it. A click picks that
@@ -12,7 +13,8 @@ use std::sync::OnceLock;
 
 use axcenity_locale::{tr, tr_args, tr_ctx, tr_key};
 use axcenity_procedural::floor_plan::{
-    BayShape, DoorStyle, FixtureKind, Grille, OpeningKind, PRESETS, Preset, StairShape,
+    BalconyKind, BayShape, CeilingKind, DoorStyle, FixtureKind, Grille, OpeningKind, PRESETS,
+    Preset, StairShape,
 };
 use egui::{Painter, Rect};
 
@@ -33,8 +35,12 @@ pub(in crate::app) enum PlanPick {
     Porch(usize),
     /// `FixtureKind::ALL[index]`.
     Fixture(usize),
+    /// `CeilingKind::ALL[index]`.
+    Ceiling(usize),
     /// `BayShape::ALL[index]`: a bay window.
     Bay(usize),
+    /// `BalconyKind::ALL[index]`: a balcony in front of a door.
+    Balcony(usize),
     /// A tool that makes one thing.
     Tool(PlanTool),
 }
@@ -140,6 +146,17 @@ pub(in crate::app) fn tiles() -> &'static [Tile] {
                         about: super::bay_windows::kind_tip(shape),
                     });
                 }
+                // Balconies: their own section, after the bay windows.
+                for (index, kind) in BalconyKind::ALL.into_iter().enumerate() {
+                    let name = super::balconies::kind_label(kind);
+                    tiles.push(Tile {
+                        pick: PlanPick::Balcony(index),
+                        id: id(name),
+                        section: tr_key("Balconies"),
+                        name,
+                        about: super::balconies::kind_tip(kind),
+                    });
+                }
             }
         }
         for (shape, left, name, about) in STAIRS {
@@ -171,14 +188,34 @@ pub(in crate::app) fn tiles() -> &'static [Tile] {
         for (tool, section) in TOOLS.into_iter().skip(1) {
             tiles.push(tool_tile(tool, section));
         }
-        for (index, kind) in FixtureKind::ALL.into_iter().enumerate() {
+        // Lamps after the other fixtures, in a section of their own with
+        // the ceiling lights.
+        let (fittings, lamps): (Vec<_>, Vec<_>) = FixtureKind::ALL
+            .into_iter()
+            .enumerate()
+            .partition(|(_, kind)| !kind.is_lamp());
+        for (index, kind) in fittings.into_iter().chain(lamps) {
             let name = super::wall_fixtures::kind_label(kind);
             tiles.push(Tile {
                 pick: PlanPick::Fixture(index),
                 id: id(name),
-                section: tr_key("Wall fixtures"),
+                section: if kind.is_lamp() {
+                    tr_key("Lights")
+                } else {
+                    tr_key("Wall fixtures")
+                },
                 name,
                 about: super::wall_fixtures::kind_tip(kind),
+            });
+        }
+        for (index, kind) in CeilingKind::ALL.into_iter().enumerate() {
+            let name = super::ceiling_lights::kind_label(kind);
+            tiles.push(Tile {
+                pick: PlanPick::Ceiling(index),
+                id: id(name),
+                section: tr_key("Lights"),
+                name,
+                about: super::ceiling_lights::kind_tip(kind),
             });
         }
         tiles
@@ -241,6 +278,11 @@ pub(in crate::app) fn building_name(name: &'static str) -> &'static str {
         "Hose Tap" => tr_ctx("building", "Hose Tap"),
         "Dryer Vent" => tr_ctx("building", "Dryer Vent"),
         "Air Conditioner" => tr_ctx("building", "Air Conditioner"),
+        "Wall Lantern" => tr_ctx("building", "Wall Lantern"),
+        "Wall Sconce" => tr_ctx("building", "Wall Sconce"),
+        "Flush Light" => tr_ctx("building", "Flush Light"),
+        "Pendant Light" => tr_ctx("building", "Pendant Light"),
+        "Ceiling Light" => tr_ctx("building", "Ceiling Light"),
         "Door" => tr_ctx("building", "Door"),
         "Window" => tr_ctx("building", "Window"),
         "Stairs" => tr_ctx("building", "Stairs"),
@@ -249,6 +291,10 @@ pub(in crate::app) fn building_name(name: &'static str) -> &'static str {
         "Box Bay" => tr_ctx("building", "Box Bay"),
         "Bow Window" => tr_ctx("building", "Bow Window"),
         "Bay Window" => tr_ctx("building", "Bay Window"),
+        "Slab Balcony" => tr_ctx("building", "Slab Balcony"),
+        "Bracket Balcony" => tr_ctx("building", "Bracket Balcony"),
+        "Juliet Balcony" => tr_ctx("building", "Juliet Balcony"),
+        "Balcony" => tr_ctx("building", "Balcony"),
         other => other,
     }
 }
@@ -265,7 +311,9 @@ impl PlanPick {
             PlanPick::Stairs(..) => PlanTool::Stairs,
             PlanPick::Porch(_) => PlanTool::Porch,
             PlanPick::Fixture(_) => PlanTool::Fixture,
+            PlanPick::Ceiling(_) => PlanTool::CeilingLight,
             PlanPick::Bay(_) => PlanTool::Bay,
+            PlanPick::Balcony(_) => PlanTool::Balcony,
             PlanPick::Tool(tool) => tool,
         }
     }
@@ -294,8 +342,14 @@ impl PlanPick {
             PlanPick::Fixture(index) => {
                 super::wall_fixtures::draw_kind(painter, rect, FixtureKind::ALL[index])
             }
+            PlanPick::Ceiling(index) => {
+                super::ceiling_lights::draw_kind(painter, rect, CeilingKind::ALL[index])
+            }
             PlanPick::Bay(index) => {
                 super::bay_windows::draw_kind(painter, rect, BayShape::ALL[index])
+            }
+            PlanPick::Balcony(index) => {
+                super::balconies::draw_kind(painter, rect, BalconyKind::ALL[index])
             }
             PlanPick::Tool(tool) => super::plan_tool_icons::draw_tool(painter, rect, accent, tool),
         }
@@ -327,7 +381,9 @@ impl EditorApp {
             }
             PlanPick::Porch(index) => input.porch_kind = index,
             PlanPick::Fixture(index) => input.fixture_kind = index,
+            PlanPick::Ceiling(index) => input.ceiling_kind = index,
             PlanPick::Bay(index) => input.bay_kind = index,
+            PlanPick::Balcony(index) => input.balcony_kind = index,
             PlanPick::Tool(_) => {}
         }
         // The tile's own choice, not a saved preset picked for new ones.
@@ -336,7 +392,13 @@ impl EditorApp {
         }
         self.output.info(tr_args(
             "{tool}: click in the Scene view, as the Floor Plan panel says. Esc stops.",
-            &[("tool", &building_name(pick.tool().label()))],
+            &[(
+                "tool",
+                &building_name(super::wall_fixtures::tool_name(
+                    pick.tool(),
+                    self.viewport.plan.fixture_kind,
+                )),
+            )],
         ));
     }
 
@@ -363,7 +425,9 @@ impl EditorApp {
             }
             PlanPick::Porch(index) => input.porch_kind == index,
             PlanPick::Fixture(index) => input.fixture_kind == index,
+            PlanPick::Ceiling(index) => input.ceiling_kind == index,
             PlanPick::Bay(index) => input.bay_kind == index,
+            PlanPick::Balcony(index) => input.balcony_kind == index,
             PlanPick::Tool(_) => true,
         }
     }

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "gameplay"
+title = "Hand combat moves less stiffly"
+details = "Fighters bounce on the balls of their feet between blows, with their hands and head never quite still, each at its own pace. Punches start at the hips and end at the fist, and no two blows are quite alike. Animation fades now ease in and out instead of changing at an even pace."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

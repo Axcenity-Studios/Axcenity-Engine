@@ -53,11 +53,43 @@ const MOVES: &[Move] = &[
         guard: false,
         face: true,
     },
+    // A cross thrown stepping sideways: the hips turn into it and the rear
+    // heel comes up as when it's thrown standing.
+    Move {
+        name: "cross-on-the-move",
+        script: "local c = f.Parent:FindFirstChild(\"ThirdPersonController\") \
+                 c.MoveDirection = Vector3.new(0.5, 0, 0) \
+                 task.delay(0.25, function() f:Attack(\"Cross\") end) \
+                 task.delay(1.0, function() c.MoveDirection = Vector3.new(0, 0, 0) end)",
+        frames: 75,
+        guard: false,
+        face: false,
+    },
+    // Two adults, 1.90 m and 1.65 m: the shorter's punches can't reach up
+    // to the taller's head, so they go to its body, which folds. Last,
+    // since the two keep these heights.
+    Move {
+        name: "body",
+        script: "local function sized(character, look, height) \
+                     local d = world.Looks[look]:Clone() \
+                     d.Data = string.gsub(d.Data, '\"hand_size\": 0%.94', \
+                         '\"height\": ' .. height .. ', \"hand_size\": 0.94') \
+                     character:FindFirstChildOfClass(\"Humanoid\"):ApplyDescription(d) \
+                 end \
+                 local me = game:GetService(\"Players\"):GetPlayers()[1].Character \
+                 sized(me, \"BlueCorner\", 1.086) \
+                 sized(f.Parent, \"RedCorner\", 0.943) \
+                 task.delay(0.5, function() f:Attack() end) \
+                 task.delay(0.8, function() f:Attack() end)",
+        frames: 120,
+        guard: false,
+        face: false,
+    },
 ];
 
 /// The sparring partner, as the sample makes it, standing still facing the
 /// player until a script makes it fight.
-const PARTNER: &str = r#"
+pub(super) const PARTNER: &str = r#"
 local PlayerSetup = game:GetService("PlayerSetup")
 local model = PlayerSetup:WaitForChild("StarterCharacter"):Clone()
 model.Name = "Opponent"
@@ -81,7 +113,7 @@ task.delay(0.3, function()
 end)
 "#;
 
-fn run(app: &mut App, name: &str, source: &str) {
+pub(super) fn run(app: &mut App, name: &str, source: &str) {
     let world = &mut app.sim.world;
     let script = world.create(ClassName::Script).unwrap();
     let workspace = world.workspace();
@@ -91,7 +123,7 @@ fn run(app: &mut App, name: &str, source: &str) {
         .start_script(world, script, &format!("scripts/{name}.server.lua"), source);
 }
 
-fn state(world: &World, character: InstanceId) -> String {
+pub(super) fn state(world: &World, character: InstanceId) -> String {
     world
         .find_first_child(character, "Fighter")
         .and_then(|fighter| {

@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **The sedan's rear and window line** (`procedural` `vehicles/sedan/cage_body.rs`, `vehicles/shell.rs`, `vehicles/trim.rs`): the beltline no longer rises as much toward the back, so the side windows are taller and the quarter glass runs back over the rear wheel, and the rear quarter swells out less. The back shows only the seams a real car does: there is no bumper joint along the side or over the rear arch, the boot lid's edge runs along the deck's edge so the rear pillar flows down into the quarter above the tail lamp, and the tail lamp is one lamp, as tall round the corner as across the back, tapering forward along the side. The rear plate is a real plate's size (30.5 by 15.2 cm). Panel gaps have a soft shadow either side, so they read as even gaps rather than thin drawn lines.

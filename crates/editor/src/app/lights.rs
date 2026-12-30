@@ -54,7 +54,7 @@ impl EditorApp {
     }
 
     /// A click with the Lighting tool: a new light of the picked class on
-    /// its own in the Workspace there ([`crate::viewport::light_placement`]),
+    /// its own in the Workspace there ([`crate::viewport::light_placement_under`]),
     /// selected, as one undo step. The tool stays on to place another
     /// (Escape puts it down), and the new light's handles show at once.
     pub(in crate::app) fn place_light(&mut self, drop: crate::viewport::LightDrop) {
@@ -62,7 +62,7 @@ impl EditorApp {
             return;
         }
         let class = self.build.light;
-        let (at, turn) = crate::viewport::light_placement(class, &drop);
+        let (at, turn) = crate::viewport::light_placement_under(class, &drop, self.section);
         let at = Vector3::new(tidy(at.x), tidy(at.y), tidy(at.z));
         let orientation = axcenity_scene::orientation_from_rotation(turn);
         let orientation = Vector3::new(
@@ -82,6 +82,11 @@ impl EditorApp {
             ],
         );
         self.history.seal();
+        // On a house's roof: offer a ceiling lamp in a room instead.
+        if let Some(light) = self.selected {
+            self.offer_ceiling_lamp(light, drop.point);
+        }
+        self.viewport.light_placed = true;
     }
 
     /// Point at Here: turns a spot or rect light so its beam's middle meets
@@ -227,9 +232,17 @@ impl EditorApp {
     /// The small bar under the Scene view while one light is selected (or
     /// a part with one light): its name, Brightness (Lumens in physical
     /// light units), color temperature on a warm-to-cool scale, Color and
-    /// Shadows, each also in Properties. Typed numbers go in the boxes; a
-    /// drag on a box is one undo step.
+    /// Shadows, each also in Properties, so it shows only while Properties
+    /// doesn't. Typed numbers go in the boxes; a drag on a box is one undo
+    /// step.
     pub(in crate::app) fn light_bar(&mut self, ctx: &egui::Context, rect: egui::Rect) {
+        // Only while Properties isn't showing (folded or closed): there
+        // its rows are the same settings, so they show once (second-day
+        // walk, 2026-12-29).
+        let pass = ctx.cumulative_pass_nr();
+        if self.properties_drawn > 0 && self.properties_drawn + 1 >= pass {
+            return;
+        }
         let Some(id) = self.bar_light() else {
             return;
         };
@@ -380,6 +393,8 @@ pub(in crate::app) enum LightMenu {
     Attach,
     /// Take the selected light off its part, where it is.
     Detach,
+    /// Pick the floor plan tool that makes this lamp.
+    Lamp(super::building_lamps::Lamp),
 }
 
 /// What each light is like, on the Lighting menu.
@@ -554,6 +569,9 @@ impl EditorApp {
                 }
             }
             ui.weak(tr("It stays on to place more; Escape puts it down."));
+            if let Some(lamp) = self.lamp_rows(ui) {
+                asked = Some(LightMenu::Lamp(lamp));
+            }
             ui.separator();
             ui.weak(tr("In each selected part:"));
             ui.horizontal(|ui| {
@@ -658,6 +676,7 @@ impl EditorApp {
                     self.detach_light(light);
                 }
             }
+            LightMenu::Lamp(lamp) => self.place_lamp(lamp),
         }
     }
 }

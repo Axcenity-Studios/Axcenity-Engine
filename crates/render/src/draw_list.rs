@@ -2249,6 +2249,12 @@ pub struct Sky {
     /// How bright the stars are, from 0 (by day) to 1. Drawn over the
     /// colors or an atmosphere, never over an image.
     pub stars: f32,
+    /// The ground round the camera's average albedo (linear), when the
+    /// host works it out (`Lighting.GroundFromWorld`): the light it
+    /// bounces up then stands in for `ground_color`'s, eased over a few
+    /// seconds as the camera moves from one ground to another. `None`
+    /// keeps `ground_color`'s.
+    pub world_ground: Option<[f32; 3]>,
 }
 
 impl Default for Sky {
@@ -2262,6 +2268,7 @@ impl Default for Sky {
             atmosphere: None,
             daylight: 1.0,
             stars: 0.0,
+            world_ground: None,
         }
     }
 }
@@ -3212,6 +3219,26 @@ pub struct Material {
     /// (`aging.wgsl`). Standard shading only; leaves, water and terrain
     /// ignore it.
     pub aging: Option<Aging>,
+    /// The inside of a mouth (a character's teeth, gums and tongue): the
+    /// deeper behind the lips, the less light reaches it, as the lips and
+    /// cheeks keep it out. Standard shading only (`docs/rendering/skin.md`).
+    pub mouth_shade: Option<MouthShade>,
+}
+
+/// How the inside of a mouth darkens with depth ([`Material::mouth_shade`]):
+/// behind `front` along the mesh's own +Z (forward), in its units, as
+/// bright as it is to `from` behind it (the front teeth), then darker, to
+/// `darkest` of the light from `to` behind it on. Its ambient light,
+/// probes and reflections (as occlusion) take all of that; light from the
+/// sun and lamps a share of it and, like a crack's micro-shadowing, less
+/// the more head-on it arrives, so a lamp shining straight into an open
+/// mouth still lights the teeth it reaches.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MouthShade {
+    pub darkest: f32,
+    pub front: f32,
+    pub from: f32,
+    pub to: f32,
 }
 
 /// How a [`Material`]'s maps hide that they repeat across a big surface
@@ -3624,6 +3651,7 @@ impl Default for Material {
             outline: None,
             variety: Variety::default(),
             aging: None,
+            mouth_shade: None,
         }
     }
 }
