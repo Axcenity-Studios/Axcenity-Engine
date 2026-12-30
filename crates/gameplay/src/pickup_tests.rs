@@ -233,6 +233,23 @@ fn two_players_cannot_take_one_coin_and_each_counts_their_own() {
         counter_text(&world, counter, Some(expected)),
         "You got them all!"
     );
+
+    // When reaching the goal wins the game, Win or Lose says so, not the
+    // Counter as well: it keeps counting.
+    let workspace = world.workspace();
+    let result = world.create(ClassName::GameResult).unwrap();
+    world
+        .set_property(
+            result,
+            "WinWhen",
+            Value::EnumItem(EnumItem {
+                enum_name: "GameWinWhen".to_owned(),
+                item: "CounterGoal".to_owned(),
+            }),
+        )
+        .unwrap();
+    world.set_parent(result, Some(workspace)).unwrap();
+    assert!(counter_text(&world, counter, Some(expected)).starts_with("Coins "));
 }
 
 #[test]
@@ -301,7 +318,7 @@ fn starting_over_puts_the_coins_back_and_the_count_to_zero() {
                 .is_some()
         );
         walk_to(&mut world, body, 40.0);
-        pickups::start_over(&runtime, &mut world);
+        runtime.start_over(&mut world);
         frames(&mut runtime, &mut world, 0.05);
         assert!(!flag(&world, pickup, "IsCollected"));
         assert_eq!(number(&world, part, "Transparency"), 0.0);

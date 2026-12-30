@@ -537,6 +537,12 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
             rule([0.0, 200.0], "px", Log)
         }
         (class, "ZIndex") if crate::style_panel::is_styled(class) => rule([-10.0, 10.0], "", Whole),
+        // Counts: coins a pickup gives, a Counter's goal, enemies to beat.
+        (ClassName::Pickup, "Amount") => rule([1.0, 100.0], "", Whole),
+        (ClassName::Pickup, "RespawnTime") => rule([0.0, 120.0], "s", Log),
+        (ClassName::Counter, "GoalNumber") => rule([1.0, 100.0], "", Whole),
+        (ClassName::GameResult, "KnockOuts") => rule([0.0, 50.0], "", Whole),
+        (ClassName::GameResult, "Round") => rule([1.0, 100.0], "", Whole),
         // A prompt's hold and reach.
         (ClassName::ProximityPrompt, "HoldDuration") => rule([0.0, 10.0], "s", Log),
         (ClassName::ProximityPrompt, "MaxActivationDistance") => ScrubRule {
@@ -1551,6 +1557,10 @@ fn item_words(item: &'static str) -> &'static str {
         "AllOfThem" => tr(tr_key("All of them")),
         "Number" => tr(tr_key("A number")),
         "ShowMessage" => tr(tr_key("Show a message")),
+        "KnockOutEnemies" => tr(tr_key("You knock out the enemies")),
+        "CounterGoal" => tr(tr_key("The Counter reaches its goal")),
+        "TouchPart" => tr(tr_key("You touch a part")),
+        "HealthRunsOut" => tr(tr_key("Your health runs out")),
         other => other,
     }
 }

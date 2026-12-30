@@ -457,6 +457,21 @@ pub enum ClassName {
     /// `Collected(player)`. With `RespawnTime` it comes back after that
     /// many seconds (`docs/scripting/api-gameplay.md`, Pickups).
     Pickup,
+    /// Makes the Screen it's in the game's title screen: it shows `Title`,
+    /// `Subtitle` and a Start button (`ButtonText`) as the game starts,
+    /// and with `HoldPlayer` the player can't move or be hurt until they
+    /// press Start (a click, a tap, Enter or a controller's A or Start).
+    /// Fires `Started(player)` on the server (`docs/scripting/api-gameplay.md`,
+    /// Title screens).
+    TitleScreen,
+    /// Makes the Screen it's in the game's Win or Lose screen: the server
+    /// decides when a player wins (`WinWhen`: they knock out the enemies,
+    /// a Counter reaches its goal, they touch `WinPart`) or loses
+    /// (`LoseWhen`: their Health runs out), the winner sees `WinText`, the
+    /// others who won, a loser `LoseText`, and Play again starts the game
+    /// over. Fires `Won(player)` and `Lost(player)` on the server
+    /// (`docs/scripting/api-gameplay.md`, Win or lose).
+    GameResult,
     /// A character's hand combat (hand combat C2, `docs/scripting/api-combat.md`),
     /// in its Model beside its Avatar and Health: it plays the attacks of
     /// its `Moveset` from the player's Primary (held for a heavy attack) and
@@ -980,6 +995,8 @@ impl ClassName {
         ClassName::ClickDetector,
         ClassName::Mechanism,
         ClassName::Pickup,
+        ClassName::TitleScreen,
+        ClassName::GameResult,
         ClassName::Fighter,
         ClassName::Tool,
         ClassName::Inventory,
@@ -1200,6 +1217,8 @@ impl ClassName {
             ClassName::ClickDetector => "Clickable",
             ClassName::Mechanism => "Mechanism",
             ClassName::Pickup => "Pickup",
+            ClassName::TitleScreen => "TitleScreen",
+            ClassName::GameResult => "GameResult",
             ClassName::Fighter => "Fighter",
             ClassName::Tool => "Tool",
             ClassName::Inventory => "Inventory",
@@ -6259,6 +6278,42 @@ impl ClassName {
                 // hasn't come back yet).
                 ("IsCollected", Value::Bool(false)),
             ],
+            ClassName::TitleScreen => vec![
+                // The game's name, big in the middle.
+                ("Title", Value::String("My Game".to_owned())),
+                // A line under it; empty shows none.
+                ("Subtitle", Value::String(String::new())),
+                ("ButtonText", Value::String("Start".to_owned())),
+                // On, the player can't move or be hurt until they press
+                // Start.
+                ("HoldPlayer", Value::Bool(true)),
+                // Read-only in scripts: whether this device's player still
+                // sees it.
+                ("IsShowing", Value::Bool(true)),
+            ],
+            ClassName::GameResult => vec![
+                // How a player wins: "KnockOutEnemies" (KnockOuts of the
+                // computer's Fighters, 0 all of them),
+                // "CounterGoal" (a Counter's goal reached), "TouchPart"
+                // (WinPart touched) or "Never" (a script calls Win).
+                ("WinWhen", enum_item("GameWinWhen", "Never")),
+                ("KnockOuts", Value::Number(0.0)),
+                ("WinPart", Value::Instance(None)),
+                // How a player loses: "HealthRunsOut" or "Never".
+                ("LoseWhen", enum_item("GameLoseWhen", "HealthRunsOut")),
+                ("WinText", Value::String("You win!".to_owned())),
+                ("LoseText", Value::String("You lose".to_owned())),
+                // On, it has a Play again button (ButtonText) that starts
+                // the game over.
+                ("PlayAgain", Value::Bool(true)),
+                ("ButtonText", Value::String("Play again".to_owned())),
+                // Read-only in scripts: the Player who won this round (nil
+                // until someone has), the round (1, then one more each Play
+                // again), and whether this device's player sees it.
+                ("Winner", Value::Instance(None)),
+                ("Round", Value::Number(1.0)),
+                ("IsShowing", Value::Bool(false)),
+            ],
             ClassName::Fighter => vec![
                 // Off, it doesn't attack, block or react.
                 ("Enabled", Value::Bool(true)),
@@ -7002,6 +7057,10 @@ impl ClassName {
             }
             // With the Player who walked into it.
             ClassName::Pickup => &["Collected"],
+            // With the Player who pressed Start.
+            ClassName::TitleScreen => &["Started"],
+            // With the Player who won, or lost.
+            ClassName::GameResult => &["Won", "Lost"],
             // With the Player who reached the goal first; and the pointer
             // coming onto or going off it, as a Label's.
             ClassName::Counter => &["GoalReached", "MouseEnter", "MouseLeave"],

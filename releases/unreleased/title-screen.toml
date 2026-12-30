@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "A title screen with a Start button"
+details = "Interface > Title Screen (or search for title, start screen or main menu) adds a title screen named for the game with a Start button. It shows as the game starts; players can't move or be hurt until they press Start, by clicking or tapping it, Enter, or a controller's A or Start. Type the title and subtitle in Properties. Scripts can show or hide it and hear when a player starts."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

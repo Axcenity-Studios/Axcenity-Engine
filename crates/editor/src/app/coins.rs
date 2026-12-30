@@ -72,13 +72,30 @@ impl EditorApp {
             let counter = tree::create(&mut self.world, Insertable::Counter, Vector3::default());
             self.world.set_name(counter, "Counter").expect("just made");
             self.world
+                .set_property(
+                    counter,
+                    "Class",
+                    Value::String(tree::GAME_HUD_CLASS.to_owned()),
+                )
+                .expect("a Counter has it");
+            // Solid, as the Menu button is: see-through greys over the sky.
+            self.world
+                .set_property(counter, "BackgroundTransparency", Value::Number(0.0))
+                .expect("a Counter has it");
+            self.world
                 .set_parent(counter, Some(screen))
                 .expect("a new Screen");
             let workspace = self.world.workspace();
             put(&mut self.world, screen, workspace);
         }
+        // The Counter's box in the game screens' look.
+        let texts = if first {
+            self.game_screen_styles().into_iter().collect()
+        } else {
+            Vec::new()
+        };
         self.history
-            .record_tree(&mut self.world, "Insert Coin".to_owned(), moves);
+            .record_files_and_tree(&mut self.world, "Insert Coin".to_owned(), texts, moves);
         self.history.seal();
         if first {
             self.output.info(tr(

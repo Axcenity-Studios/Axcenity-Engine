@@ -1122,6 +1122,28 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
         tr_key("Collect"),
         &["Enabled", "Stat", "Amount", "RespawnTime", "IsCollected"],
     ),
+    // A title screen: what it says, and whether it holds the player.
+    (
+        tr_key("Title Screen"),
+        &["Title", "Subtitle", "ButtonText", "HoldPlayer", "IsShowing"],
+    ),
+    // Win or Lose: how a player wins and loses, and what they see.
+    (
+        tr_key("Win or Lose"),
+        &[
+            "WinWhen",
+            "KnockOuts",
+            "WinPart",
+            "LoseWhen",
+            "WinText",
+            "LoseText",
+            "PlayAgain",
+            "ButtonText",
+            "Winner",
+            "Round",
+            "IsShowing",
+        ],
+    ),
     // A Counter: what it counts and its goal.
     (
         tr_key("Counting"),
@@ -1254,6 +1276,8 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
             "Mechanism" | "Use" => instance.class() == ClassName::Mechanism,
             "Collect" => instance.class() == ClassName::Pickup,
             "Counting" => instance.class() == ClassName::Counter,
+            "Title Screen" => instance.class() == ClassName::TitleScreen,
+            "Win or Lose" => instance.class() == ClassName::GameResult,
             // A lens effect's, an Atmosphere's, a light's and a joint's
             // Color are in their own sections, and a Terrain's two
             // switches are in its Terrain section.
@@ -1615,6 +1639,19 @@ fn in_part(world: &World, instance: &Instance) -> bool {
         .is_some_and(|parent| parent.class().is_base_part())
 }
 
+/// Whether `class`'s `name` is the running game's state, shown only
+/// during Play: a coin taken, a Counter's total, who won and which round,
+/// whether a screen shows now.
+pub fn only_in_play(class: ClassName, name: &str) -> bool {
+    matches!(
+        (class, name),
+        (ClassName::Pickup, "IsCollected")
+            | (ClassName::Counter, "Total" | "ReachedBy")
+            | (ClassName::TitleScreen, "IsShowing")
+            | (ClassName::GameResult, "Winner" | "Round" | "IsShowing")
+    )
+}
+
 pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
     let off = |parent: &str| instance.property(parent) == Some(&Value::Bool(false));
     let item = |choice: &str| match instance.property(choice) {
@@ -1791,8 +1828,13 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         (ClassName::Mechanism, "IsPowered") => off("NeedsPower"),
         // A Counter's number only for a number goal, its message only
         // while it shows one.
-        (ClassName::Counter, "GoalNumber") => item("Goal") == "Number",
-        (ClassName::Counter, "Message") => item("AtGoal") == "ShowMessage",
+        (ClassName::Counter, "GoalNumber") => item("Goal") != "Number",
+        (ClassName::Counter, "Message") => item("AtGoal") != "ShowMessage",
+        // Win or Lose's how-many only for knockouts, its part only for
+        // touching one, its button's words only with the button.
+        (ClassName::GameResult, "KnockOuts") => item("WinWhen") != "KnockOutEnemies",
+        (ClassName::GameResult, "WinPart") => item("WinWhen") != "TouchPart",
+        (ClassName::GameResult, "ButtonText") => off("PlayAgain"),
         (ClassName::AlignPosition, "Position") | (ClassName::AlignOrientation, "Transform") => {
             item("Mode") == "TwoAttachment"
         }
@@ -2077,6 +2119,14 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::Counter, "GoalNumber") => tr_key("Number"),
         (ClassName::Counter, "AtGoal") => tr_key("At the Goal"),
         (ClassName::Counter, "ReachedBy") => tr_key("Reached By"),
+        (ClassName::TitleScreen, "HoldPlayer") => tr_key("Hold the Player Until Start"),
+        (ClassName::TitleScreen, "IsShowing") => tr_key("Showing"),
+        (ClassName::GameResult, "WinWhen") => tr_key("You Win When"),
+        (ClassName::GameResult, "KnockOuts") => tr_key("Enemies to Beat (0 = all)"),
+        (ClassName::GameResult, "WinPart") => tr_key("Part to Touch"),
+        (ClassName::GameResult, "LoseWhen") => tr_key("You Lose When"),
+        (ClassName::GameResult, "PlayAgain") => tr_key("Play Again Button"),
+        (ClassName::GameResult, "IsShowing") => tr_key("Showing"),
         // A UI element's colors and transparencies in Look and Text.
         (class, name) if crate::style_panel::is_styled(class) && ui_label(name).is_some() => {
             ui_label(name)?

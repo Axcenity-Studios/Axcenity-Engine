@@ -454,6 +454,14 @@ impl EditorApp {
             self.insert_coin(near);
             return;
         }
+        if what == Insertable::TitleScreen {
+            self.insert_title_screen();
+            return;
+        }
+        if what == Insertable::GameResult {
+            self.insert_game_result();
+            return;
+        }
         // The whole car is one undo step.
         if what == Insertable::Vehicle {
             let parent = tree::insert_parent(&self.world, near, what);
@@ -966,7 +974,10 @@ impl EditorApp {
         }
         let workspace = self.world.workspace();
         put(&mut self.world, made.hud, workspace);
-        let texts = self.health_bar_styles().into_iter().collect();
+        let texts = self
+            .class_styles(tree::HEALTH_BAR_CLASS, tree::HEALTH_BAR_CSS, "health bar's")
+            .into_iter()
+            .collect();
         self.history.record_files_and_tree(
             &mut self.world,
             "Insert Health bar".to_owned(),
@@ -994,12 +1005,31 @@ impl EditorApp {
         }
         self.select_from_viewport(Some(made.hud));
     }
-    /// `health-bar.css` with the health bars' styles, made unless a
-    /// stylesheet already has a `.health-bar` rule. `None` when nothing was
-    /// made (or there's no project to make it in).
-    fn health_bar_styles(&mut self) -> Option<history::TextChange> {
+    /// `<class>.css` holding `source`, made unless a stylesheet already has
+    /// a `.<class>` rule (the health bars', the title screen's). `None` when
+    /// nothing was made (or there's no project to make it in). `whose` names
+    /// it in an error ("health bar's").
+    pub(super) fn class_styles(
+        &mut self,
+        class: &str,
+        source: &str,
+        whose: &str,
+    ) -> Option<history::TextChange> {
+        self.styles_file(class, class, source, whose)
+    }
+
+    /// `<file>.css` holding `source`, made unless a stylesheet already has
+    /// a `.<class>` rule (the game screens' `game-screens.css`, for
+    /// `.game-card`), as [`Self::class_styles`].
+    pub(super) fn styles_file(
+        &mut self,
+        file: &str,
+        class: &str,
+        source: &str,
+        whose: &str,
+    ) -> Option<history::TextChange> {
         let project = self.project.as_ref()?;
-        let selector = format!(".{}", tree::HEALTH_BAR_CLASS);
+        let selector = format!(".{class}");
         let styled = project
             .stylesheets
             .iter()
@@ -1008,8 +1038,7 @@ impl EditorApp {
             return None;
         }
         let folder = project.folder.clone();
-        let source = tree::HEALTH_BAR_CSS;
-        match axcenity_project::create_stylesheet(&folder, tree::HEALTH_BAR_CLASS, source) {
+        match axcenity_project::create_stylesheet(&folder, file, source) {
             Ok(path) => {
                 if let Some(project) = &mut self.project {
                     project
@@ -1026,7 +1055,7 @@ impl EditorApp {
             }
             Err(err) => {
                 self.output
-                    .error(format!("Could not make the health bar's stylesheet: {err}"));
+                    .error(format!("Could not make the {whose} stylesheet: {err}"));
                 None
             }
         }

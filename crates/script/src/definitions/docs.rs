@@ -9439,6 +9439,86 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Read-only: true while it's collected (its part is hidden), until it comes back.",
     ),
     (
+        ClassName::TitleScreen,
+        "Title",
+        "The game's name, shown big in the middle (the Screen's Label named Title).",
+    ),
+    (
+        ClassName::TitleScreen,
+        "Subtitle",
+        "A line under the title (the Label named Subtitle); empty shows none.",
+    ),
+    (
+        ClassName::TitleScreen,
+        "ButtonText",
+        "The words on its Start button (the Button named Start).",
+    ),
+    (
+        ClassName::TitleScreen,
+        "HoldPlayer",
+        "On: until the player presses Start, their character can't move and nothing hurts it (the server keeps its Health Invulnerable).",
+    ),
+    (
+        ClassName::TitleScreen,
+        "IsShowing",
+        "Read-only: whether this device's player still sees it. Call Show or Hide to change it.",
+    ),
+    (
+        ClassName::GameResult,
+        "WinWhen",
+        "How a player wins: KnockOutEnemies (the first to knock out KnockOuts of the Fighters the computer controls, the enemies), CounterGoal (the player a Counter's goal is reached by), TouchPart (the first whose character touches WinPart) or Never (only a Script's Win).",
+    ),
+    (
+        ClassName::GameResult,
+        "KnockOuts",
+        "With WinWhen KnockOutEnemies: how many enemies a player has to knock out; 0, all of them (then whoever knocked out the most wins).",
+    ),
+    (
+        ClassName::GameResult,
+        "WinPart",
+        "With WinWhen TouchPart: the part a player's character touches to win, such as a finish line.",
+    ),
+    (
+        ClassName::GameResult,
+        "LoseWhen",
+        "How a player loses: HealthRunsOut (their character's Health reaches 0, by a Damage Zone, a fall or a fight) or Never (only a Script's Lose).",
+    ),
+    (
+        ClassName::GameResult,
+        "WinText",
+        "What the winner sees (the Screen's Label named Result). Everyone else sees who won.",
+    ),
+    (
+        ClassName::GameResult,
+        "LoseText",
+        "What a player who lost sees.",
+    ),
+    (
+        ClassName::GameResult,
+        "PlayAgain",
+        "On: the screen has a Play again button (the Button named PlayAgain). Once someone has won or everyone has lost it starts the whole game over; a player who lost while others play on tries again on their own.",
+    ),
+    (
+        ClassName::GameResult,
+        "ButtonText",
+        "The words on its Play again button.",
+    ),
+    (
+        ClassName::GameResult,
+        "Winner",
+        "Read-only: the Player who won this round, nil until someone has. The server sets it.",
+    ),
+    (
+        ClassName::GameResult,
+        "Round",
+        "Read-only: 1 as the game starts, one more each time Play again starts the game over.",
+    ),
+    (
+        ClassName::GameResult,
+        "IsShowing",
+        "Read-only: whether this device's player sees it (they won, lost, or someone else won).",
+    ),
+    (
         ClassName::Counter,
         "Stat",
         "The player stat it counts: the Stat of the Pickups it counts, such as \"Coins\".",
@@ -12059,6 +12139,21 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
         "Fires on the server with the Player who collected it, after their stat went up, such as to play a sound or open a door.",
     ),
     (
+        ClassName::TitleScreen,
+        "Started",
+        "Fires on the server with the Player who pressed Start, once they can move (and be hurt).",
+    ),
+    (
+        ClassName::GameResult,
+        "Won",
+        "Fires on the server with the Player who won, once the server has decided.",
+    ),
+    (
+        ClassName::GameResult,
+        "Lost",
+        "Fires on the server with a Player who lost.",
+    ),
+    (
         ClassName::Counter,
         "GoalReached",
         "Fires once on the server with the Player who reached the goal first.",
@@ -12570,6 +12665,12 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Pickup => {
             "Inside a part: makes it something players collect by walking into it, such as a coin. The server decides who gets it, so two players can't take one: the first player whose character touches the part gets Amount added to their Stat (a number in their leaderstats, which the leaderboard shows), the part hides, its ParticleEmitters give off a sparkle and Collected fires. With a RespawnTime it comes back after that many seconds. A Counter on a Screen shows the count."
+        }
+        ClassName::TitleScreen => {
+            "Inside a Screen: makes it the game's title screen. As the game starts each player sees it, with Title, Subtitle and a Start button (ButtonText), and with HoldPlayer they can't move and nothing hurts them until they press Start: a click or a tap on the button, Enter, or a controller's A or Start. Then it hides on their device and Started fires on the server with that Player. Scripts call Show and Hide on the player's device."
+        }
+        ClassName::GameResult => {
+            "Inside a Screen: makes it the game's Win or Lose screen. The server decides: a player wins when WinWhen says (they knock out the enemies, a Counter's goal is reached by them, or they touch WinPart) and loses when their Health runs out (LoseWhen). The winner sees WinText, everyone else who won, a player who lost LoseText, and they're held still while it shows. Play again (a click, a tap, Enter, or a controller's A or Start) starts the whole game over once the round is over: everything in the Workspace as it started, the enemies fresh, coins back, counts at 0, and every player on a SpawnPoint. Scripts on the server call Win and Lose, and hear Won and Lost."
         }
         ClassName::Counter => {
             "A text label that counts a player stat, such as the Coins Pickups add to, as \"Coins 3 / 10\". The server works out its Total (every Pickup of its Stat, or GoalNumber) and who reaches it first (ReachedBy, firing GoalReached); each player's device shows their own count, then Message to the player who reached the goal and who did to everyone else. It's styled like a TextLabel."
