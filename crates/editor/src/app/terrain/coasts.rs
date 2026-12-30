@@ -94,6 +94,7 @@ impl EditorApp {
         let tool = &self.terrain.coast;
         let mut made = tool.coast_to(next, water);
         made.paint = tool.paint_layer(&self.world, terrain).map(|(slot, _)| slot);
+        made.foot_paint = tool.foot_layer(&self.world, terrain);
         Some(made)
     }
 
@@ -126,7 +127,11 @@ impl EditorApp {
             );
             return None;
         };
-        let planned = coast::plan(data, &placement, &made);
+        let mut planned = coast::plan(data, &placement, &made);
+        // The land an earlier cliff's blocks stand on beside it stays.
+        let kept = self.kept_cliffs(&planned.curve, super::coast_rocks::land_reach(&made));
+        let data = self.world.terrain(terrain)?;
+        coast::keep(&mut planned, data, &placement, &kept);
         self.terrain.coast.points.clear();
         self.terrain.coast.earth = None;
         self.coast_view.key.clear();
