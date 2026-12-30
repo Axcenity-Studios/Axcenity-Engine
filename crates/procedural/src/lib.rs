@@ -206,6 +206,7 @@ pub mod route;
 mod scatter;
 pub mod signals;
 pub use signals::clock as signal_clock;
+pub use signals::shift_clock as shift_signal_clock;
 pub mod bikeways;
 #[cfg(test)]
 mod bikeways_tests;
@@ -467,6 +468,10 @@ impl Generators {
                     roads
                         .get_or_insert_with(|| roads_signature(world, assets))
                         .all
+                        .hash(&mut hasher);
+                    // Its stops and signs are at Stations, which may move.
+                    stations
+                        .get_or_insert_with(|| stations_signature(world))
                         .hash(&mut hasher);
                 }
                 None => inputs(world, assets, id, &mut hasher),

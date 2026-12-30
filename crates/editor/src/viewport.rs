@@ -917,6 +917,46 @@ fn shows_editor_icons(tool: bool, game_camera: bool) -> bool {
     tool && !game_camera
 }
 
+/// Whether the light `id` shows its icon. A train's or a station's own
+/// lamps (made by a Train, TransitLine or Station) don't, unless that
+/// train or station, or something in it, is selected: dozens of them
+/// covered the train and the line's stop numbers (2026-12-29 walk), and
+/// the line is selected the whole time it's made, so selecting it doesn't
+/// show them.
+fn light_icon_shown(world: &World, selection: &[InstanceId], id: InstanceId) -> bool {
+    let Some(maker) = axcenity_core::spline::generator_of(world, id) else {
+        return true;
+    };
+    let class = world.get(maker).map(|m| m.class());
+    if !matches!(
+        class,
+        Some(ClassName::Train | ClassName::TransitLine | ClassName::Station)
+    ) {
+        return true;
+    }
+    // What the lamp is part of: its train (the Model nearest above it,
+    // below what made it), else what made it.
+    let mut owner = maker;
+    let mut at = world.get(id).and_then(|i| i.parent());
+    while let Some(current) = at.filter(|&c| c != maker) {
+        if world
+            .get(current)
+            .is_some_and(|i| i.class() == ClassName::Model)
+        {
+            owner = current;
+            break;
+        }
+        at = world.get(current).and_then(|i| i.parent());
+    }
+    if owner == maker && class == Some(ClassName::TransitLine) {
+        // A line's lamp in no train of its own: only the lamp itself.
+        return selection.contains(&id);
+    }
+    selection
+        .iter()
+        .any(|&picked| picked == owner || picked == id || world.is_descendant_of(picked, owner))
+}
+
 /// Keeps a drag from resizing free-standing lights and emitters: they have
 /// no Size. Those left with nothing to change are dropped.
 pub fn drop_free_sizes(world: &World, parts: &mut PartValues) {
@@ -2273,6 +2313,7 @@ impl Viewport {
         let markers = if shows_editor_icons(tool.is_some(), play_camera.is_some()) {
             let mut markers = axcenity_scene::light_markers(world);
             markers.retain(|marker| Some(marker.id) != self.looking_through());
+            markers.retain(|marker| light_icon_shown(world, selection, marker.id));
             markers
         } else {
             Vec::new()
