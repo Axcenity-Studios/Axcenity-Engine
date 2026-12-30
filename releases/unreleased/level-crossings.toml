@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Roads cross railways on level crossings"
+details = "A road or path drawn across a railway at the same level now comes up or down to the rails at no more than 5% and crosses flat on concrete panels flush with the rails, laid in separate worn panels with dark joints and a gap beside each rail for the wheels' flanges. Sidewalks ramp down to the panels clear of passing trains, with a tactile strip at the edge, and the road's paint stops at a white stop line on each side. Before, the road ran on under the track's ballast and through its rails. Crossings flatter than 30° are left alone, for the drawing tool to refuse."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

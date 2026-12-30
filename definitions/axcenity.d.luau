@@ -2860,6 +2860,10 @@ declare extern type Lighting extends Instance with
 	ExposureDarkKeep: number
 	--- With AutoExposure on: how much of the gap between the picture's bright and dark areas it evens out, 0 to 1, as an eye or a camera's local tone mapping does. 0 (the default) exposes the whole picture alike; 0.5 brings an area four stops brighter than the picture's mean two stops down and one four stops darker two stops up, each keeping its own detail, so bright snow beside a dark wood at night shows both.
 	LocalExposure: number
+	--- With AutoExposure on: indoors, takes out some of the lamps' and the daylight's warmth or blue, as eyes and cameras adapt to the light they're in, so a white wall under a warm evening lamp looks warm white instead of orange. Only the warm-to-cool shift is metered (a green lawn or a red sofa doesn't count), from the parts of the picture near its usual brightness, at most 1.5 stops either way, and eased at ExposureAdaptationSpeed. It works only where RoomBounce finds the room the camera is in: outdoors, shade stays blue and a sunset gold. WhiteBalanceStrength says how much. Off for worlds made before it.
+	AutoWhiteBalance: boolean
+	--- With AutoWhiteBalance on: how much of the light's warmth or blue it takes out indoors, 0 (none) to 1 (all, up to 1.5 stops either way). Low values keep the blue of shade and the gold of sunset, gentler; 0.5 is the default.
+	WhiteBalanceStrength: number
 	--- The curve that turns bright light into colors a screen can show. Classic (worlds made before it existed) keeps colors under 0.6 as they are and flattens brighter ones; Neutral (new worlds) keeps colors close to how they were picked and rolls highlights off without changing their hue; Filmic adds contrast for a cinematic look; AgX (as in Blender) is gentler over a wider range of light and takes very bright colors toward white instead of neon or clipped.
 	ToneMapping: EnumToneMapping | "Classic" | "Neutral" | "Filmic" | "AgX"
 	--- If false, bright parts don't glow.
@@ -6597,6 +6601,27 @@ declare extern type SplineScatter extends Instance with
 	RemovedSpots: string
 	--- The models moved by hand, separated by `;`, each as where it grew and where it was put across the ground, its turn in degrees, its scale and its model file, such as "5,1>7,3 45 1 assets/models/tree.glb": in the editor, drag one of its models in the Scene View. When the layout is made again, the spot nearest where it grew within half the spacing is left out and it stands where it was put. Empty by default.
 	MovedSpots: string
+	[string]: any
+end
+
+--- Inside a Spline: a clipped hedge grown along the curve, Height tall and Width wide, its foot on the ground under it so it climbs a slope, full and closed at the spline's sharp corners and capped at its ends. Its pieces are anchored MeshParts about 10 units long with simpler copies for distance, made again whenever the spline, its settings or the ground change and when the game starts; they're its children, but never saved.
+declare extern type Hedge extends Instance with
+	--- Which clipped hedge it grows: Privet (the default: small glossy oval leaves), Boxwood (tiny round leaves, for low bed edges) or Yew (flat dark needles, for tall formal hedges).
+	Look: any
+	--- How tall it's clipped, in units, up from the ground under its spline. 5 (about 1.75 m) by default.
+	Height: number
+	--- How wide it's clipped, in units, across its spline. 2.5 (about 0.9 m) by default.
+	Width: number
+	--- The same seed grows the same leaves; another seed, other leaves on the same shape.
+	Seed: number
+	--- How long since it was clipped, from 0 (just now: flat and tight) to 1 (a season's growth: lumpy, with shoots standing out). 0.3 by default.
+	Growth: number
+	--- How round the top's long edges are, from 0 (sharp) to 1 (a half-round top). 0.12 by default: a few centimetres.
+	Round: number
+	--- If true (the default), its pieces block characters and loose parts.
+	CanCollide: boolean
+	--- If true (the default), its pieces cast shadows.
+	CastShadow: boolean
 	[string]: any
 end
 
@@ -10836,6 +10861,7 @@ declare extern type InstanceLibrary with
 		& ((className: "SplineFollower") -> SplineFollower)
 		& ((className: "SplineMesh") -> SplineMesh)
 		& ((className: "SplineScatter") -> SplineScatter)
+		& ((className: "Hedge") -> Hedge)
 		& ((className: "Decal") -> Decal)
 		& ((className: "ProjectedDecal") -> ProjectedDecal)
 		& ((className: "Terrain") -> Terrain)

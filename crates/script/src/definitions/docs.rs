@@ -2456,6 +2456,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Lighting,
+        "AutoWhiteBalance",
+        "With AutoExposure on: indoors, takes out some of the lamps' and the daylight's warmth or blue, as eyes and cameras adapt to the light they're in, so a white wall under a warm evening lamp looks warm white instead of orange. Only the warm-to-cool shift is metered (a green lawn or a red sofa doesn't count), from the parts of the picture near its usual brightness, at most 1.5 stops either way, and eased at ExposureAdaptationSpeed. It works only where RoomBounce finds the room the camera is in: outdoors, shade stays blue and a sunset gold. WhiteBalanceStrength says how much. Off for worlds made before it.",
+    ),
+    (
+        ClassName::Lighting,
+        "WhiteBalanceStrength",
+        "With AutoWhiteBalance on: how much of the light's warmth or blue it takes out indoors, 0 (none) to 1 (all, up to 1.5 stops either way). Low values keep the blue of shade and the gold of sunset, gentler; 0.5 is the default.",
+    ),
+    (
+        ClassName::Lighting,
         "ToneMapping",
         "The curve that turns bright light into colors a screen can show. Classic (worlds made before it existed) keeps colors under 0.6 as they are and flattens brighter ones; Neutral (new worlds) keeps colors close to how they were picked and rolls highlights off without changing their hue; Filmic adds contrast for a cinematic look; AgX (as in Blender) is gentler over a wider range of light and takes very bright colors toward white instead of neon or clipped.",
     ),
@@ -10042,6 +10052,46 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "For a MeshPart or union that was negated: its model, which the negated part is drawn and cut as in place of its Shape. Empty for a negated Part.",
     ),
     (
+        ClassName::Hedge,
+        "Look",
+        "Which clipped hedge it grows: Privet (the default: small glossy oval leaves), Boxwood (tiny round leaves, for low bed edges) or Yew (flat dark needles, for tall formal hedges).",
+    ),
+    (
+        ClassName::Hedge,
+        "Height",
+        "How tall it's clipped, in units, up from the ground under its spline. 5 (about 1.75 m) by default.",
+    ),
+    (
+        ClassName::Hedge,
+        "Width",
+        "How wide it's clipped, in units, across its spline. 2.5 (about 0.9 m) by default.",
+    ),
+    (
+        ClassName::Hedge,
+        "Seed",
+        "The same seed grows the same leaves; another seed, other leaves on the same shape.",
+    ),
+    (
+        ClassName::Hedge,
+        "Growth",
+        "How long since it was clipped, from 0 (just now: flat and tight) to 1 (a season's growth: lumpy, with shoots standing out). 0.3 by default.",
+    ),
+    (
+        ClassName::Hedge,
+        "Round",
+        "How round the top's long edges are, from 0 (sharp) to 1 (a half-round top). 0.12 by default: a few centimetres.",
+    ),
+    (
+        ClassName::Hedge,
+        "CanCollide",
+        "If true (the default), its pieces block characters and loose parts.",
+    ),
+    (
+        ClassName::Hedge,
+        "CastShadow",
+        "If true (the default), its pieces cast shadows.",
+    ),
+    (
         ClassName::SplineMesh,
         "MeshId",
         "The model bent along the Spline it's in, such as \"assets/models/road.glb\": a straight piece whose length runs along its Z. Empty makes nothing.",
@@ -12697,6 +12747,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::SplineMesh => {
             "Inside a Spline: bends the model MeshId names along the curve, repeated to fill it with no gaps, for roads, pipes, fences and rails. Its pieces are anchored MeshParts that collide as their bent shapes, made again whenever the spline or its settings change and when the game starts; they're its children, but never saved (Bake in the editor keeps them)."
+        }
+        ClassName::Hedge => {
+            "Inside a Spline: a clipped hedge grown along the curve, Height tall and Width wide, its foot on the ground under it so it climbs a slope, full and closed at the spline's sharp corners and capped at its ends. Its pieces are anchored MeshParts about 10 units long with simpler copies for distance, made again whenever the spline, its settings or the ground change and when the game starts; they're its children, but never saved."
         }
         ClassName::SplineScatter => {
             "Inside a Spline: places the models Models names along the curve every Spacing units, or inside a Closed spline at Density, each turned, scaled and moved at random from Seed and stood on the surface below (none where it's steeper than MaxSlope). What it places is made again whenever the spline or its settings change and when the game starts; it's its children, but never saved (Bake in the editor keeps it)."

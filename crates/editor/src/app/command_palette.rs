@@ -371,6 +371,9 @@ pub(super) enum Command {
     /// the selected parts.
     GrowIvy(super::ivy::IvyStyle),
     GrowEdgeWeeds(axcenity_procedural::edge_weeds::Amount),
+    /// Insert ▸ Nature ▸ Hedge from the selection: each selected block
+    /// becomes a clipped hedge of that kind.
+    MakeHedge(axcenity_procedural::hedge::HedgeLook),
     /// A "Rocks and Wood" scatter palette for that environment.
     DebrisPalette(axcenity_procedural::debris::Environment),
     /// Turn the scene's rocks and wood into that environment's.
@@ -2170,6 +2173,25 @@ impl EditorApp {
                 when(!playing, tr_key("Press Stop to edit.")),
             );
         }
+        for look in axcenity_procedural::hedge::HedgeLook::ALL {
+            let name = super::hedge::look_name(look);
+            add(
+                Command::MakeHedge(look),
+                &tr_args("Draw a hedge: {what}", &[("what", &tr(name))]),
+                &ribbon(tr_key("Nature")),
+                &[
+                    name,
+                    "hedge",
+                    "clipped hedge",
+                    "topiary",
+                    "privet",
+                    "box",
+                    "yew",
+                ],
+                None,
+                when(!playing, tr_key("Press Stop to edit.")),
+            );
+        }
         for amount in axcenity_procedural::edge_weeds::Amount::ALL {
             let name = super::edge_weeds::amount_name(amount);
             add(
@@ -2795,6 +2817,7 @@ impl EditorApp {
             }
             Command::GrowIvy(style) if !playing => self.grow_ivy(style),
             Command::GrowEdgeWeeds(amount) if !playing => self.grow_edge_weeds(amount),
+            Command::MakeHedge(look) if !playing => self.start_hedge(look),
             Command::InsertStreetPiece(piece) if !playing => {
                 let near = self.selected;
                 self.insert_street_piece(piece, near);
@@ -2889,6 +2912,7 @@ impl EditorApp {
             | Command::InsertDebris(_)
             | Command::GrowIvy(_)
             | Command::GrowEdgeWeeds(_)
+            | Command::MakeHedge(_)
             | Command::InsertStreetPiece(_)
             | Command::DebrisPalette(_)
             | Command::SwitchDebris(_)

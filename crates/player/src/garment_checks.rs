@@ -828,16 +828,23 @@ pub(super) fn check_motion(
 // 2026-12-29: with the takes' joints turned on their hinges (PRs 1837 and
 // 1853), the light elder man's deepest hidden corner fell in the idle
 // 48.8 to 47.7 mm and in the run 47.5 to 46.1 mm.
+//
+// 2026-12-30: the navy shirt eased 4 mm off the skin (PR 2031) left a
+// patch under each armpit that its file hides 48 mm from any cloth as the
+// light elder man's arm hangs in the idle (48.05 mm, past the record).
+// That skin is drawn now (`skin_cover.py` `DRAWN_IN`): the idle's deepest
+// hidden corner is the heavyset man's, 45.55 mm, and the walk's 46.0 to
+// 43.85 mm.
 const HUMAN_IDLE_RECORDS: [Record; 1] = [Record {
     what: "holes",
     case: "Idle",
-    most: 0.0477,
+    most: 0.0456,
 }];
 const HUMAN_WALK_RECORDS: [Record; 2] = [
     Record {
         what: "holes",
         case: "Walk",
-        most: 0.0460,
+        most: 0.0439,
     },
     Record {
         what: "HairPonytail01 pop",

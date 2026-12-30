@@ -23,7 +23,7 @@ struct Meter {
     range: vec4<f32>,
     // x: the share of the gap to the mean evened out (local exposure),
     // y: 1 when the grid is made this frame, z: the most stops a pixel is
-    // moved.
+    // moved, w: 1 when the light's colour is metered (white balance).
     local: vec4<f32>,
 }
 
@@ -32,8 +32,14 @@ const BINS: u32 = 64u;
 @group(0) @binding(0) var scene: texture_2d<f32>;
 @group(0) @binding(1) var<uniform> meter: Meter;
 @group(0) @binding(2) var<storage, read_write> histogram: array<atomic<u32>, 64>;
-// x: the mean log2 brightness, y: 1 when there was anything to measure.
+// x: the mean log2 brightness, y: 1 when there was anything to measure,
+// z and w: the mean log2 of red over green and of blue over green among
+// the near-grey samples (automatic white balance; 0 with none).
 @group(0) @binding(3) var<storage, read_write> result: vec4<f32>;
+// Automatic white balance's sums over the near-grey samples: each one's
+// log2 red over green and blue over green (times BALANCE_SCALE) by its
+// weight, then the weights. Emptied by cs_reduce.
+@group(0) @binding(6) var<storage, read_write> balance: array<atomic<i32>, 4>;
 
 // Local exposure's grid, `GRID_X` × `GRID_Y` places by `GRID_Z`
 // brightness levels over the histogram's range: for each cell the sum of
@@ -50,6 +56,32 @@ const GRID_SCALE: f32 = 64.0;
 @group(0) @binding(5) var local_exposure: texture_storage_3d<rgba16float, write>;
 
 var<workgroup> local: array<atomic<u32>, 64>;
+var<workgroup> local_balance: array<atomic<i32>, 3>;
+
+const BALANCE_SCALE: f32 = 256.0;
+// The way a grey's colour moves under warmer or cooler light, in log2 of
+// red over green and of blue over green (linear sRGB): from a white
+// lamp's 2,700 K, about (1.3, -2.1), through daylight's 6,500 K at 0, to
+// a blue sky's 10,000 K, about (-0.3, 0.5). Across it is green against
+// magenta.
+const WARM: vec2<f32> = vec2<f32>(0.5, -0.866);
+const GREEN: vec2<f32> = vec2<f32>(-0.866, -0.5);
+// How far along the warm-to-cool line a sample may be (stops), and how
+// far across it, and still count as a grey under some light: a white
+// tile under a 2,700 K lamp is about 2.5 along and nothing across; a
+// lawn is 4.5 across and a red car 2.9.
+const BALANCE_ALONG: f32 = 3.0;
+const BALANCE_ACROSS: f32 = 0.6;
+
+// How much a sample tells of the light's colour, 0 to 1: whole for a grey
+// under white, warm or cool light, less the farther it is from the
+// warm-to-cool line, none for a green or a red that's no grey at all.
+fn balance_weight(chroma: vec2<f32>) -> f32 {
+    let along = abs(dot(chroma, WARM));
+    let across = abs(dot(chroma, GREEN));
+    return (1.0 - smoothstep(0.4 * BALANCE_ACROSS, BALANCE_ACROSS, across))
+        * (1.0 - smoothstep(0.7 * BALANCE_ALONG, BALANCE_ALONG, along));
+}
 
 fn grid_cell(at: vec3<u32>) -> u32 {
     return 2u * ((at.z * GRID_Y + at.y) * GRID_X + at.x);
@@ -68,13 +100,27 @@ fn cs_histogram(@builtin(global_invocation_id) id: vec3<u32>,
     if lane < BINS {
         atomicStore(&local[lane], 0u);
     }
+    if lane < 3u {
+        atomicStore(&local_balance[lane], 0);
+    }
     workgroupBarrier();
     let step = meter.size.z;
     let pixel = id.xy * step + vec2<u32>(step / 2u);
     if all(pixel < meter.size.xy) {
-        let light = brightness(textureLoad(scene, vec2<i32>(pixel), 0).rgb);
+        let color = textureLoad(scene, vec2<i32>(pixel), 0).rgb;
+        let light = brightness(color);
         // Not a number, infinite or black: left out.
         if light > 0.0 && light < 3.0e38 {
+            if meter.local.w > 0.5 && min(color.r, min(color.g, color.b)) > 0.0 {
+                let chroma = log2(vec2<f32>(color.r, color.b) / color.g);
+                let weight = balance_weight(chroma);
+                if weight > 0.0 {
+                    let w = round(weight * 64.0);
+                    atomicAdd(&local_balance[0], i32(round(chroma.x * BALANCE_SCALE * w / 64.0)));
+                    atomicAdd(&local_balance[1], i32(round(chroma.y * BALANCE_SCALE * w / 64.0)));
+                    atomicAdd(&local_balance[2], i32(w));
+                }
+            }
             let place = (log2(light) - meter.range.x) * meter.range.y;
             let bin = u32(clamp(place, 0.0, f32(BINS - 1u)));
             let uv = (vec2<f32>(pixel) + 0.5) / vec2<f32>(meter.size.xy);
@@ -101,6 +147,12 @@ fn cs_histogram(@builtin(global_invocation_id) id: vec3<u32>,
             atomicAdd(&histogram[lane], count);
         }
     }
+    if lane < 3u {
+        let sum = atomicLoad(&local_balance[lane]);
+        if sum != 0 {
+            atomicAdd(&balance[lane], sum);
+        }
+    }
 }
 
 var<workgroup> counts: array<u32, 64>;
@@ -115,12 +167,21 @@ fn cs_reduce(@builtin(local_invocation_index) lane: u32) {
     if lane != 0u {
         return;
     }
+    // The light's colour from the near-grey samples (in 64ths of a
+    // sample's weight), the sums emptied for the next frame.
+    let red = f32(atomicExchange(&balance[0], 0));
+    let blue = f32(atomicExchange(&balance[1], 0));
+    let weights = f32(atomicExchange(&balance[2], 0)) / 64.0;
+    var tint = vec2<f32>(0.0);
+    if weights > 0.0 {
+        tint = vec2<f32>(red, blue) / (weights * BALANCE_SCALE);
+    }
     var total = 0.0;
     for (var bin = 0u; bin < BINS; bin++) {
         total += f32(counts[bin]);
     }
     if total <= 0.0 {
-        result = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+        result = vec4<f32>(0.0, 0.0, tint);
         return;
     }
     let low = total * meter.range.z;
@@ -138,10 +199,10 @@ fn cs_reduce(@builtin(local_invocation_index) lane: u32) {
         below += count;
     }
     if weight <= 0.0 {
-        result = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+        result = vec4<f32>(0.0, 0.0, tint);
         return;
     }
-    result = vec4<f32>(sum / weight, 1.0, 0.0, 0.0);
+    result = vec4<f32>(sum / weight, 1.0, tint);
 }
 
 // Local exposure's grid blurred, a cell's neighbours across the picture

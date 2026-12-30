@@ -89,6 +89,13 @@ impl EditorApp {
             SplineAction::Segment { start, add } => self.pick_segment(start, add),
             SplineAction::Straighten(straight) => self.straighten_segments(straight),
             SplineAction::Break => self.break_segments(),
+            SplineAction::FinishRoute => {
+                if let Some(ends) = self.route_offer() {
+                    self.preview_route(ends);
+                }
+            }
+            SplineAction::BuildRoute => self.build_route(),
+            SplineAction::CancelRoute => self.cancel_route(),
             SplineAction::JoinTracks => {
                 if let Some(join) = self.track_join_offer() {
                     self.join_track_pair(join);
