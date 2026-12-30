@@ -536,6 +536,23 @@ struct Layer {
     fingers: Option<(Arc<[bool]>, f32)>,
 }
 
+/// The most of the hips and legs any of `layers` takes (0 to 1): a layer
+/// moving every bone takes its weight, one with a `LowerBodyWeight` that
+/// share of it, and one held to some bones (a Tool's hold) none.
+fn legs_taken(layers: &[Layer]) -> f32 {
+    layers
+        .iter()
+        .filter(|layer| layer.mask.is_none())
+        .map(|layer| {
+            layer
+                .fingers
+                .as_ref()
+                .map_or(layer.weight, |(_, legs)| *legs)
+        })
+        .fold(0.0, f32::max)
+        .clamp(0.0, 1.0)
+}
+
 /// What an animated thing has: its Animator (the first, if several), and
 /// the Animations under it or under that Animator.
 #[derive(Default)]
@@ -1653,8 +1670,12 @@ impl Animators {
                     .as_ref()
                     .and_then(|machine| machine.compiled.file.state(&live?.current_state)?.heading);
                 let movement = live.and_then(|live| live.movement.as_ref());
-                let wanted = crate::heading_turn::wanted(heading, movement);
-                let shorter = crate::heading_turn::shortening(heading, movement);
+                // Less as a track playing over it takes the hips and legs
+                // (a fighter's stance, shuffling sideways close in, would
+                // otherwise cross its feet).
+                let legs_free = 1.0 - legs_taken(&bone_layers);
+                let wanted = crate::heading_turn::wanted(heading, movement) * legs_free;
+                let shorter = crate::heading_turn::shortening(heading, movement) * legs_free;
                 let turn = running.heading.step(rig, wanted, shorter, game_dt as f32);
                 // Nothing after the clips reads the World: the pose can be
                 // made on another thread, with the others (`update`).

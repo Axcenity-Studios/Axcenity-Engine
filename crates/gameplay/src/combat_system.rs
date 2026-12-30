@@ -68,6 +68,7 @@ use crate::combat_feel::{FALL_WATCH, Feel};
 use crate::combat_net::{FIGHTER_ORDER, Order, Told};
 use crate::health::{self, HealthEvent};
 
+mod aim;
 mod computer;
 mod predict;
 
@@ -174,6 +175,14 @@ const BOXER_GIVE: f32 = 3.0;
 /// Seconds a boxer takes to step back out after its blows (to where it
 /// stood before it stepped in).
 const STEP_OUT_TIME: f32 = 0.4;
+/// Squared up close and walking, a fighter shuffles as a boxer does: its
+/// legs keep the stance and its feet step in turn every this many seconds,
+/// the one on the side it goes first, so they never cross (the forward
+/// walk turned sideways crossed them).
+const SHUFFLE_EVERY: f32 = 0.3;
+/// How far into a step in or out (a share of its time) the feet are asked
+/// to step: by then the body has carried them off where the clip has them.
+const FEET_STEP_AT: f32 = 0.5;
 /// Metres within which a fighter squared up to an opponent keeps facing
 /// them as it walks (circling, stepping in and out), as with its guard up.
 const SQUARED_RANGE: f32 = 2.0;
@@ -297,6 +306,9 @@ struct State {
     knockouts: crate::combat_knockout::Knockouts,
     /// On the server: the computer's fighters (`computer.rs`).
     computers: computer::Computers,
+    /// Feet to step this frame (`Animators::step_foot`): a skinned body
+    /// and which foot, the one to go first first.
+    foot_steps: Vec<(InstanceId, ragdoll::Side)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -378,6 +390,22 @@ struct Run {
     /// How far from the one it struck at it stood before its first blow
     /// stepped in: back in the stance, it steps back out to there.
     rest: Option<f32>,
+    /// How far up (units) the punch playing is aimed from its clip's line,
+    /// at the other's head or chest (`aim.rs`), and where the pose has
+    /// its wrist apart from the clip's.
+    aim: f32,
+    aim_bias: aim::Bias,
+    /// Where the attack playing steps it in to, while it plays: another
+    /// stepping in at it at the same time stops a reach from there, not
+    /// from where it stood (both stepping in to where the other stood ran
+    /// their bodies into each other).
+    heading_to: Option<Vec3>,
+    /// Seconds until its feet are asked to step, and which goes first: a
+    /// way into a step in or out, once the body has moved them off where
+    /// the animation has them.
+    step_feet: Option<(f32, ragdoll::Side)>,
+    /// Seconds until its next shuffle step, circling close in.
+    shuffle: f32,
 }
 
 /// A lunge the server asked of another device's character.
@@ -439,6 +467,11 @@ impl Run {
             shown: ("Ready".to_owned(), String::new(), None),
             lunge: None,
             rest: None,
+            aim: 0.0,
+            aim_bias: aim::Bias::default(),
+            heading_to: None,
+            step_feet: None,
+            shuffle: 0.0,
         }
     }
 }
@@ -756,7 +789,7 @@ pub fn step_combat(
     runtime: &mut ScriptRuntime,
     world: &mut World,
     controllers: &mut Controllers,
-    animators: Option<&Animators>,
+    animators: Option<&mut Animators>,
     seconds: f64,
 ) {
     let Some(shared) = runtime.system::<CombatSystem>().map(|s| s.state.clone()) else {
@@ -853,12 +886,20 @@ pub fn step_combat(
             world,
             &assets,
             controllers,
-            animators,
+            animators.as_deref(),
             &seen,
             local,
             seconds,
         )
     };
+    // The feet step as a fighter steps in or out, one at a time, rather
+    // than sliding until the body has carried them too far.
+    let steps = std::mem::take(&mut shared.0.borrow_mut().foot_steps);
+    if let Some(animators) = animators {
+        for (body, side) in steps {
+            animators.step_foot(body, side);
+        }
+    }
     let all = fighters(world);
     shared.0.borrow_mut().knockouts.step(world, &assets, &all);
     tell_devices(runtime, world, &shared);
@@ -1200,6 +1241,20 @@ impl State {
         if let Some(lunge) = &mut run.lunge {
             lunge.elapsed += seconds;
         }
+        if let Some((left, first)) = &mut run.step_feet {
+            *left -= seconds;
+            if *left <= 0.0 {
+                let first = *first;
+                run.step_feet = None;
+                if let Some(body) = me.body {
+                    let second = match first {
+                        ragdoll::Side::Left => ragdoll::Side::Right,
+                        ragdoll::Side::Right => ragdoll::Side::Left,
+                    };
+                    self.foot_steps.extend([(body, first), (body, second)]);
+                }
+            }
+        }
         if let Some(first) = restore_first {
             run.fighter.moveset.first = first;
         }
@@ -1210,6 +1265,8 @@ impl State {
                 FighterEvent::Ended { .. } => {
                     let run = self.runs.get_mut(&fighter).expect("made above");
                     run.lunge = None;
+                    run.aim = 0.0;
+                    run.heading_to = None;
                     let tracks = [run.attack_track.take()];
                     run.recover = None;
                     run.last_time = None;
@@ -1225,6 +1282,7 @@ impl State {
                 world,
                 assets,
                 controllers,
+                animators,
                 fighter,
                 &me,
                 &name,
@@ -1245,11 +1303,14 @@ impl State {
             })
             .flatten();
         self.sync_run(world, assets, controllers, fighter, &me, &prepared, square);
-        let walk = me
+        let going = me
             .controller
             .and_then(|c| controllers.intent(c))
-            .map_or(0.0, |intent| intent.velocity.x.hypot(intent.velocity.z));
-        self.sync_legs(world, fighter, walk, seconds);
+            .map_or(Vec3::ZERO, |intent| {
+                Vec3::new(intent.velocity.x, 0.0, intent.velocity.z)
+            });
+        self.sync_legs(world, fighter, going, me.facing, me.body, seconds);
+        self.aim_arm(world, assets, animators, fighter, &me, &prepared);
         let attacking = matches!(self.runs[&fighter].fighter.phase, Phase::Attacking { .. });
         self.feel.effort(world, me.holder, attacking);
         // The sweep.
@@ -1275,8 +1336,13 @@ impl State {
         if let Some(lunge) = &run.lunge {
             place = lunge.place(place, me.position, me.facing);
         }
-        let striking =
-            |time: f32| striking_capsules(&ready.path, &attack, time, place, ready.blade);
+        let aimed = run.aim;
+        let striking = |time: f32| {
+            aim::raised(
+                striking_capsules(&ready.path, &attack, time, place, ready.blade),
+                aimed * aim::share(&ready.path, time),
+            )
+        };
         let (from, to) = (striking(last), striking(now));
         let struck = run.struck.clone();
         let guarding: Vec<InstanceId> = self
@@ -1467,6 +1533,7 @@ impl State {
         world: &mut World,
         assets: &Assets,
         controllers: &mut Controllers,
+        animators: Option<&Animators>,
         fighter: InstanceId,
         me: &Character,
         name: &str,
@@ -1545,7 +1612,11 @@ impl State {
                     reach.min(ahead - STRIKE_DEPTH * upm)
                 }
             });
-            let to = combat::lunge_to(me.position, t.position, reach, attack.lunge * upm)
+            // Where the other will be: where it's stepping in to, if it is.
+            let there = fighter_in(world, t.holder)
+                .and_then(|theirs| self.runs.get(&theirs)?.heading_to)
+                .unwrap_or(t.position);
+            let to = combat::lunge_to(me.position, there, reach, attack.lunge * upm)
                 .unwrap_or(me.position);
             Warp {
                 to: to_vector3(to),
@@ -1555,6 +1626,16 @@ impl State {
             }
         });
         let lunging = warp.map_or(0.0, |w| w.seconds);
+        // A punch goes at the other's head, or chest, at their height.
+        let punch = matches!(attack.striker, Striker::LeftFist | Striker::RightFist)
+            && attack.contact == 0.0;
+        let aim = target_at.filter(|_| punch).map_or(0.0, |t| {
+            aim::rise(
+                &me.hurt_capsules(world, assets, animators),
+                &t.hurt_capsules(world, assets, animators),
+                upm,
+            )
+        });
         // Stepping in from out of reach, a boxer steps back out once its
         // blows are done (`sync_run`).
         let stepped_in = warp.filter(|w| to_vec3(w.to).distance(me.position) > 0.05 * upm);
@@ -1573,7 +1654,14 @@ impl State {
                 speed_scale: attack_speed_scale(attack.weight),
                 turn_limit: Some(ATTACK_TURN_LIMIT),
                 warp,
-                face: None,
+                // Its front stays on the one it hits at as it steps, as a
+                // boxer's does: walking, a blow used to turn the body the
+                // way it went (round to the side while circling), so the
+                // punch swung wide.
+                face: target.map(|target| Face {
+                    target,
+                    while_moving: true,
+                }),
             })
             .give(controllers, controller, &mut self.orders);
             if let Some(target) = target {
@@ -1590,6 +1678,13 @@ impl State {
         run.lunging = lunging;
         if run.rest.is_none() {
             run.rest = from;
+        }
+        run.aim = aim;
+        run.aim_bias = aim::Bias::default();
+        run.heading_to = Some(warp.map_or(me.position, |w| to_vec3(w.to)));
+        // Stepping in, the lead (left) foot goes first, then the rear.
+        if let Some(warp) = stepped_in {
+            run.step_feet = Some((warp.seconds * FEET_STEP_AT, ragdoll::Side::Left));
         }
         run.lunge = warp.filter(|_| elsewhere).map(|warp| Lunge {
             from: me.position,
@@ -1846,6 +1941,10 @@ impl State {
                             face: Some(to_vector3(them.position)),
                         })
                     });
+                    if let Some(warp) = &back {
+                        // Stepping back out, the rear (right) foot first.
+                        run.step_feet = Some((warp.seconds * FEET_STEP_AT, ragdoll::Side::Right));
+                    }
                     if let Some(warp) = back {
                         Order::Request(MoveRequest {
                             face,
@@ -1877,14 +1976,60 @@ impl State {
     /// Walking, a fighter's attack and guard leave the hips and legs to
     /// the walk (`LowerBodyWeight`), so a jab is thrown on the move;
     /// standing, or lunging at a target, the clip's own footwork plays.
-    /// `walk` is how fast its controller means to walk (units a second:
-    /// the player's keys or its `MoveDirection`, not a lunge or a push).
-    fn sync_legs(&mut self, world: &mut World, fighter: InstanceId, walk: f32, seconds: f32) {
+    /// Squared up close, it shuffles instead (`SHUFFLE_EVERY`). `going` is
+    /// how its controller means to walk (units a second: the player's keys
+    /// or its `MoveDirection`, not a lunge or a push).
+    fn sync_legs(
+        &mut self,
+        world: &mut World,
+        fighter: InstanceId,
+        going: Vec3,
+        facing: Vec3,
+        body: Option<InstanceId>,
+        seconds: f32,
+    ) {
         let Some(run) = self.runs.get_mut(&fighter) else {
             return;
         };
         run.lunging = (run.lunging - seconds).max(0.0);
-        let walking = run.lunging <= 0.0 && walk > WALKING;
+        let walk = going.length();
+        let moving = run.lunging <= 0.0 && walk > WALKING;
+        let shuffling = moving
+            && matches!(run.fighter.phase, Phase::Ready)
+            && run.stance_track.is_some()
+            && run.squared.is_some_and(|face| face.while_moving);
+        let walking = moving && !shuffling;
+        run.shuffle = (run.shuffle - seconds).max(0.0);
+        if shuffling
+            && run.shuffle <= 0.0
+            && run.step_feet.is_none()
+            && let Some(body) = body
+        {
+            run.shuffle = SHUFFLE_EVERY;
+            // The foot on the side it goes leads: going left, the left;
+            // going in, the lead (left) foot; backing off, the rear.
+            let left = Vec3::Y.cross(facing).normalize_or_zero();
+            let (across, ahead) = (going.dot(left), going.dot(facing));
+            let first = if across.abs() > ahead.abs() {
+                if across > 0.0 {
+                    ragdoll::Side::Left
+                } else {
+                    ragdoll::Side::Right
+                }
+            } else if ahead > 0.0 {
+                ragdoll::Side::Left
+            } else {
+                ragdoll::Side::Right
+            };
+            let second = match first {
+                ragdoll::Side::Left => ragdoll::Side::Right,
+                ragdoll::Side::Right => ragdoll::Side::Left,
+            };
+            self.foot_steps.extend([(body, first), (body, second)]);
+        }
+        let Some(run) = self.runs.get_mut(&fighter) else {
+            return;
+        };
         let step = LEGS_RATE * seconds;
         let target = if walking { 0.0 } else { 1.0 };
         run.legs += (target - run.legs).clamp(-step, step);
@@ -1928,6 +2073,64 @@ impl State {
 
     /// A Fighter turned off, died or went away: its clips stop and its
     /// controller is its own again.
+    /// The punching arm raised or lowered toward the other's head or chest
+    /// as the punch plays (`aim.rs`); let go otherwise.
+    fn aim_arm(
+        &mut self,
+        world: &mut World,
+        assets: &Assets,
+        animators: Option<&Animators>,
+        fighter: InstanceId,
+        me: &Character,
+        prepared: &HashMap<String, Prepared>,
+    ) {
+        let Some(body) = me.body else {
+            return;
+        };
+        let run = self.runs.get_mut(&fighter).expect("made above");
+        if run.aim != 0.0
+            && let Some(posed) = animators.and_then(|a| a.body_capsules(world, assets, body))
+        {
+            run.aim_bias.update(&posed, run.aim);
+        }
+        let playing = run
+            .fighter
+            .attack()
+            .zip(run.fighter.clip_time())
+            .filter(|_| run.aim != 0.0)
+            .and_then(|(attack, time)| Some((prepared.get(&attack.name)?, time)));
+        let placed = playing.and_then(|(ready, time)| {
+            let model = model_of(world, assets, body)?;
+            let mut place = ragdoll::placement(world, body, model.rig.as_deref()?)?;
+            if let Some(lunge) = &run.lunge {
+                place = lunge.place(place, me.position, me.facing);
+            }
+            Some((ready, time, place, place_of(world, me.root)?))
+        });
+        match placed {
+            Some((ready, time, place, root)) => {
+                let weight = aim::share(&ready.path, time);
+                let asked = aim::move_arm(
+                    world,
+                    body,
+                    me.root,
+                    root,
+                    &ready.path,
+                    time,
+                    place,
+                    run.aim,
+                    weight,
+                    run.aim_bias.by,
+                );
+                run.aim_bias.last = asked.map(|(wrist, bone)| (wrist, bone, weight));
+            }
+            None => {
+                run.aim_bias.last = None;
+                aim::rest_arm(world, body);
+            }
+        }
+    }
+
     fn end_run(
         &mut self,
         world: &mut World,
@@ -1938,6 +2141,7 @@ impl State {
         let Some(run) = self.runs.remove(&fighter) else {
             return;
         };
+        aim::remove(world, me.body, me.root);
         for track in [run.attack_track, run.guard_track, run.stance_track]
             .into_iter()
             .flatten()
