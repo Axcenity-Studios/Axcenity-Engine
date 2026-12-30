@@ -415,6 +415,29 @@ pub fn show(
             {
                 edit = Some(Edit::FlattenTerrainAlong);
             }
+            // A road or track (or its Spline) drawn with a point every
+            // few units: the ones its curve doesn't need can go.
+            if !playing
+                && matches!(instance.class(), ClassName::TerrainPath | ClassName::Spline)
+                && crate::splines::points(
+                    world,
+                    if instance.class() == ClassName::Spline {
+                        id
+                    } else {
+                        instance.parent().unwrap_or(id)
+                    },
+                )
+                .len()
+                    > 5
+                && ui
+                    .button(theme::with_icon(icons::BEZIER_CURVE, tr("Fewer points")))
+                    .tip(tr(
+                        "Take out the points the curve doesn't need, so there are only a few to move. The curve stays where it is, within a few centimetres. One undo step.",
+                    ))
+                    .clicked()
+            {
+                edit = Some(Edit::FewerPoints);
+            }
             // A railway or road (or its Spline, as a click on it selects)
             // whose end lies close to another's: one track, or one road.
             if !playing
