@@ -1811,7 +1811,7 @@ mod tests {
         );
         assert_eq!(input.points.len(), 2);
         let words = Blocked::TooShort { least: 18.0 }.text();
-        assert!(words.contains("too near the last point"), "{words}");
+        assert!(words.contains("too close to the last point"), "{words}");
         // A double-click's second click a little off isn't refused.
         assert_eq!(
             input.click_line(&world, next + Vec3::X * 2.0, true, &drawing),
