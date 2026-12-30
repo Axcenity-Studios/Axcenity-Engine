@@ -7828,7 +7828,7 @@ declare extern type Mechanism extends Instance with
 	function Unlock(self): ()
 end
 
---- Inside a character's Model: makes it fight hand to hand. ControlledBy Player: Primary attacks (hold it for a heavy attack) and Block holds the guard up. ControlledBy Computer: it fights by itself as an enemy, as well as its Skill says. Scripts call Attack, HeavyAttack and Block. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked and Parried.
+--- Inside a character's Model: makes it fight hand to hand. ControlledBy Player: Primary attacks (hold it for a heavy attack) and Block holds the guard up. ControlledBy Computer: it fights by itself as an enemy, as well as its Skill says. Scripts call Attack, HeavyAttack and Block. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked, Parried and KnockedOut.
 declare extern type Fighter extends Instance with
 	--- Off, it doesn't attack, block or react, and its character moves as it would without it.
 	Enabled: boolean
@@ -7862,6 +7862,8 @@ declare extern type Fighter extends Instance with
 	Blocked: Signal
 	--- Fires when the guard went up just as a blow arrived: the attacker, this Fighter, reels back. It gets the character that parried.
 	Parried: Signal
+	--- Fires when this Fighter's blow takes the other's Health to 0, with the character knocked out (after its Hit or Blocked): a win. A knockout by anything else (a Damage Zone, a script) fires only that Health's Died.
+	KnockedOut: Signal
 	[string]: any
 	--- Attacks: the next attack of the combo playing, or the moveset's first from rest; `name` starts that attack instead (such as "Hook"). Pressed a little early, it waits for the moment it can. In a ClientScript only the player's own character's Fighter.
 	function Attack(self, name: string?): ()

@@ -78,6 +78,9 @@ pub enum OfferAction {
         light: axcenity_core::InstanceId,
         plan: axcenity_core::InstanceId,
     },
+    /// Turn on StarterPlayer's `CharacterFighting`, offered as the first
+    /// Enemy Fighter goes in (`app/enemy_fighter.rs`).
+    PlayersFight,
 }
 
 /// What was clicked on the toasts this frame.

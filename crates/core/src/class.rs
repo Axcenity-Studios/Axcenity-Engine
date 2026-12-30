@@ -6907,8 +6907,9 @@ impl ClassName {
             // struck, the damage and the blow's weight ("Light", "Medium",
             // "Heavy", "Knockdown"); `Blocked` with the Model that blocked
             // and whether its guard broke; `Parried` with the Model that
-            // parried it.
-            ClassName::Fighter => &["AttackStarted", "Hit", "Blocked", "Parried"],
+            // parried it; `KnockedOut` with the Model its blow took to 0
+            // Health.
+            ClassName::Fighter => &["AttackStarted", "Hit", "Blocked", "Parried", "KnockedOut"],
             // `Activated` with the Player who activated it (nil for a
             // Script), `Ended` with whether it was cancelled, and
             // `CooldownChanged` with the seconds left, as a cooldown starts
