@@ -452,6 +452,7 @@ impl ScenePipeline {
             white_texture,
             plain_material,
             uploader: None,
+            at_once: Default::default(),
             skirts: Default::default(),
             frame_clock: std::collections::VecDeque::new(),
             custom_meshes: FxHashMap::default(),
@@ -4545,6 +4546,9 @@ impl ScenePipeline {
                 .collect(),
             None => Default::default(),
         };
+        // What an edit made goes up now too, so what it replaced doesn't
+        // leave a gap (`Renderer::upload_at_once`).
+        let at_once = std::mem::take(&mut self.at_once);
         // Thousands of draws share a few meshes and textures: each is
         // looked up once rather than once per draw.
         for &source in &uses.meshes {
@@ -4568,6 +4572,7 @@ impl ScenePipeline {
                 Entry::Vacant(slot) => {
                     if let Some(uploader) = &mut self.uploader
                         && !terrain_meshes.contains(&source.key())
+                        && !at_once.contains(&source.key())
                     {
                         // Not drawn until its thread is done with it.
                         uploader.mesh(source);
@@ -4843,6 +4848,14 @@ impl ScenePipeline {
                     last_drawn: frame,
                 });
             }
+        }
+    }
+
+    /// See [`Renderer::upload_at_once`](super::Renderer::upload_at_once).
+    pub(super) fn upload_at_once(&mut self, keys: &[u64]) {
+        self.at_once.clear();
+        if self.uploader.is_some() {
+            self.at_once.extend(keys.iter().copied());
         }
     }
 
