@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **Peeling near the ground, no line between storeys, painted steel** (whole house from the sidewalk): aging.wgsl peels mostly within `PEEL_REACH` (8 units) of the scope's ground and fades upward, a share lowering the flake line by `PEEL_SHARE`; a wood piece much longer than a board (a siding skin) takes its share from world noise along and between courses instead of one hash per item (each storey's skin took one share, so the peel stopped in a line at the upper floor) and has no nails; bare wood is mid grey (`WOOD_SILVER` 0.19, was 0.09, which read black on white paint). New `Underlayer::Steel` (`UnderPaint` "Steel", `Takes::under_paint`, `Aging::steel_under`, `aging_place.w` 2): no peel, rust kept to the foot and seams; PlanFixture parts are marked so (procedural `under_paint_steel`). `docs/rendering/weathering.md`.

@@ -104,6 +104,18 @@ fn each_material_takes_what_suits_it() {
     let boards = of(Material::WoodPlanks);
     assert_eq!(boards.under, Underlayer::Wood);
     assert!(boards.peel > 0.0);
+    // Painted steel (a fixture's casing): no peeling, a little rust.
+    let steel = aging(
+        &full,
+        &takes(Material::SmoothPlastic).under_paint(Underlayer::Steel),
+        ClimateGrowth::NONE,
+    )
+    .unwrap();
+    assert_eq!(
+        (steel.under, steel.peel, steel.damp),
+        (Underlayer::Steel, 0.0, 0.0)
+    );
+    assert!(steel.rust > 0.0 && steel.rust < metal.rust);
     let glass = of(Material::Glass);
     assert_eq!(
         (glass.moss, glass.damp, glass.rust, glass.peel),

@@ -12,9 +12,12 @@
 // on across parts and doesn't stretch with them), and less elsewhere:
 // - rust on metallic pixels, from cracks (the occlusion map), the ground
 //   and what the rain reaches, with a thin stain round its patches;
-// - peeling paint on the rest, more on walls out in the rain and near
-//   the ground, flaking off to pale plaster or grey bare wood with a
-//   lifted lip at each flake's edge, the paint left chalky;
+// - peeling paint on the rest, mostly near the ground and fading upward
+//   (`PEEL_REACH`), more on walls out in the rain and in hollows where
+//   water sits, flaking off to pale plaster or grey bare wood with a
+//   lifted lip at each flake's edge, the paint left chalky; painted
+//   steel (a meter box, an air conditioner) keeps its paint and rusts a
+//   little at its edges and foot instead;
 // - damp rising up to `aging_place.z` from the ground (`aging_place.y`, or
 //   the item's own bottom), darkest at the foot, its top wandering;
 // - grime streaked down walls by the rain, splashed up near the ground,
@@ -40,6 +43,14 @@ const GRIME_TINT: vec3<f32> = vec3<f32>(0.55, 0.5, 0.42);
 // How high rain splashes dirt up a wall from the ground, in units (about
 // 40 cm).
 const SPLASH_HEIGHT: f32 = 1.2;
+// How high above the ground paint is most likely to peel, fading upward
+// over it, in units (about 2.8 m: a storey's worth of splash, damp and
+// snow against the wall): the peel thins out up the wall with no line
+// where one storey's wall meets the next.
+const PEEL_REACH: f32 = 8.0;
+// How high above the ground painted steel rusts at its foot, in units
+// (about 50 cm).
+const STEEL_FOOT: f32 = 1.4;
 
 struct Aged {
     base_color: vec3<f32>,
@@ -117,6 +128,11 @@ fn along_grain(p: vec3<f32>, grain: vec3<f32>, times: f32) -> vec3<f32> {
     return p - grain * dot(p, grain) * (1.0 - 1.0 / times);
 }
 
+// How far a peeling share lowers the line flakes come over (`aging_layer`'s
+// line): paint peels where how likely it is, times its patches' noise,
+// stands over 1 less this times the share.
+const PEEL_SHARE: f32 = 0.85;
+
 // Painted wood's flakes (`peeled_wood`): cells this many units along the
 // grain and across it (about 52 by 17 mm), then chips about 10 by 4 mm.
 const FLAKE_CELL: vec2<f32> = vec2<f32>(0.15, 0.05);
@@ -126,11 +142,12 @@ const CHIP_CELL: vec2<f32> = vec2<f32>(0.03, 0.012);
 const PAINT_LIP: f32 = 0.007;
 const PAINT_STEP: f32 = 0.006;
 // Weathered grey wood, the brown left in it, its cracks and its knots
-// (linear: dark, as old fence boards are).
-const WOOD_SILVER: vec3<f32> = vec3<f32>(0.09, 0.086, 0.078);
-const WOOD_BROWN: vec3<f32> = vec3<f32>(0.085, 0.062, 0.043);
-const WOOD_CRACK: vec3<f32> = vec3<f32>(0.025, 0.022, 0.02);
-const WOOD_KNOT: vec3<f32> = vec3<f32>(0.05, 0.035, 0.025);
+// (linear: weathered siding and trim, mid grey as photographed beside
+// white paint; darker read as black dashes on it).
+const WOOD_SILVER: vec3<f32> = vec3<f32>(0.19, 0.182, 0.165);
+const WOOD_BROWN: vec3<f32> = vec3<f32>(0.18, 0.135, 0.092);
+const WOOD_CRACK: vec3<f32> = vec3<f32>(0.05, 0.045, 0.04);
+const WOOD_KNOT: vec3<f32> = vec3<f32>(0.09, 0.065, 0.045);
 
 // The nearest of the jittered cells round `at` (cell units) that `peeled`
 // says are bare where a cell's own number is under `bare`, as
@@ -268,15 +285,24 @@ fn peeled_wood(
     let by_crack = crack_on * (1.0 - smoothstep(0.004, 0.03, crack_off));
 
     // Where it peels: each board its own share, more at its ends, round its
-    // nails and knots and along its cracks.
-    var amount = likely + (board.x - 0.5) * 1.1 + 0.5 * by_crack
-        + 0.4 * knot_on * (1.0 - smoothstep(0.9, 1.8, knot_d));
+    // nails and knots and along its cracks. A piece far longer than a
+    // board is a skin of courses over a whole wall (siding): its share
+    // wanders along and between its courses in the world instead, so two
+    // storeys' skins don't each take one share and meet in a line, and it
+    // has no nails of its own.
+    let skin = smoothstep(1.5, 4.0, half);
+    let wu = dot(p, g);
+    let wv = dot(p, side);
+    let courses = aging_spread(cloud_noise3(vec3<f32>(wu * 0.35, wv * 4.0, 21.0)));
+    let own = mix(board.x, courses, skin);
+    var amount = likely + (own - 0.5) * 0.7 + 0.4 * by_crack
+        + 0.3 * knot_on * (1.0 - smoothstep(0.9, 1.8, knot_d));
     if half > 0.05 {
         let to_end = max(half - abs(u), 0.0);
-        amount += 0.35 * (1.0 - smoothstep(0.0, 0.4, to_end));
+        amount += 0.3 * (1.0 - smoothstep(0.0, 0.4, to_end));
         let nail = half - min(0.35, 0.3 * half);
         let from_nail = length(vec2<f32>(abs(u) - nail, v));
-        amount += 0.5 * (1.0 - smoothstep(0.03, 0.16, from_nail));
+        amount += 0.35 * (1.0 - skin) * (1.0 - smoothstep(0.03, 0.16, from_nail));
     }
     // Long narrow streaks along the grain, about 10 times as long as wide
     // (about 15 cm by 2), ragged at their ends; the finer octave fades far.
@@ -284,7 +310,7 @@ fn peeled_wood(
     // (Nothing finer than a flake moves it: that would stripe the paint.)
     let streaks = 0.7 * cloud_noise3(vec3<f32>(u * 1.1, v * 12.0, 7.0 + board.y * 9.0))
         + 0.3 * mix(0.5, cloud_noise3(vec3<f32>(u * 3.5, v * 30.0, 13.0)), fine_fade);
-    let line = 1.0 - min(share * 0.75, 1.0);
+    let line = 1.0 - min(share * PEEL_SHARE, 1.0);
     let level = clamp(amount, 0.0, 1.6) * (0.3 + 0.7 * aging_spread(streaks)) - line;
     // The share of the flakes here that are bare.
     let bare = smoothstep(-0.18, 0.18, level);
@@ -392,7 +418,8 @@ fn aged_by(
     if place.x <= 0.0 {
         return out;
     }
-    let wood_under = place.w >= 1.0;
+    let wood_under = place.w >= 1.0 && place.w < 2.0;
+    let steel_under = place.w >= 2.0;
     let seed = fract(place.w) * 251.0;
     let p = world_position + vec3<f32>(seed, 0.37 * seed, -0.71 * seed);
     let ground = select(foot, place.y, place.y > -1.0e8);
@@ -409,14 +436,22 @@ fn aged_by(
     let metal = smoothstep(0.3, 0.7, metalness);
     let near_ground = 1.0 - smoothstep(0.0, 4.0, height);
 
-    // Rust, on what's metal: patches, and runs down from them.
-    if shares.z > 0.0 && metal > 0.0 {
+    // Rust, on what's metal: patches, and runs down from them. Painted
+    // steel rusts only where its paint gives first: at its foot, in its
+    // seams and down from them.
+    let rusts = select(metal, 1.0, steel_under);
+    if shares.z > 0.0 && rusts > 0.0 {
         let runs = cloud_noise3(vec3<f32>(p.x * 3.0, p.y * 0.25, p.z * 3.0) + 61.0);
-        let likely = 0.25 + 0.55 * low_spot + 0.45 * near_ground
+        var likely = 0.25 + 0.55 * low_spot + 0.45 * near_ground
             + 0.3 * open * (1.0 - max(up, 0.0)) + 0.35 * smoothstep(0.55, 0.85, runs) * wall;
+        if steel_under {
+            let foot_band = 1.0 - smoothstep(0.0, STEEL_FOOT, height);
+            likely = 0.5 * low_spot + 0.9 * foot_band + 0.25 * smoothstep(0.6, 0.9, runs) * wall
+                - 0.15;
+        }
         let noise = 0.6 * detail + 0.4 * broad;
-        let rust = aging_layer(shares.z * 0.85, likely, noise, 0.05) * metal;
-        let stain = aging_layer(shares.z, likely, noise, 0.2) * metal * 0.4 * (1.0 - rust);
+        let rust = aging_layer(shares.z * 0.85, likely, noise, 0.05) * rusts;
+        let stain = aging_layer(shares.z, likely, noise, 0.2) * rusts * 0.4 * (1.0 - rust);
         out.base_color = mix(out.base_color, out.base_color * vec3<f32>(0.75, 0.55, 0.42), stain);
         out.roughness = mix(out.roughness, max(out.roughness, 0.6), stain);
         let rust_color = mix(RUST_DARK, RUST_ORANGE, 0.7 * grain + 0.3 * detail);
@@ -428,14 +463,15 @@ fn aged_by(
     // Paint peeling, on what isn't: small flakes where the weather beats.
     if shares.w > 0.0 && metal < 1.0 {
         let keep = 1.0 - metal;
-        let likely = 0.2 + 0.45 * open * wall + 0.35 * near_ground + 0.3 * low_spot
-            + 0.4 * (broad - 0.5);
+        let low = 1.0 - smoothstep(0.0, PEEL_REACH, height);
+        let likely = 0.1 + 0.3 * open * wall + 0.6 * low + 0.3 * low_spot
+            + 0.3 * (broad - 0.5);
         if wood_under && grain_code >= 1.0 {
             out = peeled_wood(out, shares.w, likely, keep, p, world_position, geometric, piece,
                 grain_of(grain_code));
         } else {
             let flakes = aging_fbm(p * 2.6 + 7.0);
-            let line = 1.0 - min(shares.w * 0.75, 1.0);
+            let line = 1.0 - min(shares.w * PEEL_SHARE, 1.0);
             let past = clamp(likely, 0.0, 1.5) * (0.3 + 0.7 * flakes) - line;
             let peeled = smoothstep(0.0, 0.012, past) * keep;
             // The paint lifts at a flake's edge, just outside it.

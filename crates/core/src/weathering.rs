@@ -171,11 +171,16 @@ pub enum Underlayer {
     Plaster,
     /// Grey, sun-bleached bare wood.
     Wood,
+    /// Painted sheet steel (a meter box, an air conditioner's casing):
+    /// its paint holds, and it rusts a little at its edges and foot
+    /// instead.
+    Steel,
 }
 
 /// The attribute that says what's under a painted part's paint, over what
 /// its Material says: `"Wood"` (a painted picket fence, drawn as smooth
-/// paint on Plastic, peels to grey wood) or `"Plaster"`.
+/// paint on Plastic, peels to grey wood), `"Steel"` (painted sheet metal:
+/// [`Takes::under_paint`]) or `"Plaster"`.
 pub const UNDER_PAINT: &str = "UnderPaint";
 
 impl Underlayer {
@@ -184,13 +189,14 @@ impl Underlayer {
         match self {
             Underlayer::Plaster => "Plaster",
             Underlayer::Wood => "Wood",
+            Underlayer::Steel => "Steel",
         }
     }
 
     /// What `instance`'s [`UNDER_PAINT`] attribute names, if it names one.
     pub fn named_on(instance: &Instance) -> Option<Underlayer> {
         match instance.attribute(UNDER_PAINT)? {
-            Value::String(name) => [Underlayer::Plaster, Underlayer::Wood]
+            Value::String(name) => [Underlayer::Plaster, Underlayer::Wood, Underlayer::Steel]
                 .into_iter()
                 .find(|under| under.name().eq_ignore_ascii_case(name.trim())),
             _ => None,
@@ -208,6 +214,25 @@ pub struct Takes {
     pub peel: f64,
     pub grime: f64,
     pub under: Underlayer,
+}
+
+impl Takes {
+    /// These takes with `under` under the paint. Painted steel keeps its
+    /// paint: it takes no peeling, a little rust (the shader keeps it to
+    /// its edges and foot), little moss and no damp.
+    pub fn under_paint(self, under: Underlayer) -> Takes {
+        match under {
+            Underlayer::Steel => Takes {
+                moss: self.moss.min(0.15),
+                damp: 0.0,
+                rust: 0.5,
+                peel: 0.0,
+                under,
+                ..self
+            },
+            _ => Takes { under, ..self },
+        }
+    }
 }
 
 /// What a part of `material` takes. Paint peels from plastic (painted

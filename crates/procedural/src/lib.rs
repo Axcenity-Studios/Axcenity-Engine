@@ -1423,6 +1423,15 @@ fn make_plan_item(
     if painted_wood {
         under_paint_wood(world, &results);
     }
+    // A meter box's and an air conditioner's painted casings are sheet
+    // steel: their paint holds and rusts a little at the foot, where
+    // peeling flakes would look like camouflage.
+    if world
+        .get(item)
+        .is_some_and(|i| i.class() == ClassName::PlanFixture)
+    {
+        under_paint_steel(world, &results);
+    }
     if ramped {
         for &id in &results {
             let name = world.get(id).map(|part| part.name().to_owned());
@@ -1589,6 +1598,26 @@ pub(crate) fn under_paint_wood(world: &mut World, parts: &[InstanceId]) {
     for &id in parts {
         let wood = Value::String(Underlayer::Wood.name().into());
         let _ = world.set_attribute(id, UNDER_PAINT, Some(wood));
+    }
+}
+
+/// Marks the painted pieces of `parts` (those of Plastic or SmoothPlastic,
+/// and its swept models: a fixture's casing and guards, not its concrete
+/// pad, glass or bare metal) as painted steel (`weathering::UNDER_PAINT`).
+fn under_paint_steel(world: &mut World, parts: &[InstanceId]) {
+    use axcenity_core::Material;
+    use axcenity_core::weathering::{UNDER_PAINT, Underlayer};
+    for &id in parts {
+        let painted = world.get(id).is_some_and(|part| {
+            match part.property("Material").and_then(Value::as_material) {
+                Some(material) => matches!(material, Material::Plastic | Material::SmoothPlastic),
+                None => part.class() == ClassName::MeshPart,
+            }
+        });
+        if painted {
+            let steel = Value::String(Underlayer::Steel.name().into());
+            let _ = world.set_attribute(id, UNDER_PAINT, Some(steel));
+        }
     }
 }
 
