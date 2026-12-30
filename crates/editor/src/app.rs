@@ -81,6 +81,7 @@ mod engine;
 mod environment;
 mod exact;
 mod face_tools;
+mod fewer_points;
 mod files;
 mod find_in_scripts;
 mod fit_to_face;
