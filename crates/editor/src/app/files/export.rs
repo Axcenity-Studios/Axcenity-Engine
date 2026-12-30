@@ -287,8 +287,14 @@ impl EditorApp {
             .unwrap_or_else(|| "Game".to_owned());
         let game_folder = crate::build_game::file_name_for(&name);
         widgets::tool_window(icons::FILE_ARROW_UP, "Build Game")
-            .fit(460.0)
+            .fit(BUILD_WINDOW_WIDTH)
             .show(ctx, &mut open, |ui| {
+                // One width, whatever is in it: a field or bar as wide as
+                // the room left would widen a window that fits its content
+                // a little every frame (the first-game walk, 2026-12-30:
+                // it grew across the screen and its Build button moved
+                // from under the pointer).
+                ui.set_width(BUILD_WINDOW_WIDTH);
                 if let Some(job) = &self.build_job {
                     let elapsed = job.started.elapsed().as_secs();
                     ui.label(&job.progress.text);
@@ -623,6 +629,9 @@ impl EditorApp {
     }
 }
 
+/// How wide Build Game's window is inside.
+const BUILD_WINDOW_WIDTH: f32 = 520.0;
+
 /// The Build button's words for `systems` games and `servers` servers.
 fn build_button_label(systems: usize, servers: usize) -> String {
     let count = |n: usize, one: &str, many: &str| match n {
@@ -647,5 +656,44 @@ fn elapsed_text(seconds: u64) -> String {
         format!("{seconds} s")
     } else {
         format!("{} min {} s", seconds / 60, seconds % 60)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The first-game walk (2026-12-30): the Build Game window grew wider
+    /// every frame until it covered the editor, so its Build button moved
+    /// from under the pointer and the click selected the Scene behind it.
+    /// It keeps one width, frame after frame.
+    #[test]
+    fn the_build_window_keeps_its_width() {
+        let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/part");
+        let mut app = EditorApp::new(Some(&project));
+        app.export_game_with_dialog();
+        assert!(app.build_window.open);
+        let ctx = crate::theme::test_context();
+        let mut widths = Vec::new();
+        for _ in 0..12 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1920.0, 1080.0),
+                )),
+                ..Default::default()
+            };
+            crate::theme::run(&ctx, input, |ui| app.build_window_ui(ui.ctx()));
+            let layer = egui::LayerId::new(egui::Order::Middle, egui::Id::new("Build Game"));
+            let rect = ctx.memory(|memory| memory.area_rect(layer.id));
+            widths.push(rect.map_or(0.0, |rect| rect.width()));
+        }
+        let last = *widths.last().unwrap();
+        assert!(last > 0.0, "the window is drawn: {widths:?}");
+        assert!(last < 700.0, "not across the screen: {widths:?}");
+        assert!(
+            widths[2..].iter().all(|&width| (width - last).abs() < 0.5),
+            "one width from the third frame on: {widths:?}"
+        );
     }
 }
