@@ -237,6 +237,24 @@ fn each_look_of_a_street_tree_is_young_with_its_leaves_clear_of_the_sidewalk() {
                 lowest > 2.4,
                 "{kind:?} look {look}: lowest leaves {lowest:.2} m"
             );
+            // A young street tree's crown: taller than wide (about 0.6 of
+            // the tree's height across), not a broad dome on a pole.
+            let across = |axis: usize| {
+                let (low, high) = leaves.iter().fold((f32::MAX, f32::MIN), |(a, b), p| {
+                    (a.min(p[axis]), b.max(p[axis]))
+                });
+                (high - low) * metres
+            };
+            let wide = (across(0) + across(2)) / 2.0;
+            assert!(
+                wide < top * 0.7,
+                "{kind:?} look {look}: {wide:.1} m across, {top:.1} m tall"
+            );
+            assert!(
+                top - lowest > wide * 0.9,
+                "{kind:?} look {look}: its crown {:.1} m tall, {wide:.1} m across",
+                top - lowest
+            );
         }
     }
 }

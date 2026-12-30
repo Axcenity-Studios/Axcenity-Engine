@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Roads: street trees with a young tree's crown"
+details = "A road's planting strip grows its trees with a young street tree's crown: taller than wide, widest below its middle, with a leader running up through it, instead of a grown tree's broad dome on a thin trunk. Their lowest leaves stay 2.8 m or more over the sidewalk."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

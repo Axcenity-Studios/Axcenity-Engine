@@ -110,9 +110,13 @@ impl StreetTree {
     }
 
     /// The recipe its trees grow from: its kind's, young (8.5 m tall on a
-    /// trunk 200 mm across, flaring only a little at its foot) and limbed
-    /// up 2.7 m, its crown starting higher still so the leaves hanging
-    /// from it end 2.4 m or more up, clear over the sidewalk. A kind with a street size
+    /// trunk 200 mm across, flaring only a little at its foot), with a
+    /// young street tree's crown: taller than it is wide, widest below its
+    /// middle and a leader running up through it, as nursery-grown street
+    /// trees are (a grown one's broad dome on a young trunk read as an
+    /// umbrella on a pole). Limbed up 2.7 m, its crown a little higher, so
+    /// the leaves hanging from it end 2.4 m or more up, clear over the
+    /// sidewalk. A kind with a street size
     /// ([`TreeRecipe::street_size`]) starts from that one, so a street of
     /// them is drawn and shadowed with that size's lighter copies rather
     /// than the full-size tree's.
@@ -127,6 +131,9 @@ impl StreetTree {
         let clear = CROWN_CLEAR / TREE_HEIGHT;
         let hang = LEAF_HANG / TREE_HEIGHT;
         recipe.growth.crown_base = recipe.growth.crown_base.max(clear + hang);
+        recipe.growth.crown_width = recipe.growth.crown_width.min(YOUNG_CROWN_WIDTH);
+        recipe.growth.leader = recipe.growth.leader.max(YOUNG_LEADER);
+        recipe.growth.widest = YOUNG_WIDEST;
         if let Some(limbs) = recipe.levels.first_mut() {
             limbs.start = limbs.start.max(clear);
         }
@@ -173,7 +180,14 @@ const TRUNK_FLARE: f32 = 0.15;
 const CROWN_CLEAR: f32 = 2.7 / 0.35;
 /// How far a crown's lowest leaves hang below where it starts, about: its
 /// start is lifted by this over [`CROWN_CLEAR`].
-const LEAF_HANG: f32 = 1.4 / 0.35;
+const LEAF_HANG: f32 = 0.7 / 0.35;
+/// A young street tree's crown ([`StreetTree::recipe`]): its widest
+/// half-width at most this share of its trunk (about 0.6 of its height
+/// across), its trunk carrying on as a leader at least this share of the
+/// crown, and widest this far up it.
+const YOUNG_CROWN_WIDTH: f32 = 0.18;
+const YOUNG_LEADER: f32 = 0.6;
+const YOUNG_WIDEST: f32 = 0.4;
 /// The trunk a tree collides as: a little inside its bark, up to its
 /// limbs.
 const TRUNK_COLLIDER: f64 = 0.07 / 0.35;
