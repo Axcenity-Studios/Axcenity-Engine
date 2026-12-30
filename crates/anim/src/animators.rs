@@ -2081,6 +2081,18 @@ impl Animators {
             {
                 running.machine.current.phase = f64::from(hold.phase.clamp(0.0, 0.999));
             }
+            // Off an edge, a walk's or a run's stride plays on until a foot
+            // is out ahead, then holds there till it lands or falls
+            // (`AnimatorState::stride_hold`).
+            if running.machine.current.state == before.state
+                && world
+                    .animator(animator)
+                    .and_then(|live| live.stride_hold.as_deref())
+                    == Some(compiled.state_name(running.machine.current.state))
+            {
+                running.machine.current.phase =
+                    held_stride(before.phase, running.machine.current.phase);
+            }
             // A stop's feet glide as far as the body still goes.
             if let (Some(rig), Some(body)) = (rig, body)
                 && running.machine.current.state == before.state
@@ -3085,6 +3097,19 @@ fn in_step(
         );
     }
     Some(stepped)
+}
+
+/// Where a held stride (`AnimatorState::stride_hold`) plays, gone on from
+/// `was` toward `now` (in passes): on, but not past the next half pass,
+/// where the default walk and run takes have a foot out ahead, and held
+/// once there.
+fn held_stride(was: f64, now: f64) -> f64 {
+    let halves = was * 2.0;
+    if (halves - halves.round()).abs() < 1e-6 {
+        return was;
+    }
+    let next = (halves.floor() + 1.0) * 0.5;
+    now.min(next)
 }
 
 #[cfg(test)]
