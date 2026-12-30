@@ -9527,6 +9527,8 @@ declare extern type PlanOpening extends Instance with
 	Mailbox: boolean
 	--- The paint of a door's porch lights, house number and mailbox. Near black by default.
 	FixtureColor: Color
+	--- If true, a door in an outside wall whose floor stands over the ground outside steps down onto a landing at its foot, 3.5 cm under its threshold, 1.05 m deep and 31 cm wider than its casing on each side, with steps of equal height (19 cm at most, 28 cm treads) down its front to the ground, all of it reaching down into the ground. It's the plinth's material, else the foundation's, else concrete. A door onto a porch's floor, within 5 cm of the ground or more than 1.75 m over it has none. False by default; doors placed with the Floor Plan tools have one.
+	Stoop: boolean
 	--- How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees. Every kind but Fixed opens and closes in Play (IsOpen): casements and awnings swing out to SwingAngle, a double-hung window slides its lower sash up and a sliding one slides its inside sash across. Arched-top, Circle and Free windows keep fixed glass.
 	WindowType: any
 	--- The glass in a window or a glazed door (`PlanGlass`): Clear (the default), Tinted (dark) or Frosted (milky: light through, no view).

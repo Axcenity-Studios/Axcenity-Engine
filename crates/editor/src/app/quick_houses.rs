@@ -385,19 +385,23 @@ impl House<'_> {
     }
 
     /// A front door in `style` (a `PlanDoorStyle`), full height (the
-    /// Panel Door preset's size, no sill), with a lantern by it.
+    /// Panel Door preset's size, no sill), with a lantern by it and a
+    /// stoop down to the ground where there's no porch.
     fn front_door(&mut self, wall: InstanceId, offset: f32, style: &str) {
         let mut own = preset("Panel Door").properties();
         own.push(("DoorStyle", enum_item("PlanDoorStyle", style)));
         own.push(("PorchLight", enum_item("PlanPorchLight", "Lantern")));
+        own.push(("Stoop", Value::Bool(true)));
         self.opening(wall, offset, &own);
     }
 
-    /// A plain back door, half glazed, with a lantern by it.
+    /// A plain back door, half glazed, with a lantern by it and a stoop
+    /// down to the ground.
     fn back_door(&mut self, wall: InstanceId, offset: f32) {
         let glazed = preset("Glazed Door");
         let mut own = glazed.properties();
         own.push(("PorchLight", enum_item("PlanPorchLight", "Lantern")));
+        own.push(("Stoop", Value::Bool(true)));
         self.opening(wall, offset, &own);
     }
 

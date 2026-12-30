@@ -84,6 +84,26 @@ pub(super) const CASING_REACH: f32 = CASING - DOOR_JAMB + REVEAL;
 const GARAGE_CASING: f32 = 0.16;
 const GARAGE_CASING_PROUD: f32 = 0.035;
 
+/// Units a door's casing stands out past an outside finish's relief.
+const CASING_OVER_RELIEF: f32 = 0.03;
+
+/// How wide and proud a door's casing `size` is on the outside face of
+/// the wall at `index`: prouder than the finish's relief there (siding
+/// courses, bricks), which `cladding::skin` stops at its sides and head.
+pub(super) fn casing_proud(plan: &Plan, index: usize, (wide, proud): (f32, f32)) -> (f32, f32) {
+    let butts = super::wall_sides::outside_finish(plan, index)
+        .and_then(|side| side.finish.relief())
+        .is_some_and(|relief| relief.butts_casings());
+    if butts {
+        (
+            wide,
+            proud.max(super::cladding::outside_reach(plan, index) + CASING_OVER_RELIEF),
+        )
+    } else {
+        (wide, proud)
+    }
+}
+
 /// How wide and proud `opening`'s casing is.
 fn casing_size(opening: &Opening) -> (f32, f32) {
     if opening.operation.rises() {
@@ -620,7 +640,14 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                         at(right, hole.sill),
                     ],
                 };
-                swept.extend(casing(&path, d, out_of, &trim, casing_wide));
+                // Outside, it stands out past the finish's courses or
+                // bricks, which stop at its sides.
+                let size = if out_of == -n && super::foundation::is_outside(plan, layout, index) {
+                    casing_proud(plan, index, casing_wide)
+                } else {
+                    casing_wide
+                };
+                swept.extend(casing(&path, d, out_of, &trim, size));
             }
         }
         if swept.len() == 2 {
@@ -884,6 +911,7 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
     }
     // Its porch light, doorbell, house number and mailbox outside.
     out.extend(super::door_details::detail_blocks(plan, layout, opening));
+    out.extend(super::stoops::stoop_blocks(plan, layout, opening));
     if whole.is_shaped() {
         lights(frame, across).arch_head(&mut out);
     }
