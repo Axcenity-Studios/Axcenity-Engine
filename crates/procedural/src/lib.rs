@@ -268,8 +268,8 @@ pub use doors::{DOOR_PROMPT, DOOR_SECONDS};
 pub use flatten::flatten_along;
 pub use footprint::blend_footprint;
 pub use paths::{
-    Applied, KeepOff, Line, PathPreset, PathSettings, Surface, apply_line, apply_line_held,
-    apply_path, keep_offs, road_line, road_line_held,
+    Applied, KeepOff, Line, PathPreset, PathSettings, Surface, Within, apply_line,
+    apply_line_held, apply_line_held_within, apply_path, keep_offs, road_line, road_line_held,
 };
 pub use route::route;
 pub use scatter::{

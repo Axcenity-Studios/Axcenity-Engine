@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "terrain"
+title = "Roads crossing a moved road lay their ground again only near it"
+details = "After a road point is let go, the roads it crosses lay their ground again only near where it changed, not all along. In a town of six streets every road is back in 2.5 to 2.9 s instead of 3.5 to 4.4 s, and a street that never touched the moved one is no longer made again. Re-laying a whole road also shifted the ground far from the change, by up to a unit at its other junctions and its ends on a slope; that ground now stays as it was."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

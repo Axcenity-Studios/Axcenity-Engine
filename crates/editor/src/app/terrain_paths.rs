@@ -268,6 +268,23 @@ pub(super) fn apply_path_in(
     settings: &PathSettings,
     name: &str,
 ) -> (axcenity_procedural::Applied, Vec<String>) {
+    apply_path_near(world, id, settings, name, None)
+}
+
+/// Where on a terrain to lay a road's ground again, given its line there:
+/// `None` for all along it.
+pub(super) type Near<'a> =
+    &'a dyn Fn(InstanceId, &[axcenity_render::glam::Vec3]) -> Option<super::road_ground::Places>;
+
+/// [`apply_path_in`], changing only the ground `near` says (each sample
+/// there as the whole Apply leaves it).
+pub(super) fn apply_path_near(
+    world: &mut World,
+    id: InstanceId,
+    settings: &PathSettings,
+    name: &str,
+    near: Option<Near>,
+) -> (axcenity_procedural::Applied, Vec<String>) {
     let mut changed = axcenity_procedural::Applied::default();
     let mut warnings = Vec::new();
     // Ground behind its retaining walls is held up for them,
@@ -319,10 +336,24 @@ pub(super) fn apply_path_in(
             settings.soil_layer =
                 super::culvert_soil::soil_layer(world, terrain, &settings).map(|(place, _)| place);
         }
+        let near = near.and_then(|near| near(terrain, &line));
+        let has = |at| near.as_ref().is_some_and(|near| near.has(at));
+        let within = near.as_ref().map(|near| axcenity_procedural::Within {
+            min: near.min,
+            max: near.max,
+            has: &has,
+        });
         let before = Arc::clone(data);
         let mut data = TerrainData::clone(data);
-        let applied = axcenity_procedural::apply_line_held(
-            &mut data, &placement, &line, &held, &settings, places[0], places[1],
+        let applied = axcenity_procedural::apply_line_held_within(
+            &mut data,
+            &placement,
+            &line,
+            &held,
+            &settings,
+            places[0],
+            places[1],
+            within.as_ref(),
         );
         if applied.any() {
             // What the ground was before it, to put back when it goes.

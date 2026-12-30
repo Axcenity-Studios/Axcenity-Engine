@@ -3654,6 +3654,8 @@ mod intersections_tests;
 #[cfg(test)]
 mod road_change_ground_tests;
 #[cfg(test)]
+mod road_relay_tests;
+#[cfg(test)]
 mod road_ground_tests;
 #[cfg(test)]
 mod road_laying_tests;
