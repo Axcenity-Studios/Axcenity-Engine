@@ -33,6 +33,8 @@ mod asset_fixes;
 mod asset_libraries;
 mod asset_refs;
 mod assets;
+pub(crate) mod back_to_wall;
+mod bulbs;
 mod assistant;
 mod assistant_settings;
 mod autorecover;
@@ -209,6 +211,7 @@ mod place_vehicles;
 mod place_parts;
 mod place_plants;
 mod place_browser;
+mod place_furniture;
 mod plan_gutters;
 mod plan_gutter_pieces;
 mod plan_materials;
@@ -260,6 +263,8 @@ mod transit_land;
 mod transit_lines;
 mod transit_pill;
 mod transit_steps;
+mod transit_station_card;
+mod transit_train_card;
 mod transit_voices;
 mod vehicles;
 mod wall_finishes;
@@ -1533,6 +1538,9 @@ struct Keys {
     delete: bool,
     /// End: drop the selection onto the surface below.
     drop_to_surface: bool,
+    /// `,` and `.`: the degrees to turn the piece being placed, or the
+    /// selection.
+    turn: f64,
 }
 
 /// What the editor remembers about the open project.
@@ -3181,6 +3189,10 @@ impl EditorApp {
         if let Some(action) = output.line_tool.take() {
             self.line_tool_action(action);
         }
+        if let Some(station) = output.station_drag.take() {
+            self.drag_station(station);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.utility_line.take() {
             self.utility_line_action(action);
             ctx.request_repaint();
@@ -3243,24 +3255,6 @@ impl EditorApp {
                 || ctx.input(|input| shortcuts::pressed(input, shortcuts::Action::PutToolDown)))
         {
             self.put_piece_down();
-        }
-        if self.placing.is_some() && !ctx.egui_wants_keyboard_input() {
-            let turn = ctx.input_mut(|input| {
-                let mut turn = 0.0;
-                if input.consume_key(egui::Modifiers::NONE, egui::Key::Comma) {
-                    turn -= place_browser::TURN_STEP;
-                }
-                if input.consume_key(egui::Modifiers::NONE, egui::Key::Period) {
-                    turn += place_browser::TURN_STEP;
-                }
-                turn
-            });
-            if turn != 0.0
-                && let Some(placing) = self.placing.as_mut()
-            {
-                placing.turn += turn;
-                ctx.request_repaint();
-            }
         }
         if self.constraint_tool.is_some()
             && (self.playing()
@@ -3526,6 +3520,10 @@ mod garage_doors_tests;
 #[cfg(test)]
 mod opening_grilles_tests;
 #[cfg(test)]
+mod back_to_wall_tests;
+#[cfg(test)]
+mod place_furniture_tests;
+#[cfg(test)]
 mod drop_to_surface_tests;
 #[cfg(test)]
 mod exact_tests;
@@ -3711,6 +3709,10 @@ mod transit_pill_tests;
 mod transit_land_tests;
 #[cfg(test)]
 mod transit_extend_tests;
+#[cfg(test)]
+mod transit_station_card_tests;
+#[cfg(test)]
+mod transit_train_card_tests;
 #[cfg(test)]
 mod transit_ferry_tests;
 #[cfg(test)]

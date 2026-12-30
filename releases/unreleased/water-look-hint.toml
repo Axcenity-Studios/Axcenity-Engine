@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "The Coast tool says when the sea has a lake's pond look, and fixes it in one click"
+details = "A terrain's lakes, rivers and sea share one water look. When you shape a coast on a terrain whose lake already gave the water the dark green-brown Pond look, the Coast tool now says so and offers Use the sea look; the Lake brush and River tool offer Use the pond look the other way round. Either is one undo step."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -1,0 +1,68 @@
+{
+  "de": {
+    "The sea has the Pond look your lake or river gave the water: a terrain's lakes and sea share one look.": "Das Meer hat das Pond-Aussehen, das dein See oder Fluss dem Wasser gegeben hat: Seen und Meer eines Terrains teilen sich ein Aussehen.",
+    "This water has the Coastal Sea look your coast gave it: a terrain's lakes and sea share one look.": "Dieses Wasser hat das Coastal-Sea-Aussehen, das deine Küste ihm gegeben hat: Seen und Meer eines Terrains teilen sich ein Aussehen.",
+    "Use the pond look": "Teich-Aussehen verwenden",
+    "Use the sea look": "Meer-Aussehen verwenden"
+  },
+  "es": {
+    "The sea has the Pond look your lake or river gave the water: a terrain's lakes and sea share one look.": "El mar tiene el aspecto Pond que tu lago o río dio al agua: los lagos y el mar de un terreno comparten un aspecto.",
+    "This water has the Coastal Sea look your coast gave it: a terrain's lakes and sea share one look.": "Esta agua tiene el aspecto Coastal Sea que le dio tu costa: los lagos y el mar de un terreno comparten un aspecto.",
+    "Use the pond look": "Usar el aspecto de estanque",
+    "Use the sea look": "Usar el aspecto de mar"
+  },
+  "fr": {
+    "The sea has the Pond look your lake or river gave the water: a terrain's lakes and sea share one look.": "La mer a l'aspect Pond que votre lac ou rivière a donné à l'eau : les lacs et la mer d'un terrain partagent un même aspect.",
+    "This water has the Coastal Sea look your coast gave it: a terrain's lakes and sea share one look.": "Cette eau a l'aspect Coastal Sea que votre côte lui a donné : les lacs et la mer d'un terrain partagent un même aspect.",
+    "Use the pond look": "Utiliser l'aspect d'étang",
+    "Use the sea look": "Utiliser l'aspect de mer"
+  },
+  "it": {
+    "The sea has the Pond look your lake or river gave the water: a terrain's lakes and sea share one look.": "Il mare ha l'aspetto Pond che il tuo lago o fiume ha dato all'acqua: laghi e mare di un terreno condividono un solo aspetto.",
+    "This water has the Coastal Sea look your coast gave it: a terrain's lakes and sea share one look.": "Quest'acqua ha l'aspetto Coastal Sea che le ha dato la tua costa: laghi e mare di un terreno condividono un solo aspetto.",
+    "Use the pond look": "Usa l'aspetto dello stagno",
+    "Use the sea look": "Usa l'aspetto del mare"
+  },
+  "ja": {
+    "The sea has the Pond look your lake or river gave the water: a terrain's lakes and sea share one look.": "海は湖や川が水に与えた Pond の見た目になっています。地形の湖と海は一つの見た目を共有します。",
+    "This water has the Coastal Sea look your coast gave it: a terrain's lakes and sea share one look.": "この水は海岸が与えた Coastal Sea の見た目になっています。地形の湖と海は一つの見た目を共有します。",
+    "Use the pond look": "池の見た目にする",
+    "Use the sea look": "海の見た目にする"
+  },
+  "ko": {
+    "The sea has the Pond look your lake or river gave the water: a terrain's lakes and sea share one look.": "바다가 호수나 강이 물에 준 Pond 모습입니다. 지형의 호수와 바다는 하나의 모습을 함께 씁니다.",
+    "This water has the Coastal Sea look your coast gave it: a terrain's lakes and sea share one look.": "이 물은 해안이 준 Coastal Sea 모습입니다. 지형의 호수와 바다는 하나의 모습을 함께 씁니다.",
+    "Use the pond look": "연못 모습 사용",
+    "Use the sea look": "바다 모습 사용"
+  },
+  "pl": {
+    "The sea has the Pond look your lake or river gave the water: a terrain's lakes and sea share one look.": "Morze ma wygląd Pond, który nadało wodzie twoje jezioro lub rzeka: jeziora i morze terenu mają jeden wspólny wygląd.",
+    "This water has the Coastal Sea look your coast gave it: a terrain's lakes and sea share one look.": "Ta woda ma wygląd Coastal Sea, który nadało jej twoje wybrzeże: jeziora i morze terenu mają jeden wspólny wygląd.",
+    "Use the pond look": "Użyj wyglądu stawu",
+    "Use the sea look": "Użyj wyglądu morza"
+  },
+  "pt-BR": {
+    "The sea has the Pond look your lake or river gave the water: a terrain's lakes and sea share one look.": "O mar tem o visual Pond que seu lago ou rio deu à água: os lagos e o mar de um terreno compartilham um visual.",
+    "This water has the Coastal Sea look your coast gave it: a terrain's lakes and sea share one look.": "Esta água tem o visual Coastal Sea que sua costa deu a ela: os lagos e o mar de um terreno compartilham um visual.",
+    "Use the pond look": "Usar o visual de lagoa",
+    "Use the sea look": "Usar o visual de mar"
+  },
+  "ru": {
+    "The sea has the Pond look your lake or river gave the water: a terrain's lakes and sea share one look.": "У моря вид Pond, который воде дали ваше озеро или река: у озёр и моря одного ландшафта один общий вид.",
+    "This water has the Coastal Sea look your coast gave it: a terrain's lakes and sea share one look.": "У этой воды вид Coastal Sea, который ей дал ваш берег: у озёр и моря одного ландшафта один общий вид.",
+    "Use the pond look": "Сделать как пруд",
+    "Use the sea look": "Сделать как море"
+  },
+  "tr": {
+    "The sea has the Pond look your lake or river gave the water: a terrain's lakes and sea share one look.": "Deniz, gölünün veya nehrinin suya verdiği Pond görünümünde: bir arazinin gölleri ve denizi tek bir görünümü paylaşır.",
+    "This water has the Coastal Sea look your coast gave it: a terrain's lakes and sea share one look.": "Bu su, kıyının ona verdiği Coastal Sea görünümünde: bir arazinin gölleri ve denizi tek bir görünümü paylaşır.",
+    "Use the pond look": "Gölet görünümünü kullan",
+    "Use the sea look": "Deniz görünümünü kullan"
+  },
+  "zh-Hans": {
+    "The sea has the Pond look your lake or river gave the water: a terrain's lakes and sea share one look.": "海水是湖泊或河流给水设的 Pond 外观：一块地形的湖和海共用一种外观。",
+    "This water has the Coastal Sea look your coast gave it: a terrain's lakes and sea share one look.": "这片水是海岸给它设的 Coastal Sea 外观：一块地形的湖和海共用一种外观。",
+    "Use the pond look": "使用池塘外观",
+    "Use the sea look": "使用海水外观"
+  }
+}

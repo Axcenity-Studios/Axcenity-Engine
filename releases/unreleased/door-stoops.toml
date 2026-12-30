@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "New houses stand on a foundation, with steps down from their outside doors"
+details = "A floor plan you insert now stands 56 cm over the ground on its foundation, so a band of concrete shows under the walls. Doors you place in its outside walls come with a concrete stoop, a landing and steps of equal height down to the ground, and a lantern beside them. Turn either off in Properties under By the door. A door onto a porch has no stoop. On lap siding, shiplap and board and batten, the siding now stops at a door's casing instead of running over it, which showed the boards' cut ends like teeth beside the door. Houses you've already made keep their height and doors."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -88,14 +88,90 @@ fn skin_and_wall(z: f64, angle: f64) -> [DVec3; 2] {
     ]
 }
 
+/// The wall between the cockpit and the cabin, a slab on the cockpit's
+/// side of it: whole, or with `open` its doorway left open (the open
+/// door's leaf is solid too).
+fn cockpit_wall(pieces: &mut Pieces, open: bool) {
+    use super::cabin::{COCKPIT_WAY, wall_at};
+    use super::cockpit::DOOR_TOP;
+    let (z0, z1) = (FRONT_WALL - 0.05, FRONT_WALL);
+    let (top, _, _) = fuselage_at(FRONT_WALL);
+    let heights: Vec<f64> = (0..=24)
+        .map(|k| FLOOR + (top - LINING - FLOOR) * k as f64 / 24.0)
+        .collect();
+    let mut slab = |points: Vec<(f64, f64)>| {
+        if points.len() > 2 {
+            hull(
+                pieces,
+                points
+                    .iter()
+                    .flat_map(|&(x, y)| [z0, z1].map(|z| DVec3::new(x, y, z))),
+            );
+        }
+    };
+    if !open {
+        slab(
+            heights
+                .iter()
+                .flat_map(|&y| {
+                    let w = wall_at(FRONT_WALL, y);
+                    [(-w, y), (w, y)]
+                })
+                .collect(),
+        );
+        return;
+    }
+    for side in [-1.0, 1.0] {
+        slab(
+            heights
+                .iter()
+                .filter(|&&y| wall_at(FRONT_WALL, y) > COCKPIT_WAY)
+                .flat_map(|&y| [(side * wall_at(FRONT_WALL, y), y), (side * COCKPIT_WAY, y)])
+                .collect(),
+        );
+    }
+    let lintel = FLOOR + DOOR_TOP;
+    slab(
+        heights
+            .iter()
+            .copied()
+            .chain([lintel])
+            .filter(|&y| y >= lintel)
+            .flat_map(|y| {
+                let w = wall_at(FRONT_WALL, y).min(COCKPIT_WAY + 0.05);
+                [(-w, y), (w, y)]
+            })
+            .collect(),
+    );
+    hull(
+        pieces,
+        (0..8).map(|k| {
+            DVec3::new(
+                if k & 1 == 0 {
+                    COCKPIT_WAY - 0.045
+                } else {
+                    COCKPIT_WAY
+                },
+                if k & 2 == 0 { FLOOR } else { lintel },
+                if k & 4 == 0 {
+                    FRONT_WALL - 2.0 * COCKPIT_WAY
+                } else {
+                    FRONT_WALL - 0.01
+                },
+            )
+        }),
+    );
+}
+
 /// The airliner's solid pieces; with `door_open`, its front door's
 /// opening on the left left open.
 pub(super) fn pieces(door_open: bool) -> Pieces {
     let mut pieces = Pieces::new();
-    // The nose up to the cockpit's wall and the tail from the cabin's
+    // The nose up to the cockpit's forward wall and the tail from the cabin's
     // back wall, solid, a stretch at a time (the tip and tail end close
     // to a point, which a ring there still gives).
-    for (z0, z1) in stretches(NOSE + 0.02, FRONT_WALL)
+    let cockpit_from = NOSE + super::cockpit::FORWARD_WALL;
+    for (z0, z1) in stretches(NOSE + 0.02, cockpit_from)
         .into_iter()
         .chain(stretches(BACK_WALL, TAIL - 0.02))
     {
@@ -109,7 +185,11 @@ pub(super) fn pieces(door_open: bool) -> Pieces {
     } else {
         (BACK_WALL, BACK_WALL)
     };
-    let mut cabin = Vec::new();
+    // The cockpit, hollow as the cabin is, then the cabin.
+    let mut cabin: Vec<((f64, f64), bool)> = stretches(cockpit_from, FRONT_WALL)
+        .into_iter()
+        .map(|s| (s, false))
+        .collect();
     for (from, to) in [
         (FRONT_WALL, open_from),
         (open_from, open_to),
@@ -158,6 +238,12 @@ pub(super) fn pieces(door_open: bool) -> Pieces {
             }
             hull(&mut pieces, corners);
         }
+    }
+    // The wall between the cockpit and the cabin, its doorway open while
+    // the door is.
+    cockpit_wall(&mut pieces, door_open);
+    for (a, b) in super::cockpit_desk::cockpit_solids() {
+        cuboid(&mut pieces, a, b);
     }
     // What stands in the cabin: its seats, bins, galleys and lavatories.
     for solid in super::cabin_build::cabin_pieces() {

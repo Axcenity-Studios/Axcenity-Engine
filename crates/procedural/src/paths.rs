@@ -1808,7 +1808,8 @@ pub fn apply_line_held(
         .iter()
         .map(|p| solid_ground_y(placement, data, p.x, p.z))
         .collect();
-    let shapes = crate::elevation::shapes(&line, held, &under);
+    let shapes =
+        crate::elevation::shapes(&line, held, &under, crate::elevation::Clearance::of(path));
     // Box culverts through the fill: their aprons' ground lowered and
     // their mouths holed, read before anything here changes.
     let culverts = crate::structures::culverts_of(data, placement, path, &line, held);

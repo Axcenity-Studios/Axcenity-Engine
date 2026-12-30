@@ -66,6 +66,7 @@ mod shutters;
 mod skylights;
 mod stair_styles;
 mod stairs;
+mod stoops;
 mod structure;
 mod styles;
 mod sweeps;
@@ -295,7 +296,10 @@ impl GlassKind {
     /// milky plastic.
     pub fn look(self) -> (Material, Color3, f32) {
         match self {
-            GlassKind::Clear => (Material::Glass, Color3::new(0.62, 0.76, 0.86), 0.6),
+            // Nearly colourless, as window glass is (a little green at its
+            // edge): what's behind it and the sky it reflects show, not a
+            // blue sheet.
+            GlassKind::Clear => (Material::Glass, Color3::new(0.74, 0.8, 0.79), 0.75),
             GlassKind::Tinted => (Material::Glass, Color3::new(0.12, 0.15, 0.17), 0.0),
             GlassKind::Frosted => (Material::SmoothPlastic, Color3::new(0.9, 0.92, 0.94), 0.35),
         }
@@ -333,8 +337,9 @@ impl OpeningKind {
         }
     }
 
-    /// A new one's `Width`, `Height` and `Sill`, in units: its kind's
-    /// first preset ([`PRESETS`]).
+    /// A bare one's `Width`, `Height` and `Sill`, in units, as the class
+    /// has them: a door's and an opening's first preset ([`PRESETS`]), a
+    /// window's the plain Single (the Window tool places Double Hung).
     pub fn defaults(self) -> (f32, f32, f32) {
         match self {
             OpeningKind::Door => (2.95, 6.0, 0.0),
@@ -753,6 +758,18 @@ pub fn plan_of(world: &World, id: InstanceId) -> Option<InstanceId> {
     }
     let parent = instance.parent()?;
     (world.get(parent)?.class() == ClassName::FloorPlan).then_some(parent)
+}
+
+/// Whether the PlanWall `wall` is one of its plan's outside walls (along
+/// the outline round its rooms), so a door in it opens outdoors.
+pub fn is_outside_wall(world: &World, wall: InstanceId) -> bool {
+    let Some(plan) = plan_of(world, wall).and_then(|id| Plan::of(world, id)) else {
+        return false;
+    };
+    let Some(index) = plan.wall_index(wall) else {
+        return false;
+    };
+    foundation::is_outside(&plan, &Layout::of(&plan), index)
 }
 
 impl Plan {

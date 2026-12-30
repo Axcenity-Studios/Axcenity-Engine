@@ -7,6 +7,7 @@ use axcenity_core::{ClassName, InstanceId, TerrainData, Value, Vector3, World};
 use glam::{DVec2, DVec3};
 
 use crate::Generators;
+use crate::elevation::Clearance;
 use crate::paths::{PathSettings, road_line_held};
 use crate::road_props::{self, PropSettings};
 use crate::roads::{Copied, Piece, SPACING};
@@ -300,7 +301,7 @@ fn a_girder_bridge_spans_the_valley_on_piers_between_two_abutments() {
     let line: Vec<DVec3> = line.into_iter().map(|p| p.as_dvec3()).collect();
     // One span over the valley, starting where the road stands 3 over
     // the ground.
-    let parts = structures::stretches(&line, &held, &ground_of(&world));
+    let parts = structures::stretches(&line, &held, &ground_of(&world), Clearance::ROAD);
     let spans: Vec<_> = parts.iter().filter(|s| s.part == Part::Span).collect();
     assert_eq!(spans.len(), 1, "{parts:?}");
     let (a, b) = (line[spans[0].from], line[spans[0].to]);
@@ -1846,7 +1847,7 @@ fn retaining_walls_and_streetlights_leave_a_tunnel_to_its_own_lamps() {
     // The cutting leading in has its walls; the bore has none.
     let (line, held) = road_line_held(&world, path, SPACING).unwrap();
     let line: Vec<DVec3> = line.into_iter().map(|p| p.as_dvec3()).collect();
-    let bore = structures::stretches(&line, &held, &ground_of(&world))
+    let bore = structures::stretches(&line, &held, &ground_of(&world), Clearance::ROAD)
         .into_iter()
         .find(|s| s.part == Part::Bore)
         .unwrap();
@@ -1864,7 +1865,8 @@ fn retaining_walls_and_streetlights_leave_a_tunnel_to_its_own_lamps() {
     assert!(children.iter().any(|i| i.name() == "RetainingWalls"));
     let instance = world.get(path).unwrap();
     let mut props = PropSettings::of(instance).unwrap();
-    (props.wall_gaps, props.light_gaps) = structures::prop_gaps(&line, &held, &ground_of(&world));
+    (props.wall_gaps, props.light_gaps) =
+        structures::prop_gaps(&line, &held, &ground_of(&world), Clearance::ROAD);
     let settings = PathSettings::of(instance).unwrap();
     let pieces = road_props::pieces(
         &settings,
@@ -2261,7 +2263,7 @@ fn raised_earth_over_a_road_stops_short_of_it_and_a_span_carries_the_road_over()
     // One span over it, its ends (and abutments) past the lower road's
     // shelf, the fill stopping there.
     let line: Vec<DVec3> = line.into_iter().map(|p| p.as_dvec3()).collect();
-    let parts = structures::stretches(&line, &held, &ground_of(&world));
+    let parts = structures::stretches(&line, &held, &ground_of(&world), Clearance::ROAD);
     let spans: Vec<_> = parts.iter().filter(|s| s.part == Part::Span).collect();
     assert_eq!(spans.len(), 1, "{parts:?}");
     let (a, b) = (line[spans[0].from].x, line[spans[0].to].x);
@@ -2274,4 +2276,105 @@ fn raised_earth_over_a_road_stops_short_of_it_and_a_span_carries_the_road_over()
     world.destroy(lower).unwrap();
     let (_, held) = road_line_held(&world, path, SPACING).unwrap();
     assert!(held.iter().all(|h| h.elevation != Elevation::Bridge));
+}
+
+/// A boardwalk 7 wide along X through `points` (X, height, Elevation).
+fn boardwalk(world: &mut World, points: &[(f32, f32, &str)]) -> InstanceId {
+    let path = road(world, points);
+    set(world, path, "Width", Value::Number(7.0));
+    set(world, path, "Surface", item("TerrainPathSurface", "Planks"));
+    path
+}
+
+#[test]
+fn a_boardwalk_raised_a_little_over_a_marsh_stands_on_timber_piles() {
+    // Held 1.5 units (about half a metre) over flat ground: far too low
+    // for a road's bridge (it would be filled up to), but a boardwalk
+    // stands on piles over the ground left as it was.
+    let mut world = World::new();
+    terrain(&mut world, |_| 0.0);
+    let path = boardwalk(
+        &mut world,
+        &[
+            (-60.0, 0.0, "Ground"),
+            (-30.0, 1.5, "Bridge"),
+            (30.0, 1.5, "Bridge"),
+            (60.0, 0.0, "Ground"),
+        ],
+    );
+    let (line, held) = road_line_held(&world, path, SPACING).unwrap();
+    let line: Vec<DVec3> = line.into_iter().map(|p| p.as_dvec3()).collect();
+    let ground = ground_of(&world);
+    let road = structures::stretches(&line, &held, &ground, Clearance::ROAD);
+    assert!(road.iter().all(|s| s.part != Part::Span), "{road:?}");
+    let walk = structures::stretches(&line, &held, &ground, Clearance::BOARDWALK);
+    let spans: Vec<_> = walk.iter().filter(|s| s.part == Part::Span).collect();
+    assert_eq!(spans.len(), 1, "{walk:?}");
+    let (a, b) = (line[spans[0].from], line[spans[0].to]);
+    assert!(a.x < -30.0 && b.x > 30.0, "{a} {b}");
+    // Apply leaves the ground alone under it.
+    let flat: Vec<glam::Vec3> = line.iter().map(|p| p.as_vec3()).collect();
+    let under: Vec<Option<f32>> = flat.iter().map(|_| Some(0.0)).collect();
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let shapes = crate::elevation::shapes(&flat, &held, &under, Clearance::of(&settings));
+    let middle = line.len() / 2;
+    assert_eq!(shapes[middle], crate::elevation::Shape::Left);
+
+    let pieces = structure(&world, path);
+    assert!(
+        pieces.iter().all(|p| !p.name.starts_with("Bridge")),
+        "no concrete deck, parapets or abutments: {:?}",
+        names_of(&pieces)
+    );
+    for name in ["TrestlePiles", "TrestleCaps", "TrestleRims"] {
+        assert_eq!(named(&pieces, name).material, axcenity_core::Material::Wood);
+    }
+    // Two piles to a bent, bents no more than 2.4 m apart along the
+    // level 60 units of it (lower down the ramps, the cap beams lie on
+    // the ground), each driven into the ground and standing up under the
+    // deck.
+    let piles = named(&pieces, "TrestlePiles");
+    assert!(
+        piles.body.pieces.len() >= 2 * (60.0_f64 / (2.4 / 0.35)).floor() as usize,
+        "{} piles",
+        piles.body.pieces.len()
+    );
+    let lowest = points(piles).map(|p| p.y).fold(f64::MAX, f64::min);
+    let highest = points(piles).map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!(lowest < -1.0 && lowest > -2.0, "{lowest}");
+    assert!(highest < 1.5 - crate::roads::BURY, "{highest}");
+    // Low piles need no bracing.
+    assert!(pieces.iter().all(|p| p.name != "TrestleBraces"));
+}
+
+#[test]
+fn a_boardwalk_bridge_high_over_a_valley_is_a_braced_trestle() {
+    let mut world = World::new();
+    terrain(&mut world, valley);
+    let path = boardwalk(
+        &mut world,
+        &[
+            (-120.0, 30.0, "Ground"),
+            (-70.0, 30.0, "Bridge"),
+            (70.0, 30.0, "Bridge"),
+            (120.0, 30.0, "Ground"),
+        ],
+    );
+    set(&mut world, path, "FollowGround", Value::Bool(true));
+    let pieces = structure(&world, path);
+    assert!(pieces.iter().all(|p| !p.name.starts_with("Bridge")));
+    named(&pieces, "TrestleBraces");
+    // The piles reach down to the valley's floor.
+    let lowest = points(named(&pieces, "TrestlePiles"))
+        .map(|p| p.y)
+        .fold(f64::MAX, f64::min);
+    assert!(lowest < 0.0, "{lowest}");
+    // A road's bridge kind is kept on any other path.
+    set(
+        &mut world,
+        path,
+        "Surface",
+        item("TerrainPathSurface", "Asphalt"),
+    );
+    named(&structure(&world, path), "BridgeGirders");
 }

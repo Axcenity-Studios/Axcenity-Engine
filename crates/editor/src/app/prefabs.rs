@@ -52,7 +52,7 @@ impl EditorApp {
         }
     }
 
-    fn project_folder(&self) -> Option<PathBuf> {
+    pub(in crate::app) fn project_folder(&self) -> Option<PathBuf> {
         self.project.as_ref().map(|p| p.folder.clone())
     }
 

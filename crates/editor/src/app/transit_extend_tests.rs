@@ -446,3 +446,48 @@ fn a_selected_track_near_another_offers_join_these_two_tracks() {
     assert_eq!(railways(&app).len(), 3, "one undo step puts both back");
     assert_eq!(railway_of(&app, station_2), Some(second));
 }
+
+#[test]
+fn the_trains_page_with_nothing_selected_shows_the_line_and_the_join() {
+    let (mut app, terrain) = wooded_ground();
+    let first = panel_track(&mut app, terrain);
+    let line = app.edited_line().expect("the line being made");
+    // Paul's state: a second track drawn apart, touching the first's end.
+    let end = spline_points(&app, first).last().copied().unwrap();
+    let second = app
+        .draw_road(PathPreset::DoubleTrack, &[end, at(&app, terrain, 230.0)])
+        .unwrap();
+    app.generate_frame();
+    app.history.seal();
+    // Reopened, as it were: nothing picked, no line being made.
+    app.select_from_viewport(None);
+    app.transit.current = None;
+    app.transit.adding = false;
+    app.transit.drawing_track = false;
+    assert!(
+        !app.transit_in_use(),
+        "the Home page shows no Transit panel"
+    );
+
+    app.ribbon_tabs
+        .set_active_for_tour(crate::ribbon_tabs::BuiltInTab::Trains);
+    assert!(app.transit_in_use(), "Transport > Trains shows it");
+    app.transit.in_properties = true;
+    assert_eq!(app.edited_line(), Some(line), "with the line's card");
+    let join = super::roads::track_join_for(&app.world, first).expect("the join offer");
+    assert_eq!(join.other, second);
+    assert!(join.touching());
+    let (one, other) = join.names(&app.world);
+    assert!(
+        !one.is_empty() && !other.is_empty() && one != other,
+        "{one} {other}"
+    );
+
+    // Something picked: Properties is about that again.
+    app.select_from_viewport(Some(terrain));
+    assert!(!app.transit_in_use());
+    app.select_from_viewport(None);
+    app.ribbon_tabs
+        .set_active_for_tour(crate::ribbon_tabs::BuiltInTab::Roads);
+    assert!(!app.transit_in_use(), "only the train pages");
+}

@@ -42,7 +42,7 @@ pub(in crate::app) struct TransitLines {
     /// What the Scene view draws for the edited line.
     pub view: Option<LineView>,
     /// The world revision, line and Add stops `view` was made for.
-    view_for: Option<(u64, InstanceId, bool)>,
+    pub(in crate::app) view_for: Option<(u64, InstanceId, bool)>,
     /// The world revision and track spot the Scene view's station ghost
     /// was worked out for.
     pub(in crate::app) ghost_for: Option<(u64, [i32; 3])>,
@@ -58,6 +58,16 @@ pub(in crate::app) struct TransitLines {
     /// Play to watch it run was pressed: the game's first frame moves
     /// the shared clock so a train comes in soon (`play_to_watch`).
     pub watching: bool,
+    /// Ride it was pressed on a train's card: where the game's character
+    /// is put once it stands (`transit_train_card.rs` `follow_ride`).
+    pub ride_at: Option<Vec3>,
+    /// The train whose card is showing: (its line, which train, the
+    /// Model). The line makes its trains afresh when its cars or speed
+    /// change, so `keep_train_picked` picks the new one.
+    pub train_picked: Option<(InstanceId, usize, InstanceId)>,
+    /// The Station whose card's Move was pressed: the Scene view's
+    /// clicks put it on a track (`transit_station_card.rs`).
+    pub moving_station: Option<InstanceId>,
     /// The panel's More options are open.
     pub more_options: bool,
     /// The ferry route the panel is on instead of a line
@@ -174,18 +184,42 @@ impl EditorApp {
                 _ => None,
             }
         });
-        picked.or_else(|| {
-            self.transit.current.filter(|&l| {
-                is_line(l)
-                    && (self.layout.is_open(crate::layout::Pane::Lines)
-                        || self.transit.in_properties)
+        let shown = self.layout.is_open(crate::layout::Pane::Lines) || self.transit.in_properties;
+        picked
+            .or_else(|| self.transit.current.filter(|&l| is_line(l) && shown))
+            .or_else(|| {
+                // The Trains or Metro page with nothing picked: the first
+                // train line, so its card (and a join offer) is there.
+                if !shown || !self.rail_page_browsing() {
+                    return None;
+                }
+                lines(&self.world).into_iter().find(|&line| {
+                    LineSettings::of(&self.world, line).is_some_and(|s| s.mode != Mode::Bus)
+                })
             })
-        })
+    }
+
+    /// Whether the ribbon shows its Trains or Metro page with nothing
+    /// selected, in a world that has a line or a railway. The Transit
+    /// panel shows then, with the first train line's card: a newcomer who
+    /// opens Transport > Trains finds the line there, and the card's offer
+    /// to join two tracks that end close together, without picking
+    /// anything first (2026-12-30 walk: Paul's two tracks end to end).
+    pub(in crate::app) fn rail_page_browsing(&self) -> bool {
+        use crate::ribbon_tabs::{ActiveTab, BuiltInTab};
+        self.selected.is_none()
+            && matches!(
+                self.ribbon_tabs.active(),
+                ActiveTab::BuiltIn(BuiltInTab::Trains | BuiltInTab::Metro)
+            )
+            && (!lines(&self.world).is_empty() || !transit::railways(&self.world).is_empty())
     }
 
     /// Whether the Transit panel is in use: a line or one of its stops
     /// selected, or one of its steps going (drawing track, adding stops,
-    /// a ferry route). Then its rows are at the top of Properties.
+    /// a ferry route), or the Trains or Metro page browsed with nothing
+    /// selected ([`Self::rail_page_browsing`]). Then its rows are at the
+    /// top of Properties.
     pub(in crate::app) fn transit_in_use(&self) -> bool {
         let selected = self
             .selected
@@ -197,7 +231,11 @@ impl EditorApp {
                             .and_then(|p| self.world.get(p))
                             .is_some_and(|p| p.class() == ClassName::TransitLine))
             });
-        selected || self.transit.adding || self.transit.drawing_track || self.transit.ferry.on
+        selected
+            || self.transit.adding
+            || self.transit.drawing_track
+            || self.transit.ferry.on
+            || self.rail_page_browsing()
     }
 
     /// Shows the Transit panel: at the top of Properties while it's in
@@ -228,6 +266,10 @@ impl EditorApp {
     /// What the Scene view draws for the edited line this frame (nothing
     /// with no line selected, or in Play).
     pub(in crate::app) fn refresh_transit_view(&mut self) {
+        if self.transit.moving_station.is_some() {
+            // A station being moved has the view (`follow_station_move`).
+            return;
+        }
         if self.playing() {
             self.transit.view = None;
             self.transit.adding = false;
@@ -705,6 +747,10 @@ impl EditorApp {
     }
 
     pub(in crate::app) fn line_tool_action(&mut self, action: LineToolAction) {
+        if self.transit.moving_station.is_some() {
+            self.station_move_action(action);
+            return;
+        }
         match action {
             LineToolAction::AddStop(at) => {
                 self.add_transit_stop(at);
