@@ -723,9 +723,10 @@ impl Generators {
                     transit::signs::make_line_signs(world, assets, id, &mut self.boards);
                 let now = signal_clock();
                 let services = (&mut self.services, &mut self.trains);
-                made.extend(transit::service::make_line_trains(
-                    world, id, services, now,
-                ));
+                let (trains, too_long) =
+                    transit::service::make_line_trains(world, id, services, now);
+                made.extend(trains);
+                let problem = problem.or(too_long);
                 let (buses, signs) =
                     transit::buses::make_line_buses(world, assets, id, &mut self.buses, now);
                 made.extend(buses);
