@@ -645,6 +645,12 @@ pub(crate) fn plant(
                 (SKIM_RISE, SKIM_LIFT_SHARE)
             } else if other_skims {
                 (FOLLOW_RISE, FOLLOW_LIFT_SHARE)
+            } else if other_stepping && box_speed < STEP_WAIT_STILL {
+                // One the body, stopped, has left out of reach while the
+                // other foot still steps (a stop's front foot) waits for it
+                // and then takes one small step, no higher than a follow.
+                // (Turning back needs the higher step: 5 cm slid 60 to 76.)
+                (STEP_RISE, FOLLOW_LIFT_SHARE)
             } else {
                 (STEP_RISE, STEP_LIFT_SHARE)
             };
@@ -675,7 +681,16 @@ pub(crate) fn plant(
                 Vec3::new(ball.x - was.x, 0.0, ball.z - was.z).length() / seconds.max(1e-4)
             });
             let mut pace = 1.0;
-            if !hold.skim
+            // One let go while the other foot still steps waits for it to
+            // land before it lifts, so one foot is always down, while the
+            // leg still reaches it (past that the leg would drag it). A low
+            // step following an asked one comes on along the floor instead.
+            let waiting_to_start =
+                !hold.skim && other_stepping && hold.step_left >= hold.from_weight;
+            if waiting_to_start && hold.waited < STEP_MOST_WAIT {
+                pace = 0.0;
+                hold.waited += seconds;
+            } else if !hold.skim
                 && stopping
                 && other_held
                 && hold.step_left < 0.5
