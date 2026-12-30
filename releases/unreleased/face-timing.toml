@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "Faces change expression and talk more like a person"
+details = "When a face changes expression, the brows and eyes lead and the mouth follows about a fifth of a second later, and a feeling fades more slowly than it arrives. ExpressionStagger set to 0 keeps the old all-at-once timing for quick reactions. While a character talks, the mouth nearly closes on s, t, d and n between vowels, and a smiling face shows its upper teeth rather than only the lower ones. With nothing to look at, the eyes look around the room instead of staring."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
