@@ -58,7 +58,7 @@ The engine's one character family ([ADR-0050](../../../wiki/Architecture/Archite
 
 **Layering** (ADR-0045, on these clothes since 2026-11-25). A cover map is an image over the body's texture coordinates with three channels (`build.write_cover`):
 
-- **red**, skin the body leaves out under the garment: the body corners its file hides (`delete_verts`);
+- **red**, skin the body leaves out under the garment: the body corners its file hides (`delete_verts`). The fisherman sweater's, the polo's, the tucked T-shirt's and the wool trousers' files hide none, and the skin showed through them wherever their cloth came near it, so `skin_cover.py` (plain Python, 2026-12-30) paints theirs: each body triangle under the green whose corners are all at least 5 cm from its edge along the skin, but for a few small spots the fit gate's poses or the running cloth take out from under it (`KEEP`, `KEEP_IN`);
 - **green**, skin over which anything worn **beneath** the garment leaves its own cloth out: where a line out of the skin meets the garment's cloth within 10 cm (`build.cloth_over`), set back from the garment's openings by the cloth's distance from the skin there (3 mm to 4 cm, the engine's own rule), and wherever red is lit;
 - **blue**, the same for a top tucked into a bottom: for a `bottom`, round the hips, with no setback.
 
@@ -136,6 +136,8 @@ python -I assets/characters/human/body_blows.py       # adds the shoulder charge
 python -I assets/characters/human/hit_reactions.py    # adds a boxer struck: the head and shoulders give way, the guard up (BoxingHit*), after body_blows.py
 python -I assets/characters/human/contact_reactions.py # adds a blow on the raised guard (BoxingBlocked) and one to the body (BoxingHitBody), after hit_reactions.py
 python -I assets/characters/human/stance_breath.py    # adds the stance eased between exchanges, breathing and rocking (FightStanceEasy), after contact_reactions.py
+python -I assets/characters/human/garment_holes.py    # the sweater's and the polo's unjoined slits closed, after take_library.py
+python -I assets/characters/human/skin_cover.py       # red for the garments whose files hide no skin, after wardrobe.py
 python -I assets/characters/human/refine.py           # the hands and toes divided finer
 python -I assets/characters/human/refine_covers.py    # after refine.py and after anything that writes cover maps
 python -I assets/characters/human/skin_detail.py      # the skin's normal map (about 90 s)
