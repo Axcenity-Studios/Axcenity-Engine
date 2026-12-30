@@ -112,6 +112,7 @@ mod movie;
 mod native_menu;
 mod nav_overlay;
 mod next_step;
+mod nothing_under;
 mod open;
 mod openers;
 mod opening_canopies;
@@ -223,6 +224,7 @@ mod plan_sheet;
 mod porch_options;
 mod wall_fixtures;
 mod building_lamps;
+mod enemy_fighter;
 mod ceiling_lights;
 mod bay_windows;
 mod balconies;
@@ -3527,6 +3529,8 @@ mod at_table_tests;
 #[cfg(test)]
 mod place_furniture_tests;
 #[cfg(test)]
+mod set_objects_tests;
+#[cfg(test)]
 mod drop_to_surface_tests;
 #[cfg(test)]
 mod exact_tests;
@@ -3730,6 +3734,8 @@ mod style_picture_tests;
 mod surface_paint_tests;
 #[cfg(test)]
 mod template_tests;
+#[cfg(test)]
+mod landing_tests;
 #[cfg(test)]
 mod terrain_object_tests;
 #[cfg(test)]

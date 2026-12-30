@@ -94,6 +94,14 @@ Mechanism.Interactive: boolean
 
 On, players open and close it with its Prompt during Play. Off, only scripts move it.
 
+#### Opens
+
+```luau
+Mechanism.Opens: any
+```
+
+How an Interactive one opens for players: "WhenUsed" (the default) with its Prompt, or "WhenNear" by itself as a player's character comes within 8 units of a part it moves, closing a second after the last one leaves. A WhenNear one makes no Prompt; a locked one opens only for a player near it holding its KeyItem.
+
 #### Prompt
 
 ```luau
