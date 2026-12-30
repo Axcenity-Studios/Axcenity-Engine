@@ -324,6 +324,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "Suspension",
             "Viaduct",
             "SteelGirder",
+            "Pilings",
         ],
     },
     PropertyEnum {

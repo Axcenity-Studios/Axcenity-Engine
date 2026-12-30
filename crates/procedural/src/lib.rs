@@ -40,6 +40,7 @@ mod path_stones_tests;
 mod hill_steps_tests;
 mod breakable;
 pub mod cliff_face;
+pub mod cliff_stone;
 #[cfg(test)]
 mod breakable_tests;
 pub mod building;

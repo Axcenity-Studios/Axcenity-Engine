@@ -48,6 +48,7 @@ mod script_files;
 mod watch;
 
 pub(super) use export::{BuildWindow, ExportTarget, picked_profile};
+pub(in crate::app) use import::mesh_part_properties;
 pub(super) use import::is_package;
 pub(in crate::app) use import::{asset_files, files_made_since};
 pub(super) use play_in_browser::{BrowserPlay, browser_play_unavailable};

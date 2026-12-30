@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "gameplay"
+title = "Catching a ledge has weight"
+details = "With FootPlacement on, a character that grabs a ledge now dips a few centimetres past its hang as the arms take it and comes back up, and its legs rock once from the catch, instead of stopping dead. The hands stay on the ledge."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = [2078]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

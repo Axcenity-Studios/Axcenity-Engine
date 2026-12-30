@@ -84,6 +84,14 @@ fn every_situation() -> Vec<Situation> {
             started: flag,
             track: true,
         });
+        all.push(S::RoadEditing {
+            point: flag,
+            track: false,
+        });
+        all.push(S::RoadEditing {
+            point: flag,
+            track: true,
+        });
         all.push(S::AddStops { bus: flag });
         for tool in SketchTool::ALL {
             all.push(S::Sketch {

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Thin bodies' cheeks look right"
+details = "On the slight human bodies the cheek beside the mouth moved in while the inside of the mouth under it stayed where it was, so the slight feminine body showed two dark dots beside the mouth's corners; the inside of the mouth now moves in with the cheek on every body shape. The slight bodies' cheek hollow is also softer, so a side light no longer leaves a grey bruise under the cheekbone."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
