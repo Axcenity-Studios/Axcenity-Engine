@@ -71,6 +71,11 @@ const LINE_REACH: f32 = 1.0;
 /// near already (about 21 cm).
 const LINE_UP: f32 = 0.6;
 
+/// A piece this thin front to back or thinner (about 21 cm: a picture, a
+/// towel, a clock) hangs on any upright face it's dropped on, not just a
+/// wall's.
+const THIN: f32 = 0.6;
+
 /// Hung pieces this deep (about 25 cm: wall cabinets, not pictures) also
 /// butt up against each other, [`BUTT_REACH`] apart or less.
 const CABINET_DEEP: f32 = 0.7;
@@ -567,7 +572,8 @@ fn stays_on(world: &World, body: &Body, support: InstanceId) -> bool {
 /// `body`, put against a wall's face at `point` (`normal` out of it),
 /// turns its back to it (after `front`, then `turn` more) and hangs there
 /// flush, its middle at the pointer's height, out of any wall beside it
-/// and never down into the floor. False when what's there isn't a wall.
+/// and never down into the floor. False when what's there isn't a wall
+/// and the piece isn't [`THIN`].
 #[allow(clippy::too_many_arguments)]
 pub(in crate::app) fn hang_on_wall(
     world: &World,
@@ -586,10 +592,14 @@ pub(in crate::app) fn hang_on_wall(
     let Some(part) = part else {
         return false;
     };
-    if !world
+    let on_wall = world
         .get(part)
-        .is_some_and(|instance| is_wall(world, part, instance))
-    {
+        .is_some_and(|instance| is_wall(world, part, instance));
+    // Anything hangs on a wall; on another upright face (a chimney
+    // breast, an oven's door), only a thin piece: a picture or a towel.
+    let back = Quat::from_rotation_y(body.yaw - front) * Vec3::Z;
+    let (behind, ahead) = body.extent_along(back);
+    if !on_wall && ahead - behind > THIN {
         return false;
     }
     let normal = level.normalize();
