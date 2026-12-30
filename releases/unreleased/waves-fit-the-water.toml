@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Ponds, lakes and rivers get waves that fit their size"
+details = "A terrain's water now gets waves for how big it is: a pond is nearly still with fine ripples, a lake rolls gently and only wide water has sea waves. A painted river flows down its length. Wave settings you change by hand are kept."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
