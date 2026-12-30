@@ -290,7 +290,8 @@ const LAMPLIGHT: axcenity_core::Color3 = axcenity_core::Color3::new(1.0, 0.93, 0
 /// The lights a ferry whose car deck is `deck` over the keel shines
 /// (units, in its own space): floodlights down onto the car deck under
 /// the bridge and along it, one from each end mast onto the bridge
-/// deck's end, and lamps in the lounge. None casts a shadow.
+/// deck's end, and lamps in the lounge, all shining down. None casts a
+/// shadow.
 pub(super) fn lights(deck: f64) -> Vec<KitLight> {
     let at = levels(deck);
     // How bright each is (the renderer's light falls off as one over the
@@ -324,10 +325,9 @@ pub(super) fn lights(deck: f64) -> Vec<KitLight> {
         });
     }
     for x in [-3.5, 0.0, 3.5] {
-        made.push(KitLight {
-            point: true,
-            ..spot(DVec3::new(x, at.floor + 2.2, 0.0), 180.0, 9.0, 25.0)
-        });
+        // Down only: with no shadows a lamp shining all round would light
+        // the wheelhouse over the lounge's roof.
+        made.push(spot(DVec3::new(x, at.floor + 2.3, 0.0), 150.0, 9.0, 25.0));
     }
     made
 }
@@ -352,7 +352,7 @@ mod tests {
             let at = light.at * 0.35;
             assert!(at.x.abs() < super::super::FERRY_LENGTH / 2.0, "{at}");
             assert!(at.z.abs() < outer(0.0) && at.y > deck, "{at}");
-            assert!(light.point || light.toward.y < -0.5, "{at} shines down");
+            assert!(!light.point && light.toward.y < -0.5, "{at} shines down");
         }
     }
 
