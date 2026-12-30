@@ -20,6 +20,8 @@ use super::assets::{bounds, shift, with_descendants};
 use super::*;
 use crate::gizmo::Pose;
 
+pub(super) mod at_table;
+
 /// The number attribute on a piece's top object that turns its front to
 /// -Z: the degrees about Y, for a model made facing another way.
 pub(crate) const FRONT_TURN: &str = "FrontTurn";
@@ -335,7 +337,9 @@ fn yaw_toward(toward: Vec3) -> f32 {
     (-toward.x).atan2(-toward.z)
 }
 
-/// `body`, resting on an upward surface, goes back against the nearest
+/// `body`, resting on an upward surface, goes to a table there first
+/// ([`at_table`]: a chair beside it turns to it and tucks in, a setting
+/// on it faces out over its edge). Else it goes back against the nearest
 /// wall within reach: turned so its back (+Z, after `front`, its
 /// `FrontTurn` in radians) faces it, then by `turn` more (`,` and `.` on
 /// the Place panel's ghost), then moved straight back onto the wall's face
@@ -350,6 +354,9 @@ pub(in crate::app) fn back_to_wall(
     front: f32,
     turn: f32,
 ) -> bool {
+    if at_table::at_table(world, assets, body, support, front, turn) {
+        return true;
+    }
     let Some(wall) = walls_around(world, assets, body, NEAR).first().copied() else {
         return false;
     };
@@ -424,6 +431,8 @@ pub(in crate::app) fn hang_on_wall(
     against(body, &wall);
     out_of_walls(world, assets, body);
     // Not down into the floor: a bed dropped low on a wall stands on it.
+    // Only the floor: a hood or curtains hung over a cabinet or a chair
+    // stay where they're hung.
     if let Some(up) = floor_under(world, assets, body).map(|top| top - body.bounds().0.y)
         && up > 1e-4
     {
@@ -432,8 +441,10 @@ pub(in crate::app) fn hang_on_wall(
     true
 }
 
-/// The top of what's under `body`: the highest surface rays straight down
-/// from its middle height meet, at its middle and near its corners.
+/// The top of the floor under `body`: the highest floor ([`grid_holds`]:
+/// the ground, a floor plan's piece or a part as big as a floor) rays
+/// straight down from its middle height meet, at its middle and near its
+/// corners. They pass through furniture.
 fn floor_under(world: &World, assets: &Assets, body: &Body) -> Option<f32> {
     let (min, max) = body.bounds();
     let middle = (min + max) / 2.0;
@@ -451,7 +462,9 @@ fn floor_under(world: &World, assets: &Assets, body: &Body) -> Option<f32> {
             origin: middle + offset,
             direction: Vec3::NEG_Y,
         };
-        let hit = axcenity_scene::pick_drawn(world, assets, ray, |id, _| !body.own.contains(&id))?;
+        let hit = axcenity_scene::pick_drawn(world, assets, ray, |id, _| {
+            !body.own.contains(&id) && grid_holds(world, Some(id))
+        })?;
         Some(ray.at(hit.distance).y)
     })
     .max_by(f32::total_cmp)

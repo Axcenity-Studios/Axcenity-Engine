@@ -3518,6 +3518,8 @@ mod opening_grilles_tests;
 #[cfg(test)]
 mod back_to_wall_tests;
 #[cfg(test)]
+mod at_table_tests;
+#[cfg(test)]
 mod place_furniture_tests;
 #[cfg(test)]
 mod drop_to_surface_tests;
@@ -3705,6 +3707,8 @@ mod transit_land_tests;
 mod transit_extend_tests;
 #[cfg(test)]
 mod transit_station_card_tests;
+#[cfg(test)]
+mod transit_room_tests;
 #[cfg(test)]
 mod transit_train_card_tests;
 #[cfg(test)]
