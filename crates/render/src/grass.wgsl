@@ -795,6 +795,15 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     let height = grass_field.shape.x * tall * fade;
     var blade = tuft_blade(tuft.root, tuft.packed, k, shape.x, height, widen, lawn, edge);
     blade = by_a_part(blade, lawn, tuft.root.xz);
+    // A blade with no width (a stalk's strips its kind doesn't use, a
+    // daisy's second ring of petals past `GRASS_DAISY_RING`, one under a
+    // part) is put out of view at once, so the rest of its corners' work
+    // isn't done: a flower close by draws 6 of its 8 strips (2026-12-30).
+    if blade.width <= 0.0 {
+        var gone: VertexOut;
+        gone.clip_position = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+        return gone;
+    }
     // Under lying snow (`grass_under_snow`): pressed over toward lying
     // flat, shorter for it, dead and straw-coloured, and not drawn where
     // it's matted down or lies wholly under the snow's surface.

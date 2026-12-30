@@ -62,10 +62,20 @@ const GRASS_BETWEEN_SHRINK: f32 = 0.06;
 // metres, where one tuft a cell left the floor showing between them
 // (2026-12-29). Paid for by fewer between the clumps farther off
 // (`GRASS_BETWEEN`), where the ground under the grass takes its look.
-const GRASS_NEAR: vec2<f32> = vec2<f32>(6.0, 15.0);
+// Out to about 4 m (to 5 m until 2026-12-30, which cost more than the
+// grass it replaced).
+const GRASS_NEAR: vec2<f32> = vec2<f32>(6.0, 11.4);
 // The most of a layer's tufts that are flowers anywhere, so grass always
 // stands among them.
 const GRASS_MOST_FLOWERS: f32 = 0.65;
+// Past about 20 m (x, units from the camera) and over the next 5 m (w),
+// only y of the grass, weeds and brush are drawn and z of the flowers and
+// seed heads, each wider for it so the ground stays as covered (by
+// `GRASS_THIN_WIDEN` of the square root of what's left out). From eye
+// height the grass that far off is a few pixels a tuft, and the near grass
+// costs more since 2026-12-29 (`GRASS_NEAR`, finer flowers).
+const GRASS_THIN_FAR: vec4<f32> = vec4<f32>(57.0, 0.5, 0.4, 15.0);
+const GRASS_THIN_WIDEN: f32 = 1.0;
 
 fn bucket_base(bucket: u32) -> u32 {
     return grass_field.bases[bucket / 4u][bucket % 4u];
@@ -284,6 +294,13 @@ fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quart
         kind = KIND_GRASS;
     }
     let tuft_seed = grass_pcg(word + 41u) & TUFT_SEED_MASK;
+    // Fewer far off (`GRASS_THIN_FAR`), each its own way.
+    let thin_t = smoothstep(GRASS_THIN_FAR.x, GRASS_THIN_FAR.x + GRASS_THIN_FAR.w, distance);
+    let keep_far = mix(1.0, select(GRASS_THIN_FAR.y, GRASS_THIN_FAR.z, kind == KIND_STALK),
+        thin_t);
+    if grass_unit(grass_pcg(word + 61u)) >= keep_far {
+        return;
+    }
     // Lower where the ground grows less of it (thin at a layer's edge, on
     // a slope near its steepest): from GRASS_THIN_HEIGHT of its height
     // where hardly any grows to all of it where it grows fully. And as
@@ -312,7 +329,8 @@ fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quart
     // 2026-12-04).
     let thinned = clamp(log2(max(distance, grass_field.tip_color.w) / grass_field.tip_color.w),
         0.0, f32(TOP_LEVEL));
-    let widen = exp2(grass_field.reach.x * thinned);
+    let widen = exp2(grass_field.reach.x * thinned)
+        * mix(1.0, inverseSqrt(max(keep_far, 0.05)), GRASS_THIN_WIDEN);
     // A flower's stem stands up to 2.1 times the tuft's height.
     let up = select(2.2, 1.0, kind == KIND_GRASS || kind == KIND_DEAD);
     let center = root + vec3<f32>(0.0, 0.5 * height * up, 0.0);
