@@ -291,6 +291,7 @@ impl EditorApp {
         // A prefab that fits faces takes the face it's dropped on.
         if !self.fit_to_face(&ids, spot.part, spot.normal) {
             self.rest_on(&ids, spot);
+            self.back_to_wall(&ids, spot);
         }
         self.place_new(workspace, ids, label);
     }
@@ -304,6 +305,7 @@ impl EditorApp {
         let id = self.new_mesh_part(entry.path.clone(), &model, position);
         let _ = self.world.set_name(id, display_name(&entry.path));
         self.rest_on(&[id], spot);
+        self.back_to_wall(&[id], spot);
         let workspace = self.world.workspace();
         self.place_new(workspace, vec![id], format!("Place {}", entry.name));
     }
@@ -468,6 +470,25 @@ impl EditorApp {
             }
         }
         shift(&mut self.world, ids, wanted - center);
+    }
+
+    /// After [`Self::rest_on`]: near a wall, `ids` turn their back to it
+    /// and sit flush, out of every wall (`back_to_wall.rs`); dropped on a
+    /// wall's face, they hang there with their back to it.
+    fn back_to_wall(&mut self, ids: &[InstanceId], spot: Spot) {
+        let (world, assets) = (&mut self.world, &self.assets);
+        if spot.normal.y >= 0.5 {
+            super::back_to_wall::back_to_wall(world, assets, ids, spot.part);
+        } else {
+            super::back_to_wall::hang_on_wall(
+                world,
+                assets,
+                ids,
+                spot.part,
+                spot.point,
+                spot.normal,
+            );
+        }
     }
 
     /// Saves the selected parts and Models (and what's inside them) as a

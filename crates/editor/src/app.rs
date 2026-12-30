@@ -33,6 +33,7 @@ mod asset_fixes;
 mod asset_libraries;
 mod asset_refs;
 mod assets;
+mod back_to_wall;
 mod assistant;
 mod assistant_settings;
 mod autorecover;
@@ -1529,6 +1530,9 @@ struct Keys {
     delete: bool,
     /// End: drop the selection onto the surface below.
     drop_to_surface: bool,
+    /// `,` and `.`: the degrees to turn the piece being placed, or the
+    /// selection.
+    turn: f64,
 }
 
 /// What the editor remembers about the open project.
@@ -3239,24 +3243,6 @@ impl EditorApp {
         {
             self.put_piece_down();
         }
-        if self.placing.is_some() && !ctx.egui_wants_keyboard_input() {
-            let turn = ctx.input_mut(|input| {
-                let mut turn = 0.0;
-                if input.consume_key(egui::Modifiers::NONE, egui::Key::Comma) {
-                    turn -= place_browser::TURN_STEP;
-                }
-                if input.consume_key(egui::Modifiers::NONE, egui::Key::Period) {
-                    turn += place_browser::TURN_STEP;
-                }
-                turn
-            });
-            if turn != 0.0
-                && let Some(placing) = self.placing.as_mut()
-            {
-                placing.turn += turn;
-                ctx.request_repaint();
-            }
-        }
         if self.constraint_tool.is_some()
             && (self.playing()
                 || ctx.input(|input| shortcuts::pressed(input, shortcuts::Action::PutToolDown)))
@@ -3520,6 +3506,8 @@ mod door_styles_tests;
 mod garage_doors_tests;
 #[cfg(test)]
 mod opening_grilles_tests;
+#[cfg(test)]
+mod back_to_wall_tests;
 #[cfg(test)]
 mod drop_to_surface_tests;
 #[cfg(test)]
