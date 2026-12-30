@@ -118,6 +118,7 @@ pub(super) fn lighting_settings(
     post.bloom_intensity = number_of("BloomIntensity", post.bloom_intensity);
     post.bloom_threshold = number_of("BloomThreshold", post.bloom_threshold);
     look.sun = crate::time_of_day::sun_and_sky(world, lighting, &mut look.sky);
+    settings.ambient.intensity *= crate::time_of_day::ambient_share(lighting);
     look.fog = crate::fog::fog_of(world, lighting);
     look.grading = crate::color_grading::grading_of(world, assets);
     settings.clouds = crate::clouds::clouds_of(world, lighting);

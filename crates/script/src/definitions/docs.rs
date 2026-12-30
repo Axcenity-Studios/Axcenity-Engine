@@ -2371,6 +2371,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Lighting,
+        "Moonlight",
+        "How bright the night is. Bright (the default, as worlds made before it had): a strong full moon, a twentieth of the sun, so automatic exposure makes a moonlit night look like a dim day. Natural (new projects): a full moon about nine stops under the sun, so night reads as night, dusk falls over about 45 minutes after sunset, and lamps and lit windows win. Moonless: no moon, only a faint starlit sky. The moon is always full and opposite the sun.",
+    ),
+    (
+        ClassName::Lighting,
         "GeographicLongitude",
         "How far east of Greenwich the world is, in degrees (negative is west). Used when SunMode is Geographic.",
     ),

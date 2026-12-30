@@ -865,7 +865,9 @@ fn bench_project() {
 /// the frame's numbers, so a project's look can be compared with a reference.
 /// `AXCENITY_BENCH_PROJECT` names the project, `AXCENITY_SHOT_DIR` the folder
 /// for the pictures, `AXCENITY_SHOT_VIEWS` the cameras
-/// (`name:eyeX,eyeY,eyeZ:targetX,targetY,targetZ[:fovY]`, separated by `;`),
+/// (`name:eyeX,eyeY,eyeZ:targetX,targetY,targetZ[:fovY[:clock]]`, separated
+/// by `;`; a `clock` sets Lighting's ClockTime for that view, as a cut, so a
+/// strip of the times of day from one camera is one run),
 /// and `AXCENITY_SHOT_SIZE` (`1280x720`), `AXCENITY_SHOT_QUALITY` (`High`),
 /// `AXCENITY_SHOT_SHADOW_DISTANCE` (the preset's) and the switches below are
 /// optional.
@@ -991,13 +993,30 @@ fn shoot_project() {
         writer.finish().unwrap();
     };
     let mut cache = TerrainCache::new();
+    // The weather's field and the particles, kept from one view to the next
+    // with the same camera (a strip of clock times casts its field once).
+    let mut particles = axcenity_scene::Particles::new();
+    for _ in 0..40 {
+        particles.update(&world, 0.25);
+    }
+    let mut filled_for: Option<Camera> = None;
     for view in views.split(';').filter(|view| !view.trim().is_empty()) {
         let parts: Vec<&str> = view.trim().split(':').collect();
         let camera = Camera {
             position: vector_of(parts[1]),
             look_at: vector_of(parts[2]),
-            fov_y_degrees: parts.get(3).map_or(70.0, |fov| fov.parse().unwrap()),
+            fov_y_degrees: parts
+                .get(3)
+                .filter(|fov| !fov.is_empty())
+                .map_or(70.0, |fov| fov.parse().unwrap()),
         };
+        if let Some(clock) = parts.get(4).and_then(|clock| clock.parse::<f64>().ok()) {
+            let lighting = world.lighting();
+            world
+                .set_property(lighting, "ClockTime", Value::Number(clock))
+                .unwrap();
+            renderer.forget_history();
+        }
         // `AXCENITY_SHOT_MOVE` (`dx,dy,dz` units a frame) moves the camera
         // through the 60 measured frames, so what TAA and the other kept
         // history leave behind a moving view can be seen; the picture is then
@@ -1010,10 +1029,6 @@ fn shoot_project() {
         // world's particle emitters run as the player runs them, filled for
         // 10 seconds first.
         let mut frame_number = 0u32;
-        let mut particles = axcenity_scene::Particles::new();
-        for _ in 0..40 {
-            particles.update(&world, 0.25);
-        }
         // `AXCENITY_SHOT_WEATHER`: the weather's field (the roofs, the sky's
         // share under them and the crowns, which the sky's light and the
         // sun's bounce under trees read) is cast against the world as the
@@ -1035,7 +1050,11 @@ fn shoot_project() {
                 })
                 .collect()
         };
-        if weather {
+        let same_camera = filled_for.is_some_and(|filled: Camera| {
+            filled.position == camera.position && filled.look_at == camera.look_at
+        });
+        if weather && !same_camera {
+            filled_for = Some(camera);
             // Only its camera is read: the field is cast round it.
             let mut list = axcenity_scene::build_draw_list_posed(
                 &world,
@@ -1160,6 +1179,10 @@ fn shoot_project() {
                 "ao" => DebugView::AmbientOcclusion,
                 "overdraw" => DebugView::Overdraw,
                 "rough" => DebugView::Roughness,
+                "metal" => DebugView::Metalness,
+                // The light falling on each surface, in lux (a colour
+                // ramp from 1 to 100,000).
+                "lux" => DebugView::Illuminance,
                 // A reference picture (needs ray tracing on): one path a
                 // pixel a frame, `AXCENITY_SHOT_PATHS` of them (256).
                 "path" => DebugView::PathTraced,

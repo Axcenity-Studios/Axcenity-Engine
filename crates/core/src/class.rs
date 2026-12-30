@@ -1910,6 +1910,13 @@ impl ClassName {
                 // (latitude, GeographicLongitude) and the clock's TimeZone,
                 // with the world's north NorthOffset degrees from -Z.
                 ("SunMode", enum_item("SunMode", "Simple")),
+                // How bright the night is (`Enum.Moonlight`): Bright, the
+                // strong full moon worlds saved before had (a twentieth of
+                // the sun, so a moonlit night is a dim day to automatic
+                // exposure); Natural, a full moon about nine stops under
+                // the sun, so night reads as night and lamps win, as new
+                // projects have; or Moonless, starlight only.
+                ("Moonlight", enum_item("Moonlight", "Bright")),
                 // Degrees east of Greenwich (west is negative).
                 ("GeographicLongitude", Value::Number(0.0)),
                 // The day, as "YYYY-MM-DD".

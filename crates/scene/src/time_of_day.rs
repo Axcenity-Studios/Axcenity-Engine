@@ -5,7 +5,7 @@
 //! The sun follows an equinox day: it rises due east (+X) at 6, is highest
 //! at 12, toward the south (+Z) north of the equator, and sets due west at
 //! 18; with `SunMode` Geographic it's the real sun for Lighting's date and
-//! place (`axcenity_core::sun::solar_position`). The moon is full, opposite the sun. Whichever is above the horizon
+//! place (`axcenity_core::sun::solar_position`). The moon is full, opposite the sun, as bright as Lighting's `Moonlight` says. Whichever is above the horizon
 //! is the draw list's `Sun`, the one light that casts shadows from far
 //! away; both are at the horizon when it changes, where neither gives light.
 
@@ -23,6 +23,48 @@ const MOON_INTENSITY: f32 = 0.15;
 /// How much of the day's light the sky's colors give at night, without an
 /// Atmosphere.
 const NIGHT_SKY: f32 = 0.06;
+/// Lighting's `Moonlight` Natural: the moon's light, and the night sky's,
+/// as a share of Bright's. Bright's moon is a twentieth of the sun (about
+/// 4 stops under it), so to automatic exposure a moonlit field (6,400 lux
+/// on the illuminance view at 21:00) was brighter than a daylit room
+/// (a kitchen floor at 1 pm, 730 lux) and was lifted into a dim day; a
+/// real full moon gives about 0.3 lux. 1/24 puts it about 9 stops under
+/// the sun, about 270 lux on open ground with the moon high: far brighter
+/// than a real moon, so that at the 6-stop exposure limit a path, a tree
+/// and a person 10 m off can be made out in a field with no lamps (at
+/// 1/128 the field drew near black, its grass at 7 of 255), while the sky
+/// is a dark night blue and lamps win.
+const NATURAL_MOON: f32 = 1.0 / 24.0;
+/// `Moonlight` Moonless: no moon; the night sky keeps this share of
+/// Bright's light (starlight and the air's own glow), so a field with no
+/// lamps is very dark but not nothing.
+const MOONLESS_SKY: f32 = NATURAL_MOON / 8.0;
+
+/// The share of the draw list's flat ambient light (`AMBIENT`, the same
+/// day and night) kept at the sun's height: with `Moonlight` Natural or
+/// Moonless it dims with the sky's light into the night, to the night
+/// sky's share, as it was the brightest light of a Natural night (a
+/// twentieth of Bright's moon fills every shadow by day, and with the moon
+/// dimmed a field at night was as light to the eye as at dusk). Bright
+/// keeps it whole, as worlds saved before had.
+pub(crate) fn ambient_share(lighting: &Instance) -> f32 {
+    let (_, night_sky) = moonlight(lighting);
+    if night_sky >= 1.0 {
+        return 1.0;
+    }
+    let sun_height = axcenity_core::sun::lighting_sun(lighting)[1] as f32;
+    night_sky + (1.0 - night_sky) * smoothstep(-0.2, 0.05, sun_height)
+}
+
+/// Lighting's `Moonlight`: the share of Bright's moon that lights the
+/// world, and of its moonlit night sky.
+fn moonlight(lighting: &Instance) -> (f32, f32) {
+    match lighting.property("Moonlight") {
+        Some(Value::EnumItem(item)) if item.item == "Natural" => (NATURAL_MOON, NATURAL_MOON),
+        Some(Value::EnumItem(item)) if item.item == "Moonless" => (0.0, MOONLESS_SKY),
+        _ => (1.0, 1.0),
+    }
+}
 /// An Atmosphere's defaults, which leave the air as Earth's.
 const EARTH_DENSITY: f64 = 0.395;
 const DEFAULT_COLOR: [f32; 3] = [199.0 / 255.0; 3];
@@ -66,6 +108,7 @@ pub(crate) fn sun_and_sky_through(
     let moon = -sun;
     // Its own strength, or SunIlluminance's in physical light units.
     let sun_intensity = axcenity_core::photometry::sun_light(lighting) as f32;
+    let (moon_light, night_sky) = moonlight(lighting);
     let sunset_tint = atmosphere.and_then(|atmosphere| {
         atmosphere
             .property("SunsetTint")
@@ -76,18 +119,19 @@ pub(crate) fn sun_and_sky_through(
         sun_direction: sun,
         moon_direction: moon,
         sun_intensity,
-        moon_brightness: MOON_INTENSITY / SUN_INTENSITY,
+        moon_brightness: MOON_INTENSITY / SUN_INTENSITY * night_sky,
         ..air_of(atmosphere)
     });
     sky.atmosphere = atmosphere;
     // The sky's colors dim from a little before sunset into the night,
     // when the stars come out.
-    sky.daylight = NIGHT_SKY + (1.0 - NIGHT_SKY) * smoothstep(-0.2, 0.05, sun.y);
+    let night = NIGHT_SKY * night_sky;
+    sky.daylight = night + (1.0 - night) * smoothstep(-0.2, 0.05, sun.y);
     sky.stars = 1.0 - smoothstep(-0.15, 0.0, sun.y);
     let (direction, color, intensity) = if sun.y >= 0.0 {
         (sun, SUN_COLOR, sun_intensity)
     } else {
-        (moon, MOON_COLOR, MOON_INTENSITY)
+        (moon, MOON_COLOR, MOON_INTENSITY * moon_light)
     };
     // It fades in as it rises and out as it sets.
     let intensity = intensity * smoothstep(0.0, 0.05, direction.y);
@@ -273,6 +317,92 @@ mod tests {
         // other doesn't jump.
         set_clock(&mut world, 18.0);
         assert!(sun_of(&world).0.intensity < 1e-3);
+    }
+
+    /// Lighting's Moonlight: Bright (the class's, as older worlds had) is
+    /// the strong moon; Natural (new projects) dims it and its sky about 4.6
+    /// stops, so the moon is about 9 stops under the sun; Moonless leaves
+    /// no moon and a faint sky (coordinator, 2026-12-30: a moonlit field
+    /// read brighter to automatic exposure than a daylit room).
+    #[test]
+    fn moonlight_sets_how_bright_the_night_is() {
+        let night = |moonlight: Option<&str>| {
+            let mut world = World::new();
+            add_atmosphere(&mut world);
+            set_clock(&mut world, 0.0);
+            if let Some(moonlight) = moonlight {
+                let lighting = world.lighting();
+                world
+                    .set_property(
+                        lighting,
+                        "Moonlight",
+                        Value::EnumItem(axcenity_core::EnumItem {
+                            enum_name: "Moonlight".to_owned(),
+                            item: moonlight.to_owned(),
+                        }),
+                    )
+                    .unwrap();
+            }
+            sun_of(&world)
+        };
+        let (bright, bright_sky) = night(None);
+        let same = |a: &Sun, b: &Sun| {
+            a.direction == b.direction && a.color == b.color && a.intensity == b.intensity
+        };
+        assert!(
+            same(&night(Some("Bright")).0, &bright),
+            "Bright is the class's"
+        );
+        let (natural, natural_sky) = night(Some("Natural"));
+        let (moonless, moonless_sky) = night(Some("Moonless"));
+        assert_eq!(natural.direction, bright.direction);
+        let ratio = natural.intensity / bright.intensity;
+        assert!((ratio - NATURAL_MOON).abs() < 1e-6, "{ratio}");
+        let stops = (SUN_INTENSITY / natural.intensity).log2();
+        assert!((8.5..10.5).contains(&stops), "{stops} stops under the sun");
+        assert_eq!(moonless.intensity, 0.0);
+        let air = |sky: &Sky| sky.atmosphere.unwrap().moon_brightness;
+        assert!((air(&natural_sky) / air(&bright_sky) - NATURAL_MOON).abs() < 1e-6);
+        assert!(air(&moonless_sky) > 0.0 && air(&moonless_sky) <= air(&natural_sky) / 8.0 + 1e-9);
+        // By day it changes nothing.
+        let day = |moonlight| {
+            let mut world = World::new();
+            add_atmosphere(&mut world);
+            let lighting = world.lighting();
+            world
+                .set_property(
+                    lighting,
+                    "Moonlight",
+                    Value::EnumItem(axcenity_core::EnumItem {
+                        enum_name: "Moonlight".to_owned(),
+                        item: String::from(moonlight),
+                    }),
+                )
+                .unwrap();
+            sun_of(&world).0
+        };
+        assert!(same(&day("Natural"), &day("Bright")));
+        // The flat ambient light dims with it at night, and not by day.
+        let share = |moonlight: &str, clock: f64| {
+            let mut world = World::new();
+            set_clock(&mut world, clock);
+            let lighting = world.lighting();
+            world
+                .set_property(
+                    lighting,
+                    "Moonlight",
+                    Value::EnumItem(axcenity_core::EnumItem {
+                        enum_name: "Moonlight".to_owned(),
+                        item: moonlight.to_owned(),
+                    }),
+                )
+                .unwrap();
+            ambient_share(world.get(world.lighting()).unwrap())
+        };
+        assert_eq!(share("Bright", 0.0), 1.0);
+        assert_eq!(share("Natural", 12.0), 1.0);
+        assert!((share("Natural", 0.0) - NATURAL_MOON).abs() < 1e-6);
+        assert!((share("Moonless", 0.0) - MOONLESS_SKY).abs() < 1e-6);
     }
 
     #[test]
