@@ -494,8 +494,9 @@ fn a_level_above_copies_the_walls_rooms_and_windows_and_bakes_with_the_house() {
         Some(Value::Vector3(v)) => *v,
         other => panic!("{other:?}"),
     };
-    // On top of 10 of wall and 1 of floor.
-    assert!((origin(level).y - origin(plan).y - 11.0).abs() < 1e-3);
+    // On top of a new plan's walls (7.75) and 1 of floor.
+    let up = super::floor_plans::NEW_WALL_HEIGHT as f32 + 1.0;
+    assert!((origin(level).y - origin(plan).y - up).abs() < 1e-3);
     assert_eq!(children_of(&app, level, ClassName::PlanWall).len(), 4);
     assert_eq!(children_of(&app, level, ClassName::PlanRoom).len(), 1);
     let openings = children_of(&app, level, ClassName::PlanOpening);

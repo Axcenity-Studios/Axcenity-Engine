@@ -112,7 +112,9 @@ pub use openings::door_styles::DoorStyle;
 pub use openings::garage::GarageStyle;
 pub use openings::grilles::{Grille, LEADED_GLASS, STAINED_GLASS, StainedPattern};
 pub use openings::surrounds::{Band, Head as OpeningHead, Sill as OpeningSill, Surround};
-pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
+pub use openings::{
+    PRESETS, Preset, Swing, TALL_WALLS, aperture, inside_side, opening_blocks, swings,
+};
 pub use porches::{
     HEADROOM as PORCH_HEADROOM, Placed as PlacedPorch, Porch, PorchRoof, PorchView,
     UPPER_BAND as PORCH_UPPER_BAND, place as place_porch, porch_blocks, porch_view,
