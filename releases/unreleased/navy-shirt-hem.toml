@@ -1,7 +1,7 @@
 category = "fix"
 subsystem = "assets"
 title = "The navy shirt tucks into the light jeans"
-details = "The navy shirt was cut short enough that over the light jeans, which sit lower than its own, a strip of skin showed at the front when walking. It now reaches further into the trousers and stands a little off the skin."
+details = "The navy shirt was cut short enough that over the light jeans, which sit lower than its own, a strip of skin showed at the front when walking. It now reaches further into the trousers and goes inside the waistband, where a first try left its hem in ragged bits over it. Clothing tucked into other clothing no longer shows a sliver of skin where its hidden part starts."
 features = []
 fixes = []
 introduces_issues = []

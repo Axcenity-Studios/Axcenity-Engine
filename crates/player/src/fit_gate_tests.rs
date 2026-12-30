@@ -1151,7 +1151,11 @@ fn human_clothes_cover_the_human_cast() {
     // T-pose. Later that day the men's shirt was lengthened 5 cm
     // (`hem_length.py`) and eased 4 mm off the skin (`garment_room.py`):
     // its corner readings went, and it shows the skin only on the
-    // muscular man, at rest and in the T-pose.
+    // muscular man, at rest and in the T-pose. Then it was laid close to
+    // the skin below the waistband (`hem_length.py` `SNUG`), and the edge
+    // of what is hidden under the jeans sinks only to 2 mm off the body
+    // (`assets` `SINK_CLEAR`): the hidden skin in the T-pose (7 bodies,
+    // 4.63 mm) went.
     let known = [
         ("FemaleCasualsuit01Tshirt", "Walk@18", 13, 0.01109),
         (
@@ -1167,7 +1171,6 @@ fn human_clothes_cover_the_human_cast() {
             0.01058,
         ),
         ("hidden skin showing", "rest", 7, 0.02280),
-        ("hidden skin showing", "TPose", 7, 0.00463),
         ("hidden skin showing", "Walk@18", 28, 0.04171),
     ]
     .map(|(garment, pose, cases, worst)| Known {
