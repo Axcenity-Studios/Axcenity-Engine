@@ -30,9 +30,21 @@ fn set(world: &mut World, id: InstanceId, properties: &[(&str, Value)]) {
 /// z 2 to 18) railed round its open sides, in `style`, with no posts,
 /// roof or steps; and the top of its deck.
 fn porch(style: &str) -> (World, f32) {
+    let (world, top, ..) = porch_made(style, false, &Assets::default());
+    (world, top)
+}
+
+/// [`porch`], its plan `Breakable` or not and made with `assets`, with
+/// the porch and the generators that made it, to make it again.
+fn porch_made(
+    style: &str,
+    breakable: bool,
+    assets: &Assets,
+) -> (World, f32, InstanceId, Generators) {
     let mut world = World::new();
     let workspace = world.workspace();
     let plan = child(&mut world, ClassName::FloorPlan, workspace);
+    set(&mut world, plan, &[("Breakable", Value::Bool(breakable))]);
     let corners = [(0.0, 0.0), (30.0, 0.0), (30.0, 20.0), (0.0, 20.0)];
     for i in 0..4 {
         let (a, b) = (corners[i], corners[(i + 1) % 4]);
@@ -67,8 +79,8 @@ fn porch(style: &str) -> (World, f32) {
             ),
         ],
     );
-    let assets = Assets::default();
-    let problems = Generators::default().update(&mut world, &assets);
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, assets);
     assert!(problems.is_empty(), "{problems:?}");
     let made = world.get(porch).unwrap().children().to_vec();
     let top = made
@@ -82,7 +94,7 @@ fn porch(style: &str) -> (World, f32) {
         })
         .fold(f32::MIN, f32::max);
     assert!(top > f32::MIN, "a deck");
-    (world, top)
+    (world, top, porch, generators)
 }
 
 #[test]
@@ -164,6 +176,13 @@ fn walk_into_the_corner(style: &str) {
 /// to 10 at `z`, on a wide ground slab whose top is at y 0; and the
 /// railing.
 fn railing_on_the_ground(z: f32, height: f32) -> (World, InstanceId) {
+    let (world, railing, _) = railing_made(z, height, false);
+    (world, railing)
+}
+
+/// [`railing_on_the_ground`], its plan `Breakable` or not, and the
+/// generators that made it, to make it again.
+fn railing_made(z: f32, height: f32, breakable: bool) -> (World, InstanceId, Generators) {
     let mut world = World::new();
     let workspace = world.workspace();
     let ground = child(&mut world, ClassName::Part, workspace);
@@ -177,6 +196,7 @@ fn railing_on_the_ground(z: f32, height: f32) -> (World, InstanceId) {
         ],
     );
     let plan = child(&mut world, ClassName::FloorPlan, workspace);
+    set(&mut world, plan, &[("Breakable", Value::Bool(breakable))]);
     let railing = child(&mut world, ClassName::PlanRailing, plan);
     set(
         &mut world,
@@ -188,9 +208,10 @@ fn railing_on_the_ground(z: f32, height: f32) -> (World, InstanceId) {
         ],
     );
     let assets = Assets::default();
-    let problems = Generators::default().update(&mut world, &assets);
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
     assert!(problems.is_empty(), "{problems:?}");
-    (world, railing)
+    (world, railing, generators)
 }
 
 /// A character's Model with a `size` body standing with its feet on the
@@ -352,4 +373,195 @@ fn a_running_character_vaults_a_plan_railing() {
     assert!(vaulted, "it vaulted the railing");
     assert!(end.z < -21.0, "over to the far side: {end:?}");
     assert!((end.y - 2.5).abs() < 0.05, "on the ground: {end:?}");
+}
+
+#[test]
+fn a_breakable_railing_stops_a_character_until_its_handrail_breaks() {
+    let (mut world, railing, mut generators) = railing_made(0.0, 3.0, true);
+    let assets = Assets::default();
+    let (body, _) = character_at(&mut world, 0.3, 4.0, Vector3::new(2.0, 2.0, 2.0));
+    let mut controllers = Controllers::default();
+    let walk = MoveInput {
+        forward: true,
+        ..MoveInput::default()
+    };
+    let mut walk_for = |world: &mut World, frames: usize| {
+        for _ in 0..frames {
+            controllers.step(world, &assets, walk, FRAME);
+        }
+        position_of(world, body)
+    };
+    let stopped = walk_for(&mut world, 180);
+    assert!(
+        stopped.z > 0.5 && stopped.z < 2.0,
+        "stopped while it stands: {stopped:?}"
+    );
+    // Its handrail breaks (as a Fracture's shatter notes it on the
+    // railing) and the railing is made again, as Play does each frame.
+    let handrail = world
+        .get(railing)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| world.get(id).is_some_and(|part| part.name() == "Handrail"))
+        .expect("a handrail");
+    axcenity_core::breakable::note_broken_all(&mut world, &[handrail]);
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let through = walk_for(&mut world, 120);
+    assert!(through.z < -1.0, "walks through the gap: {through:?}");
+}
+
+/// The parts named `name` that `item` made.
+fn made_named(world: &World, item: InstanceId, name: &str) -> Vec<InstanceId> {
+    world
+        .get(item)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .filter(|&id| world.get(id).is_some_and(|part| part.name() == name))
+        .collect()
+}
+
+/// How a porch's front handrail is broken in [`breaks_open`].
+enum Hit {
+    /// A shot at the front's middle (`Fracture:Shatter`, as a gun's
+    /// `break_hit` calls it) with this force.
+    Shot(f32),
+    /// A blast (`Physics::blast`, a grenade's) just inside the front's
+    /// middle: this radius and force.
+    Blast(f32, f32),
+}
+
+/// Breaks a breakable porch's front handrail with `hit` through the
+/// physics' own shatter, lets the pieces fly and fall for two seconds,
+/// makes the porch again as Play does each frame, and checks that what
+/// broke stays gone, that the guards left are those under a handrail
+/// that stands, and that a character walks out where the front's guard
+/// was. Returns the keys that broke and how many guards are left.
+fn breaks_open(hit: Hit) -> (Vec<String>, usize) {
+    let assets = Assets::new(std::env::temp_dir().join("railing-hit"));
+    let (mut world, deck, porch, mut generators) = porch_made("Porch", true, &assets);
+    assert_eq!(
+        made_named(&world, porch, "RailGuard").len(),
+        3,
+        "a guard a side"
+    );
+    let count = |world: &World, name: &str| made_named(world, porch, name).len();
+    let names = ["Handrail", "BottomRail", "Baluster", "Post", "RailSupport"];
+    let before: Vec<usize> = names.iter().map(|name| count(&world, name)).collect();
+    // A character on the deck walking out at the front (+X).
+    let walk = MoveInput {
+        right: true,
+        ..MoveInput::default()
+    };
+    let walk_out = |world: &mut World| {
+        let (body, _) = character_at(world, 33.0, 10.0, Vector3::new(2.0, 2.0, 2.0));
+        let lift = Vector3::new(33.0, deck + 1.5, 10.0);
+        set(world, body, &[("Position", Value::Vector3(lift))]);
+        let mut controllers = Controllers::default();
+        for _ in 0..30 {
+            controllers.step(world, &assets, MoveInput::default(), FRAME);
+        }
+        for _ in 0..180 {
+            controllers.step(world, &assets, walk, FRAME);
+        }
+        let end = position_of(world, body);
+        let model = world.get(body).unwrap().parent().unwrap();
+        world.destroy(model).unwrap();
+        end
+    };
+    let stopped = walk_out(&mut world);
+    assert!(stopped.x < 36.6, "held in while it stands: {stopped:?}");
+    let front = made_named(&world, porch, "Handrail")
+        .into_iter()
+        .max_by(|&a, &b| {
+            position_of(&world, a)
+                .x
+                .total_cmp(&position_of(&world, b).x)
+        })
+        .unwrap();
+    let rail = position_of(&world, front);
+    let mut physics = axcenity_physics::Physics::with_assets(assets.clone());
+    physics.step(&mut world, FRAME as f64);
+    let broke = match hit {
+        Hit::Shot(force) => {
+            let fracture = world
+                .get(front)
+                .unwrap()
+                .children()
+                .iter()
+                .copied()
+                .find(|&id| world.get(id).unwrap().class() == ClassName::Fracture)
+                .expect("the handrail breaks");
+            let at = Vector3::new(rail.x, rail.y, 10.0);
+            usize::from(physics.shatter(&mut world, fracture, Some(at), force))
+        }
+        Hit::Blast(radius, force) => {
+            let at = Vector3::new(rail.x - 0.5, rail.y - 0.5, 10.0);
+            physics.blast(&mut world, at, radius, force)
+        }
+    };
+    assert!(broke > 0, "it broke");
+    for _ in 0..120 {
+        physics.step(&mut world, FRAME as f64);
+    }
+    let broken = axcenity_core::breakable::broken_pieces(world.get(porch).unwrap());
+    assert!(
+        broken.iter().any(|key| key.starts_with("Handrail#")),
+        "{broken:?}"
+    );
+    let started = std::time::Instant::now();
+    let problems = generators.update(&mut world, &assets);
+    let took = started.elapsed();
+    assert!(problems.is_empty(), "{problems:?}");
+    let started = std::time::Instant::now();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    println!(
+        "{} broke; made again in {took:?}, then {:?} a frame",
+        broken.len(),
+        started.elapsed()
+    );
+    // What broke stays gone.
+    for (name, before) in names.iter().zip(before) {
+        let gone = broken
+            .iter()
+            .filter(|key| key.split('#').next() == Some(name))
+            .count();
+        assert_eq!(count(&world, name), before - gone, "{name}: {broken:?}");
+    }
+    // A guard stands under each handrail left, and none elsewhere.
+    let guards = made_named(&world, porch, "RailGuard");
+    let rails = made_named(&world, porch, "Handrail");
+    for &guard in &guards {
+        let top = position_of(&world, guard);
+        let under = rails.iter().any(|&rail| {
+            let at = position_of(&world, rail);
+            (at.x - top.x).abs() < 0.3 || (at.z - top.z).abs() < 0.3
+        });
+        assert!(under, "a guard with no handrail over it at {top:?}");
+    }
+    assert!(
+        guards
+            .iter()
+            .all(|&guard| position_of(&world, guard).x < 35.0),
+        "the front's guard went"
+    );
+    let through = walk_out(&mut world);
+    assert!(through.x > 37.0, "walks out through the gap: {through:?}");
+    (broken, guards.len())
+}
+
+#[test]
+fn a_shot_that_breaks_a_porch_handrail_opens_the_railing_there_only() {
+    // A rifle's shot: about 2,000 joules, so a Shatter force of 100.
+    let (broken, guards) = breaks_open(Hit::Shot(100.0));
+    assert_eq!(guards, 2, "the ends hold: {broken:?}");
+}
+
+#[test]
+fn a_blast_that_breaks_a_porch_railing_lets_people_through_what_broke() {
+    breaks_open(Hit::Blast(1.2, 400.0));
 }

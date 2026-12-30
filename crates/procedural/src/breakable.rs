@@ -22,7 +22,9 @@ use axcenity_assets::Assets;
 use axcenity_core::breakable::{self as core_breakable, BREAKS_WITH, PIECE_KEY};
 use axcenity_core::{ClassName, EnumItem, InstanceId, Material, Value, World};
 
-use crate::building::Block;
+use glam::Vec3;
+
+use crate::building::{Block, Look};
 
 /// What a piece of a floor plan is, by the name it's made with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,19 +75,23 @@ pub(crate) fn keys(blocks: &[Block]) -> Vec<String> {
 }
 
 /// Takes out of `results` (made from blocks with `keys`, in order) the
-/// parts `item` has noted broke, and returns the rest. They're made and
-/// marked first, so their pieces are cut on this device too: a player
-/// who joins after a pane broke loads its pieces from that cut.
+/// parts `item` has noted broke, and those keyed in `fallen` (railing
+/// guards whose handrail broke, [`fallen_guards`]), and returns the rest.
+/// They're made and marked first, so their pieces are cut on this device
+/// too: a player who joins after a pane broke loads its pieces from that
+/// cut.
 pub(crate) fn left_out(
     world: &mut World,
     item: InstanceId,
     results: Vec<InstanceId>,
     keys: &[String],
+    fallen: &[String],
 ) -> Vec<InstanceId> {
-    let broken = world
+    let mut broken = world
         .get(item)
         .map(core_breakable::broken_pieces)
         .unwrap_or_default();
+    broken.extend_from_slice(fallen);
     if broken.is_empty() || results.len() != keys.len() {
         return results;
     }
@@ -101,6 +107,79 @@ pub(crate) fn left_out(
             }
         })
         .collect()
+}
+
+/// Units from a railing guard's top middle within which a handrail runs
+/// over it: the guard's top is the handrail's line.
+const GUARD_UNDER: f32 = 0.15;
+
+/// The keys (as [`keys`] makes them for `blocks`) of the unseen guards
+/// under railings' handrails (`RailGuard`, `BalconyGuard`) whose handrail
+/// `item` has noted broke: with the rail gone a character may go through
+/// there, while a guard whose handrail stands stops one, though a
+/// baluster under it broke. A guard's top middle is on its stretch of
+/// handrail, which a handrail piece (straight, maybe over several
+/// stretches) passes within [`GUARD_UNDER`] of.
+pub(crate) fn fallen_guards(world: &World, item: InstanceId, blocks: &[Block]) -> Vec<String> {
+    let broken = world
+        .get(item)
+        .map(core_breakable::broken_pieces)
+        .unwrap_or_default();
+    if broken.is_empty() {
+        return Vec::new();
+    }
+    let keys = keys(blocks);
+    let rails: Vec<&Block> = blocks
+        .iter()
+        .zip(&keys)
+        .filter(|(block, key)| block.name == "Handrail" && broken.contains(key))
+        .map(|(block, _)| block)
+        .collect();
+    blocks
+        .iter()
+        .zip(keys)
+        .filter(|(block, _)| is_guard(block.name))
+        .filter(|(guard, _)| {
+            let top = guard.center + Vec3::Y * guard.size.y / 2.0;
+            rails.iter().any(|rail| runs_by(rail, top, GUARD_UNDER))
+        })
+        .map(|(_, key)| key)
+        .collect()
+}
+
+/// Whether a part named `name` is an unseen guard under a handrail.
+pub(crate) fn is_guard(name: &str) -> bool {
+    matches!(name, "RailGuard" | "BalconyGuard")
+}
+
+/// Whether `block` passes within `reach` of `point`: a swept solid's path,
+/// or else its box.
+fn runs_by(block: &Block, point: Vec3, reach: f32) -> bool {
+    match &block.look {
+        Look::Swept(swept) => {
+            let at: Vec<Vec3> = swept
+                .path
+                .iter()
+                .map(|&p| block.center + block.rotation * p)
+                .collect();
+            let closing = swept.closed.then(|| (at[at.len() - 1], at[0]));
+            at.windows(2)
+                .map(|pair| (pair[0], pair[1]))
+                .chain(closing)
+                .any(|(a, b)| to_segment(point, a, b) <= reach)
+        }
+        _ => {
+            let local = block.rotation.inverse() * (point - block.center);
+            (local.abs() - block.size / 2.0).max_element() <= reach
+        }
+    }
+}
+
+/// How far `point` is from the segment from `a` to `b`.
+fn to_segment(point: Vec3, a: Vec3, b: Vec3) -> f32 {
+    let along = b - a;
+    let t = (point - a).dot(along) / along.length_squared().max(f32::EPSILON);
+    point.distance(a + along * t.clamp(0.0, 1.0))
 }
 
 /// Whether `plan`'s `Breakable` is on.

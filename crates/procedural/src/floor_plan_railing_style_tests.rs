@@ -338,18 +338,87 @@ fn a_railing_round_corners_is_cut_into_straight_pieces_with_a_guard_under_each_s
 
 /// A breakable plan's railings give way to a running push: no guards.
 #[test]
-fn a_breakable_plans_railings_have_no_guards() {
-    for breakable in [false, true] {
-        let mut world = World::new();
-        let plan = floor_plan(&mut world);
+fn a_breakable_plans_railing_keeps_its_guard_until_its_handrail_breaks() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    world
+        .set_property(plan, "Breakable", Value::Bool(true))
+        .unwrap();
+    let id = world.create(ClassName::PlanRailing).unwrap();
+    world.set_parent(id, Some(plan)).unwrap();
+    let count = |world: &mut World, name: &str| {
+        crate::floor_plan_tests::make(world);
+        let made = crate::floor_plan_tests::parts(world, &[id]);
+        made.iter().filter(|(made, ..)| made == name).count()
+    };
+    assert_eq!(count(&mut world, "RailGuard"), 1, "a guard while it stands");
+    // A broken baluster leaves the handrail, and the guard under it.
+    let broken = |world: &mut World, keys: &str| {
         world
-            .set_property(plan, "Breakable", Value::Bool(breakable))
+            .set_attribute(
+                id,
+                axcenity_core::breakable::BROKEN_PIECES,
+                Some(Value::String(keys.to_owned())),
+            )
             .unwrap();
-        let id = world.create(ClassName::PlanRailing).unwrap();
-        world.set_parent(id, Some(plan)).unwrap();
-        crate::floor_plan_tests::make(&mut world);
-        let made = crate::floor_plan_tests::parts(&world, &[id]);
-        let guards = made.iter().filter(|(name, ..)| name == "RailGuard").count();
-        assert_eq!(guards > 0, !breakable, "breakable {breakable}: {guards}");
-    }
+    };
+    broken(&mut world, "Baluster#3");
+    assert_eq!(count(&mut world, "RailGuard"), 1, "a baluster broke");
+    broken(&mut world, "Baluster#3;Handrail#0");
+    assert_eq!(count(&mut world, "Handrail"), 0);
+    assert_eq!(count(&mut world, "RailGuard"), 0, "its handrail broke");
+    assert!(count(&mut world, "Baluster") > 0, "the rest stands");
+}
+
+#[test]
+fn only_the_guards_under_a_broken_handrail_piece_go() {
+    // Round three sides of a porch: a handrail piece and a guard each.
+    let porch = [
+        Vec3::new(0.0, 0.0, 0.0),
+        Vec3::new(6.0, 0.0, 0.0),
+        Vec3::new(6.0, 0.0, 16.0),
+        Vec3::new(0.0, 0.0, 16.0),
+    ];
+    let look = RailingLook::new(
+        3.0,
+        Material::Wood,
+        axcenity_core::Color3::new(0.5, 0.4, 0.3),
+    );
+    let blocks = railing_along(&porch, &look);
+    let keys = crate::breakable::keys(&blocks);
+    let key_of = |name: &str, near: Vec3| -> String {
+        blocks
+            .iter()
+            .zip(&keys)
+            .filter(|(block, _)| block.name == name)
+            .min_by(|(a, _), (b, _)| {
+                let off = |block: &Block| {
+                    let mid = match &block.look {
+                        Look::Swept(swept) => {
+                            let (first, last) = (swept.path[0], *swept.path.last().unwrap());
+                            block.center + block.rotation * ((first + last) / 2.0)
+                        }
+                        _ => block.center,
+                    };
+                    glam::Vec2::new(mid.x - near.x, mid.z - near.z).length()
+                };
+                off(a).total_cmp(&off(b))
+            })
+            .map(|(_, key)| key.clone())
+            .unwrap()
+    };
+    // The porch's front, along x 6.
+    let front = Vec3::new(6.0, 0.0, 8.0);
+    let mut world = World::new();
+    let item = world.create(ClassName::PlanRailing).unwrap();
+    let fallen = |world: &World| crate::breakable::fallen_guards(world, item, &blocks);
+    assert!(fallen(&world).is_empty());
+    world
+        .set_attribute(
+            item,
+            axcenity_core::breakable::BROKEN_PIECES,
+            Some(Value::String(key_of("Handrail", front))),
+        )
+        .unwrap();
+    assert_eq!(fallen(&world), vec![key_of("RailGuard", front)]);
 }

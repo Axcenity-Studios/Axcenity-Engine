@@ -1359,6 +1359,9 @@ fn make_plan_item(
             Err(why) => problem = Some(format!("The floor plan's {why}.")),
         }
     }
+    // The railing guards whose handrail broke in Play, found while the
+    // handrails are still swept paths.
+    let fallen = breakable::fallen_guards(world, item, &blocks);
     // Swept pieces (handrails): a model of their own each.
     let (made, variants, why) = swept_models(assets, &mut blocks);
     models.extend(made);
@@ -1433,29 +1436,20 @@ fn make_plan_item(
     if let Some(plan) = floor_plan::plan_of(world, item) {
         breakable::mark(world, assets, plan, &results, &keys);
     }
-    let results = breakable::left_out(world, item, results, &keys);
     // The unseen walls under railings' handrails (`floor_plan::railings`'
-    // `RailGuard`, and a balcony's `BalconyGuard`) stop characters only: bullets, raycasts, the camera,
-    // thrown things and sound pass between the balusters. A breakable
-    // plan's railings give way to a running push, so none stand there.
-    let breaks = floor_plan::plan_of(world, item).is_some_and(|plan| breakable::on(world, plan));
-    let results = results
-        .into_iter()
-        .filter(|&id| {
-            let guard = world
-                .get(id)
-                .is_some_and(|part| matches!(part.name(), "RailGuard" | "BalconyGuard"));
-            if !guard {
-                return true;
-            }
-            if breaks {
-                let _ = world.destroy(id);
-                return false;
-            }
+    // `RailGuard`, and a balcony's `BalconyGuard`) stop characters only:
+    // bullets, raycasts, the camera, thrown things and sound pass between
+    // the balusters. In a breakable plan a guard stands until its handrail
+    // breaks, then is left out with it, so people can go through the gap.
+    for &id in &results {
+        if world
+            .get(id)
+            .is_some_and(|part| breakable::is_guard(part.name()))
+        {
             stops_characters_only(world, id);
-            true
-        })
-        .collect::<Vec<_>>();
+        }
+    }
+    let results = breakable::left_out(world, item, results, &keys, &fallen);
     match door {
         Some((plan, layout)) => {
             let prompt = plan
