@@ -1,14 +1,14 @@
 //! What a car's shell carries: its windows in black frames, its doors,
 //! the amber line, the cab's raised gangway surround, windscreens and
-//! lamps, the skirt under the cab, the bellows at the gangway end and the
-//! roof vents. Panels lie on the shell, following its lean.
+//! lamps, the skirt under the cab and the bellows at the gangway end.
+//! Panels lie on the shell, following its lean.
 
 use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
 use glam::DVec3;
 
 use super::{
-    BODY_LENGTH, CAB_WRAP, HEIGHT, SOLE, WAIST, WINDOW_BOTTOM, WINDOW_TOP, face_at, face_normal,
+    BODY_LENGTH, CAB, CAB_WRAP, SOLE, WAIST, WINDOW_BOTTOM, WINDOW_TOP, face_at, face_normal,
 };
 use crate::street_kit::{Part, m, shapes};
 
@@ -18,9 +18,7 @@ const TRIM: Color3 = Color3::new(0.08, 0.08, 0.09);
 const DOORS: Color3 = Color3::new(0.84, 0.85, 0.86);
 const DOOR_INSIDES: Color3 = Color3::new(0.76, 0.76, 0.74);
 const LINE: Color3 = Color3::new(0.9, 0.45, 0.08);
-const SKIRT: Color3 = Color3::new(0.22, 0.22, 0.23);
 const RUBBER: Color3 = Color3::new(0.06, 0.06, 0.06);
-const VENTS: Color3 = Color3::new(0.45, 0.46, 0.47);
 const HEADLIGHT: Color3 = Color3::new(0.92, 0.92, 0.88);
 const TAIL_LIGHT: Color3 = Color3::new(0.55, 0.04, 0.03);
 const HEADLIGHT_LIT: Color3 = Color3::new(1.0, 0.97, 0.88);
@@ -342,7 +340,7 @@ pub fn dress(cab: bool) -> Vec<Part> {
                 .iter()
                 .map(|&(z, y)| (DVec3::new(face_at(y), y, z) + face_normal(y) * 0.05) / 0.35)
                 .collect();
-            shapes::add(&mut rubber, shapes::tube(&points, m(0.045), 8));
+            shapes::add(&mut rubber, shapes::tube(&points, m(0.045), 6));
         }
         parts.push(Part::new(
             "CarGangwayRubber",
@@ -374,18 +372,42 @@ pub fn dress(cab: bool) -> Vec<Part> {
         }
         face_panel(&mut trim, (-1.08, -0.76), (2.93, 3.07), 0.014);
         parts.push(Part::new("CarWipers", wipers, Material::Plastic, TRIM));
-        // The skirt under the cab, down round the coupler.
+        // The plow under the cab in its warning yellow: two halves raking
+        // forward to a shallow point either side of a gap the coupler
+        // shows through, their bottoms low over the rails.
         let mut skirt = Body::default();
+        for side in [-1.0, 1.0] {
+            // Its sides lean in toward its foot, so it reads as a plow
+            // and not a box from the side.
+            let (inner, outer, foot) = (side * PLOW_GAP, side * 1.25, side * 0.92);
+            let back = half - 1.2;
+            let (top, low_in, low_out) = (SOLE + 0.25, 0.3, 0.4);
+            let p = |x: f64, y: f64, z: f64| DVec3::new(x, y, z);
+            corners8(
+                &mut skirt,
+                [
+                    p(back, low_in, inner),
+                    p(half + 0.18, low_in, inner),
+                    p(half - 0.4, low_out, foot),
+                    p(back + 0.3, low_out, foot),
+                    p(back, top, inner),
+                    p(half + 0.06, top, inner),
+                    p(half - 0.3, top, outer),
+                    p(back, top, outer),
+                ],
+            );
+        }
+        // Behind the gap, the dark well the coupler stands in.
         shapes::add(
-            &mut skirt,
+            &mut dark,
             shapes::mbox(
-                [half - 1.2, 0.5, -1.25],
-                [half - 0.02, SOLE + 0.25, 1.25],
-                0.08,
+                [half - 0.6, 0.62, -PLOW_GAP],
+                [half - 0.4, SOLE + 0.2, PLOW_GAP],
+                0.0,
                 false,
             ),
         );
-        parts.push(Part::new("CarSkirts", skirt, Material::Plastic, SKIRT));
+        parts.push(Part::new("CarSkirts", skirt, Material::SmoothPlastic, CAB));
     }
     // The bellows of the gangway to the next car, ribbed.
     let mut bellows = Body::default();
@@ -410,19 +432,6 @@ pub fn dress(cab: bool) -> Vec<Part> {
             ),
         );
     }
-    // Low hooded vents along the roof's crown.
-    let mut vents = Body::default();
-    for x in [-5.5, 0.5, 6.0] {
-        shapes::add(
-            &mut vents,
-            shapes::mbox(
-                [x - 0.45, HEIGHT - 0.06, -0.25],
-                [x + 0.45, HEIGHT + 0.07, 0.25],
-                0.04,
-                false,
-            ),
-        );
-    }
     parts.extend([
         Part::new("CarWindows", glass, Material::Glass, GLASS),
         Part::new("CarDarkGlass", dark, Material::SmoothPlastic, DARK_GLASS),
@@ -432,7 +441,6 @@ pub fn dress(cab: bool) -> Vec<Part> {
         Part::new("CarLines", line, Material::SmoothPlastic, LINE),
         Part::new("CarTrim", trim, Material::Plastic, TRIM),
         Part::new("CarBellows", bellows, Material::Rubber, RUBBER),
-        Part::new("CarRoofVents", vents, Material::Plastic, VENTS),
     ]);
     parts
 }
@@ -586,4 +594,42 @@ pub fn lamps(head: bool, tail: bool) -> Vec<Part> {
         lens("CarHeadlights", white, head, HEADLIGHT, HEADLIGHT_LIT),
         lens("CarTailLights", red, tail, TAIL_LIGHT, TAIL_LIGHT_LIT),
     ]
+}
+
+/// Half the gap in the cab's plow the coupler shows through, metres.
+const PLOW_GAP: f64 = 0.32;
+
+/// A solid with six flat four-cornered faces, its `corners` (metres)
+/// the bottom four round and then the top four above them, added to
+/// `body` in units, each face facing out.
+fn corners8(body: &mut Body, corners: [DVec3; 8]) {
+    let middle = corners.iter().copied().sum::<DVec3>() / 8.0;
+    let faces = [
+        [0, 1, 2, 3],
+        [4, 5, 6, 7],
+        [0, 1, 5, 4],
+        [1, 2, 6, 5],
+        [2, 3, 7, 6],
+        [3, 0, 4, 7],
+    ];
+    for face in faces {
+        let q = face.map(|k| corners[k]);
+        let mut normal = (q[2] - q[0]).cross(q[3] - q[1]).normalize_or_zero();
+        let mut order = [0, 1, 2, 3];
+        if normal.dot((q[0] + q[2]) / 2.0 - middle) < 0.0 {
+            normal = -normal;
+            order = [0, 3, 2, 1];
+        }
+        let start = body.positions.len() as u32;
+        for &k in &order {
+            let p = q[k] / 0.35;
+            body.positions.push([p.x as f32, p.y as f32, p.z as f32]);
+            body.normals
+                .push([normal.x as f32, normal.y as f32, normal.z as f32]);
+            body.uvs
+                .push([(p.x / 4.0) as f32, ((p.y + p.z) / 4.0) as f32]);
+        }
+        body.indices
+            .extend([start, start + 1, start + 2, start, start + 2, start + 3]);
+    }
 }

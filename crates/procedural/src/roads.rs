@@ -2234,6 +2234,12 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         }
     };
     let bare = !strip.is_empty();
+    // Steps up a steep footpath.
+    let steps = crate::hill_steps::pieces(
+        &path,
+        &line.iter().map(|p| p.as_dvec3()).collect::<Vec<_>>(),
+    );
+    let bare = bare || !steps.is_empty() || crate::path_edging::edged(&path);
     if !path.builds() && props.is_none() && path.wear <= 0.0 && !holds && !bare {
         return nothing;
     }
@@ -2322,6 +2328,8 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     .and_then(
         |mut pieces| {
             pieces.extend(strip);
+            pieces.extend(steps);
+            pieces.extend(crate::path_edging::pieces(&path, &open, &cuts)?);
             if let Some(props) = &props {
                 let ground = road_props::ground_reader(world);
                 pieces.extend(road_props::pieces(
@@ -2448,6 +2456,10 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             ("CanCollide", Value::Bool(piece.collides)),
             ("CastShadow", Value::Bool(piece.shadow)),
         ];
+        // Walked on, never seen.
+        if piece.name == crate::hill_steps::RAMP_NAME {
+            properties.push(("Transparency", Value::Number(1.0)));
+        }
         if !piece.variant.is_empty() {
             properties.push(("MaterialVariant", Value::String(piece.variant)));
         }
@@ -3684,7 +3696,9 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
         // Asphalt's cracks and patches would look wrong on concrete, stone
         // setts or boards.
         Surface::Concrete | Surface::Cobblestone | Surface::Planks | Surface::Track => {}
-        Surface::None if !path.layer.eq_ignore_ascii_case("gravel") => {
+        // Gravel (a Gravel or Path Gravel layer) doesn't wear to a trodden
+        // line.
+        Surface::None if !path.layer.to_ascii_lowercase().contains("gravel") => {
             placed.extend(wear_along(line, path.width, Wear::Trail, path.wear, seed));
         }
         Surface::None => {}

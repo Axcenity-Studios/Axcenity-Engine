@@ -696,6 +696,7 @@ impl EditorApp {
             self.nudge_points_by(nudge, shift);
         }
         self.settle_point_nudge(ctx);
+        self.settle_road_edit(ctx);
         if keys.redo {
             self.redo();
         }

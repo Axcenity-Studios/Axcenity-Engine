@@ -39,6 +39,7 @@ mod assistant;
 mod assistant_settings;
 mod autorecover;
 mod awning_canvas;
+mod curtain_cloth;
 mod behavior_trees;
 mod block_undo;
 mod bookmarks;
@@ -140,6 +141,7 @@ mod probes;
 mod project_materials;
 mod project_upgrade;
 mod point_keys;
+mod road_changes;
 mod road_ground;
 mod road_ghost;
 mod road_laying;
@@ -687,6 +689,8 @@ pub struct EditorApp {
     /// Selected Spline points being moved by the arrow keys, until the
     /// keys stop (`app/point_keys.rs`).
     point_nudge: Option<point_keys::PointNudge>,
+    /// Properties changes to roads, waiting to settle (`app/road_changes.rs`).
+    road_edit: Option<road_changes::RoadEdit>,
     /// The selected stretches of the Spline being edited, by their start
     /// points (`road_segments.rs`).
     spline_segments: Vec<InstanceId>,
@@ -1739,6 +1743,7 @@ impl EditorApp {
             measure_tool: None,
             road_drag: None,
             point_nudge: None,
+            road_edit: None,
             spline_segments: Vec::new(),
             pull_tool: None,
             shaping: None,
@@ -3650,6 +3655,8 @@ mod ribbon_editor_tests;
 mod ribbon_picture_tests;
 #[cfg(test)]
 mod intersections_tests;
+#[cfg(test)]
+mod road_change_ground_tests;
 #[cfg(test)]
 mod road_ground_tests;
 #[cfg(test)]

@@ -3,9 +3,10 @@
 //! on the terrain, which Apply puts there. Drawn over a part (a baseplate,
 //! a floor) or past a terrain's edge there's nothing to paint, so it didn't
 //! show at all. There it lays a thin strip of its own ground instead
-//! ([`pieces`]): gravel for a Gravel layer, earth for any other, in the
-//! same photographed maps the terrain uses (`GRAVEL_PATH_MATERIAL`,
-//! `DIRT_PATH_MATERIAL`, written into a project by the editor). Over the
+//! ([`pieces`]): gravel for a Gravel or Path Gravel layer, packed earth or
+//! bark mulch for those layers, earth for any other, in the same
+//! photographed maps the terrain uses (`GRAVEL_PATH_MATERIAL`,
+//! `PATH_GRAVEL_MATERIAL`, ..., written into a project by the editor). Over the
 //! terrain it's still only paint, so nothing changes there.
 
 use axcenity_core::{Color3, Material, World};
@@ -19,6 +20,12 @@ use crate::roads::Piece;
 pub const GRAVEL_PATH_MATERIAL: &str = "assets/materials/GravelPath.material.json";
 /// The earth any other painted path is laid in where there's no terrain.
 pub const DIRT_PATH_MATERIAL: &str = "assets/materials/DirtPath.material.json";
+/// A Path Gravel layer's path where there's no terrain.
+pub const PATH_GRAVEL_MATERIAL: &str = "assets/materials/PathGravel.material.json";
+/// A Packed Earth layer's path where there's no terrain.
+pub const PACKED_EARTH_MATERIAL: &str = "assets/materials/PackedEarth.material.json";
+/// A Bark Mulch layer's path where there's no terrain.
+pub const BARK_MULCH_MATERIAL: &str = "assets/materials/BarkMulch.material.json";
 
 /// How far over the ground the path's line must be for the paint to be
 /// out of sight (under a part it was drawn on): 0.5 units, about 18 cm.
@@ -33,8 +40,27 @@ const EDGE_TAPER: f64 = 0.4;
 const TILE: f64 = 8.0;
 
 /// The look of a painted path's strip: its material, colour and file.
-fn look(path: &PathSettings) -> (Material, Color3, &'static str) {
-    if path.layer.eq_ignore_ascii_case("gravel") {
+pub(crate) fn look(path: &PathSettings) -> (Material, Color3, &'static str) {
+    let layer = path.layer.trim();
+    if layer.eq_ignore_ascii_case("path gravel") {
+        (
+            Material::Slate,
+            Color3::new(0.59, 0.57, 0.53),
+            PATH_GRAVEL_MATERIAL,
+        )
+    } else if layer.eq_ignore_ascii_case("packed earth") {
+        (
+            Material::Sand,
+            Color3::new(0.46, 0.42, 0.37),
+            PACKED_EARTH_MATERIAL,
+        )
+    } else if layer.eq_ignore_ascii_case("bark mulch") {
+        (
+            Material::Wood,
+            Color3::new(0.31, 0.25, 0.2),
+            BARK_MULCH_MATERIAL,
+        )
+    } else if layer.eq_ignore_ascii_case("gravel") {
         (
             Material::Slate,
             Color3::new(0.55, 0.53, 0.5),
