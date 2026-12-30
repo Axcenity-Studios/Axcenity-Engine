@@ -924,3 +924,50 @@ fn ctrl_page_up_over_a_street_lets_go_of_it_and_the_road_bridges_over() {
         assert!(axcenity_procedural::junctions::stop_lines(&app.world, path).is_empty());
     }
 }
+
+/// The town block walk (2026-12-30): "Finish the route to …" came up
+/// where the next click went, and took it. It waits until the pointer is
+/// away from where it stands, then stays to be pressed.
+#[test]
+fn the_finish_the_route_offer_never_comes_up_under_the_pointer() {
+    let Some(mut drive) = Drive::open("finish_the_route_offer_under_pointer") else {
+        return;
+    };
+    let (spline, gap) = {
+        let mut app = drive.app.borrow_mut();
+        let terrain = ground(&mut app);
+        let on = |app: &EditorApp, x: f32, z: f32| Vec3::new(x, ground_at(app, terrain, x, z), z);
+        let mine = [on(&app, 0.0, -150.0), on(&app, 0.0, -20.0)];
+        let path = app.draw_road(PathPreset::Street, &mine).expect("a street");
+        let theirs = [on(&app, 80.0, 150.0), on(&app, 80.0, 60.0)];
+        app.draw_road(PathPreset::Street, &theirs).expect("another");
+        app.history.seal();
+        app.finish_roads();
+        app.select_from_viewport(None);
+        app.viewport
+            .look_at(Vec3::new(0.0, 260.0, 160.0), Vec3::new(0.0, 0.0, 20.0));
+        (path, (mine[1] + theirs[1]) * 0.5)
+    };
+    drive.idle(3);
+    let stands = drive.on_screen(gap) - egui::vec2(0.0, 34.0);
+    let offered = |drive: &Drive| {
+        drive
+            .recorder
+            .texts()
+            .iter()
+            .any(|drawn| drawn.text.starts_with("Finish the route"))
+    };
+    // Selected with the pointer where the offer would stand: not yet.
+    drive.hover(stands);
+    drive.app.borrow_mut().select_from_viewport(Some(spline));
+    drive.idle(3);
+    assert!(drive.app.borrow().route_offer().is_some());
+    assert!(!offered(&drive), "not under the pointer");
+    // The pointer away: it comes up, and stays with the pointer on it.
+    drive.hover(stands + egui::vec2(0.0, 200.0));
+    drive.idle(2);
+    assert!(offered(&drive));
+    drive.hover(stands);
+    drive.idle(2);
+    assert!(offered(&drive), "it stays to be pressed");
+}
