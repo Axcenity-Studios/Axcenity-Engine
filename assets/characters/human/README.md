@@ -58,7 +58,7 @@ The engine's one character family ([ADR-0050](../../../wiki/Architecture/Archite
 
 **Layering** (ADR-0045, on these clothes since 2026-11-25). A cover map is an image over the body's texture coordinates with three channels (`build.write_cover`):
 
-- **red**, skin the body leaves out under the garment: the body corners its file hides (`delete_verts`). The fisherman sweater's, the polo's, the tucked T-shirt's and the wool trousers' files hide none, and the skin showed through them wherever their cloth came near it, so `skin_cover.py` (plain Python, 2026-12-30) paints theirs: each body triangle under the green whose corners are all at least 5 cm from its edge along the skin, but for a few places the fit gate's poses take out from under the cloth (`KEEP`);
+- **red**, skin the body leaves out under the garment: the body corners its file hides (`delete_verts`). The fisherman sweater's, the polo's, the tucked T-shirt's and the wool trousers' files hide none, and the skin showed through them wherever their cloth came near it, so `skin_cover.py` (plain Python, 2026-12-30) paints theirs: each body triangle under the green whose corners are all at least 5 cm from its edge along the skin, but for a few small spots the fit gate's poses or the running cloth take out from under it (`KEEP`, `KEEP_IN`);
 - **green**, skin over which anything worn **beneath** the garment leaves its own cloth out: where a line out of the skin meets the garment's cloth within 10 cm (`build.cloth_over`), set back from the garment's openings by the cloth's distance from the skin there (3 mm to 4 cm, the engine's own rule), and wherever red is lit;
 - **blue**, the same for a top tucked into a bottom: for a `bottom`, round the hips, with no setback.
 

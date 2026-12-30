@@ -19,7 +19,11 @@ misses inside it (`CREASE`: the front of an armpit) is no edge. Where
 the fit gate's poses took the skin out from under the cloth (`KEEP`: the
 armpit's hollow and front, inside the elbow, the back of the neck) it
 stays drawn, in spots 2 cm across, so the back of the armpit, which
-comes through the sleeve with the arms raised, is still hidden. The garments' own red
+comes through the sleeve with the arms raised, is still hidden; and so
+does a little more for one garment each (`KEEP_IN`), where drawn with
+the cloth running one could see into the garment past where the skin had
+been (the polo's front opening, the front of the hip in the wool
+trousers). The garments' own red
 from MakeHuman's files sits 3.5 to 5.6 cm in from that edge for all but
 a few corners (the navy shirt, two T-shirts, the jeans); `MARGIN` keeps
 5 cm, so a cuff that rides up a raised arm, a hem lifted by bending
@@ -90,7 +94,28 @@ KEEP = (
     ((0.400, 1.186, 0.065), 0.02),
     # The polo's back collar.
     ((0.0, 1.347, -0.066), 0.02),
+    # The back of the collar, as raised arms lift the shoulders.
+    ((0.130, 1.462, -0.035), 0.035),
 )
+#: More of the same for one garment each: where, drawn with the cloth
+#: running (the slim, average and heavy men and the average woman,
+#: running, arms up and bent forward), hiding the skin let one see into the
+#: garment, past where the skin had been (2026-12-30).
+KEEP_IN = {
+    # The front opening below the collar, which the run pulls open.
+    "wardrobe/polo-t-shirt/PoloTShirt.cover.png": (
+        ((0.040, 1.362, 0.113), 0.045),
+        # The back of the armpit, where the swung arm opens the sleeve.
+        ((0.224, 1.355, -0.035), 0.06),
+    ),
+    # A small opening in the knit at the front of the chest.
+    "wardrobe/sweater_fisherman/SweaterFisherman.cover.png": (((0.018, 1.340, 0.121), 0.03),),
+    # The front of the shoulder, as the arm goes up the sleeve.
+    "wardrobe/t-shirt_basic_tucked/TShirtBasicTucked.cover.png": (((0.235, 1.395, 0.060), 0.035),),
+    # The front of the hip, where the skin rides up out of the waistband
+    # as the leg lifts in a run (the women's frame).
+    "wardrobe/pants_wool/PantsWool.cover.png": (((0.146, 0.954, 0.065), 0.045),),
+}
 
 
 def body(path):
@@ -175,7 +200,7 @@ def along_skin(around, count, start):
     return far
 
 
-def hidden(points, around, uvs, triangles, ids, count, green, size):
+def hidden(points, around, uvs, triangles, ids, count, green, size, keep=KEEP):
     """Which body triangles the red hides, for a cover whose green is
     `green` (a pixel array). A triangle whose middle pixel the green
     leaves out stays drawn, so the red is never lit where the green isn't
@@ -190,7 +215,7 @@ def hidden(points, around, uvs, triangles, ids, count, green, size):
     far = along_skin(around, count, ~covered)
     kept = np.zeros(len(points), dtype=bool)
     mirrored = np.abs(points) * [1, 0, 0] + points * [0, 1, 1]
-    for place, reach in KEEP:
+    for place, reach in keep:
         kept |= np.linalg.norm(mirrored - place, axis=1) < reach
     my, mx = pixel(uvs[triangles].mean(axis=1), size)
     return (
@@ -235,7 +260,8 @@ def main():
         path = os.path.join(args.folder, item)
         pixels = np.array(Image.open(path).convert("RGB"))
         size = (pixels.shape[1], pixels.shape[0])
-        hide = hidden(points, around, uvs, triangles, ids, count, pixels[..., 1], size)
+        keep = KEEP + KEEP_IN.get(item, ())
+        hide = hidden(points, around, uvs, triangles, ids, count, pixels[..., 1], size, keep)
         red = red_of(uvs, triangles, hide, size, pixels[..., 1])
         if np.array_equal(red, pixels[..., 0]):
             print(f"{item}: {int(hide.sum())} triangles hidden, up to date")
