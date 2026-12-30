@@ -520,7 +520,7 @@ pub fn wear_stains(
                     && let Some(s) = strength(StainKind::Salt, seed, 5.0)
                 {
                     let height = 1.6 + 1.2 * seeded(seed, 6.0);
-                    let width = (step * (0.4 + 0.4 * seeded(seed, 7.0))).max(1.5);
+                    let width = (step * (0.5 + 0.4 * seeded(seed, 7.0))).max(2.5);
                     let shift = (seeded(seed, 8.0) - 0.5) * (step - width).max(0.0);
                     out.push(on_face(
                         plan,
@@ -536,13 +536,25 @@ pub fn wear_stains(
     out
 }
 
+/// A value 0 to 1 for the lattice point `(x, y)`, mixed as integers so no
+/// two nearby points (nor lines of them) match.
+fn lattice(x: i32, y: i32) -> f32 {
+    let mut h = (x as u32).wrapping_mul(0x8da6_b343) ^ (y as u32).wrapping_mul(0xd816_3841);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x2c1b_3c6d);
+    h ^= h >> 12;
+    h = h.wrapping_mul(0x297a_2d39);
+    h ^= h >> 15;
+    (h >> 8) as f32 / (1u32 << 24) as f32
+}
+
 /// Value noise at `p` (repeating every `period` along x), 0 to 1.
 fn noise(p: Vec2, period: f32) -> f32 {
     let cell = p.floor();
     let f = p - cell;
     let at = |dx: f32, dy: f32| {
         let x = (cell.x + dx).rem_euclid(period);
-        hash(x * 0.371 + (cell.y + dy) * 1.713 + 0.5)
+        lattice(x as i32, (cell.y + dy) as i32)
     };
     let s = f * f * (Vec2::splat(3.0) - 2.0 * f);
     let top = at(0.0, 0.0) + (at(1.0, 0.0) - at(0.0, 0.0)) * s.x;
@@ -713,9 +725,17 @@ pub fn stain_picture(kind: StainKind, index: usize) -> (u32, u32, Vec<u8>) {
                     let v = if index == 0 { v } else { 1.0 - v };
                     let top = 0.2 + 0.45 * fbm(Vec2::new(u * 3.0, seed), 3.0);
                     let rise = smoothstep(top, top + 0.45, v);
-                    let sides = smoothstep(0.0, 0.25 + 0.15 * grain, u.min(1.0 - u));
-                    let blotch = smoothstep(0.45, 0.75, grain * 0.5 + fine * 0.5);
-                    rise * sides * (0.3 + 0.55 * blotch) * (1.0 - 0.35 * v * v)
+                    // Its sides wander in and out as it rises.
+                    let ragged = 0.3 + 0.2 * fbm(Vec2::new(v * 4.0, seed + 7.0), 4.0);
+                    let sides = smoothstep(0.0, ragged, u.min(1.0 - u));
+                    // Patches longer than tall, as salt comes out brick by
+                    // brick along the courses, on a turned grid so the
+                    // noise's own squares don't show as diamonds.
+                    let turned = |x: f32, y: f32| Vec2::new(x * 0.8 - y * 0.6, x * 0.6 + y * 0.8);
+                    let bricks = fbm(turned(u * 5.0, v * 16.0) + seed * 3.0, 1000.0);
+                    let speckle = fbm(turned(u * 23.0, v * 31.0) + seed * 5.0, 1000.0);
+                    let blotch = smoothstep(0.35, 0.8, bricks * 0.7 + speckle * 0.3);
+                    rise * sides * (0.25 + 0.6 * blotch) * (1.0 - 0.35 * v * v)
                 }
             }
             .clamp(0.0, 1.0);
