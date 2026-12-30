@@ -265,10 +265,10 @@ pub(in crate::app) fn fnv1a(bytes: &[u8]) -> u64 {
     })
 }
 
-/// Replaces the asphalt and road paint an older engine wrote into the
-/// project in `folder` with today's where it's unchanged (its maps as
-/// written, the asphalt's material file as written): a project's own
-/// edits are kept. Returns the project paths it replaced (they need
+/// Replaces the asphalt, road paint and railway ballast an older engine
+/// wrote into the project in `folder` with today's where it's unchanged
+/// (its maps as written, the asphalt's and the ballast's material files as
+/// written): a project's own edits are kept. Returns the project paths it replaced (they need
 /// reading again).
 pub(in crate::app) fn refresh_old_road_maps(folder: &Path) -> Vec<String> {
     let mut replaced = Vec::new();
@@ -287,6 +287,12 @@ pub(in crate::app) fn refresh_old_road_maps(folder: &Path) -> Vec<String> {
         && std::fs::write(&path, axcenity_assets::material_json(&asphalt_material())).is_ok()
     {
         replaced.push(ASPHALT_MATERIAL.to_owned());
+    }
+    let path = folder.join(axcenity_procedural::rail::BALLAST_MATERIAL);
+    if std::fs::read_to_string(&path).is_ok_and(|text| text == old_ballast_json())
+        && std::fs::write(&path, axcenity_assets::material_json(&ballast_material())).is_ok()
+    {
+        replaced.push(axcenity_procedural::rail::BALLAST_MATERIAL.to_owned());
     }
     replaced
 }
@@ -449,10 +455,31 @@ const BALLAST_MAPS: [(&str, &[u8]); 3] = [
     ),
 ];
 
-/// A railway bed's ballast material file: its maps cover 2 m (5.7 units)
-/// each way, stones about 45 mm across.
+/// A railway bed's ballast material file: its maps cover 4 m (11.4 units)
+/// each way, so its stones are 30 to 60 mm across, as real ballast is,
+/// their bumps and the hollows between them deepened, so they read as
+/// loose stones and not a flat picture on the bed's sloped sides.
 fn ballast_material() -> axcenity_assets::MaterialFile {
-    photographed_material(&BALLAST_MAPS, 2.0 / 0.35, None)
+    let mut material = photographed_material(&BALLAST_MAPS, BALLAST_COVERS, None);
+    if let Some(normal) = material.maps.normal.as_mut() {
+        normal.strength = Some(BALLAST_RELIEF.0);
+    }
+    if let Some(occlusion) = material.maps.occlusion.as_mut() {
+        occlusion.strength = Some(BALLAST_RELIEF.1);
+    }
+    material
+}
+
+/// How strongly the ballast's normal and occlusion maps show.
+const BALLAST_RELIEF: (f32, f32) = (1.6, 1.4);
+
+/// Units one copy of the ballast photograph covers.
+pub(in crate::app) const BALLAST_COVERS: f32 = 4.0 / 0.35;
+
+/// The ballast's material file as older engines wrote it: the photo
+/// every 2 m, its stones half their real size.
+pub(in crate::app) fn old_ballast_json() -> String {
+    axcenity_assets::material_json(&photographed_material(&BALLAST_MAPS, 2.0 / 0.35, None))
 }
 
 /// The worn road paint's material file: its maps cover 1.2 m (3.4 units)

@@ -14,7 +14,7 @@ The rust stain along each rail is drawn in the engine (`crates/procedural/src/ra
 - `ballast_normal.jpg`: the OpenGL normal map (`NormalGL`).
 - `ballast_rough_ao.jpg`: roughness in red and ambient occlusion in green, from the set's own maps.
 
-The photograph covers about 2 m (5.7 units) each way: its stones are about 21 pixels across in the 1K map, and real track ballast is 30 to 60 mm stone.
+The photograph covers 4 m (11.4 units) each way: its stones are about 10 to 12 pixels across in the 1K map (measured by how far its colour stays alike), so at 4 m a copy they are 40 to 50 mm, as real track ballast is 30 to 60 mm stone. Before 2026-12-30 it covered 2 m, and its stones read as 2 cm pea gravel.
 
 | Files | Set | Authors |
 |---|---|---|

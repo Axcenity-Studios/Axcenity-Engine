@@ -517,7 +517,7 @@ fn spill(
                 };
                 let reach = u(0.15 + 0.6 * wander(along, side));
                 let out = toe + reach - u(0.12) + u(0.8) * r(2) * r(2) * r(2);
-                let size = u(0.025 + 0.03 * r(3));
+                let size = u(0.03 + 0.035 * r(3));
                 let middle = at + right * (sign * out) + DVec3::Y * (size * 0.25);
                 let turn = r(4) * std::f64::consts::TAU;
                 let (x, z) = (

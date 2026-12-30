@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "terrain"
-title = "Railway ballast reads grey-brown with rust along the rails"
-details = "A railway's photographed ballast is now the grey-brown of weathered granite instead of plain grey, and a rust stain lies on the stones along each rail: strongest under the rail's foot, fading out raggedly 30 to 50 cm out, with the stones showing through it. A siding's is browner. Projects made before keep their bed unless its picture was never changed, which is updated when the project opens."
+title = "Railway ballast has stones of their real size, grey-brown, with rust along the rails"
+details = "A railway's photographed ballast now has stones 3 to 6 cm across, as real ballast does (they read as pea gravel before), deeper between them so the bed's sides look like loose stone, in the grey-brown of weathered granite instead of plain grey; and a rust stain lies on the stones along each rail: strongest under the rail's foot, fading out raggedly 30 to 50 cm out, with the stones showing through it. A siding's is browner. Projects made before keep their bed unless its picture was never changed, which is updated when the project opens."
 features = ["terrain.studio"]
 fixes = []
 introduces_issues = []
