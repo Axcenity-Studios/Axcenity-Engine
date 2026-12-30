@@ -1413,6 +1413,9 @@ pub struct Viewport {
     pub utility_line: utility_line::UtilityLineInput,
     /// A transit line's Add stops: the station or track pointed at.
     pub line_tool: line_tool::LineToolInput,
+    /// Insert ▸ Station being placed: its platforms' ghost at the
+    /// pointer and what a click does (`app/station_place.rs`).
+    pub station_place: Option<line_tool::StationGhost>,
     /// A selection box being dragged (Ctrl+Alt+left-drag, or a plain drag
     /// from empty space with the Select tool).
     box_drag: Option<box_select::BoxDrag>,
@@ -1629,6 +1632,7 @@ impl Viewport {
             lane_lines: lane_lines::LaneState::default(),
             utility_line: utility_line::UtilityLineInput::default(),
             line_tool: line_tool::LineToolInput::default(),
+            station_place: None,
             box_drag: None,
             box_preview: None,
             box_press_taken: false,
@@ -3622,6 +3626,9 @@ impl Viewport {
         };
         if let Some(view) = transit_line {
             line_tool::paint(&ui.painter_at(rect), &screen, &self.line_tool, view);
+        }
+        if let Some(ghost) = &self.station_place {
+            line_tool::paint_station_place(&ui.painter_at(rect), &screen, ghost);
         }
         let plugin_mouse = plugin_mouse
             .filter(|_| play_camera.is_none())
