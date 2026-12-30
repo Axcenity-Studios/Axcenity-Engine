@@ -26,7 +26,7 @@ use super::super::super::quad_cage::{Patch, QuadCage, grid_patch};
 use super::super::super::shell::{self, Grid, Region, curve, skin_with};
 use super::super::super::{Look, Mesh};
 use super::{
-    COWL, FRONT_END, ROW_CREASES, ROWS, Shape, Station, Surface, cut_arches, lips, side_column,
+    FRONT_END, ROW_CREASES, ROWS, Shape, Station, Surface, cut_arches, lips, side_column,
     smoothstep, wells,
 };
 
@@ -55,64 +55,77 @@ pub struct Front {
     pub outline: [DVec3; ROWS],
     /// The nose's middle, its rows 1 to 9 (Z, height).
     pub middle: [DVec2; FRONT_ROWS - 2],
-    /// How the face curves back in plan, from its middle to the outline:
-    /// back by the way out's power.
-    pub plan_power: f64,
+    /// How far back each column across the face is in plan, as a share
+    /// of the way from the middle back to the outline (the first, the
+    /// middle's, 0): nearly flat across the middle, then sweeping back
+    /// to the corner.
+    pub plan: [f64; END_COLUMNS - 1],
     /// The sharpness across each of the nose's rows, 0 (the bumper's
     /// lower edge) to 10 (the bonnet's front edge).
     pub creases: [f64; FRONT_ROWS],
     /// The bonnet's middle, from its front edge back to the windscreen's
     /// foot (Z, height).
     pub bonnet: &'static [(f64, f64)],
-    /// The sharpness across the windscreen's foot.
+    /// The sharpness up the nose's corner, from the bumper's lower edge
+    /// to the headlamp's foot.
+    pub corner_crease: f64,
+    /// Where the windscreen meets the bonnet, and the sharpness across
+    /// it there, held out to the pillars.
+    pub cowl: f64,
     pub windscreen_crease: f64,
 }
 
-/// The hatchback's nose: its proportions the sedan's (traced from the
-/// side photographs, scaled by their wheel centres), its rows level.
+/// The hatchback's nose, traced from the photographs: from above
+/// nearly flat across the middle two thirds, then a clear corner under
+/// the headlamp a quarter of a metre ahead of the wheel; from the side a
+/// face standing nearly upright up to the bonnet's front edge, and the
+/// bonnet nearly level back to the windscreen's foot, where the glass
+/// rises at about 30°.
 pub const FRONT: Front = Front {
     outline: [
-        DVec3::new(0.0, 0.22, -2.16),
-        DVec3::new(0.146, 0.22, -2.157),
-        DVec3::new(0.364, 0.221, -2.117),
-        DVec3::new(0.642, 0.225, -1.904),
-        DVec3::new(0.699, 0.300, -1.967),
-        DVec3::new(0.740, 0.390, -1.992),
-        DVec3::new(0.795, 0.475, -1.962),
-        DVec3::new(0.84, 0.590, -1.925),
-        DVec3::new(0.845, 0.645, -1.905),
-        DVec3::new(0.818, 0.695, -1.874),
-        DVec3::new(0.79, 0.728, -1.862),
-        DVec3::new(0.750, 0.757, -1.859),
-        DVec3::new(0.726, 0.780, -1.848),
-        DVec3::new(0.705, 0.799, -1.838),
-        DVec3::new(0.40, 0.80, -2.118),
-        DVec3::new(0.16, 0.80, -2.176),
-        DVec3::new(0.0, 0.80, -2.18),
+        DVec3::new(0.0, 0.22, -2.245),
+        DVec3::new(0.33, 0.22, -2.235),
+        DVec3::new(0.60, 0.222, -2.125),
+        DVec3::new(0.75, 0.228, -1.965),
+        DVec3::new(0.79, 0.30, -1.995),
+        DVec3::new(0.81, 0.40, -2.01),
+        DVec3::new(0.82, 0.50, -2.015),
+        DVec3::new(0.825, 0.625, -2.01),
+        DVec3::new(0.82, 0.72, -2.0),
+        DVec3::new(0.81, 0.775, -1.985),
+        DVec3::new(0.80, 0.81, -1.97),
+        DVec3::new(0.785, 0.83, -1.952),
+        DVec3::new(0.765, 0.845, -1.932),
+        DVec3::new(0.74, 0.855, -1.91),
+        DVec3::new(0.60, 0.858, -2.09),
+        DVec3::new(0.33, 0.86, -2.235),
+        DVec3::new(0.0, 0.86, -2.25),
     ],
     middle: [
-        DVec2::new(-2.275, 0.29),
+        DVec2::new(-2.30, 0.29),
         DVec2::new(-2.31, 0.38),
-        DVec2::new(-2.31, 0.46),
-        DVec2::new(-2.292, 0.575),
-        DVec2::new(-2.263, 0.63),
-        DVec2::new(-2.236, 0.68),
-        DVec2::new(-2.217, 0.715),
-        DVec2::new(-2.201, 0.745),
-        DVec2::new(-2.189, 0.768),
+        DVec2::new(-2.31, 0.47),
+        DVec2::new(-2.30, 0.59),
+        DVec2::new(-2.29, 0.645),
+        DVec2::new(-2.28, 0.70),
+        DVec2::new(-2.27, 0.745),
+        DVec2::new(-2.26, 0.785),
+        DVec2::new(-2.255, 0.83),
     ],
-    plan_power: 3.0,
+    plan: [0.0, 0.05, 0.5],
     creases: [3.0, 0.0, 0.0, 0.0, 3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0],
+    corner_crease: 3.0,
     bonnet: &[
-        (-2.18, 0.80),
-        (-2.0, 0.852),
-        (-1.84, 0.89),
-        (-1.60, 0.945),
-        (-1.40, 0.978),
-        (-1.26, 0.995),
-        (COWL, 1.005),
+        (-2.25, 0.86),
+        (-2.0, 0.89),
+        (-1.8, 0.912),
+        (-1.6, 0.935),
+        (-1.4, 0.952),
+        (-1.2, 0.975),
+        (-1.05, 0.99),
     ],
-    windscreen_crease: 1.0,
+    cowl: -1.05,
+    windscreen_crease: 3.0,
 };
 
 /// The nose's rows: 0 the bumper's lower edge to 10 the bonnet's front
@@ -208,14 +221,15 @@ const BACK_ROWS: usize = 11;
 const OUTER_FROM: usize = 3;
 /// The side's stations from the nose's outline (0) to the windscreen's
 /// foot: over them the side's rows across the top are the bonnet's.
-const BONNET_STATIONS: usize = 6;
+const BONNET_STATIONS: usize = 7;
 
 /// The side's stations, the nose's outline to the back's (each outline
 /// stands at the side's end beside it).
 fn stations(shape: &Shape, back: &Back) -> Vec<Station> {
+    let cowl = FRONT.cowl;
     [
-        FRONT_END, FRONT_END, -1.70, -1.58, -1.41, COWL, -0.98, -0.75, -0.50, -0.24, 0.0, 0.30,
-        0.60,
+        FRONT_END, FRONT_END, -1.70, -1.55, -1.38, -1.21, cowl, -0.85, -0.65, -0.45, -0.24, 0.0,
+        0.30, 0.60,
     ]
     .iter()
     .chain(shape.rear_stations)
@@ -227,7 +241,7 @@ fn stations(shape: &Shape, back: &Back) -> Vec<Station> {
 /// How far ahead of the windscreen's foot the wing's rows between its
 /// top and the bonnet's edge have opened out down the wing (1 fully).
 fn wing_open(z: f64) -> f64 {
-    1.0 - smoothstep(COWL - 0.25, COWL - 0.02, z)
+    1.0 - smoothstep(FRONT.cowl - 0.25, FRONT.cowl - 0.02, z)
 }
 
 /// The side's column at `z`, its last pillar flowing into the shoulder:
@@ -242,9 +256,10 @@ fn side(shape: &Shape, back: &Back, z: f64) -> [DVec3; ROWS] {
     let mut c = side_column(shape, z);
     // Toward the nose the wing's shoulder draws in and down, so it rounds
     // into the bumper's corner instead of standing out over it.
-    let nose = 1.0 - smoothstep(FRONT_END, -1.5, z);
-    c[7] += DVec3::new(-0.005, -0.04, 0.0) * nose;
-    c[8] += DVec3::new(0.0, -0.015, 0.0) * nose;
+    let nose = 1.0 - smoothstep(FRONT_END, -1.3, z);
+    c[6] += DVec3::new(-0.015, 0.0, 0.0) * nose;
+    c[7] += DVec3::new(-0.04, -0.07, 0.0) * nose;
+    c[8] += DVec3::new(-0.03, -0.035, 0.0) * nose;
     let open = wing_open(z);
     if open > 0.0 {
         let (low, high) = (c[9], c[13]);
@@ -309,14 +324,19 @@ fn lay_bonnet(shape: &Shape, front: &Front, column: &mut [DVec3; ROWS], i: usize
     let last = BONNET_STATIONS - 1;
     let edge = column[13];
     let corner = front.outline[13].z;
-    let along_edge = ((edge.z - corner) / (COWL - corner)).clamp(0.0, 1.0);
+    let cowl = front.cowl;
+    let along_edge = ((edge.z - corner) / (cowl - corner)).clamp(0.0, 1.0);
     let even = i as f64 / last as f64;
     for (k, point) in column.iter_mut().enumerate().skip(14) {
-        let x = point.x;
-        let w = x / edge.x;
+        let side_x = point.x;
+        let w = side_x / edge.x;
         let g = even + (along_edge - even) * w;
-        let from = front.outline[k].z;
-        let z = from + (COWL - from) * g;
+        let from = front.outline[k];
+        let z = from.z + (cowl - from.z) * g;
+        // Out as far as the front edge's row there, drawing in to the
+        // side's crown by the windscreen.
+        let x = from.x + (side_x - from.x) * g;
+        let w = x / edge.x;
         let middle = bonnet_middle(front, z);
         let rim = shape.belt(z.max(FRONT_END)) + 0.015;
         let y = middle - (middle - rim) * w * w;
@@ -327,7 +347,7 @@ fn lay_bonnet(shape: &Shape, front: &Front, column: &mut [DVec3; ROWS], i: usize
 /// The nose's patch's point at row `v` (1 to 9) and column `u` (0 to 2):
 /// out as far, as a fraction of the outline's, as the column's ends are
 /// along the bumper's lower edge and the bonnet's front edge, back in
-/// plan by the way out's power, and up toward the outline's height.
+/// plan by the column's share, and up toward the outline's height.
 fn front_point(front: &Front, u: usize, v: usize) -> DVec3 {
     let m = front.middle[v - 1];
     let edge = front.outline[OUTER_FROM + v];
@@ -338,7 +358,7 @@ fn front_point(front: &Front, u: usize, v: usize) -> DVec3 {
     DVec3::new(
         edge.x * out,
         m.y + (edge.y - m.y) * out * out,
-        m.x + (edge.z - m.x) * out.powf(front.plan_power),
+        m.x + (edge.z - m.x) * front.plan[u],
     )
 }
 
@@ -488,6 +508,8 @@ fn cage(shape: &Shape, ends: &Ends) -> (QuadCage, [Patch; 3]) {
                 let s = if i == 0 {
                     match j {
                         0..=2 => front.creases[0],
+                        3 | 9 => front.corner_crease / 2.0,
+                        4..=8 => front.corner_crease,
                         13.. => front.creases[FRONT_ROWS - 1],
                         _ => 0.0,
                     }
@@ -706,8 +728,15 @@ mod tests {
         // (up) as rows.
         let (columns, rows) = (s.front.stations, s.front.rows);
         let normal = |u: usize, v: usize| s.front_normals[u * rows + v];
+        // The last pair of columns meets the corner's crease, folded on
+        // purpose.
+        let across = if FRONT.corner_crease >= 2.0 {
+            columns - 2
+        } else {
+            columns - 1
+        };
         for v in 0..rows {
-            for u in 0..columns - 1 {
+            for u in 0..across {
                 let turn = normal(u, v).angle_between(normal(u + 1, v)).to_degrees();
                 assert!(
                     turn < 12.0,
@@ -722,7 +751,7 @@ mod tests {
             if near_crease {
                 continue;
             }
-            for u in 0..columns {
+            for u in 0..=across {
                 let turn = normal(u, v).angle_between(normal(u, v + 1)).to_degrees();
                 assert!(turn < 12.0, "a fold up column {u} at row {v}: {turn:.1}°");
             }

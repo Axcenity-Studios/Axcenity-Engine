@@ -161,9 +161,9 @@ pub const SEDAN: Shape = Shape {
 /// and runs back past the rear wheel's middle.
 pub const HATCHBACK: Shape = Shape {
     belt: &[
-        (-1.84, 0.775),
-        (-1.60, 0.845),
-        (-1.41, 0.885),
+        (-1.84, 0.84),
+        (-1.60, 0.87),
+        (-1.41, 0.89),
         (-1.0, 0.915),
         (-0.84, 0.92),
         (0.0, 0.93),
@@ -174,17 +174,16 @@ pub const HATCHBACK: Shape = Shape {
         (1.86, 0.985),
         (2.2, 0.96),
     ],
+    // A bonnet nearly level back to the windscreen's foot, the glass
+    // rising from there at about 30°.
     top: &[
-        (-1.84, 0.89),
-        (-1.60, 0.945),
-        (-1.40, 0.978),
-        (-1.26, 0.995),
-        (COWL, 1.005),
-        (-1.0, 1.05),
-        (-0.80, 1.13),
-        (-0.62, 1.215),
-        (-0.44, 1.31),
-        (-0.26, 1.39),
+        (-1.84, 0.905),
+        (-1.40, 0.952),
+        (-1.05, 0.99),
+        (-0.85, 1.105),
+        (-0.65, 1.22),
+        (-0.44, 1.335),
+        (-0.26, 1.40),
         (-0.05, 1.445),
         (0.20, 1.468),
         (0.60, 1.47),
@@ -211,7 +210,7 @@ pub const HATCHBACK: Shape = Shape {
     // The glass's foot draws in over the tail, so in plan the
     // greenhouse narrows to the hatch over broad shoulders.
     glass_foot: &[
-        (COWL, 0.73),
+        (-1.05, 0.73),
         (-0.95, 0.79),
         (-0.30, 0.802),
         (0.60, 0.80),
