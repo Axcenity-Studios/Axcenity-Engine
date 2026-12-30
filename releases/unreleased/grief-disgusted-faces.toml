@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "animation"
 title = "Grief and disgust read as they should"
-details = "The human face's Grief now cries with a wide mouth pulled down at the corners, the lower lip pushed up and the chin pushed up into it, where it was nearly a resting mouth. Disgusted lifts the upper lip at both sides toward the nose, bares more of the upper teeth and pushes the cheeks up under narrowed eyes. Raising the chin (Chin_Raise) now lifts the chin with the lower lip, so pouting, doubting and sad faces bunch the chin too."
+details = "The human face's Grief now cries with a wide mouth pulled down at the corners, the lower lip pushed up and the chin pushed up into it, where it was nearly a resting mouth. Disgusted lifts the upper lip at both sides toward the nose, pushes the lower lip up under the upper teeth, wrinkles the nose more deeply and pushes the cheeks up under narrowed eyes. Raising the chin (Chin_Raise) now lifts the chin with the lower lip, so pouting, doubting and sad faces bunch the chin too."
 features = ["gameplay.humanoid"]
 fixes = []
 introduces_issues = []
