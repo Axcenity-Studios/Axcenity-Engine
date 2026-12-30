@@ -1169,7 +1169,13 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     if sectioned_out(in.world_position) {
         discard;
     }
-    return vec4<f32>(fogged(frame.fog, frame.camera_position.xyz, in.world_position, color), 1.0);
+    // The air's fog and haze as open as the sky is over it (`haze_open`),
+    // as for every other surface: a painted part in a room (a floor plan's
+    // painted walls) is drawn here too, and until 2026-12-30 glowed with
+    // the open air's light indoors (renderer test
+    // `a_painted_wall_in_a_sealed_room_takes_none_of_the_open_airs_fog`).
+    return vec4<f32>(fogged_open(frame.fog, frame.camera_position.xyz, in.world_position, color,
+        haze_open()), 1.0);
 }
 
 // A layer's height under x counts as low for water to gather in, by y for

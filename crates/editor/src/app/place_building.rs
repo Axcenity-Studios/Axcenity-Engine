@@ -245,6 +245,7 @@ pub(in crate::app) fn building_name(name: &'static str) -> &'static str {
         "Sliding Patio Door" => tr_ctx("building", "Sliding Patio Door"),
         "Garage Door" => tr_ctx("building", "Garage Door"),
         "Doorway" => tr_ctx("building", "Doorway"),
+        "Double Hung" => tr_ctx("building", "Double Hung"),
         "Single" => tr_ctx("building", "Single"),
         "Casement" => tr_ctx("building", "Casement"),
         "Six Panes" => tr_ctx("building", "Six Panes"),

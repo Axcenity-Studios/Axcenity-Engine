@@ -101,6 +101,12 @@ pub const CLIFF_TAPER: f32 = 14.0;
 pub const CLIFF_WANDER: f32 = 3.0;
 /// Units across for each unit of height a cliff's scree slopes.
 pub const SCREE_RUN: f32 = 1.1;
+/// How high over the water a strip of beach at a cliff's foot lies where
+/// it meets the scree, how wide it is at most, and how gently (units
+/// across a unit down) it runs out into the water.
+pub const FOOT_BEACH_HIGH: f32 = 0.6;
+pub const FOOT_BEACH_WIDE: f32 = 5.0;
+const FOOT_BEACH_RUN: f32 = 10.0;
 /// How much of a cliff's height its scree reaches up, on average.
 pub const SCREE_SHARE: f32 = 0.2;
 /// Units across for each unit of height the land behind a cliff's top
@@ -146,6 +152,9 @@ pub struct Coast {
     pub height: f32,
     /// The layer painted over a beach (sand) or a cliff's face (rock).
     pub paint: Option<usize>,
+    /// The layer painted over the strips of beach at a cliff's foot
+    /// (gravel).
+    pub foot_paint: Option<usize>,
 }
 
 impl Coast {
@@ -158,6 +167,7 @@ impl Coast {
             width: BEACH_WIDTH,
             height: CLIFF_HEIGHT,
             paint: None,
+            foot_paint: None,
         }
     }
 
@@ -305,6 +315,25 @@ impl Coast {
                     // Fallen rock: steep under the face, spreading out.
                     let t = 1.0 + (clamped + face) / scree_run.max(1e-3);
                     let y = foot + (scree - foot) * t.powf(1.6) + BLOCK_TOP * 0.6 * block;
+                    // In places a narrow strip of beach where it meets the
+                    // water: from where the scree comes down to just over
+                    // the water, running out gently, then down to the foot.
+                    let beach = foot_beach(cliff.along);
+                    let y = if beach > 0.0 && scree > water + FOOT_BEACH_HIGH {
+                        let high = water + FOOT_BEACH_HIGH;
+                        let t0 = ((high - foot) / (scree - foot)).powf(1.0 / 1.6);
+                        let edge = -face - (1.0 - t0) * scree_run;
+                        let wide = FOOT_BEACH_WIDE * beach;
+                        let out = (edge - clamped).max(0.0);
+                        let strip = if out < wide {
+                            high - out / FOOT_BEACH_RUN
+                        } else {
+                            high - wide / FOOT_BEACH_RUN - (out - wide) * 1.5
+                        };
+                        y.max(strip)
+                    } else {
+                        y
+                    };
                     let sides = Sides {
                         side_slope: 0.5,
                         earthwork: Earthwork::CutAndFill,
@@ -424,6 +453,19 @@ impl CliffAt {
         let stepped = (steps(up * beds + self.phase) - from) / (to - from).max(1e-3);
         up + (stepped - up) * self.bedded
     }
+}
+
+/// How much of a strip of beach lies at a cliff's foot `along` units
+/// along its line (0 to 1): in stretches, about a third of it.
+pub fn foot_beach(along: f32) -> f32 {
+    smoothstep((river::wobble(along, 37.0, 6.6) - 0.25) / 0.3)
+}
+
+/// How much of a slope of scree lies at a cliff's foot `along` units
+/// along its line (0 to 1): in stretches, about a third of it, mostly
+/// apart from its strips of beach.
+pub fn foot_scree(along: f32) -> f32 {
+    smoothstep((river::wobble(along, 37.0, 4.0) - 0.1) / 0.3)
 }
 
 /// What shaping a coast would do.
@@ -604,16 +646,23 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
     if coast.shore == Shore::Cliff {
         river::soften(data, placement, &mut out.ground, 1);
     }
-    // Paint: sand over a beach in patches, rock over a cliff's face.
-    let layer = coast
-        .paint
-        .filter(|&layer| layer < MAX_TERRAIN_LAYERS && coast.shore != Shore::Quay);
-    if let Some(layer) = layer {
-        let operation = Operation::Paint {
-            layer,
-            mode: PaintMode::Blend,
-            locked: [false; MAX_TERRAIN_LAYERS],
-        };
+    // Paint: sand over a beach in patches, rock over a cliff's face, and
+    // gravel over the strips of beach at its foot.
+    let operation = |layer: Option<usize>| {
+        layer
+            .filter(|&layer| layer < MAX_TERRAIN_LAYERS && coast.shore != Shore::Quay)
+            .map(|layer| Operation::Paint {
+                layer,
+                mode: PaintMode::Blend,
+                locked: [false; MAX_TERRAIN_LAYERS],
+            })
+    };
+    let main = operation(coast.paint);
+    let foot = operation(coast.foot_paint).filter(|_| coast.shore == Shore::Cliff);
+    if main.is_some() || foot.is_some() {
+        // The ground as it will be, where it changes.
+        let shaped: std::collections::HashMap<usize, f32> =
+            out.ground.changes.iter().copied().collect();
         let (size_x, size_z) = data.size();
         let low = placement.to_grid(data, min.x, min.y).floor();
         let high = placement.to_grid(data, max.x, max.y).ceil();
@@ -628,6 +677,20 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
                     continue;
                 };
                 let inland = left * to_land;
+                let index = z * size_x + x;
+                let fade = end_fade(past, at);
+                let gravel = if foot.is_some() {
+                    let height = shaped
+                        .get(&index)
+                        .or_else(|| data.heights().get(index))
+                        .map_or(f32::MAX, |&h| placement.world_y(h));
+                    let low = coast.water - 0.6;
+                    let high = coast.water + FOOT_BEACH_HIGH + 0.3;
+                    let on = (height > low && height < high && inland < 0.5) as u8 as f32;
+                    on * foot_beach(along).min(1.0) * (0.8 + 0.2 * speckle(at, 1.7)) * fade
+                } else {
+                    0.0
+                };
                 let amount = match coast.shore {
                     Shore::Beach => {
                         // All the way down into the water, thinning out
@@ -651,15 +714,17 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
                         on as u8 as f32 * (0.75 + 0.25 * speckle(at, 2.0))
                     }
                     Shore::Quay => 0.0,
-                } * end_fade(past, at);
-                if amount < 0.02 {
-                    continue;
-                }
-                let index = z * size_x + x;
+                } * fade;
                 let Some(&before) = data.paint().get(index) else {
                     continue;
                 };
-                let painted = brush::paint_sample(before, &operation, amount);
+                let mut painted = before;
+                if let Some(operation) = main.as_ref().filter(|_| amount >= 0.02) {
+                    painted = brush::paint_sample(painted, operation, amount);
+                }
+                if let Some(operation) = foot.as_ref().filter(|_| gravel >= 0.02) {
+                    painted = brush::paint_sample(painted, operation, gravel);
+                }
                 if painted != before {
                     out.paint.push((index, painted));
                     bounds.add(x, z);
@@ -696,6 +761,109 @@ pub fn write(data: &mut TerrainData, planned: &CoastPlan) {
         for &(index, weights) in &planned.paint {
             paint[index] = weights;
         }
+    }
+}
+
+/// Land an earlier cliff stands on, to be left as it is by a coast
+/// shaped beside it: within `reach` of the line through `curve` (world X,
+/// Z), but not past its ends.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Kept {
+    pub curve: Vec<Vec2>,
+    pub reach: f32,
+}
+
+/// How far past a [`Kept`] stretch's reach a coast shaped beside it
+/// eases from the ground as it was to its own, in units.
+pub const KEPT_EASE: f32 = 6.0;
+
+/// How far `at` is from the line through `curve`, or `None` when its
+/// nearest point is one of the line's ends with `at` past it (beside
+/// another line that only meets this one's end).
+pub fn distance_beside(curve: &[Vec2], at: Vec2) -> Option<f32> {
+    let n = curve.len();
+    let mut best: Option<(f32, usize, f32)> = None;
+    for (i, pair) in curve.windows(2).enumerate() {
+        let (a, b) = (pair[0], pair[1]);
+        let span = b - a;
+        let t = if span.length_squared() > 1e-12 {
+            (at - a).dot(span) / span.length_squared()
+        } else {
+            0.0
+        };
+        let distance = (a + span * t.clamp(0.0, 1.0)).distance(at);
+        if best.is_none_or(|(d, _, _)| distance < d) {
+            best = Some((distance, i, t));
+        }
+    }
+    let (distance, segment, t) = best?;
+    let past = (segment == 0 && t < 0.0) || (segment + 2 == n && t > 1.0);
+    (!past).then_some(distance)
+}
+
+/// Leaves the land of each of `kept` as it is in `planned`, easing back
+/// to the plan over [`KEPT_EASE`] past its reach: a coast shaped beside
+/// the end of an earlier cliff dug the land from under that cliff's
+/// blocks, which stood over it like a wall.
+pub fn keep(planned: &mut CoastPlan, data: &TerrainData, placement: &Placement, kept: &[Kept]) {
+    if kept.is_empty() {
+        return;
+    }
+    let heights = data.heights();
+    let share = |index: usize| kept_share(data, placement, kept, index);
+    planned.ground.changes.retain_mut(|(index, height)| {
+        let old = heights[*index];
+        let share = share(*index);
+        *height += (old - *height) * share;
+        share < 1.0
+    });
+    planned.paint.retain(|&(index, _)| share(index) < 0.5);
+}
+
+/// How much of the ground as it was stays at sample `index` beside
+/// `kept`: 1 within a kept stretch, easing to 0 over [`KEPT_EASE`] past
+/// its reach.
+pub fn kept_share(data: &TerrainData, placement: &Placement, kept: &[Kept], index: usize) -> f32 {
+    let (size_x, _) = data.size();
+    let grid = Vec2::new((index % size_x) as f32, (index / size_x) as f32);
+    let at = placement.to_world_xz(data, grid);
+    kept.iter()
+        .filter_map(|k| distance_beside(&k.curve, at).map(|d| (d - k.reach) / KEPT_EASE))
+        .map(|past| 1.0 - smoothstep(past.clamp(0.0, 1.0)))
+        .fold(0.0f32, f32::max)
+}
+
+/// Puts back the ground of `kept` as it was in `before` (a copy of
+/// `data`'s heights) where something laid after the coast's own shaping,
+/// such as a cliff's soil past its ends, changed it.
+pub fn keep_heights(data: &mut TerrainData, placement: &Placement, kept: &[Kept], before: &[f32]) {
+    if kept.is_empty() {
+        return;
+    }
+    let changed: Vec<(usize, f32)> = data
+        .heights()
+        .iter()
+        .zip(before)
+        .enumerate()
+        .filter(|(_, (now, was))| now != was)
+        .filter_map(|(i, (&now, &was))| {
+            let share = kept_share(data, placement, kept, i);
+            (share > 0.0).then_some((i, now + (was - now) * share))
+        })
+        .collect();
+    if changed.is_empty() {
+        return;
+    }
+    let (size_x, _) = data.size();
+    let (x0, z0, x1, z1) = changed
+        .iter()
+        .fold((usize::MAX, usize::MAX, 0, 0), |r, &(i, _)| {
+            let (x, z) = (i % size_x, i / size_x);
+            (r.0.min(x), r.1.min(z), r.2.max(x + 1), r.3.max(z + 1))
+        });
+    let heights = data.heights_mut_in(SampleRect::new(x0, z0, x1, z1));
+    for (i, height) in changed {
+        heights[i] = height;
     }
 }
 

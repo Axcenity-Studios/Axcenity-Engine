@@ -6219,7 +6219,7 @@ declare extern type WaterVolume extends Instance with
 	function GetMass(self): number
 	--- Gives this water one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, its SwellHeight and SwellLength with a SwellDirection turned from its WaveDirection (the seas have a swell; a lake and a river none), and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.
 	function ApplyWaterPreset(self, name: string): ()
-	--- The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean and Stormy Ocean.
+	--- The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean, Stormy Ocean and Pond.
 	function GetWaterPresetNames(self): { string }
 	--- @deprecated Use `Transform`.
 	CFrame: Transform
@@ -6739,7 +6739,7 @@ declare extern type Terrain extends Instance with
 	function IsUnderwater(self, position: Vector3): boolean
 	--- Gives this Terrain's water (its flood and painted water) one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, its SwellHeight and SwellLength with a SwellDirection turned from its WaveDirection (the seas have a swell; a lake and a river none), and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.
 	function ApplyWaterPreset(self, name: string): ()
-	--- The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean and Stormy Ocean.
+	--- The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean, Stormy Ocean and Pond.
 	function GetWaterPresetNames(self): { string }
 	--- Raises the ground round `position` (its X and Z) by `units` at the middle, fading out to `radius` units away: one stamp of the Terrain Studio's Raise brush. A negative `units` lowers it. Edits from server Scripts reach every player; a ClientScript's stay on its device.
 	function Raise(self, position: Vector3, radius: number, units: number): ()
@@ -9156,7 +9156,7 @@ declare extern type TerrainPath extends Instance with
 	RoadsideFenceOffset: number
 	--- If true, a concrete wall holds the ground back wherever it stands more than about half a metre higher than the road beside it, as tall as the ground behind. False by default.
 	RetainingWalls: boolean
-	--- What the road's bridges are, where its points' `Elevation` is `Enum.RoadElevation.Bridge` and it stands more than 3 units over the ground: `Enum.TerrainPathBridge.Girder` (the default: a concrete deck on prestressed concrete girders, on bents of round columns about 16 m apart), `SteelGirder` (steel plate girders, stiffened and braced, on hammerhead piers about 25 m apart), `Arch` (stone arches with stone walls up to the road: an old country bridge or a culvert), `Truss` (a steel truss each side of the deck), `Suspension` (two towers with cables the deck hangs from; a span under 14 m is a Girder) or `Viaduct` (a concrete box deck on tall single columns). Girders rest on rubber bearing pads, and columns stand on stepped pedestals. Each has a concrete abutment at both ends, and a parapet along each edge without a Barrier.
+	--- What the road's bridges are, where its points' `Elevation` is `Enum.RoadElevation.Bridge` and it stands more than 3 units over the ground: `Enum.TerrainPathBridge.Girder` (the default: a concrete deck on prestressed concrete girders, on bents of round columns about 16 m apart), `SteelGirder` (steel plate girders, stiffened and braced, on hammerhead piers about 25 m apart), `Arch` (stone arches with stone walls up to the road: an old country bridge or a culvert), `Truss` (a steel truss each side of the deck), `Suspension` (two towers with cables the deck hangs from; a span under 14 m is a Girder), `Viaduct` (a concrete box deck on tall single columns) or `Pilings` (a timber trestle: pairs of round timber piles about 2.4 m apart under cap beams, with a rim board along each side and X bracing where tall, as a boardwalk stands on; a `Planks` path's `Girder` bridges are built this way too, and it stands on piles wherever it's more than 0.6 units over the ground). Girders rest on rubber bearing pads, and columns stand on stepped pedestals. Each but `Pilings` has a concrete abutment at both ends, and a parapet along each edge without a Barrier.
 	Bridge: any
 	--- What the road's tunnels are, where its points' `Elevation` is `Enum.RoadElevation.Tunnel` and it runs more than 18 units under the ground: `Enum.TerrainPathTunnel.Mountain` (the default: a round-topped concrete-lined bore with stone wing walls at its portals) or `Box` (a square concrete box, as under a road or a railway). Each has a walkway along each side (unless the road has sidewalks) and a portal at each end where Apply's cutting stops.
 	Tunnel: any
@@ -9527,6 +9527,8 @@ declare extern type PlanOpening extends Instance with
 	Mailbox: boolean
 	--- The paint of a door's porch lights, house number and mailbox. Near black by default.
 	FixtureColor: Color
+	--- If true, a door in an outside wall whose floor stands over the ground outside steps down onto a landing at its foot, 3.5 cm under its threshold, 1.05 m deep and 31 cm wider than its casing on each side, with steps of equal height (19 cm at most, 28 cm treads) down its front to the ground, all of it reaching down into the ground. It's the plinth's material, else the foundation's, else concrete. A door onto a porch's floor, within 5 cm of the ground or more than 1.75 m over it has none. False by default; doors placed with the Floor Plan tools have one.
+	Stoop: boolean
 	--- How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees. Every kind but Fixed opens and closes in Play (IsOpen): casements and awnings swing out to SwingAngle, a double-hung window slides its lower sash up and a sliding one slides its inside sash across. Arched-top, Circle and Free windows keep fixed glass.
 	WindowType: any
 	--- The glass in a window or a glazed door (`PlanGlass`): Clear (the default), Tinted (dark) or Frosted (milky: light through, no view).

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Bounce light without hardware ray tracing leaves out bushes and small plants"
+details = "With hardware ray tracing off, global illumination's rays are traced in software. Bushes and small plants (grass tufts, ferns, litter and pebbles under about 2 m round) are now left out of those rays, since they add little bounce light; trees stay. On a large forest with bushes this made bounce light about 15% faster in play (2.49 to 2.12 ms), with the shade within 2.5% of before."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = [2062]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

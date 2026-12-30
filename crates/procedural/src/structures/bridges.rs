@@ -27,6 +27,7 @@ mod abutments;
 mod deck;
 pub use abutments::{BRIDGE_PANEL_DARK_MATERIAL, BRIDGE_PANEL_GREY_MATERIAL};
 mod girders;
+mod trestle;
 
 /// The material file of a bridge's cast concrete: plywood form panels
 /// with their joints and tie holes, and rain stains run down it (piers,
@@ -113,6 +114,10 @@ pub(super) fn bridge(
     if run.len() < 2 {
         return;
     }
+    if on_piles(path, kind, run, ground) {
+        trestle::trestle(path, run, ground, out);
+        return;
+    }
     let half = deck_half(path, props);
     // Where a barrier stands, the deck's edge is a low beam, not a parapet.
     let barrier = [0, 1].map(|side| props.is_some_and(|p| p.barrier_on_side(side)));
@@ -160,6 +165,8 @@ pub(super) fn bridge(
             suspension(&span, ground, out);
             None
         }
+        // (Built as a trestle above, on_piles.)
+        BridgeKind::Pilings => None,
     };
     if kind != BridgeKind::Arch {
         slab(&span, out);
@@ -192,6 +199,30 @@ pub(super) fn bridge(
             piece.variant = look.to_owned();
         }
     }
+}
+
+/// Whether `path`'s span along `run` stands on a timber trestle: where
+/// it's `Pilings`, and on a boardwalk (a `Planks` path) where it's a
+/// `Girder` (the default) or too low anywhere for any other kind (its
+/// spans may be as low as
+/// [`Clearance::BOARDWALK`](crate::elevation::Clearance)).
+fn on_piles(
+    path: &PathSettings,
+    kind: BridgeKind,
+    run: &[Frame],
+    ground: &impl Fn(DVec2) -> Option<f64>,
+) -> bool {
+    if kind == BridgeKind::Pilings {
+        return true;
+    }
+    if path.surface != crate::paths::Surface::Planks {
+        return false;
+    }
+    let rise = f64::from(crate::elevation::BRIDGE_RISE);
+    kind == BridgeKind::Girder
+        || run
+            .iter()
+            .all(|f| ground_beside(ground, f, 0.0, 0.0).is_some_and(|g| f.at.y - g < rise))
 }
 
 /// The photographed look a bridge's piece is drawn with, where it has

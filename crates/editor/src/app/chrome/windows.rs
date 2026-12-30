@@ -623,6 +623,19 @@ impl EditorApp {
                     && scene
                     && !pulling
                     && shortcuts::consume(input, Action::DropToSurface),
+                // , and .: the piece being placed, or the selection, turns.
+                turn: if playing || animating || graph || !scene || pulling {
+                    0.0
+                } else {
+                    let mut turn = 0.0;
+                    if shortcuts::consume(input, Action::TurnClockwise) {
+                        turn -= crate::app::place_browser::TURN_STEP;
+                    }
+                    if shortcuts::consume(input, Action::TurnAnticlockwise) {
+                        turn += crate::app::place_browser::TURN_STEP;
+                    }
+                    turn
+                },
                 // Taken before the viewport sees them, so Ctrl+D doesn't
                 // also fly the camera right.
                 duplicate: !graph && shortcuts::consume(input, Action::Duplicate),
@@ -698,6 +711,13 @@ impl EditorApp {
         }
         if keys.drop_to_surface {
             self.drop_selection_to_surface();
+        }
+        if keys.turn != 0.0 {
+            match self.placing.as_mut() {
+                Some(placing) => placing.turn += keys.turn,
+                None => self.turn_selection(keys.turn),
+            }
+            ctx.request_repaint();
         }
         if let Some(tool) = keys.tool {
             if tool == Tool::Select {

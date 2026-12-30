@@ -9,6 +9,7 @@
 //! each folded under a plain title.
 
 use super::*;
+use axcenity_core::water::presets::water_preset;
 use axcenity_locale::{tr, tr_args};
 
 /// What a terrain's water covers, looked at again every half second (a big
@@ -538,5 +539,118 @@ impl TerrainStudio {
                 set(name, Value::Bool(on));
             }
         }
+    }
+}
+
+impl TerrainStudio {
+    /// Under the Coast tool's options, when the terrain's water has the
+    /// Pond look its lakes or rivers gave it, a line saying so and a
+    /// button for the sea's look; under the Lake brush's and the River
+    /// tool's, the same the other way round. A terrain's flood, lakes and
+    /// rivers share one look, set by whichever came first, so a coast
+    /// after a lake was a green-brown sea with no word why (2026-12-30
+    /// review).
+    pub(super) fn water_look_hint(
+        &self,
+        ui: &mut egui::Ui,
+        world: &World,
+        terrain: InstanceId,
+        tool: TerrainTool,
+        actions: &mut Vec<TerrainAction>,
+    ) {
+        let (has, offer, text, button) = match tool {
+            TerrainTool::Coast => (
+                "Pond",
+                "Coastal Sea",
+                tr(
+                    "The sea has the Pond look your lake or river gave the water: a terrain's lakes and sea share one look.",
+                ),
+                tr("Use the sea look"),
+            ),
+            TerrainTool::Water | TerrainTool::River => (
+                "Coastal Sea",
+                "Pond",
+                tr(
+                    "This water has the Coastal Sea look your coast gave it: a terrain's lakes and sea share one look.",
+                ),
+                tr("Use the pond look"),
+            ),
+            _ => return,
+        };
+        let Some(instance) = world.get(terrain) else {
+            return;
+        };
+        let matches = water_preset(has).is_some_and(|preset| preset.look_matches(instance));
+        if !matches {
+            return;
+        }
+        ui.add_space(theme::space::S);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(text);
+            if ui.button(button).clicked() {
+                actions.push(TerrainAction::WaterLook(terrain, offer));
+            }
+        });
+    }
+
+    /// The Lake brush's and River tool's "Bank plants" row: whether
+    /// the next water planted on `terrain` adds `BANK_SET`'s rules, and if
+    /// it can't, why.
+    pub(super) fn plant_banks_row(
+        ui: &mut egui::Ui,
+        world: &World,
+        terrain: InstanceId,
+        plant: &mut bool,
+    ) {
+        let start = TerrainStudio::default();
+        let planting = bank_planting(world, terrain);
+        field_reset(ui, tr("Bank plants"), plant, start.plant_banks).on_hover_text(tr(
+            "Reeds, sedge tufts and stones along the water's edge, in clumps with open stretches between, so it isn't one clean line. They're scatter rules on the terrain: they follow all its water, and you can change or delete them like any other.",
+        ));
+        let text = match &planting {
+            BankPlanting::Adds => {
+                tr("Plant reeds, tufts and stones (adds 3 scatter rules)").to_owned()
+            }
+            BankPlanting::Planted(rule) => tr_args("Planted by {rule}", &[("rule", rule)]),
+            BankPlanting::Sea => tr("Not by a sea: its plants would line the beach too").to_owned(),
+        };
+        let open = planting == BankPlanting::Adds;
+        to_edge(ui, |ui| {
+            ui.add_enabled(open, egui::Checkbox::new(plant, text))
+        });
+        ui.end_row();
+    }
+}
+
+/// Whether water painted or dug on a terrain plants its banks.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BankPlanting {
+    /// It adds `BANK_SET`'s rules (with "Bank plants" on).
+    Adds,
+    /// One of its scatter rules, named, already keeps to the water's edge.
+    Planted(String),
+    /// Its water has the Coastal Sea look: the rules line all its water,
+    /// and reeds don't grow on a beach.
+    Sea,
+}
+
+/// Whether the next water painted or dug on `terrain` would plant its
+/// banks (`app/terrain/water_edge.rs`).
+pub fn bank_planting(world: &World, terrain: InstanceId) -> BankPlanting {
+    let by_water = world.descendants_iter(terrain).find_map(|id| {
+        let rule = world.get(id)?;
+        let shore = rule.property("ShoreWidth").and_then(Value::as_number)?;
+        (rule.class() == ClassName::ScatterRule && shore > 0.0).then(|| rule.name().to_owned())
+    });
+    if let Some(name) = by_water {
+        return BankPlanting::Planted(name);
+    }
+    let sea = world.get(terrain).is_some_and(|instance| {
+        water_preset("Coastal Sea").is_some_and(|preset| preset.look_matches(instance))
+    });
+    if sea {
+        BankPlanting::Sea
+    } else {
+        BankPlanting::Adds
     }
 }

@@ -2,7 +2,7 @@
 //! house, as projected decals named Wear.
 
 use axcenity_core::{ClassName, EnumItem, InstanceId, Value, World};
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 
 use crate::floor_plan::{STAIN_PICTURES, StainKind, stain_picture};
 use crate::floor_plan_tests::{floor_plan, make, opening, room, square};
@@ -181,4 +181,44 @@ fn rust_hangs_from_an_air_conditioners_disconnect_box_not_its_conduit() {
     let metre = 1.0 / 0.35;
     assert!(middle.y + size.y / 2.0 > 0.95 * metre, "{middle} {size}");
     assert!(size.x < 0.4 * metre, "{size}");
+}
+
+#[test]
+fn streaks_hang_from_under_the_eave_beside_each_downspout_and_not_without_gutters() {
+    let (mut world, _, window) = house("Stucco", "Ledge", Some(1.0));
+    let plan = world.get(window).unwrap().parent().unwrap();
+    let roof = world.create(ClassName::PlanRoof).unwrap();
+    world.set_parent(roof, Some(plan)).unwrap();
+    world
+        .set_property(roof, "Shape", item("PlanRoofShape", "Gable"))
+        .unwrap();
+    make(&mut world);
+    let spouts: Vec<Vec3> = crate::floor_plan_tests::parts(&world, &[roof])
+        .into_iter()
+        .filter(|(name, ..)| name == "Downspout")
+        .map(|(_, at, ..)| at)
+        .collect();
+    assert!(!spouts.is_empty());
+    let streaks: Vec<_> = stains(&world, roof)
+        .into_iter()
+        .filter(|s| s.0.contains("streaks"))
+        .collect();
+    assert!(!streaks.is_empty());
+    for (_, middle, size, _) in &streaks {
+        // Beside a downspout, from up under the eave.
+        let beside = spouts
+            .iter()
+            .any(|s| Vec2::new(s.x - middle.x, s.z - middle.z).length() < 2.0);
+        assert!(beside, "{middle} {spouts:?}");
+        assert!(middle.y + size.y / 2.0 > 8.0, "{middle} {size}");
+    }
+    world
+        .set_property(roof, "Gutters", Value::Bool(false))
+        .unwrap();
+    make(&mut world);
+    assert!(
+        stains(&world, roof)
+            .iter()
+            .all(|s| !s.0.contains("streaks"))
+    );
 }

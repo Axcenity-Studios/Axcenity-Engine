@@ -99,15 +99,18 @@ impl Snapped {
         self != Snapped::Parallel
     }
 
-    /// The word at the mouse.
-    pub fn label(self) -> &'static str {
+    /// The word at the mouse; `track`: a railway is being laid, so it
+    /// says track, not road.
+    pub fn label(self, track: bool) -> &'static str {
         use axcenity_locale::tr;
         match self {
             Snapped::End => tr("End"),
             Snapped::Point => tr("Point"),
             Snapped::Middle => tr("Middle"),
             Snapped::Junction => tr("Junction"),
+            Snapped::Road if track => tr("On track"),
             Snapped::Road => tr("On road"),
+            Snapped::Parallel if track => tr("Beside track"),
             Snapped::Parallel => tr("Beside road"),
         }
     }

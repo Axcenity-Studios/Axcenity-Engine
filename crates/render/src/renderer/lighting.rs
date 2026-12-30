@@ -22,6 +22,7 @@ use crate::{Projection, View};
 use super::clusters::{BUILT_IN, Cluster};
 use super::culling::{Bounds, CullingBounds, Frustum, ShadowView, Sphere};
 use super::gpu_timer::DrawnPart;
+use super::grid::GridMesh;
 use super::lod::{Draw, NO_CLUSTER, OPAQUE};
 use super::parallel::{
     map_each, map_heavy_parts, map_indexes, map_parts, sort_unstable, worth_sharing,
@@ -1988,6 +1989,9 @@ pub(super) struct DrawPlan {
     /// the terrain chunks in view they can blend into
     /// (renderer/terrain_blend.rs).
     pub(super) terrain_blends: (Vec<BlendItem>, Vec<GroundChunk>),
+    /// The terrain chunks in view, which the measuring grid is drawn on
+    /// again (renderer/grid.rs).
+    pub(super) terrain_meshes: Vec<GridMesh>,
 }
 
 /// Puts the `draws` (`list`'s items at their levels of detail, see
@@ -2310,6 +2314,8 @@ struct PlanPart<'a> {
     /// the share's own start.
     blends: Vec<BlendItem>,
     grounds: Vec<GroundChunk>,
+    /// As [`DrawPlan::terrain_meshes`], counted from the share's start.
+    terrain_meshes: Vec<GridMesh>,
 }
 
 /// Plans the draws `ordered` picks, in that order.
@@ -2446,6 +2452,18 @@ fn plan_part<'a>(
             instance_at = Some(index);
             part.instances.push(raw);
             part.in_view.push(at);
+            if !transparent
+                && item
+                    .material
+                    .terrain
+                    .as_ref()
+                    .is_some_and(|terrain| !terrain.layers.on_mesh)
+            {
+                part.terrain_meshes.push(GridMesh {
+                    instance: index,
+                    mesh,
+                });
+            }
             if let Some(ground) = item
                 .material
                 .terrain
@@ -2594,6 +2612,11 @@ fn join_plan(
                 ..blend
             }));
         plan.terrain_blends.1.append(&mut part.grounds);
+        plan.terrain_meshes
+            .extend(part.terrain_meshes.into_iter().map(|draw| GridMesh {
+                instance: draw.instance + first_instance,
+                ..draw
+            }));
         for (kind, mut batch) in part.batches {
             batch.instances =
                 batch.instances.start + first_instance..batch.instances.end + first_instance;
@@ -3061,6 +3084,11 @@ pub(super) fn aging_values(aging: &crate::Aging) -> ([f32; 4], [f32; 4]) {
         }
     };
     let ground = aging.ground.filter(|y| y.is_finite()).unwrap_or(-1.0e9);
+    let under = if aging.steel_under {
+        2.0
+    } else {
+        f32::from(aging.wood_under)
+    };
     // Seeds 0, 1, 2… spread over 0 to 1 (the golden ratio's steps).
     let seed = if aging.seed.is_finite() {
         (aging.seed * 0.618_034).rem_euclid(1.0)
@@ -3079,7 +3107,9 @@ pub(super) fn aging_values(aging: &crate::Aging) -> ([f32; 4], [f32; 4]) {
             share(aging.grime).max(1.0e-6),
             ground,
             aging.damp_height.clamp(0.0, 50.0),
-            f32::from(aging.wood_under) + seed.min(0.999),
+            // What's under the paint, in its whole part: 0 plaster, 1 wood,
+            // 2 painted steel.
+            under + seed.min(0.999),
         ],
     )
 }
