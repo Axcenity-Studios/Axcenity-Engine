@@ -42,10 +42,15 @@ fn place(world: &mut World, class: ClassName, at: Vector3, yaw: f32) -> Instance
     id
 }
 
-/// The one part `id` made, past a ferry's details drawn only near.
+/// The one part `id` made, past a ferry's details drawn only near and a
+/// slip's gates.
 fn made(world: &World, id: InstanceId) -> InstanceId {
     let children = world.get(id).unwrap().children().to_vec();
     let name = |c: &InstanceId| world.get(*c).unwrap().name().to_owned();
+    let children: Vec<InstanceId> = children
+        .into_iter()
+        .filter(|c| !name(c).starts_with("SlipGate"))
+        .collect();
     let (details, made): (Vec<&InstanceId>, Vec<&InstanceId>) =
         children.iter().partition(|c| name(c) == "FerryDetails");
     assert_eq!(made.len(), 1, "one part");
