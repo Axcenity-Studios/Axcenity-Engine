@@ -242,9 +242,9 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
     // Grass and shrubs along the soil's edge, built-in plants.
     let plants = named("Cliff Plant");
     assert!(plants.len() >= 10, "{} plants", plants.len());
-    // Stains down the face, as decals of pictures in the project.
+    // No stains down the surface: they read as slots.
     let streaks = of(ClassName::ProjectedDecal);
-    assert!(!streaks.is_empty());
+    assert!(streaks.is_empty());
     // The face drawn as one surface, not solid (so grass grows up to its
     // edge; its turf lip is in it), beside see-through parts it collides
     // as.
@@ -270,13 +270,6 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
         "said how many blocks"
     );
     let project = app.project.as_ref().unwrap().folder.clone();
-    for &streak in &streaks {
-        let Some(Value::String(picture)) = app.world.get(streak).unwrap().property("Texture")
-        else {
-            panic!("a picture");
-        };
-        assert!(project.join(picture).is_file(), "{picture}");
-    }
     for &plant in &plants {
         let Some(Value::String(mesh)) = app.world.get(plant).unwrap().property("MeshId") else {
             panic!("a MeshId");

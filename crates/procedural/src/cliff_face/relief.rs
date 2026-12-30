@@ -49,6 +49,10 @@ const PIECE: f32 = 48.0;
 const HULL_COLUMNS: usize = 8;
 const HULL_ROWS: usize = 10;
 const HULL_BACK: f32 = 4.0;
+/// How far back from the face the piece holding its top reaches: its box
+/// keeps the grass off, and 4 units back it left a bare strip of soil
+/// behind the turf (2026-12-30).
+const TOP_HULL_BACK: f32 = 1.5;
 /// Faces meeting at more than this (cosine: about 35 degrees) keep their
 /// own normals: a hard edge between two flat cuts.
 const CREASE: f32 = 0.82;
@@ -113,12 +117,16 @@ pub fn patch_stone(at: Vec3) -> usize {
     TINT_BASE + ((warmth * (TINTS - 1) as f32).round() as usize).min(TINTS - 1)
 }
 
-/// How many colours the face's patches take, from grey through buff and
-/// ochre to rust (`STONES`' first four, in even steps between them): a
-/// plain model has no colour a corner, so each quad is one colour, and
-/// between four the steps showed as hard-edged blocks close up
-/// (2026-12-30); between neighbours this near they barely show.
-const TINTS: usize = 10;
+/// How many colours the face's patches take, from a warm grey through buff
+/// and ochre to a reddish ochre (`STONES`' first four, from
+/// [`TINT_RANGE`]'s start to its end in even steps): a plain model has no
+/// colour a corner, so each triangle is one colour, and each colour is a
+/// primitive, a draw a model. Four, from the grey to the rust, stepped in
+/// hard-edged blocks close up; ten cost a fifth more draws (2026-12-30).
+const TINTS: usize = 6;
+/// Where along `STONES`' first four the tints start and end (0 the grey,
+/// 3 the rust): short of either, so neighbours are near each other.
+const TINT_RANGE: [f32; 2] = [0.4, 2.4];
 /// The material index of the first of them, past [`STONES`]' own.
 const TINT_BASE: usize = 10;
 
@@ -127,9 +135,9 @@ pub fn rock_materials() -> impl Iterator<Item = usize> {
     (0..STONES.len()).chain(TINT_BASE..TINT_BASE + TINTS)
 }
 
-/// Tint `k`'s colour (`STONES`' first four, evenly between them).
+/// Tint `k`'s colour (between `STONES`' first four, along [`TINT_RANGE`]).
 fn tint(k: usize) -> [f32; 3] {
-    let t = k as f32 / (TINTS - 1) as f32 * (WET_STONE - 1) as f32;
+    let t = TINT_RANGE[0] + (TINT_RANGE[1] - TINT_RANGE[0]) * k as f32 / (TINTS - 1) as f32;
     let i = (t.floor() as usize).min(WET_STONE - 2);
     let f = t - i as f32;
     let (a, b) = (STONES[i], STONES[i + 1]);
@@ -610,46 +618,48 @@ fn mesh(
             let mid = (p[0] + p[1] + p[2] + p[3]) * 0.25;
             let facing = normals[jj][ii];
             let wet_line = water + 1.0 + 0.8 * noise(Vec2::new(mid.x, mid.z) / 4.0, 5.0);
-            let stone = if mid.y < wet_line && rows[jj] < surface.face_rows {
-                WET_STONE
-            } else if rows[jj] >= surface.face_rows {
-                // (Only the top under the soil: picked quad by quad, the
-                // upward faces were a scatter of dark squares.)
-                TOP_STONE
-            } else {
-                patch_stone(mid)
-            };
-            let g = by_stone.entry(stone).or_default();
-            let first = g.positions.len() as u32;
-            for (k, (corner, normal)) in p.iter().zip(&n).enumerate() {
-                g.positions.push((*corner - middle).to_array());
-                g.normals.push(normal.to_array());
-                // Along the cliff and up it, or across a ledge's top, the
-                // same for every quad: by each corner's own normal the
-                // texture swirled in rings.
-                let (a, b) = quad[k];
-                let (u, v) = if facing.y < LOOKS_UP {
-                    (surface.us[cols[b]], corner.y)
-                } else {
-                    let _ = a;
-                    (corner.x, corner.z)
-                };
-                g.uvs.push([u / ROCK_TILE, v / ROCK_TILE]);
-            }
             // Split along the diagonal nearer flat, so a crease across the
             // quad stays a straight edge.
-            let (a, b, c, d) = (first, first + 1, first + 2, first + 3);
-            let flip = (p[1] - p[0]).cross(p[2] - p[0]).dot(facing) < 0.0;
-            let tris: [[u32; 3]; 2] = if n[0].dot(n[2]) >= n[1].dot(n[3]) {
-                [[a, b, c], [a, c, d]]
+            let tris: [[usize; 3]; 2] = if n[0].dot(n[2]) >= n[1].dot(n[3]) {
+                [[0, 1, 2], [0, 2, 3]]
             } else {
-                [[a, b, d], [b, c, d]]
+                [[0, 1, 3], [1, 2, 3]]
             };
-            for [x, y, z] in tris {
-                if flip {
-                    g.indices.extend([x, z, y]);
+            let flip = (p[1] - p[0]).cross(p[2] - p[0]).dot(facing) < 0.0;
+            for tri in tris {
+                let centre = (p[tri[0]] + p[tri[1]] + p[tri[2]]) / 3.0;
+                let stone = if mid.y < wet_line && rows[jj] < surface.face_rows {
+                    WET_STONE
+                } else if rows[jj] >= surface.face_rows {
+                    // (Only the top under the soil: picked quad by quad, the
+                    // upward faces were a scatter of dark squares.)
+                    TOP_STONE
                 } else {
-                    g.indices.extend([x, y, z]);
+                    // A triangle at a time: a quad at a time, where two
+                    // colours met they stepped in squares (2026-12-30).
+                    patch_stone(centre)
+                };
+                let g = by_stone.entry(stone).or_default();
+                let first = g.positions.len() as u32;
+                for &k in &tri {
+                    let corner = p[k];
+                    g.positions.push((corner - middle).to_array());
+                    g.normals.push(n[k].to_array());
+                    // Along the cliff and up it, or across a ledge's top,
+                    // the same for every quad: by each corner's own normal
+                    // the texture swirled in rings.
+                    let (_, b) = quad[k];
+                    let (u, v) = if facing.y < LOOKS_UP {
+                        (surface.us[cols[b]], corner.y)
+                    } else {
+                        (corner.x, corner.z)
+                    };
+                    g.uvs.push([u / ROCK_TILE, v / ROCK_TILE]);
+                }
+                if flip {
+                    g.indices.extend([first, first + 2, first + 1]);
+                } else {
+                    g.indices.extend([first, first + 1, first + 2]);
                 }
             }
         }
@@ -883,31 +893,39 @@ fn collision_model(pieces: &[&Vec<Vec3>]) -> FaceModel {
 
 /// The collision pieces of columns `cols` of the surface, [`HULL_COLUMNS`]
 /// columns at a time: a convex piece a patch of the face, out to its
-/// front and [`HULL_BACK`] behind it, up to under its rolled top (walked
-/// on there is the soil).
-fn hulls(surface: &Surface, cols: (usize, usize)) -> Vec<Vec<Vec<Vec3>>> {
+/// front and [`HULL_BACK`] behind it ([`TOP_HULL_BACK`] for the one
+/// holding the top rows), up to under its rolled top (walked on there is
+/// the soil); the pieces under the top first, then the top's.
+fn hulls(surface: &Surface, cols: (usize, usize)) -> Vec<(Vec<Vec<Vec3>>, Vec<Vec3>)> {
     let rows = surface.face_rows;
     let mut groups = Vec::new();
     let mut i0 = cols.0;
     while i0 < cols.1 {
         let i1 = (i0 + HULL_COLUMNS).min(cols.1);
         let mut pieces = Vec::new();
+        let mut top = Vec::new();
         let mut j0 = 0;
         while j0 < rows - 1 {
             let j1 = (j0 + HULL_ROWS).min(rows - 1);
+            let holds_top = j1 == rows - 1;
+            let back = if holds_top { TOP_HULL_BACK } else { HULL_BACK };
             let mut points = Vec::new();
             for j in j0..=j1 {
                 for i in i0..=i1 {
                     let p = surface.corners[j][i];
                     let out = surface.outs[i];
                     points.push(p);
-                    points.push(p - Vec3::new(out.x, 0.0, out.y) * HULL_BACK);
+                    points.push(p - Vec3::new(out.x, 0.0, out.y) * back);
                 }
             }
-            pieces.push(points);
+            if holds_top {
+                top = points;
+            } else {
+                pieces.push(points);
+            }
             j0 = j1;
         }
-        groups.push(pieces);
+        groups.push((pieces, top));
         i0 = i1;
     }
     groups
@@ -1034,14 +1052,20 @@ pub fn relief(rocks: &[CoastRock], water: f32, line: &[Vec2]) -> Relief {
                 low,
                 high,
             ));
-            // Its collision, beside it: a model a few columns wide, so
-            // that no model's box reaches far behind the edge where the
-            // face bends (a model's box keeps the grass off: one box a
-            // piece, or one for all of a piece under its top, left the
-            // land behind the edge bare, 2026-12-30).
-            for group in hulls(&surface, cols) {
-                let pieces: Vec<&Vec<Vec3>> = group.iter().collect();
-                out.collision.push(collision_model(&pieces));
+            // Its collision, beside it: a few columns wide, the pieces
+            // under the top one model and the top's another, so that no
+            // model's box reaches the soil behind the edge (a model's box
+            // keeps the grass off: one box a piece, or one for all of a
+            // few columns, left the land behind the edge bare,
+            // 2026-12-30).
+            for (under, top) in hulls(&surface, cols) {
+                let pieces: Vec<&Vec<Vec3>> = under.iter().collect();
+                if !pieces.is_empty() {
+                    out.collision.push(collision_model(&pieces));
+                }
+                if !top.is_empty() {
+                    out.collision.push(collision_model(&[&top]));
+                }
             }
             a = b;
         }

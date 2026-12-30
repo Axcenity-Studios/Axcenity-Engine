@@ -106,9 +106,9 @@ const STONE_BLEND: f64 = 0.3;
 /// shade so the stones' colours over it read as on the fins, and its
 /// occlusion and roughness moved into the model's channels.
 const ROCK_MAPS: [&str; 3] = [
-    "CliffRock2_color.jpg",
-    "CliffRock2_normal.jpg",
-    "CliffRock2_orm.jpg",
+    "CliffRock3_color.jpg",
+    "CliffRock3_normal.jpg",
+    "CliffRock3_orm.jpg",
 ];
 
 /// Writes the relief's rock maps into the project's `folder` where they
@@ -151,14 +151,16 @@ fn write_rock_maps(folder: &Path) -> Result<(), String> {
             ((grey + 0.35 * own).clamp(0.0, 1.0) * 255.0).round() as u8
         }));
     }
-    // The speckle at half its strength over the broad shades round it:
-    // one size everywhere, it read as camouflage from the sea; the broad
-    // patches and the bedding (the stones' colours) carry the far view.
+    // The speckle at most of its strength over the broad shades round it:
+    // at its full one, one size everywhere, it read as camouflage from the
+    // sea; at half, the face at 4 m was blurry (2026-12-30). Far off its
+    // smaller pictures even it out; the broad patches and the bedding
+    // (the stones' colours) carry the far view.
     let broad = image::imageops::blur(&color, 6.0);
     for (p, b) in color.pixels_mut().zip(broad.pixels()) {
         *p = image::Rgb([0, 1, 2].map(|c| {
             let (fine, wide) = (f32::from(p[c]), f32::from(b[c]));
-            (wide + 0.45 * (fine - wide)).round().clamp(0.0, 255.0) as u8
+            (wide + 0.7 * (fine - wide)).round().clamp(0.0, 255.0) as u8
         }));
     }
     save(&color, &paths[0])?;
@@ -294,7 +296,13 @@ impl EditorApp {
         let written = std::fs::create_dir_all(&folder)
             .map_err(|e| e.to_string())
             .and_then(|()| write_turf_maps(&folder))
-            .and_then(|()| write_streak_pictures(&folder))
+            .and_then(|()| {
+                if edge.is_empty() {
+                    write_streak_pictures(&folder)
+                } else {
+                    Ok(())
+                }
+            })
             .and_then(|()| write_rock_maps(&folder))
             .and_then(|()| {
                 cliff_face::face_models(&loose)
@@ -370,7 +378,15 @@ impl EditorApp {
             let _ = self.world.set_parent(part, Some(holder));
         }
         // Stains running down from the cracks.
-        for streak in cliff_face::streaks(&rocks) {
+        // Stains down the blocks' faces only where the blocks are drawn:
+        // over the surface, they ran down from where blocks met and read
+        // as slots from the sea (2026-12-30).
+        let streaks = if edge.is_empty() {
+            cliff_face::streaks(&rocks)
+        } else {
+            Vec::new()
+        };
+        for streak in streaks {
             let Ok(decal) = self.world.create(ClassName::ProjectedDecal) else {
                 continue;
             };

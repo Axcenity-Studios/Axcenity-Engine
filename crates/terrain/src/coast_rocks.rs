@@ -1343,35 +1343,86 @@ fn past_end(station: &SoilEdge, rel: Vec2) -> f32 {
     (rel.dot(station.beyond) - 0.6).max(0.0)
 }
 
-/// The soil's height `away` units behind `station`'s soil edge, `behind`
-/// units behind its top's front, over ground at `here`: from the edge's
-/// level, easing up to land standing higher over [`SOIL_EASE`], as over
-/// the blocks' tops; over land lower (the shaped ground dips behind a
-/// cliff's top, under where the blocks stood) level for [`EDGE_FLAT`] and
-/// [`SOIL_EASE`], then sloping down to it at [`SOIL_SLOPE`] (2026-12-30:
-/// easing straight down to it left a dip a walker couldn't climb out of);
-/// and over the face's top running back under the ground, where it's
-/// right behind the station: fading out by [`STRIP_SIDE`] `beside` it
-/// (and none past a run's end).
-fn soil_height(station: &SoilEdge, here: f32, away: f32, behind: f32, beside: f32) -> f32 {
+/// The soil's height `away` units behind `station`'s soil edge over
+/// ground at `here`: from the edge's level, easing up to land standing
+/// higher over [`SOIL_EASE`], as over the blocks' tops; over land lower
+/// (the shaped ground dips behind a cliff's top, under where the blocks
+/// stood) level for [`EDGE_FLAT`] and [`SOIL_EASE`], then sloping down to
+/// it at [`SOIL_SLOPE`] (2026-12-30: easing straight down to it left a dip
+/// a walker couldn't climb out of).
+fn soil_height(station: &SoilEdge, here: f32, away: f32) -> f32 {
     let level = station.at.y + SOIL_OVER;
-    let eased = if here >= level {
+    if here >= level {
         level + (here - level) * smoothstep((away / SOIL_EASE).min(1.0))
     } else {
         (level - (away - EDGE_FLAT - SOIL_EASE).max(0.0) * SOIL_SLOPE).max(here)
-    };
-    let close = 1.0 - smoothstep(((beside - STATION_BESIDE) / STRIP_SIDE).clamp(0.0, 1.0));
-    match strip_drop(behind) {
-        Some(drop) if close > 0.0 => eased.max(eased + (station.at.y - drop + 0.3 - eased) * close),
-        _ => eased,
     }
 }
 
-/// How far beside a station its top strip fades out, past
-/// [`STATION_BESIDE`], in units: stations along the line a little
-/// either side of a sample still shape it, but not one far down the
-/// line that it only lies behind by its facing.
+/// How far beside a station, past [`STATION_BESIDE`], a sample starts to
+/// count as further from its edge than it lies behind it, in units.
 const STRIP_SIDE: f32 = 3.0;
+
+/// How far behind a face's top the ground is read as it rises to land
+/// standing higher further back, in units ([`land_behind`]).
+const BANK_REACH: f32 = 30.0;
+
+/// The ground over `rect` (x0, z0, x1, z1, samples, inclusive) as the
+/// soil reads it, world heights, a row of the rect at a time: as it is,
+/// but where a sample within [`BANK_REACH`] behind the top (`behind`) lies
+/// lower than land further back, raised to slope down from that land at
+/// [`SOIL_SLOPE`]: the soil laid level from the top, sloping down behind,
+/// met higher land behind a dip in a bare bank up to 4 units high
+/// (2026-12-30, the whole cliff's top: a grey strip along the land).
+fn land_behind(
+    data: &TerrainData,
+    placement: &Placement,
+    rect: (usize, usize, usize, usize),
+    behind: &[bool],
+) -> Vec<f32> {
+    let (size_x, _) = data.size();
+    let (x0, z0, x1, z1) = rect;
+    let (w, h) = (x1 - x0 + 1, z1 - z0 + 1);
+    let heights = data.heights();
+    let mut land: Vec<f32> = (0..w * h)
+        .map(|i| placement.world_y(heights[(z0 + i / w) * size_x + x0 + i % w]))
+        .collect();
+    let step = placement.size.x / (size_x - 1) as f32 * SOIL_SLOPE;
+    let diagonal = step * std::f32::consts::SQRT_2;
+    let pull = |land: &mut Vec<f32>, x: usize, z: usize, dx: isize, dz: isize| {
+        let (nx, nz) = (x as isize + dx, z as isize + dz);
+        if nx < 0 || nz < 0 || nx >= w as isize || nz >= h as isize {
+            return;
+        }
+        let from =
+            land[nz as usize * w + nx as usize] - if dx != 0 && dz != 0 { diagonal } else { step };
+        let i = z * w + x;
+        if from > land[i] {
+            land[i] = from;
+        }
+    };
+    for _ in 0..2 {
+        for z in 0..h {
+            for x in 0..w {
+                if behind[z * w + x] {
+                    for (dx, dz) in [(-1, 0), (0, -1), (-1, -1), (1, -1)] {
+                        pull(&mut land, x, z, dx, dz);
+                    }
+                }
+            }
+        }
+        for z in (0..h).rev() {
+            for x in (0..w).rev() {
+                if behind[z * w + x] {
+                    for (dx, dz) in [(1, 0), (0, 1), (1, 1), (-1, 1)] {
+                        pull(&mut land, x, z, dx, dz);
+                    }
+                }
+            }
+        }
+    }
+    land
+}
 
 fn soil_along(
     data: &mut TerrainData,
@@ -1381,6 +1432,26 @@ fn soil_along(
     let (size_x, size_z) = data.size();
     let reach = FILL_REACH;
     let (x0, z0, x1, z1) = rect_round(data, placement, edge, reach, (size_x - 1, size_z - 1))?;
+    let w = x1 - x0 + 1;
+    let nearest: Vec<Option<(usize, f32, f32, f32)>> = (z0..=z1)
+        .flat_map(|z| (x0..=x1).map(move |x| (x, z)))
+        .map(|(x, z)| {
+            nearest_station(
+                edge,
+                placement.to_world_xz(data, Vec2::new(x as f32, z as f32)),
+            )
+        })
+        .collect();
+    let behind: Vec<bool> = nearest
+        .iter()
+        .map(|n| {
+            n.is_some_and(|(k, across, past, _)| {
+                let back = -across - edge[k].lip;
+                past <= 0.0 && (0.0..BANK_REACH).contains(&back)
+            })
+        })
+        .collect();
+    let land = land_behind(data, placement, (x0, z0, x1, z1), &behind);
     let heights = data.heights();
     let paint = data.paint();
     let grass = data.grass();
@@ -1390,7 +1461,8 @@ fn soil_along(
         for x in x0..=x1 {
             let world = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
             let here = placement.world_y(heights[z * size_x + x]);
-            let Some((k, across, past, beside)) = nearest_station(edge, world) else {
+            let ground = land[(z - z0) * w + x - x0];
+            let Some((k, across, past, beside)) = nearest[(z - z0) * w + x - x0] else {
                 continue;
             };
             let station = &edge[k];
@@ -1417,6 +1489,11 @@ fn soil_along(
                 let spread = 1.0 + 0.5 * back.max(past);
                 let nearest = Vec2::new(station.at.x, station.at.z).distance(world);
                 let (mut sum, mut weights) = (0.0, 0.0);
+                // And over the face's top running back under the ground
+                // right behind a station, none past a run's end: kept
+                // apart from the evening, which brought it under the top
+                // where stations beside it had none to keep.
+                let mut strip = f32::MIN;
                 for s in edge {
                     let rel = world - Vec2::new(s.at.x, s.at.z);
                     let d = (rel.length() - nearest) / spread;
@@ -1437,15 +1514,19 @@ fn soil_along(
                     // in the top of an earlier one beside it).
                     let side = rel.dot(s.out.perp()).abs();
                     let away = back.max(past).max(side - STRIP_SIDE);
-                    let beside = if past > 0.0 { f32::MAX } else { side };
+                    if past <= 0.0 && side <= STATION_BESIDE {
+                        if let Some(drop) = strip_drop(-across) {
+                            strip = strip.max(s.at.y - drop + 0.3);
+                        }
+                    }
                     let w = (-d * d).exp();
-                    sum += soil_height(s, here, away, -across, beside) * w;
+                    sum += soil_height(s, ground, away) * w;
                     weights += w;
                 }
                 if weights <= 0.0 {
                     continue;
                 }
-                sum / weights
+                (sum / weights).max(strip)
             };
             if (new - here).abs() > 1e-4 {
                 changes.push((z * size_x + x, placement.height_of(new).clamp(0.0, 1.0)));

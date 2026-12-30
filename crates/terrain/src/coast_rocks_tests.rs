@@ -498,3 +498,55 @@ fn soil_along_a_faces_edge_leaves_higher_land_past_its_end_as_it_is() {
         }
     }
 }
+
+#[test]
+fn soil_along_a_faces_edge_rises_to_higher_land_behind_a_dip_with_no_bank() {
+    let (mut data, placement, made, planned) = cliff(20.0);
+    let rocks = cliff_rocks(&data, &placement, &made, &planned);
+    let top = rocks
+        .iter()
+        .filter(|r| r.place == RockPlace::Top)
+        .map(|r| r.top())
+        .fold(f32::MIN, f32::max);
+    let front = -4.0;
+    let edge: Vec<SoilEdge> = (0..60)
+        .map(|k| SoilEdge {
+            at: Vec3::new(front, top, -30.0 + k as f32),
+            out: Vec2::new(-1.0, 0.0),
+            lip: 0.5,
+            beyond: match k {
+                0 => Vec2::new(0.0, -1.0),
+                59 => Vec2::new(0.0, 1.0),
+                _ => Vec2::ZERO,
+            },
+        })
+        .collect();
+    // A dip 3 under the top from 8 to 18 behind it, and land 3 over it
+    // from there on.
+    let (size_x, size_z) = data.size();
+    let mut set = Vec::new();
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let at = placement.to_world_xz(&data, Vec2::new(x as f32, z as f32));
+            let back = at.x - front;
+            if back >= 8.0 {
+                let y = if back < 18.0 { top - 3.0 } else { top + 3.0 };
+                set.push((z * size_x + x, placement.height_of(y)));
+            }
+        }
+    }
+    let heights = data.heights_mut_in(SampleRect::new(0, 0, size_x, size_z));
+    for (i, h) in set {
+        heights[i] = h;
+    }
+    lay_soil_along(&mut data, &placement, &edge, &rocks, WATER);
+    let ground = |x: f32, z: f32| placement.ground_y(&data, x, z).unwrap();
+    for z in [-20.0, 0.0, 20.0] {
+        let mut last = ground(front + 1.0, z);
+        for back in 2..30 {
+            let on = ground(front + back as f32, z);
+            assert!((on - last).abs() < 0.6, "{z} {back}: {last} -> {on}");
+            last = on;
+        }
+    }
+}
