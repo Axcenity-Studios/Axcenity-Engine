@@ -162,6 +162,12 @@ fn part_points(world: &World, door: InstanceId) -> Vec<axcenity_core::Vector3> {
 }
 
 impl GameSystem for DoorSystem {
+    /// Forgets who was near which door (Play again).
+    fn start_over(&self, _runtime: &ScriptRuntime, _world: &mut World) {
+        self.requests.borrow_mut().clear();
+        *self.approach.borrow_mut() = Approach::default();
+    }
+
     fn step(&self, lua: &Lua) {
         if system::side(lua) != Side::Server || system::is_following(lua) {
             return;

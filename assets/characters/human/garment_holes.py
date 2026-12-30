@@ -22,6 +22,13 @@ triangles changes: no corner moves, so the shapes, weights and texture
 stay as they are. A loop elsewhere is left alone, so a garment's openings
 by design (a keyhole neck, a button's hole) stay open.
 
+A slit cut into an opening can be sewn shut too (`SEAMS`): from the
+corner of the opening nearest the slit's bottom, the opening's corners up
+each side to a height are joined across in a strip, wound as the cloth
+beside them is. The polo's placket was cut 9.5 mm wide from its collar
+8 cm down, and the skin showed between its buttons in every pose; it is
+sewn up to just under its top button, which stays undone.
+
     python -I garment_holes.py           (plain Python and NumPy)
     python -I garment_holes.py --check   (fails if a listed hole is open)
     python -I garment_holes.py --survey  (lists every garment's small loops)
@@ -43,6 +50,14 @@ sys.path.insert(0, HERE)
 from glb import Glb  # noqa: E402
 from refine import read  # noqa: E402
 
+#: Slits in a garment's openings sewn shut: by garment folder, the place
+#: of the slit's bottom (metres, at rest) and how high (metres) to sew.
+SEAMS = {
+    # The polo's placket was cut open 9.5 mm wide from its collar 8 cm
+    # down, and the skin showed between its buttons: shut up to just under
+    # the top button (1.416 m), which stays undone.
+    "polo-t-shirt": (((-0.005, 1.352, 0.13), 1.408),),
+}
 #: The most corners round a hole that is closed.
 LONGEST = 8
 #: How far a hole's middle may lie from the place listed for it (metres).
@@ -141,6 +156,34 @@ def fill(loop, corner):
     return [(ring[0], ring[i], ring[i + 1]) for i in range(1, len(ring) - 1)]
 
 
+def sewn(loop, where, bottom, top):
+    """Triangles sewing the two edges of a slit in an opening shut, from
+    its bottom up to `top` (metres, at rest): `loop` is the opening (run
+    as its triangles do), `bottom` the place nearest its slit's bottom."""
+    at = int(np.argmin(np.linalg.norm(where[loop] - np.asarray(bottom), axis=1)))
+    n = len(loop)
+    base = loop[at]
+    behind, ahead = [], []
+    for step in range(1, n // 2):
+        p = loop[(at - step) % n]
+        if where[p][1] > top:
+            break
+        behind.append(p)
+    for step in range(1, n // 2):
+        p = loop[(at + step) % n]
+        if where[p][1] > top:
+            break
+        ahead.append(p)
+    rows = min(len(behind), len(ahead))
+    if rows == 0:
+        return []
+    made = [(base, behind[0], ahead[0])]
+    for i in range(rows - 1):
+        made.append((behind[i], behind[i + 1], ahead[i + 1]))
+        made.append((behind[i], ahead[i + 1], ahead[i]))
+    return made
+
+
 def close(path, wanted, check=False):
     model = Glb(path)
     mesh = model.json["meshes"][0]
@@ -148,13 +191,20 @@ def close(path, wanted, check=False):
     points = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
     triangles = read(model, primitive["indices"]).reshape(-1, 3).astype(np.int64)
     place = welded(points)
-    found, _ = holes(points, place, triangles, wanted)
-    if not found:
+    found, where = holes(points, place, triangles, wanted)
+    seams = []
+    for bottom, top in SEAMS.get(os.path.basename(os.path.dirname(path)), ()):
+        for loop in loops(place, triangles):
+            if np.linalg.norm(where[loop] - np.asarray(bottom), axis=1).min() < NEAR:
+                seams.append(sewn(loop, where, bottom, top))
+    seams = [s for s in seams if s]
+    if not found and not seams:
         return 0
     if check:
-        raise SystemExit(f"{path}: {len(found)} hole(s) open; run garment_holes.py")
+        raise SystemExit(f"{path}: {len(found) + len(seams)} hole(s) or slit(s) open; run garment_holes.py")
     corner = corner_of(place, triangles)
     added = [t for loop in found for t in fill(loop, corner)]
+    added += [tuple(corner[p] for p in t) for seam in seams for t in seam]
     made = np.vstack([triangles, np.array(added, dtype=np.int64)])
     kind, code = (np.uint16, 5123) if made.max() < 65536 else (np.uint32, 5125)
     data = made.astype(kind).tobytes()
@@ -166,7 +216,7 @@ def close(path, wanted, check=False):
                                     "count": int(made.size), "type": "SCALAR"})
     primitive["indices"] = len(model.json["accessors"]) - 1
     model.write(path)
-    return len(found)
+    return len(found) + len(seams)
 
 
 def survey(folder):

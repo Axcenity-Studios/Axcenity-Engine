@@ -141,14 +141,24 @@ fn a_hand_picked_train_length_is_never_offered_longer() {
     assert_eq!(app.longer_trains_fit(line), None);
 }
 
-/// Step 1 says nothing about the land before a track is drawn: the
-/// first station fits the trains to whatever track there is.
+/// The metro walk (2026-12-30): the part sample's land never fits two
+/// stations of a 6-car metro, and nothing said so until the track ran
+/// out. Step 1 now says it early, as one answer: the longest trains that
+/// fit two stations there, which the first station then takes (no "Use
+/// N-car trains" question with it), and Make the land bigger for more.
 #[test]
-fn no_land_warning_before_a_track_is_drawn() {
-    let project = super::tests::copy_of_example("part", "no-land-warning");
+fn step_one_says_early_how_long_the_trains_can_be_on_short_land() {
+    let project = super::tests::copy_of_example("part", "land-said-early");
     let mut app = EditorApp::new(Some(&project));
     app.insert_transit_line(transit::Mode::Metro);
     app.transit.in_properties = true;
+    let room = super::transit_land::biggest_land(&app.world)
+        .unwrap()
+        .room();
+    let cars = (1..6)
+        .rev()
+        .find(|&c| super::transit_land::stations_need(2, c) <= room)
+        .expect("some trains fit");
     let texts = steps_texts(&mut app);
     assert!(
         texts
@@ -156,13 +166,15 @@ fn no_land_warning_before_a_track_is_drawn() {
             .any(|t| t.contains("Click on the ground where it starts")),
         "{texts:?}"
     );
+    let said = format!("room for two stations of {cars}-car trains at most");
+    assert!(texts.iter().any(|t| t.contains(&said)), "{said}: {texts:?}");
     assert!(
-        !texts.iter().any(|t| t.contains("This land is")),
+        texts.iter().any(|t| t.contains("Make the land bigger")),
         "{texts:?}"
     );
     assert!(
-        !texts.iter().any(|t| t.contains("Make the land bigger")),
-        "{texts:?}"
+        !texts.iter().any(|t| t.starts_with("Use ")),
+        "one answer, not a question: {texts:?}"
     );
 }
 
@@ -198,8 +210,8 @@ fn the_turn_back_crossover_is_marked_on_the_route_line() {
 }
 
 /// With one station, a longer length is offered only if a second station
-/// still fits with a ride between (as the first station's fit asks): on
-/// the beginner walk's 126 m track none is, and on 253 m it's 3 cars, not
+/// still fits (as the first station's fit asks): on
+/// the beginner walk's 126 m track none is, and on 253 m it's 4 cars, not
 /// a new line's 6, which would leave no room for station 2.
 #[test]
 fn longer_trains_offered_for_one_station_still_leave_room_for_a_second() {
@@ -223,7 +235,7 @@ fn longer_trains_offered_for_one_station_still_leave_room_for_a_second() {
     assert_eq!(app.longer_trains_fit(line), None, "126 m: no room for two");
     extend(&mut app, 127.0);
     let (cars, at) = app.longer_trains_fit(line).expect("a longer length fits");
-    assert_eq!(cars, 3, "the most that leaves room for station 2");
+    assert_eq!(cars, 4, "the most that leaves room for station 2");
     app.use_longer_trains(line, cars, &at);
     assert!(!app.no_room_for_next_station(), "station 2 still fits");
 }
@@ -272,4 +284,27 @@ fn the_status_message_follows_the_step_youre_on() {
     let lines = app.output.lines().len();
     app.follow_transit_steps();
     assert_eq!(app.output.lines().len(), lines, "said once");
+}
+
+/// The metro walk (2026-12-30): the first station on a 172 m track
+/// fitted 1-car trains, and right after Done adding the card offered 2
+/// cars. The first station now takes the longest trains two stations
+/// fit, so nothing longer is offered after the second.
+#[test]
+fn the_first_station_takes_the_longest_trains_two_stations_fit() {
+    let end = 172.0 / 0.35;
+    let mut app = adding_on_a_track(end, "longest-up-front");
+    let line = app.edited_line().unwrap();
+    app.add_transit_stop(Vec3::new(end * 0.2, 0.0, 0.0))
+        .expect("the first station");
+    let longest = (1..6)
+        .rev()
+        .find(|&c| super::transit_land::stations_need(2, c) <= 172.0)
+        .unwrap();
+    assert!(longest >= 2, "{longest}");
+    assert_eq!(cars_of(&app, line), longest);
+    app.add_transit_stop(Vec3::new(end * 0.8, 0.0, 0.0))
+        .expect("the second station fits");
+    assert_eq!(transit::stops_of(&app.world, line).len(), 2);
+    assert_eq!(app.longer_trains_fit(line), None, "no second question");
 }

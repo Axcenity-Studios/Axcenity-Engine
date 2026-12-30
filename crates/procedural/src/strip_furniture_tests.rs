@@ -181,6 +181,17 @@ fn a_street_tree_grows_young_and_limbed_up_over_the_sidewalk() {
         assert_eq!(StreetTree::from_name(kind.name()), kind);
     }
     assert_eq!(StreetTree::Maple.file_stem(), "StreetMaple");
+    // The Maple grows from its street size, with that size's lighter
+    // copies, not the full-size tree's.
+    let (strip, street) = (
+        StreetTree::Maple.recipe(),
+        crate::tree::TreeRecipe::street_size(crate::tree::Preset::Maple).unwrap(),
+    );
+    assert_eq!(strip.mesh.triangles, street.mesh.triangles);
+    let budgets = |recipe: &crate::tree::TreeRecipe| -> Vec<u32> {
+        recipe.mesh.lods.iter().map(|lod| lod.triangles).collect()
+    };
+    assert_eq!(budgets(&strip), budgets(&street));
 }
 
 #[test]

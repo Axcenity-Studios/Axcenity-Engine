@@ -121,6 +121,12 @@ impl QuickHouse {
         let _ = world.set_property(plan, "Position", Value::Vector3(at));
         let style = self.style();
         apply(world, plan, style, &[]);
+        // A house's storey (2.7 m), one storey or two, as a new plan's.
+        let _ = world.set_property(
+            plan,
+            "WallHeight",
+            Value::Number(super::floor_plans::NEW_WALL_HEIGHT),
+        );
         let mut house = House {
             world,
             plan,
@@ -281,10 +287,6 @@ pub(crate) fn street_camera(world: &World, size: (u32, u32)) -> axcenity_render:
 /// foundation, with its porch's deck at the floor and steps down to the
 /// grass, as a house is built.
 const FLOOR_UP: f32 = 2.0;
-
-/// Units a one-storey house's walls are tall (4 m), so a porch's roof has
-/// room under the main roof's eaves.
-const ONE_STOREY: f64 = 11.5;
 
 /// Sets `style`'s settings for it on `id`, then `own` over them.
 fn apply(world: &mut World, id: InstanceId, style: &Style, own: &[(&'static str, Value)]) {
@@ -447,14 +449,17 @@ impl House<'_> {
     }
 
     fn chimney(&mut self, x: f32, y: f32) {
-        self.item(ClassName::PlanChimney, &[("Point", v2(x, y))]);
+        self.item(
+            ClassName::PlanChimney,
+            &super::floor_plans::new_chimney(v2(x, y)),
+        );
     }
 
     /// A chimney in the walls' own cladding (a stone house's stone).
     fn chimney_in_walls(&mut self, x: f32, y: f32) {
         let plan = self.world.get(self.plan);
         let from = |name: &str| plan.and_then(|plan| plan.property(name).cloned());
-        let mut own = vec![("Point", v2(x, y))];
+        let mut own = super::floor_plans::new_chimney(v2(x, y));
         for (to, from_name) in [
             ("Material", "CladdingMaterial"),
             ("MaterialVariant", "CladdingMaterialVariant"),
@@ -465,11 +470,6 @@ impl House<'_> {
             }
         }
         self.item(ClassName::PlanChimney, &own);
-    }
-
-    /// Sets `name` on its plan.
-    fn set(&mut self, name: &'static str, value: Value) {
-        let _ = self.world.set_property(self.plan, name, value);
     }
 
     /// Straight stairs from `from` (the middle of the bottom step) up to
@@ -549,7 +549,6 @@ fn front(width: f32, x: f32) -> f32 {
 /// right-hand room, a chimney on the right-hand side.
 fn brick_cottage(house: &mut House) {
     let (width, depth) = (32.0, 20.0);
-    house.set("WallHeight", Value::Number(ONE_STOREY));
     let walls = house.outside(width, depth);
     house.wall((21.0, 0.0), (21.0, depth));
     house.window(walls.front, front(width, 3.0), 3.5);
@@ -695,7 +694,6 @@ fn modern(house: &mut House) {
 /// chimney in the walls' stone on the left.
 fn stone_lodge(house: &mut House) {
     let (width, depth) = (40.0, 22.0);
-    house.set("WallHeight", Value::Number(ONE_STOREY));
     let walls = house.outside(width, depth);
     house.wall((25.0, 0.0), (25.0, depth));
     // The deck's bays: 3.5 to 36.5 in three of 10.8, posts at 3.8, 14.6,

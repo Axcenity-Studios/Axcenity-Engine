@@ -151,15 +151,47 @@ pub const GARDEN: &str = "garden:";
 /// The built-in garden plant `path` names (`garden:Lavender`), its model
 /// read from the editor's copy and kept only in memory.
 fn garden_plant(path: &str, assets: &Assets) -> Found {
-    match crate::app::garden_plant_model(path) {
-        Ok(model) => {
-            let name = &path[GARDEN.len()..];
-            let shown = format!("{GARDEN_PICTURE}{name}.glb");
-            let model = assets.insert(&shown, model);
-            Found::Ready(Subject::Model(shown, model))
-        }
-        Err(err) => Found::Failed(err),
+    let parts = match crate::app::garden_plant_parts(path) {
+        Ok(parts) => parts,
+        Err(err) => return Found::Failed(err),
+    };
+    let name = &path[GARDEN.len()..];
+    if parts.len() == 1 {
+        let (_, model) = parts.into_iter().next().expect("one");
+        let shown = format!("{GARDEN_PICTURE}{name}.glb");
+        let model = assets.insert(&shown, model);
+        return Found::Ready(Subject::Model(shown, model));
     }
+    // Potted: the pot and the plant standing in it, in a world of their
+    // own.
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let Ok(holder) = world.create(ClassName::Model) else {
+        return Found::Failed("no world".to_owned());
+    };
+    let _ = world.set_parent(holder, Some(workspace));
+    for (k, (standing, model)) in parts.into_iter().enumerate() {
+        let shown = format!("{GARDEN_PICTURE}{name}-{k}.glb");
+        let model = assets.insert(&shown, model);
+        let [x, y, z] = model.size;
+        let [cx, cy, cz] = model.center;
+        let Ok(id) = world.create(ClassName::MeshPart) else {
+            continue;
+        };
+        for (property, value) in [
+            ("MeshId", Value::String(shown)),
+            ("Size", Value::Vector3(Vector3::new(x, y, z))),
+            (
+                "Position",
+                Value::Vector3(Vector3::new(cx, cy + standing.lift, cz)),
+            ),
+            ("Anchored", Value::Bool(true)),
+        ] {
+            let _ = world.set_property(id, property, value);
+        }
+        let _ = world.set_parent(id, Some(holder));
+    }
+    Found::Ready(Subject::Instances(Box::new(world), holder))
 }
 
 /// Where a garden plant picture's model is kept in memory.

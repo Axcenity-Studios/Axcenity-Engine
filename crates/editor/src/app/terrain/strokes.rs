@@ -371,7 +371,19 @@ impl EditorApp {
 
     /// Makes `active`'s changes one undo step, named by its label, if it
     /// changed anything. True if it did.
-    pub(in crate::app) fn record_stroke(&mut self, active: ActiveStroke) -> bool {
+    pub(in crate::app) fn record_stroke(&mut self, mut active: ActiveStroke) -> bool {
+        let painted_water = matches!(
+            active.operation,
+            axcenity_terrain::brush::Operation::Water { erase: false, .. }
+        );
+        // New painted water's waterline a little uneven, in the same step.
+        if painted_water {
+            self.roughen_waterline(
+                active.terrain,
+                axcenity_terrain::waterline::Waterline::Lake,
+                &mut active.recorder,
+            );
+        }
         let Some(edit) = self
             .world
             .terrain(active.terrain)
@@ -382,10 +394,6 @@ impl EditorApp {
         let before = history::snapshot(&self.world, active.terrain);
         // Water painted on a terrain whose look is still the default takes
         // a pond's, in the same undo step.
-        let painted_water = matches!(
-            active.operation,
-            axcenity_terrain::brush::Operation::Water { erase: false, .. }
-        );
         if painted_water
             && water_looks::preset_if_default(&mut self.world, active.terrain, water_looks::INLAND)
         {

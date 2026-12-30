@@ -179,11 +179,13 @@ fn the_turf_lies_over_the_grounds_edge_behind_the_lip_with_grass_on_it() {
     let (turf, _, plants) = rim(&edge, &us, (0, 59));
     // No gaps: where the turf is pulled back to show the soil's bank it
     // still covers the ground behind.
-    assert_eq!(turf.len(), 59 * 3);
+    // Several sections a column, so its front wavers between them.
+    assert_eq!(turf.len(), 59 * TURF_STEPS * 3);
     let level = 20.0 + SOIL_OVER;
     for (k, face) in turf.chunks(3).enumerate() {
-        let lip = edge[k].lip.min(edge[k + 1].lip);
-        let lip_most = edge[k].lip.max(edge[k + 1].lip);
+        let c = k / TURF_STEPS;
+        let lip = edge[c].lip.min(edge[c + 1].lip);
+        let lip_most = edge[c].lip.max(edge[c + 1].lip);
         let points = || face.iter().flatten();
         // Over the ground from the soil's edge back past its own edge
         // (which, steep where it drops to the face, showed as a grey
@@ -206,4 +208,73 @@ fn the_turf_lies_over_the_grounds_edge_behind_the_lip_with_grass_on_it() {
         .filter(|p| p.kind == LipKind::Grass && p.foot.z > 1.5 && p.lean < 16.0)
         .count();
     assert!(behind > 8, "{behind}");
+    // Grass over the whole of it, out to a hand's width short of its
+    // front, where there is no ground for the ground's own to grow on.
+    let (mut out_over, mut columns) = (0, 0);
+    for (c, station) in edge.iter().enumerate().take(59) {
+        let x = station.at.x;
+        let near: Vec<&LipPlant> = plants
+            .iter()
+            .filter(|p| p.kind == LipKind::Grass && (p.foot.x - x).abs() < 0.35)
+            .collect();
+        columns += 1;
+        // In front of the soil's edge, over the rock or the air (but
+        // where the turf is pulled back to show the bank).
+        if near.iter().any(|p| p.foot.z < station.lip - 0.05) {
+            out_over += 1;
+        }
+        assert!(near.iter().any(|p| p.foot.z > station.lip), "{c}: behind");
+    }
+    assert!(out_over * 10 >= columns * 7, "{out_over} of {columns}");
+    // Some hanging down over the front.
+    assert!(plants.iter().any(|p| p.lean > 70.0));
+}
+
+#[test]
+fn the_turfs_front_wavers_between_columns_and_dips_where_the_soil_has_crumbled() {
+    let edge: Vec<SoilEdge> = (0..200)
+        .map(|i| SoilEdge {
+            at: Vec3::new(0.6 * i as f32, 20.0, 0.0),
+            out: Vec2::new(0.0, -1.0),
+            lip: 0.5,
+            beyond: Vec2::ZERO,
+        })
+        .collect();
+    let us: Vec<f32> = edge.iter().map(|s| s.at.x).collect();
+    let (_, soil, _) = rim(&edge, &us, (0, 199));
+    // The front of the soil under it: its top corners, along the edge.
+    let fronts: Vec<Vec3> = soil
+        .iter()
+        .filter(|f| f.len() == 4 && toward_out(f))
+        .map(|f| {
+            // Its first top corner along the edge.
+            let mut corners = f.clone();
+            corners.sort_by(|a, b| a.x.total_cmp(&b.x));
+            if corners[0].y > corners[1].y {
+                corners[0]
+            } else {
+                corners[1]
+            }
+        })
+        .collect();
+    // Not straight between columns: a front corner between two columns
+    // off the line through theirs.
+    let off = fronts
+        .windows(3)
+        .filter(|w| ((w[0].z + w[2].z) * 0.5 - w[1].z).abs() > 0.03)
+        .count();
+    assert!(off * 4 > fronts.len(), "{off} of {}", fronts.len());
+    // And in a few places a good deal lower.
+    let low = fronts.iter().filter(|p| p.y < 20.0 - 0.3).count();
+    assert!(
+        low > 0 && low * 4 < fronts.len(),
+        "{low} of {}",
+        fronts.len()
+    );
+}
+
+/// Whether `face` (a soil face of the turf) faces out to sea (-Z here).
+fn toward_out(face: &[Vec3]) -> bool {
+    let n = (face[1] - face[0]).cross(face[2] - face[0]);
+    n.z < -0.5 * n.length()
 }

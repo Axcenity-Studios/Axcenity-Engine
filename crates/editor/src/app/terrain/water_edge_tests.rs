@@ -136,3 +136,113 @@ fn unticked_or_by_a_sea_the_banks_stay_bare() {
     assert!(rules(&app, terrain).is_empty());
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+/// Makes `terrain` slope up along +X by 1 in 5, 16 units high at its
+/// middle, so a pond painted there has a bank.
+fn slope(app: &mut EditorApp, terrain: InstanceId) -> Vec<f32> {
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let data = app.world.terrain_mut(terrain).unwrap();
+    let (size_x, size_z) = data.size();
+    let rect = axcenity_core::SampleRect::new(0, 0, size_x, size_z);
+    let heights: Vec<f32> = (0..size_z)
+        .flat_map(|z| (0..size_x).map(move |x| (x, z)))
+        .map(|(x, z)| {
+            let at = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
+            placement.height_of(16.0 + (at.x - placement.position.x) / 5.0)
+        })
+        .collect();
+    data.heights_mut_in(rect).copy_from_slice(&heights);
+    heights
+}
+
+#[test]
+fn a_new_ponds_waterline_wanders_in_the_same_undo_step() {
+    let (mut app, terrain, folder) = app_with_lake_brush("waterline");
+    app.terrain.plant_banks = false;
+    let sloped = slope(&mut app, terrain);
+    paint_a_pond(&mut app, terrain, 0.0);
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let data = app.world.terrain(terrain).unwrap();
+    let level = data.water_at(32, 16).expect("the pond's middle has water");
+    let after = data.heights().to_vec();
+    let mut moved = 0;
+    for (i, (was, now)) in sloped.iter().zip(&after).enumerate() {
+        let by = (now - was) * placement.size.y;
+        if by == 0.0 {
+            continue;
+        }
+        moved += 1;
+        // A lake's edge moves across the bank (1 in 5 here) by up to
+        // LAKE_SHIFT, the ground by that times the slope, and only within
+        // LAKE_FADE across the bank of the waterline.
+        use axcenity_terrain::waterline::{LAKE_FADE, LAKE_SHIFT};
+        assert!(by.abs() <= LAKE_SHIFT / 5.0 + 1e-3, "sample {i} moved {by}");
+        let off = (was - level).abs() * placement.size.y;
+        assert!(
+            off < LAKE_FADE / 5.0 + 1e-3,
+            "sample {i} {off} units off the water moved"
+        );
+    }
+    assert!(moved > 4, "{moved} samples moved");
+    assert_eq!(app.history.undo_label(), Some("Paint Terrain Water"));
+    app.undo();
+    let data = app.world.terrain(terrain).unwrap();
+    assert_eq!(data.heights(), &sloped[..]);
+    assert!(!data.has_water());
+    app.redo();
+    assert_eq!(app.world.terrain(terrain).unwrap().heights(), &after[..]);
+    // Painting over the pond again adds no water, so its bank stays.
+    paint_a_pond(&mut app, terrain, 0.0);
+    assert_eq!(app.world.terrain(terrain).unwrap().heights(), &after[..]);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_part_at_a_new_ponds_waterline_keeps_its_ground() {
+    let (mut app, terrain, folder) = app_with_lake_brush("waterline-part");
+    app.terrain.plant_banks = false;
+    let sloped = slope(&mut app, terrain);
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    // A slip 6 units wide down the bank, across the waterline (5 units
+    // uphill of the middle), from Z -12 to 0: half the pond's bank.
+    let slip = app.world.create(ClassName::Part).unwrap();
+    let workspace = app.world.workspace();
+    app.world.set_parent(slip, Some(workspace)).unwrap();
+    let middle = placement.position;
+    for (name, value) in [
+        (
+            "Position",
+            Value::Vector3(axcenity_core::Vector3::new(
+                middle.x + 5.0,
+                17.0,
+                middle.z - 6.0,
+            )),
+        ),
+        (
+            "Size",
+            Value::Vector3(axcenity_core::Vector3::new(6.0, 1.0, 12.0)),
+        ),
+        ("Anchored", Value::Bool(true)),
+    ] {
+        app.world.set_property(slip, name, value).unwrap();
+    }
+    app.history.seal();
+    paint_a_pond(&mut app, terrain, 0.0);
+    let data = app.world.terrain(terrain).unwrap();
+    let (size_x, _) = data.size();
+    let mut moved = 0;
+    for (i, (was, now)) in sloped.iter().zip(data.heights()).enumerate() {
+        if was == now {
+            continue;
+        }
+        moved += 1;
+        let at = placement.to_world_xz(data, Vec2::new((i % size_x) as f32, (i / size_x) as f32))
+            - Vec2::new(middle.x, middle.z);
+        let margin = PART_MARGIN;
+        let under = (2.0 - margin..=8.0 + margin).contains(&at.x)
+            && (-12.0 - margin..=margin).contains(&at.y);
+        assert!(!under, "the ground at {at} under the slip moved");
+    }
+    assert!(moved > 0, "the rest of the bank moved");
+    std::fs::remove_dir_all(folder).unwrap();
+}

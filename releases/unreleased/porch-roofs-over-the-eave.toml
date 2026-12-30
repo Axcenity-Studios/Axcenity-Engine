@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "One-storey porch roofs rise over the eave to meet the main roof"
+details = "A shed porch roof along an eave of a one-storey house now rises over the main roof's eave and meets its slope, flashed where the two roofs meet, instead of tucking in under the eaves. The house's gutter stops at the porch roof's sides, with a downspout on each piece. Under low walls, where a porch roof tucked under the eaves had to be nearly flat to keep its headroom, it keeps its pitch."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

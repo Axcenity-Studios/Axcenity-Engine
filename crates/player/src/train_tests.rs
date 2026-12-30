@@ -515,3 +515,77 @@ fn a_person_walks_up_a_platforms_steps_from_the_street_behind_it() {
         );
     }
 }
+
+/// A railway along `points`, set up as `preset`.
+fn track(world: &mut World, preset: PathPreset, points: &[(f32, f32, f32)]) -> InstanceId {
+    let spline = world.create(ClassName::Spline).unwrap();
+    world.set_parent(spline, Some(world.workspace())).unwrap();
+    for &(x, y, z) in points {
+        let point = world.create(ClassName::SplinePoint).unwrap();
+        set(
+            world,
+            point,
+            "Position",
+            Value::Vector3(Vector3::new(x, y, z)),
+        );
+        world.set_parent(point, Some(spline)).unwrap();
+    }
+    let path = world.create(ClassName::TerrainPath).unwrap();
+    world.set_parent(path, Some(spline)).unwrap();
+    for (name, value) in preset.properties() {
+        set(world, path, name, value);
+    }
+    path
+}
+
+/// Tracks that already crossed in a saved project (as Paul's did, its
+/// single track's ballast over the double one's rails) make a diamond
+/// when it's opened: the crossing is worked out from the tracks, not
+/// saved.
+#[test]
+fn tracks_crossing_in_a_saved_project_make_a_diamond_when_it_opens() {
+    use axcenity_procedural::rail_crossings;
+    let parent = std::env::temp_dir().join("axcenity-saved-diamond");
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project_from(
+        &parent,
+        "Crossing",
+        axcenity_project::Template::Ground,
+    )
+    .unwrap();
+    let mut world = axcenity_project::load(&folder).unwrap().world;
+    track(
+        &mut world,
+        PathPreset::DoubleTrack,
+        &[(-80.0, 0.0, 0.0), (80.0, 0.0, 0.0)],
+    );
+    track(
+        &mut world,
+        PathPreset::Railway,
+        &[(-20.0, 0.6, -55.0), (20.0, 0.6, 55.0)],
+    );
+    axcenity_project::save_world(&folder, &world).unwrap();
+
+    let mut world = axcenity_project::load(&folder).unwrap().world;
+    let assets = Assets::new(&folder);
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let paths: Vec<InstanceId> = world
+        .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
+        .into_iter()
+        .collect();
+    assert_eq!(paths.len(), 2);
+    let crossed = |id: InstanceId| {
+        let settings = axcenity_procedural::PathSettings::of(world.get(id).unwrap()).unwrap();
+        let line = axcenity_procedural::road_line(&world, id, 1.0).unwrap();
+        rail_crossings::crossed(&world, id, &settings, &line, |other| {
+            axcenity_procedural::road_line(&world, other, 1.0)
+        })
+    };
+    let (double, single) = (crossed(paths[0]), crossed(paths[1]));
+    assert!(!double.timbers.is_empty(), "{double:?}");
+    assert_eq!(single.bed.len(), 1, "{single:?}");
+    let _ = std::fs::remove_dir_all(&parent);
+}

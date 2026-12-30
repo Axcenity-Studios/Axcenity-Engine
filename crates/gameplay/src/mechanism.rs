@@ -705,6 +705,19 @@ impl GameSystem for MechanismSystem {
         lua.set_app_data(self.state.clone());
     }
 
+    /// Forgets every run, so each starts again from where its parts are
+    /// put back (Play again restores them, closed or as they started).
+    fn start_over(&self, runtime: &ScriptRuntime, _world: &mut World) {
+        if runtime.is_client_only() {
+            return;
+        }
+        let mut state = self.state.0.borrow_mut();
+        state.runs.clear();
+        state.requests.clear();
+        state.denied.clear();
+        state.approach = crate::doors::Approach::default();
+    }
+
     fn methods(&self, lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> {
         methods(lua)
     }
