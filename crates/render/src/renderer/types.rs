@@ -1927,6 +1927,8 @@ pub(super) struct FrameCounts {
     pub(super) lamp_views_kept: u32,
     pub(super) sun_cascades_kept: u32,
     pub(super) sun_cascades_in_part: u32,
+    pub(super) sun_cascades_too_wide: u32,
+    pub(super) sun_moving_percent: [u32; SHADOW_CASCADES],
 }
 
 /// Turned UI text: glyphon only draws text upright, so each turned text is

@@ -316,6 +316,14 @@ pub struct RenderStats {
     /// moving casters' shadows are or were (a walking character's), the
     /// rest kept.
     pub sun_cascades_in_part: u32,
+    /// Sun cascades drawn whole this frame although only their moving
+    /// casters changed, because those needed more than
+    /// `IN_PART_MOST` (40%) of the layer (a windy forest's swaying plants).
+    pub sun_cascades_too_wide: u32,
+    /// For each sun cascade whose still casters were unchanged this frame,
+    /// the share of its layer its moving casters' shadows are or were in,
+    /// in percent rounded up (0 if none moved or it wasn't compared).
+    pub sun_moving_percent: [u32; SHADOW_CASCADE_COUNT],
     /// The GPU's time for each pass of the frame `gpu_time` measured, in
     /// [`FramePass::ALL`]'s order: `None` for a pass that frame didn't draw
     /// (see [`RenderStats::pass_time`]).

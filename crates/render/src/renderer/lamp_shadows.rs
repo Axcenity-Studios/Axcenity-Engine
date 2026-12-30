@@ -109,11 +109,11 @@ pub(super) fn plan_sun(
     }
 }
 
-fn area([left, top, right, bottom]: [u32; 4]) -> u64 {
+pub(super) fn area([left, top, right, bottom]: [u32; 4]) -> u64 {
     u64::from(right.saturating_sub(left)) * u64::from(bottom.saturating_sub(top))
 }
 
-fn union(a: Option<[u32; 4]>, b: Option<[u32; 4]>) -> Option<[u32; 4]> {
+pub(super) fn union(a: Option<[u32; 4]>, b: Option<[u32; 4]>) -> Option<[u32; 4]> {
     match (a, b) {
         (Some(a), Some(b)) => Some([
             a[0].min(b[0]),

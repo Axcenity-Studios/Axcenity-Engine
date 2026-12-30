@@ -2005,6 +2005,8 @@ impl ScenePipeline {
             self.sun_kept = [None; SHADOW_CASCADES];
         }
         let mut sun_draws = [lamp_shadows::SunDraw::All; SHADOW_CASCADES];
+        let mut sun_moving_percent = [0u32; SHADOW_CASCADES];
+        let mut sun_cascades_too_wide = 0;
         for index in 0..cascades {
             if !cascade_drawn[index] {
                 // Waiting its turn, or left to ray traced shadows: its
@@ -2022,8 +2024,21 @@ impl ScenePipeline {
                 )
             });
             let moving = lamp_shadows::moving_texels(matrix, view, cascade_size);
+            let before = self.sun_kept[index];
             sun_draws[index] =
                 lamp_shadows::plan_sun(&mut self.sun_kept[index], print, moving, cascade_size);
+            // How much of the layer its moving casters need, for the stats:
+            // past `IN_PART_MOST` it's drawn whole.
+            if let Some(before) = before
+                && print == Some(before.print)
+                && let Some(part) = lamp_shadows::union(before.moving, moving)
+            {
+                let layer = u64::from(cascade_size).pow(2).max(1);
+                sun_moving_percent[index] = (lamp_shadows::area(part) * 100).div_ceil(layer) as u32;
+                if sun_draws[index] == lamp_shadows::SunDraw::All {
+                    sun_cascades_too_wide += 1;
+                }
+            }
             match sun_draws[index] {
                 lamp_shadows::SunDraw::Kept => {
                     cascade_drawn[index] = false;
@@ -3455,6 +3470,8 @@ impl ScenePipeline {
         counts.lamp_views_kept = lamp_views_kept as u32;
         counts.sun_cascades_kept = sun_cascades_kept;
         counts.sun_cascades_in_part = sun_cascades_in_part;
+        counts.sun_cascades_too_wide = sun_cascades_too_wide;
+        counts.sun_moving_percent = sun_moving_percent;
         self.counts = counts;
         match &self.frame_targets.temporal {
             Some(temporal) => {
@@ -4157,6 +4174,8 @@ impl ScenePipeline {
             lamp_views_kept: counts.lamp_views_kept,
             sun_cascades_kept: counts.sun_cascades_kept,
             sun_cascades_in_part: counts.sun_cascades_in_part,
+            sun_cascades_too_wide: counts.sun_cascades_too_wide,
+            sun_moving_percent: counts.sun_moving_percent,
             pass_times: self
                 .gpu_timer
                 .as_ref()

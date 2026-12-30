@@ -656,6 +656,13 @@ fn a_still_sun_keeps_its_cascades_and_draws_again_only_around_what_moves() {
         let (kept, swaying) = frame(&mut renderer, &list);
         assert!(kept < 3, "{kept} kept while it sways");
         assert!(in_part(&renderer) > 0, "drawn again around the plant only");
+        let stats = renderer.stats();
+        assert_eq!(stats.sun_cascades_too_wide, 0);
+        assert!(
+            stats.sun_moving_percent.iter().any(|&p| p > 0 && p <= 40),
+            "{:?} of each layer",
+            stats.sun_moving_percent
+        );
         assert!(swaying == afresh(&list), "as drawing them all");
     }
     // It jumps away: its old shadow goes and its new one shows, drawn in
