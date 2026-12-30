@@ -844,7 +844,7 @@ fn mesh_part_draw_items(
     // it, is drawn leaning toward them.
     let skin = posed
         .filter(|posed| posed.model_key == model.key())
-        .map(|posed| meshes.skins.get(id, posed))
+        .map(|posed| meshes.skins.get(id, posed, model))
         .or_else(|| meshes.skins.rest(model));
     // A character's material values (attributes named `Mat_…`).
     let has_values = instance
