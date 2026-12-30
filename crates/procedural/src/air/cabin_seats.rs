@@ -152,29 +152,46 @@ struct Ring {
 /// `corner` steps a corner, capped at both ends; its normals smooth,
 /// from the faces round each corner.
 fn loft(rings: &[Ring], corner: usize) -> Body {
-    let mut body = Body::default();
-    let per = 4 * (corner + 1);
-    let section = |ring: &Ring| -> Vec<DVec3> {
-        let (h1, h2) = ring.half;
-        let r = ring.round.min(h1).min(h2) * 0.98;
-        let mut points = Vec::new();
-        for (c1, c2, start) in [
-            (h1 - r, h2 - r, 0.0),
-            (-(h1 - r), h2 - r, 0.5),
-            (-(h1 - r), -(h2 - r), 1.0),
-            (h1 - r, -(h2 - r), 1.5),
-        ] {
-            for k in 0..=corner {
-                let a = (start + 0.5 * k as f64 / corner.max(1) as f64) * std::f64::consts::PI;
-                let (sn, cs) = a.sin_cos();
-                points.push(ring.at + ring.axes.0 * (c1 + r * cs) + ring.axes.1 * (c2 + r * sn));
-            }
+    loft_pieces(rings, corner, |_, _| 0, 1).remove(0)
+}
+
+/// The points round a ring: `corner` + 1 for each corner, from its +X
+/// +Y quarter round through -X to +X -Y (so the first quarter's points
+/// and the last's meet on its +X side).
+fn section(ring: &Ring, corner: usize) -> Vec<DVec3> {
+    let (h1, h2) = ring.half;
+    let r = ring.round.min(h1).min(h2) * 0.98;
+    let mut points = Vec::new();
+    for (c1, c2, start) in [
+        (h1 - r, h2 - r, 0.0),
+        (-(h1 - r), h2 - r, 0.5),
+        (-(h1 - r), -(h2 - r), 1.0),
+        (h1 - r, -(h2 - r), 1.5),
+    ] {
+        for k in 0..=corner {
+            let a = (start + 0.5 * k as f64 / corner.max(1) as f64) * std::f64::consts::PI;
+            let (sn, cs) = a.sin_cos();
+            points.push(ring.at + ring.axes.0 * (c1 + r * cs) + ring.axes.1 * (c2 + r * sn));
         }
-        points
-    };
-    let points: Vec<Vec<DVec3>> = rings.iter().map(section).collect();
+    }
+    points
+}
+
+/// [`loft`] cut into `count` pieces of one smooth surface: the face
+/// between rings `i` and `i + 1` and a ring's points `k` and `k + 1`
+/// goes to piece `piece_of(i, k)`, its normals those of the whole, so
+/// the pieces meet without a crease. The caps go with the faces next to
+/// them on the ring's first point.
+fn loft_pieces(
+    rings: &[Ring],
+    corner: usize,
+    piece_of: impl Fn(usize, usize) -> usize,
+    count: usize,
+) -> Vec<Body> {
+    let per = 4 * (corner + 1);
+    let points: Vec<Vec<DVec3>> = rings.iter().map(|ring| section(ring, corner)).collect();
     let mut normals = vec![vec![DVec3::ZERO; per]; rings.len()];
-    let mut triangles = Vec::new();
+    let mut faces = Vec::new();
     for i in 0..rings.len() - 1 {
         for k in 0..per {
             let j = (k + 1) % per;
@@ -194,7 +211,7 @@ fn loft(rings: &[Ring], corner: usize) -> Body {
                 for (r, c) in t {
                     normals[r][c] += n;
                 }
-                triangles.push(t);
+                faces.push((piece_of(i, k), t));
             }
         }
     }
@@ -205,33 +222,45 @@ fn loft(rings: &[Ring], corner: usize) -> Body {
             .push([(p.x + p.z) as f32 / 0.35, p.y as f32 / 0.35]);
         body.positions.len() as u32 - 1
     };
-    let mut index = vec![vec![0u32; per]; rings.len()];
-    for (r, ring) in points.iter().enumerate() {
-        for (c, &p) in ring.iter().enumerate() {
-            index[r][c] = push(&mut body, p, normals[r][c].normalize_or_zero());
-        }
-    }
-    for t in triangles {
-        body.indices.extend(t.map(|(r, c)| index[r][c]));
+    let mut bodies: Vec<Body> = (0..count).map(|_| Body::default()).collect();
+    let mut index = vec![vec![vec![None::<u32>; per]; rings.len()]; count];
+    for (piece, t) in faces {
+        let body = &mut bodies[piece];
+        let at = t.map(|(r, c)| {
+            *index[piece][r][c]
+                .get_or_insert_with(|| push(body, points[r][c], normals[r][c].normalize_or_zero()))
+        });
+        body.indices.extend(at);
     }
     // The caps, facing out along the spine.
-    for (r, toward) in [(0, 0usize), (rings.len() - 1, rings.len() - 2)] {
+    let last = rings.len() - 1;
+    for (r, toward, i) in [(0, 1, 0), (last, last - 1, last - 1)] {
+        let body = &mut bodies[piece_of(i, 0)];
         let out = (rings[r].at - rings[toward].at).normalize_or_zero();
-        let c = push(&mut body, rings[r].at, out);
-        let ring: Vec<u32> = points[r].iter().map(|&p| push(&mut body, p, out)).collect();
+        let c = push(body, rings[r].at, out);
+        let ring: Vec<u32> = points[r].iter().map(|&p| push(body, p, out)).collect();
         for k in 0..per {
             body.indices.extend([c, ring[k], ring[(k + 1) % per]]);
         }
     }
-    wound_to_normals(body)
+    bodies.into_iter().map(wound_to_normals).collect()
 }
 
 /// The boxes round a lofted piece, one for each stretch between two of
-/// its sections, so a leaning or bending piece's boxes follow it: its
-/// sections' points come first in its body, `per` a section.
-fn stretches(body: &Body, rings: usize, per: usize) -> Vec<Solid> {
-    (0..rings - 1)
-        .map(|r| bounds_of(&body.positions[r * per..(r + 2) * per]))
+/// its rings, so a leaning or bending piece's boxes follow it.
+fn stretches(rings: &[Ring], corner: usize) -> Vec<Solid> {
+    let points: Vec<Vec<[f32; 3]>> = rings
+        .iter()
+        .map(|ring| {
+            section(ring, corner)
+                .iter()
+                .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+                .collect()
+        })
+        .collect();
+    points
+        .windows(2)
+        .map(|pair| bounds_of(&[pair[0].clone(), pair[1].clone()].concat()))
         .collect()
 }
 
@@ -270,19 +299,8 @@ const BACKREST: [(f64, f64, f64, f64); 12] = [
     (0.457, 0.05, 0.01, 0.018),
 ];
 
-/// The backrest's half width, half thickness and forward bend `h` up it,
-/// between the rows of [`BACKREST`].
-fn backrest_at(h: f64) -> (f64, f64, f64) {
-    let k = BACKREST
-        .iter()
-        .rposition(|row| row.0 <= h)
-        .unwrap_or(0)
-        .min(BACKREST.len() - 2);
-    let (a, b) = (BACKREST[k], BACKREST[k + 1]);
-    let t = ((h - a.0) / (b.0 - a.0)).clamp(0.0, 1.0);
-    let mix = |p: f64, q: f64| p + (q - p) * t;
-    (mix(a.1, b.1), mix(a.2, b.2), mix(a.3, b.3))
-}
+/// How far up the backrest its headrest's cover starts (metres).
+const COVER_FROM: f64 = 0.31;
 
 /// Where the backrest of the seat at `x` is at `h` along it: the middle
 /// of its back face, and its up and through-it (+ to its back) axes.
@@ -363,9 +381,26 @@ pub(super) fn three_seats(lean: f64, aisle: f64) -> Vec<(&'static str, Body, Vec
                 }
             })
             .collect();
-        let body = loft(&rings, 3);
-        let boxes = stretches(&body, rings.len(), 16);
-        backs.push(("AirlinerSeats", body, boxes));
+        // From the headrest's foot up, the faces round its front (each
+        // ring's points from its -X side round the front to its +X side)
+        // are its cloth cover: one surface with the fabric, so they meet
+        // in a clean line.
+        let cover_from = BACKREST
+            .iter()
+            .position(|row| row.0 >= COVER_FROM)
+            .unwrap_or(0);
+        let front = 2 * 4..4 * 4 - 1;
+        let mut pieces = loft_pieces(
+            &rings,
+            3,
+            |i, k| usize::from(i >= cover_from && front.contains(&k)),
+            2,
+        );
+        let cover = pieces.pop().unwrap_or_default();
+        let fabric = pieces.pop().unwrap_or_default();
+        backs.push(("AirlinerSeats", fabric, stretches(&rings, 3)));
+        let solid = bounds(&cover);
+        backs.push(("AirlinerSeatCovers", cover, vec![solid]));
         // On its back: the pocket low down (flat, clear of the knees
         // behind) with its elastic top, and the tray table above it with
         // its latch.
@@ -395,22 +430,6 @@ pub(super) fn three_seats(lean: f64, aisle: f64) -> Vec<(&'static str, Body, Vec
             "AirlinerSeatLatches",
             flat(0.226, 0.244, 0.05, -0.002, 0.02, 0.004, 0),
         );
-        // The headrest's cloth cover over its front, a little proud of
-        // the fabric, its back hidden well inside it.
-        let rings: Vec<Ring> = [0.31, 0.35, 0.4, 0.43]
-            .into_iter()
-            .map(|h| {
-                let (wide, thick, forward) = backrest_at(h);
-                let (at, _, through) = back_at(x, lean, h);
-                Ring {
-                    at: at - through * (1.4 * thick + forward + 0.004),
-                    axes: (DVec3::X, through),
-                    half: (wide - 0.002, 0.6 * thick),
-                    round: 0.5 * thick,
-                }
-            })
-            .collect();
-        add("AirlinerSeatCovers", loft(&rings, 2));
         // The lap belt across the cushion: a strap from each side to the
         // buckle in the middle.
         let belt_z = hip - 0.17;
@@ -438,40 +457,43 @@ pub(super) fn three_seats(lean: f64, aisle: f64) -> Vec<(&'static str, Body, Vec
             ),
         );
     }
-    // The armrests: slim, dark and round, each on a post; a side panel
-    // under the one by the aisle; a frame leg front and back under the two
-    // between the seats, and the beams across.
+    // The armrests: dark pads 5 cm wide with rounded edges, each on a
+    // post; under the one by the aisle a solid side panel up to the pad;
+    // a frame leg front and back under the two between the seats, and the
+    // beams across.
     let arms = arm_middles().map(|x| x - middle);
     for (i, &x) in arms.iter().enumerate() {
         let (z0, z1) = (front + 0.07, -0.03);
-        let y = FLOOR + ARM_HIGH - 0.018;
-        let rings: Vec<Ring> = [(0.0, 0.5), (0.012, 0.92), (0.03, 1.0), (1.0, 1.0)]
+        let (wide, thick) = (0.025, 0.014);
+        let y = FLOOR + ARM_HIGH - thick;
+        let rings: Vec<Ring> = [(0.0, 0.6), (0.012, 0.93), (0.03, 1.0), (1.0, 1.0)]
             .into_iter()
             .map(|(t, shrink)| Ring {
                 at: DVec3::new(x, y, z0 + (z1 - z0) * t),
                 axes: (DVec3::X, DVec3::Y),
-                half: (0.019 * shrink, 0.018 * shrink),
-                round: 0.017 * shrink,
+                half: (wide * shrink, thick * shrink),
+                round: 0.01 * shrink,
             })
             .collect();
         add("AirlinerArmrests", loft(&rings, 2));
-        add(
-            "AirlinerArmrests",
-            boxed(
-                DVec3::new(x - 0.012, top - 0.1, hip - 0.07),
-                DVec3::new(x + 0.012, y - 0.01, hip - 0.01),
-                0.008,
-                1,
-            ),
-        );
         let by_aisle = (i == 0 && aisle < 0.0) || (i == 3 && aisle > 0.0);
         if by_aisle {
             add(
                 "AirlinerSeatShells",
                 boxed(
-                    DVec3::new(x - 0.011, FLOOR + 0.14, front + 0.1),
-                    DVec3::new(x + 0.011, y - 0.03, hip - 0.12),
+                    DVec3::new(x - wide + 0.003, FLOOR + 0.14, z0 + 0.03),
+                    DVec3::new(x + wide - 0.003, y, hip - 0.06),
                     0.01,
+                    1,
+                ),
+            );
+        } else {
+            add(
+                "AirlinerArmrests",
+                boxed(
+                    DVec3::new(x - 0.012, top - 0.1, hip - 0.07),
+                    DVec3::new(x + 0.012, y - thick + 0.002, hip - 0.01),
+                    0.008,
                     1,
                 ),
             );
