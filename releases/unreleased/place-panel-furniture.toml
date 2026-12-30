@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "The Place panel lists the project's own furniture, with a ghost that goes back against the wall"
+details = "A new Furniture group in the Place panel lists the project's own prefabs and models, by the folder they're in (a model that has a prefab of the same name is listed once). Click one and its ghost follows the mouse: on the floor near a wall it turns its back to the wall and sits flush, on a wall it hangs there, in the open it faces you. The , and . keys turn it. A click puts one where the ghost is, and the tool stays on for the next. Dragging the tile drops one, as from the Assets panel."
+features = ["editor.asset-browser", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

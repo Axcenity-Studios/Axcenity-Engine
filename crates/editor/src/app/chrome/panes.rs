@@ -1749,7 +1749,8 @@ impl EditorApp {
                             measure: self.measure_tool.as_ref().map(|tool| tool.view()),
                             light_place: (self.tool == Tool::Lighting).then_some(self.build.light),
                             piece_place: self.placing.as_ref().map(|placing| {
-                                super::super::place_browser::item(placing.piece)
+                                self.place
+                                    .item(placing.piece)
                                     .map_or(placing.piece, |item| item.name())
                             }),
                             pull: self.pull_tool.is_some(),

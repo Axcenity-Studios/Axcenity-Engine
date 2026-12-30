@@ -11,9 +11,9 @@ use super::tests::copy_of_example;
 use super::*;
 
 /// Away from the example's own parts.
-const AT: Vec3 = Vec3::new(200.0, 40.0, 200.0);
+pub(super) const AT: Vec3 = Vec3::new(200.0, 40.0, 200.0);
 
-fn opened(test: &str) -> EditorApp {
+pub(super) fn opened(test: &str) -> EditorApp {
     let folder = copy_of_example("part", test);
     let mut app = EditorApp::new(None);
     app.open(&folder);
@@ -35,7 +35,7 @@ fn part(app: &mut EditorApp, name: &str, position: Vec3, size: Vec3) -> Instance
 
 /// A floor whose top is at `AT`'s height, and a wall whose face is 10
 /// units along +X from `AT`, facing back toward it.
-fn floor_and_wall(app: &mut EditorApp) -> (InstanceId, InstanceId) {
+pub(super) fn floor_and_wall(app: &mut EditorApp) -> (InstanceId, InstanceId) {
     let floor = part(app, "Floor", AT - Vec3::Y * 0.5, Vec3::new(40.0, 1.0, 40.0));
     let wall = part(
         app,
@@ -49,7 +49,7 @@ fn floor_and_wall(app: &mut EditorApp) -> (InstanceId, InstanceId) {
 /// A bed saved as a prefab, its headboard on its back (+Z) end, and taken
 /// out of the world again. `front_turn` sets its `FrontTurn`. Returns its
 /// path.
-fn bed_prefab(app: &mut EditorApp, front_turn: Option<f64>, headboard_z: f32) -> String {
+pub(super) fn bed_prefab(app: &mut EditorApp, front_turn: Option<f64>, headboard_z: f32) -> String {
     let workspace = app.world.workspace();
     let bed = app.world.create(ClassName::Model).unwrap();
     app.world.set_name(bed, "Bed").unwrap();
@@ -110,7 +110,7 @@ fn drop_at(
     app.selected.expect("what was dropped is selected")
 }
 
-fn child(app: &EditorApp, of: InstanceId, name: &str) -> InstanceId {
+pub(super) fn child(app: &EditorApp, of: InstanceId, name: &str) -> InstanceId {
     app.world
         .descendants(of)
         .into_iter()
@@ -118,7 +118,7 @@ fn child(app: &EditorApp, of: InstanceId, name: &str) -> InstanceId {
         .unwrap()
 }
 
-fn middle(app: &EditorApp, id: InstanceId) -> Vec3 {
+pub(super) fn middle(app: &EditorApp, id: InstanceId) -> Vec3 {
     let (min, max) = bounds(&app.world, &[id]).unwrap();
     (min + max) / 2.0
 }

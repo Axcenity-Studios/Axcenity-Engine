@@ -77,44 +77,122 @@ fn world_reach(pose: &Pose) -> Vec3 {
     axes[0] * half.x + axes[1] * half.y + axes[2] * half.z
 }
 
-/// How far the parts in `ids` (and inside them) reach along `dir`: their
-/// lowest and highest `p · dir`, each by its turned box.
-pub(super) fn extent_along(world: &World, ids: &[InstanceId], dir: Vec3) -> Option<(f32, f32)> {
-    let mut found: Option<(f32, f32)> = None;
-    for id in with_descendants(world, ids) {
-        let Some(pose) = world.get(id).and_then(Pose::of) else {
-            continue;
-        };
-        let half = pose.size / 2.0;
-        let reach = [Vec3::X, Vec3::Y, Vec3::Z]
-            .iter()
-            .zip([half.x, half.y, half.z])
-            .map(|(axis, half)| (pose.rotation * *axis).dot(dir).abs() * half)
-            .sum::<f32>();
-        let middle = pose.position.dot(dir);
-        let (low, high) = (middle - reach, middle + reach);
-        found = Some(match found {
-            Some((a, b)) => (a.min(low), b.max(high)),
-            None => (low, high),
-        });
-    }
-    found
+/// A piece being put down, as the boxes of its parts in the world, moved
+/// and turned (level) as a whole: the parts of something dropped, or of
+/// the Place panel's ghost, which isn't in the world. It remembers where
+/// its own origin went and how far it's turned, so the same move can be
+/// made to the real thing ([`Body::apply`]) or to a ghost's look.
+#[derive(Clone, Debug)]
+pub(in crate::app) struct Body {
+    boxes: Vec<Pose>,
+    /// What rays pass through: the piece itself, when it's in the world.
+    own: Vec<InstanceId>,
+    /// Where the origin of the space it started in is now.
+    pub(in crate::app) origin: Vec3,
+    /// How far it's turned about Y from how it started, radians.
+    pub(in crate::app) yaw: f32,
 }
 
-/// The walls round `ids` no further than `beyond` past the piece's own
-/// level half size, nearest first: level rays out of its middle at its
-/// foot, middle height and top, meeting walls as drawn and passing
-/// through everything else (`ids` themselves too).
-pub(super) fn walls_around(
-    world: &World,
-    assets: &Assets,
-    ids: &[InstanceId],
-    beyond: f32,
-) -> Vec<Wall> {
-    let Some((min, max)) = bounds(world, ids) else {
-        return Vec::new();
-    };
-    let own = with_descendants(world, ids);
+impl Body {
+    /// The parts in `ids` (and inside them) where they are.
+    pub(in crate::app) fn of(world: &World, ids: &[InstanceId]) -> Option<Body> {
+        let own = with_descendants(world, ids);
+        let boxes: Vec<Pose> = own
+            .iter()
+            .filter_map(|&id| world.get(id).and_then(Pose::of))
+            .collect();
+        (!boxes.is_empty()).then_some(Body {
+            boxes,
+            own,
+            origin: Vec3::ZERO,
+            yaw: 0.0,
+        })
+    }
+
+    /// Its world-aligned box.
+    pub(in crate::app) fn bounds(&self) -> (Vec3, Vec3) {
+        self.boxes
+            .iter()
+            .map(|pose| {
+                let reach = world_reach(pose);
+                (pose.position - reach, pose.position + reach)
+            })
+            .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
+            .unwrap_or_default()
+    }
+
+    /// Its lowest and highest `p · dir`, each part by its turned box.
+    fn extent_along(&self, dir: Vec3) -> (f32, f32) {
+        self.boxes
+            .iter()
+            .map(|pose| {
+                let half = pose.size / 2.0;
+                let reach = [(Vec3::X, half.x), (Vec3::Y, half.y), (Vec3::Z, half.z)]
+                    .into_iter()
+                    .map(|(axis, half)| (pose.rotation * axis).dot(dir).abs() * half)
+                    .sum::<f32>();
+                let middle = pose.position.dot(dir);
+                (middle - reach, middle + reach)
+            })
+            .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
+            .unwrap_or_default()
+    }
+
+    pub(in crate::app) fn shift(&mut self, by: Vec3) {
+        for pose in &mut self.boxes {
+            pose.position += by;
+        }
+        self.origin += by;
+    }
+
+    /// Turns it `yaw` radians about Y, about the middle of its box.
+    pub(in crate::app) fn turn(&mut self, yaw: f32) {
+        let (min, max) = self.bounds();
+        let centre = (min + max) / 2.0;
+        let turn = Quat::from_rotation_y(yaw);
+        for pose in &mut self.boxes {
+            pose.position = centre + turn * (pose.position - centre);
+            pose.rotation = turn * pose.rotation;
+        }
+        self.origin = centre + turn * (self.origin - centre);
+        self.yaw += yaw;
+    }
+
+    /// Makes the same move to `ids`, the parts it was made [`of`](Self::of).
+    pub(in crate::app) fn apply(&self, world: &mut World, ids: &[InstanceId]) {
+        move_rigid(world, ids, self.yaw, self.origin);
+    }
+
+    /// Rests it on an upward surface at `point`, its box's middle over it
+    /// (`snap`ped across the surface), as `rest_on` does.
+    pub(in crate::app) fn rest_at(&mut self, point: Vec3, normal: Vec3, snap: impl Fn(f32) -> f32) {
+        let (min, max) = self.bounds();
+        let centre = (min + max) / 2.0;
+        let half = (max - min) / 2.0;
+        let normal = normal.normalize_or(Vec3::Y);
+        let mut wanted = point + normal * normal.abs().dot(half);
+        for axis in 0..3 {
+            if normal[axis].abs() < 0.5 {
+                wanted[axis] = snap(wanted[axis]);
+            }
+        }
+        self.shift(wanted - centre);
+    }
+}
+
+/// Turns `ids` (and what's inside them) `yaw` radians about Y about the
+/// world's origin, then moves them `by`.
+pub(in crate::app) fn move_rigid(world: &mut World, ids: &[InstanceId], yaw: f32, by: Vec3) {
+    super::fit_to_face::turn_about(world, ids, Vec3::ZERO, Quat::from_rotation_y(yaw));
+    shift(world, ids, by);
+}
+
+/// The walls round `body` no further than `beyond` past its own level
+/// half size, nearest first: level rays out of its middle at its foot,
+/// middle height and top, meeting walls as drawn and passing through
+/// everything else (the piece itself too).
+fn walls_around(world: &World, assets: &Assets, body: &Body, beyond: f32) -> Vec<Wall> {
+    let (min, max) = body.bounds();
     let middle = (min + max) / 2.0;
     let half = (max - min) / 2.0;
     let reach = half.x.hypot(half.z) + beyond;
@@ -131,7 +209,7 @@ pub(super) fn walls_around(
                 direction: Vec3::new(angle.cos(), 0.0, angle.sin()),
             };
             let Some(hit) = axcenity_scene::pick_drawn(world, assets, ray, |id, instance| {
-                !own.contains(&id) && is_wall(world, id, instance)
+                !body.own.contains(&id) && is_wall(world, id, instance)
             }) else {
                 continue;
             };
@@ -160,57 +238,48 @@ pub(super) fn walls_around(
     walls
 }
 
-/// How far `ids` go into `wall`'s face: positive inside it.
-fn depth_in(world: &World, ids: &[InstanceId], wall: &Wall) -> f32 {
-    extent_along(world, ids, wall.normal).map_or(0.0, |(low, _)| wall.offset - low)
+/// How far `body` goes into `wall`'s face: positive inside it.
+fn depth_in(body: &Body, wall: &Wall) -> f32 {
+    wall.offset - body.extent_along(wall.normal).0
 }
 
-/// Moves `ids` along `wall`'s normal so their back is on its face.
-fn against(world: &mut World, ids: &[InstanceId], wall: &Wall) {
-    let by = depth_in(world, ids, wall);
+/// Moves `body` along `wall`'s normal so its back is on its face.
+fn against(body: &mut Body, wall: &Wall) {
+    let by = depth_in(body, wall);
     if by.abs() > 1e-5 {
-        shift(world, ids, wall.normal * by);
+        body.shift(wall.normal * by);
     }
 }
 
-/// Moves `ids` out of every wall they've gone into, a few times over, as
-/// one wall pushed out of can put them into another.
-pub(super) fn out_of_walls(world: &mut World, assets: &Assets, ids: &[InstanceId]) {
+/// Moves `body` out of every wall it's gone into, a few times over, as one
+/// wall pushed out of can put it into another.
+fn out_of_walls(world: &World, assets: &Assets, body: &mut Body) {
     for _ in 0..4 {
-        let deepest = walls_around(world, assets, ids, 0.1)
+        let deepest = walls_around(world, assets, body, 0.1)
             .into_iter()
-            .map(|wall| (depth_in(world, ids, &wall), wall))
+            .map(|wall| (depth_in(body, &wall), wall))
             .filter(|(depth, _)| *depth > 1e-4)
             .max_by(|a, b| a.0.total_cmp(&b.0));
         let Some((depth, wall)) = deepest else {
             return;
         };
-        shift(world, ids, wall.normal * depth);
+        body.shift(wall.normal * depth);
     }
 }
 
-/// The walls `ids` are against now.
-pub(super) fn walls_touching(world: &World, assets: &Assets, ids: &[InstanceId]) -> Vec<Wall> {
-    walls_around(world, assets, ids, 0.1)
+/// The walls `body` is against now.
+fn walls_touching(world: &World, assets: &Assets, body: &Body) -> Vec<Wall> {
+    walls_around(world, assets, body, 0.1)
         .into_iter()
-        .filter(|wall| depth_in(world, ids, wall).abs() <= TOUCHING)
+        .filter(|wall| depth_in(body, wall).abs() <= TOUCHING)
         .collect()
 }
 
 /// The `FrontTurn` of the first of `ids` that has one, in radians.
-fn front_turn(world: &World, ids: &[InstanceId]) -> f32 {
+pub(in crate::app) fn front_turn(world: &World, ids: &[InstanceId]) -> f32 {
     ids.iter()
         .find_map(|&id| world.get(id)?.attribute(FRONT_TURN)?.as_number())
         .map_or(0.0, |degrees| (degrees as f32).to_radians())
-}
-
-/// Turns `ids` (and what's inside them) by `yaw` radians about Y, about the
-/// middle of their box.
-pub(super) fn turn_level(world: &mut World, ids: &[InstanceId], yaw: f32) {
-    let Some((min, max)) = bounds(world, ids) else {
-        return;
-    };
-    super::fit_to_face::turn_about(world, ids, (min + max) / 2.0, Quat::from_rotation_y(yaw));
 }
 
 /// The turn about Y that faces -Z toward `toward` (level).
@@ -218,48 +287,50 @@ fn yaw_toward(toward: Vec3) -> f32 {
     (-toward.x).atan2(-toward.z)
 }
 
-/// `ids`, resting on an upward surface, go back against the nearest wall
-/// within reach: turned so their back (+Z, after any `FrontTurn`) faces it,
-/// then moved straight back onto its face, then out of any other. On a
-/// part that isn't a floor (a nightstand's top), they turn but aren't moved
-/// off it. False with no wall near, when they're left as they are.
-pub(super) fn back_to_wall(
-    world: &mut World,
+/// `body`, resting on an upward surface, goes back against the nearest
+/// wall within reach: turned so its back (+Z, after `front`, its
+/// `FrontTurn` in radians) faces it, then by `turn` more (`,` and `.` on
+/// the Place panel's ghost), then moved straight back onto the wall's face
+/// and out of any other. On a part that isn't a floor (a nightstand's top)
+/// it turns but isn't moved off it. False with no wall near, when it's
+/// left as it is.
+pub(in crate::app) fn back_to_wall(
+    world: &World,
     assets: &Assets,
-    ids: &[InstanceId],
+    body: &mut Body,
     support: Option<InstanceId>,
+    front: f32,
+    turn: f32,
 ) -> bool {
-    let Some(wall) = walls_around(world, assets, ids, NEAR).first().copied() else {
+    let Some(wall) = walls_around(world, assets, body, NEAR).first().copied() else {
         return false;
     };
-    turn_level(world, ids, yaw_toward(wall.normal) + front_turn(world, ids));
-    let turned = bounds(world, ids);
-    against(world, ids, &wall);
-    out_of_walls(world, assets, ids);
-    if let (Some(support), Some((was, _))) = (support, turned)
-        && !stays_on(world, ids, support)
-        && let Some((now, _)) = bounds(world, ids)
+    body.turn(yaw_toward(wall.normal) + front - body.yaw + turn);
+    let turned = body.clone();
+    against(body, &wall);
+    out_of_walls(world, assets, body);
+    if let Some(support) = support
+        && !stays_on(world, body, support)
     {
-        shift(world, ids, was - now);
-        out_of_walls(world, assets, ids);
+        *body = turned;
+        out_of_walls(world, assets, body);
     }
     true
 }
 
-/// Whether `ids`' footprint is still over `support` (a floor plan's piece
-/// or the terrain always holds it).
-fn stays_on(world: &World, ids: &[InstanceId], support: InstanceId) -> bool {
+/// Whether `body`'s footprint is still over `support` (a floor plan's
+/// piece or the terrain always holds it).
+fn stays_on(world: &World, body: &Body, support: InstanceId) -> bool {
     let Some(instance) = world.get(support) else {
         return true;
     };
     if instance.class() == ClassName::Terrain || is_wall(world, support, instance) {
         return true;
     }
-    let (Some((low, high)), Some((under_low, under_high))) =
-        (bounds(world, ids), bounds(world, &[support]))
-    else {
+    let Some((under_low, under_high)) = bounds(world, &[support]) else {
         return true;
     };
+    let (low, high) = body.bounds();
     let slack = 0.05;
     low.x >= under_low.x - slack
         && low.z >= under_low.z - slack
@@ -267,17 +338,20 @@ fn stays_on(world: &World, ids: &[InstanceId], support: InstanceId) -> bool {
         && high.z <= under_high.z + slack
 }
 
-/// `ids`, dropped on a wall's face at `point` (`normal` out of it), turn
-/// their back to it and hang there flush, their middle at the pointer's
-/// height, out of any wall beside them and never down into the floor. False
-/// when what's there isn't a wall.
-pub(super) fn hang_on_wall(
-    world: &mut World,
+/// `body`, put against a wall's face at `point` (`normal` out of it),
+/// turns its back to it (after `front`, then `turn` more) and hangs there
+/// flush, its middle at the pointer's height, out of any wall beside it
+/// and never down into the floor. False when what's there isn't a wall.
+#[allow(clippy::too_many_arguments)]
+pub(in crate::app) fn hang_on_wall(
+    world: &World,
     assets: &Assets,
-    ids: &[InstanceId],
+    body: &mut Body,
     part: Option<InstanceId>,
     point: Vec3,
     normal: Vec3,
+    front: f32,
+    turn: f32,
 ) -> bool {
     let level = normal.with_y(0.0);
     if normal.y.abs() >= UPRIGHT || level.length() < 1e-3 {
@@ -298,16 +372,65 @@ pub(super) fn hang_on_wall(
         offset: point.dot(normal),
         distance: 0.0,
     };
-    turn_level(world, ids, yaw_toward(normal) + front_turn(world, ids));
-    against(world, ids, &wall);
-    out_of_walls(world, assets, ids);
+    body.turn(yaw_toward(normal) + front - body.yaw + turn);
+    against(body, &wall);
+    out_of_walls(world, assets, body);
     // Not down into the floor: a bed dropped low on a wall stands on it.
-    if let Some(up) = super::drop_to_surface::drop_distance(world, assets, ids)
+    if let Some(up) = floor_under(world, assets, body).map(|top| top - body.bounds().0.y)
         && up > 1e-4
     {
-        shift(world, ids, Vec3::Y * up);
+        body.shift(Vec3::Y * up);
     }
     true
+}
+
+/// The top of what's under `body`: the highest surface rays straight down
+/// from its middle height meet, at its middle and near its corners.
+fn floor_under(world: &World, assets: &Assets, body: &Body) -> Option<f32> {
+    let (min, max) = body.bounds();
+    let middle = (min + max) / 2.0;
+    let half = (max - min) / 2.0 * 0.9;
+    [
+        Vec3::ZERO,
+        Vec3::new(half.x, 0.0, half.z),
+        Vec3::new(-half.x, 0.0, half.z),
+        Vec3::new(half.x, 0.0, -half.z),
+        Vec3::new(-half.x, 0.0, -half.z),
+    ]
+    .into_iter()
+    .filter_map(|offset| {
+        let ray = axcenity_scene::Ray {
+            origin: middle + offset,
+            direction: Vec3::NEG_Y,
+        };
+        let hit = axcenity_scene::pick_drawn(world, assets, ray, |id, _| !body.own.contains(&id))?;
+        Some(ray.at(hit.distance).y)
+    })
+    .max_by(f32::total_cmp)
+}
+
+/// `ids`, just rested on the surface at `spot` (`rest_on`), go back
+/// against a wall near them, or hang on the wall they're dropped on.
+pub(super) fn settle_dropped(
+    world: &mut World,
+    assets: &Assets,
+    ids: &[InstanceId],
+    part: Option<InstanceId>,
+    point: Vec3,
+    normal: Vec3,
+) {
+    let Some(mut body) = Body::of(world, ids) else {
+        return;
+    };
+    let front = front_turn(world, ids);
+    let moved = if normal.y >= 0.5 {
+        back_to_wall(world, assets, &mut body, part, front, 0.0)
+    } else {
+        hang_on_wall(world, assets, &mut body, part, point, normal, front, 0.0)
+    };
+    if moved {
+        body.apply(world, ids);
+    }
 }
 
 impl EditorApp {
@@ -342,12 +465,16 @@ impl EditorApp {
                 )
             })
             .collect();
-        let touching = walls_touching(&self.world, &self.assets, &roots);
-        turn_level(&mut self.world, &roots, (degrees as f32).to_radians());
+        let Some(mut body) = Body::of(&self.world, &roots) else {
+            return;
+        };
+        let touching = walls_touching(&self.world, &self.assets, &body);
+        body.turn((degrees as f32).to_radians());
         for wall in &touching {
-            against(&mut self.world, &roots, wall);
+            against(&mut body, wall);
         }
-        out_of_walls(&mut self.world, &self.assets, &roots);
+        out_of_walls(&self.world, &self.assets, &mut body);
+        body.apply(&mut self.world, &roots);
         // Everything goes back, and the change is made as one undo step.
         let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
         for (&id, (position, orientation)) in moved.iter().zip(before) {
