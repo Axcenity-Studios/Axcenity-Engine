@@ -39,6 +39,14 @@ fn on_lining(side: f64, d: f64, h: f64, more: f64) -> DVec3 {
     lining_at(z, a, more)
 }
 
+/// The lining on `side` straight in from the skin at (`d` back, `h` up)
+/// (at the same angle round, not the same height: near the roof the
+/// lining at the same height lies far in), brought in by `more`.
+fn in_from_skin(side: f64, d: f64, h: f64, more: f64) -> DVec3 {
+    let z = NOSE + d;
+    lining_at(z, angle_at(z, BODY_Y + h, side), more)
+}
+
 /// A flat four-cornered face added to `body`, facing the side `toward`
 /// points (wound to match later).
 fn face(body: &mut Body, p: [DVec3; 4], toward: DVec3) {
@@ -60,7 +68,9 @@ fn face(body: &mut Body, p: [DVec3; 4], toward: DVec3) {
         .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
 }
 
-/// The frames round the cockpit's windows on both sides.
+/// The frames round the cockpit's windows on both sides: a reveal
+/// from the skin straight in, and a trim from there out over the lining
+/// past where the lining's hole is cut (at the window's heights).
 pub(super) fn window_frames() -> Body {
     let mut body = Body::default();
     for side in [-1.0, 1.0] {
@@ -88,8 +98,10 @@ pub(super) fn window_frames() -> Body {
             let at = |i: usize| {
                 let (d, h) = outline[i % n];
                 let o = out[i % n] * TRIM;
+                // The reveal runs straight in from the skin; the trim
+                // from there over the lining past the hole's edge.
                 let skin = on_skin(side, d, h);
-                let lip = on_lining(side, d, h, more);
+                let lip = in_from_skin(side, d, h, more);
                 (
                     skin + (lip - skin).normalize_or_zero() * 0.003,
                     lip,
@@ -129,8 +141,8 @@ fn shapes_add_middle_post(body: &mut Body) {
         [
             DVec3::new(-MIDDLE_POST_HALF, y, edge),
             DVec3::new(MIDDLE_POST_HALF, y, edge),
-            DVec3::new(MIDDLE_POST_HALF * 0.7, y, deep),
-            DVec3::new(-MIDDLE_POST_HALF * 0.7, y, deep),
+            DVec3::new(MIDDLE_POST_HALF, y, deep),
+            DVec3::new(-MIDDLE_POST_HALF, y, deep),
         ]
     };
     let sections: Vec<[DVec3; 4]> = (0..=rows)

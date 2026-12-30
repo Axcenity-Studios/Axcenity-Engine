@@ -331,3 +331,64 @@ pub(super) fn sheepskin() -> Arc<Image> {
     })
     .clone()
 }
+
+/// The glareshield's control strip's size the texture covers (metres):
+/// a texel a millimetre, so its knobs stay round on the wide, low strip.
+pub(super) const STRIP_LONG: f64 = 0.512;
+pub(super) const STRIP_TALL: f64 = 0.08;
+
+/// The glareshield's strip of controls, 512 by 80, repeating along it:
+/// small dark readouts with their digits over round knobs, and rows of
+/// pushbuttons between; with `glow` only what's lit.
+pub(super) fn glareshield_strip(glow: bool) -> Arc<Image> {
+    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
+    static GLOW: OnceLock<Arc<Image>> = OnceLock::new();
+    let made = if glow { &GLOW } else { &MADE };
+    made.get_or_init(|| {
+        let (w, h) = (512, 80);
+        let mut c = Canvas::new(w, h, if glow { [0.0; 3] } else { [0.07, 0.075, 0.08] });
+        let round = |c: &mut Canvas, cx: usize, cy: usize, r: usize, colour: [f64; 3]| {
+            c.paint((cx - r, cy - r, cx + r, cy + r), colour, |u, v| {
+                (u - 0.5).powi(2) + (v - 0.5).powi(2) < 0.25
+            });
+        };
+        let mut x = 8;
+        let mut k = 0u64;
+        while x + 70 < w {
+            if k % 3 == 2 {
+                // A pair of rows of pushbuttons.
+                for row in 0..2 {
+                    for b in 0..3 {
+                        let (bx, by) = (x + b * 20, 14 + row * 28);
+                        if !glow {
+                            c.rect((bx, by, bx + 16, by + 16), [0.02, 0.02, 0.025]);
+                        }
+                        if hash(k * 17 + (row * 3 + b) as u64) < 0.35 {
+                            c.rect((bx + 3, by + 10, bx + 13, by + 13), GREEN);
+                        }
+                    }
+                }
+                x += 72;
+            } else {
+                // A readout with its digits, a knob under it.
+                if !glow {
+                    c.rect((x, 8, x + 56, 28), [0.01, 0.01, 0.012]);
+                }
+                let colour = if k.is_multiple_of(2) { AMBER } else { GREEN };
+                for d in 0..4 {
+                    let dx = x + 6 + d * 12;
+                    c.rect((dx, 12, dx + 8, 24), colour);
+                }
+                if !glow {
+                    round(&mut c, x + 28, 54, 15, [0.16, 0.17, 0.18]);
+                    round(&mut c, x + 28, 54, 11, [0.03, 0.03, 0.035]);
+                    c.rect((x + 27, 42, x + 29, 50), [0.8, 0.8, 0.8]);
+                }
+                x += 70;
+            }
+            k += 1;
+        }
+        Arc::new(c.image())
+    })
+    .clone()
+}

@@ -22,10 +22,14 @@ use super::cockpit::{
     CONSOLE_IN, CONSOLE_TOP, GLARESHIELD_TOP, PANEL_FACE, PEDESTAL_HALF, PEDESTAL_TO, SEAT_BACK,
     SEAT_X,
 };
-use super::cockpit_looks::{Screen, screens, sheepskin, switch_glow, switch_panel};
+use super::cockpit_looks::{
+    STRIP_LONG, STRIP_TALL, Screen, glareshield_strip, screens, sheepskin, switch_glow,
+    switch_panel,
+};
 use crate::street_kit::Part;
 
-const PANEL_GREY: Color3 = Color3::new(0.3, 0.33, 0.37);
+const PANEL_GREY: Color3 = Color3::new(0.15, 0.16, 0.18);
+const BEZEL: Color3 = Color3::new(0.04, 0.04, 0.045);
 const SEAT_GREY: Color3 = Color3::new(0.22, 0.23, 0.25);
 const LEVER_GREY: Color3 = Color3::new(0.16, 0.17, 0.18);
 const HANDLE_GREY: Color3 = Color3::new(0.55, 0.57, 0.6);
@@ -135,16 +139,17 @@ fn prism(body: &mut Body, bottom: [DVec3; 4], top: [DVec3; 4]) {
 
 /// A plate over the rectangle from `o` along `across` and `along`,
 /// standing `out` off it, its face showing `cell` (u, v of a corner and
-/// its size) of its texture; its sides show the texture's dark seam.
-fn plate(body: &mut Body, o: DVec3, across: DVec3, along: DVec3, out: DVec3, cell: [f32; 3]) {
+/// its size across and along) of its texture; its sides show the
+/// texture's dark seam.
+fn plate(body: &mut Body, o: DVec3, across: DVec3, along: DVec3, out: DVec3, cell: [f32; 4]) {
     let base = [o, o + across, o + across + along, o + along];
     let front = base.map(|q| q + out);
-    let [u, v, s] = cell;
+    let [u, v, su, sv] = cell;
     face(
         body,
         front,
         out,
-        [[u, v + s], [u + s, v + s], [u + s, v], [u, v]],
+        [[u, v + sv], [u + su, v + sv], [u + su, v], [u, v]],
     );
     let seam = [[u + 0.002, v + 0.002]; 4];
     let middle = (base.iter().copied().sum::<DVec3>()) / 4.0;
@@ -156,9 +161,9 @@ fn plate(body: &mut Body, o: DVec3, across: DVec3, along: DVec3, out: DVec3, cel
 }
 
 /// One of the switch panel's four modules, by number.
-fn module_cell(k: usize) -> [f32; 3] {
+fn module_cell(k: usize) -> [f32; 4] {
     let k = k % 4;
-    [0.5 * (k % 2) as f32, 0.5 * (k / 2) as f32, 0.5]
+    [0.5 * (k % 2) as f32, 0.5 * (k / 2) as f32, 0.5, 0.5]
 }
 
 /// The main panel's sections across, each (x, d of its face) at its
@@ -170,10 +175,10 @@ fn panel_line() -> Vec<(f64, f64)> {
     let w = end(wrap);
     vec![
         (-w, wrap),
-        (-0.95, PANEL_FACE + 0.05),
+        (-1.0, PANEL_FACE + 0.05),
         (-0.3, PANEL_FACE),
         (0.3, PANEL_FACE),
-        (0.95, PANEL_FACE + 0.05),
+        (1.0, PANEL_FACE + 0.05),
         (w, wrap),
     ]
 }
@@ -204,15 +209,17 @@ pub(super) fn cockpit_inside() -> Vec<Part> {
     let mut handles = Body::default();
     let mut seats = Body::default();
     let mut covers = Body::default();
+    let mut bezels = Body::default();
+    let mut shield_controls = Body::default();
     let line = panel_line();
     // The panel, section by section: its face and a back 0.3 m behind,
     // the middle reaching down to the pedestal, the rest leaving knee
     // room; the glareshield over it, overhanging its face.
-    let top = GLARESHIELD_TOP - 0.12;
+    let top = GLARESHIELD_TOP - 0.1;
     for (k, pair) in line.windows(2).enumerate() {
         let ((x0, d0), (x1, d1)) = (pair[0], pair[1]);
         let middle = k == 2;
-        let low = if middle { 0.36 } else { 0.5 };
+        let low = if middle { 0.1 } else { 0.38 };
         let back = |x: f64, d: f64| {
             let d = d - 0.3;
             (x.clamp(-wall(d, low), wall(d, low)), d)
@@ -236,15 +243,27 @@ pub(super) fn cockpit_inside() -> Vec<Part> {
     // The screens: before each pilot the attitude display outboard and
     // the map inboard; in the middle the engine page over the systems
     // page.
-    let screen_at = |body: &mut Body, x: f64, h: f64, which: Screen| {
+    let mut screen_at = |x: f64, h: f64, half: f64, which: Screen| {
         let (d, (nx, nd)) = on_panel(x);
         let normal = DVec3::new(nx, 0.0, nd);
-        let across = DVec3::new(nd, 0.0, -nx) * 0.095;
-        let up = DVec3::Y * 0.095;
-        let c = p(x, h, d) + normal * 0.004;
+        let along = DVec3::new(nd, 0.0, -nx);
+        let c = p(x, h, d);
+        // Its bezel, a dark plate standing off the panel, and the
+        // screen on it.
+        let edge = half + 0.022;
+        plate(
+            &mut bezels,
+            c - along * edge - DVec3::Y * edge,
+            along * 2.0 * edge,
+            DVec3::Y * 2.0 * edge,
+            normal * 0.01,
+            [0.0, 0.0, 1.0, 1.0],
+        );
+        let c = c + normal * 0.012;
+        let (across, up) = (along * half, DVec3::Y * half);
         let (u, v) = which.corner();
         face(
-            body,
+            &mut screens_body,
             [
                 c - across - up,
                 c + across - up,
@@ -257,41 +276,48 @@ pub(super) fn cockpit_inside() -> Vec<Part> {
     };
     for side in [-1.0, 1.0] {
         // Outboard the attitude display, inboard the map.
-        screen_at(&mut screens_body, side * 0.74, 0.62, Screen::Attitude);
-        screen_at(&mut screens_body, side * 0.48, 0.62, Screen::Map);
+        screen_at(side * 0.82, 0.59, 0.14, Screen::Attitude);
+        screen_at(side * 0.48, 0.59, 0.14, Screen::Map);
     }
-    screen_at(&mut screens_body, 0.0, 0.66, Screen::Engines);
-    screen_at(&mut screens_body, 0.0, 0.45, Screen::Systems);
+    screen_at(0.0, 0.63, 0.125, Screen::Engines);
+    screen_at(0.0, 0.345, 0.125, Screen::Systems);
     // The glareshield's face: the autopilot's long panel in the middle
     // and each pilot's display controls either side, switch plates.
     let shield_face = |x: f64| {
         let (d, (nx, nd)) = on_panel(x);
         (d + 0.07, DVec3::new(nx, 0.0, nd))
     };
-    let mut glareshield_plate = |x0: f64, x1: f64, k: usize| {
+    // Drawn at a texel a millimetre (see `glareshield_strip`), so its
+    // knobs stay round.
+    let mut glareshield_plate = |x0: f64, x1: f64, from: f32| {
         let (d0, n) = shield_face(x0);
         let (d1, _) = shield_face(x1);
-        let o = p(x0, top + 0.015, d0);
-        let across = p(x1, top + 0.015, d1) - o;
+        let o = p(x0, top + 0.012, d0);
+        let across = p(x1, top + 0.012, d1) - o;
+        let (wide, tall) = (across.length(), 0.076);
         plate(
-            &mut switches,
+            &mut shield_controls,
             o,
             across,
-            DVec3::Y * 0.09,
+            DVec3::Y * tall,
             n * 0.012,
-            [0.5 * (k % 2) as f32, 0.5 * (k / 2) as f32 + 0.06, 0.18],
+            [
+                from,
+                0.0,
+                (wide / STRIP_LONG) as f32,
+                (tall / STRIP_TALL) as f32,
+            ],
         );
     };
-    glareshield_plate(-0.42, 0.0, 0);
-    glareshield_plate(0.0, 0.42, 1);
-    glareshield_plate(-0.82, -0.56, 2);
-    glareshield_plate(0.56, 0.82, 3);
+    glareshield_plate(-0.44, 0.44, 0.0);
+    glareshield_plate(-0.84, -0.56, 0.05);
+    glareshield_plate(0.56, 0.84, 0.4);
     // The pedestal: down under the systems page, sloping up from the
     // panel to its desk, level back to its end.
     let profile = [
         (PANEL_FACE - 0.05, 0.0),
-        (PANEL_FACE - 0.05, 0.37),
-        (2.3, 0.6),
+        (PANEL_FACE - 0.05, 0.15),
+        (2.33, 0.6),
         (PEDESTAL_TO, 0.63),
         (PEDESTAL_TO, 0.0),
     ];
@@ -311,12 +337,19 @@ pub(super) fn cockpit_inside() -> Vec<Part> {
             face(&mut pedestal, q, toward, metres(q));
         }
     }
+    let slope_at = |d: f64| {
+        if d < 2.33 {
+            0.15 + (d - (PANEL_FACE - 0.05)) / (2.33 - (PANEL_FACE - 0.05)) * 0.45
+        } else {
+            0.6 + (d - 2.33) / (PEDESTAL_TO - 2.33) * 0.03
+        }
+    };
     // Its desk's switch plates, two across and three back.
     for row in 0..3 {
         for col in 0..2 {
             let d0 = 2.5 + row as f64 * 0.18;
             let x0 = -0.2 + col as f64 * 0.205;
-            let h = 0.6 + (d0 - 2.3) / (PEDESTAL_TO - 2.3) * 0.03;
+            let h = slope_at(d0);
             plate(
                 &mut switches,
                 p(x0, h, d0),
@@ -330,7 +363,6 @@ pub(super) fn cockpit_inside() -> Vec<Part> {
     // The thrust levers on the slope, each an arm from its slot with a
     // handle across its top; the speed brake's to the left, the flaps'
     // to the right.
-    let slope_at = |d: f64| 0.37 + (d - (PANEL_FACE - 0.05)) / (2.3 - (PANEL_FACE - 0.05)) * 0.23;
     for (x, d, tall, wide) in [
         (-0.055, 2.36, 0.11, 0.1),
         (0.055, 2.36, 0.11, 0.1),
@@ -436,7 +468,7 @@ pub(super) fn cockpit_inside() -> Vec<Part> {
                 0.04,
             ),
         );
-        let fleece = [0.0, 0.0, 2.0];
+        let fleece = [0.0, 0.0, 2.0, 2.0];
         plate(
             &mut covers,
             p(x - 0.23, 0.43, SEAT_BACK - 0.23),
@@ -548,6 +580,16 @@ pub(super) fn cockpit_inside() -> Vec<Part> {
         roughness: 0.15,
         ..ModelMaterial::default()
     };
+    let shield_finish = ModelMaterial {
+        name: "AirlinerCockpitGlareshield".to_owned(),
+        base_color: [1.0; 4],
+        base_color_texture: Some(glareshield_strip(false)),
+        emissive: [1.4; 3],
+        emissive_texture: Some(glareshield_strip(true)),
+        metalness: 0.0,
+        roughness: 0.6,
+        ..ModelMaterial::default()
+    };
     let fleece_finish = ModelMaterial {
         name: "AirlinerCockpitSeatCovers".to_owned(),
         base_color: [1.0; 4],
@@ -589,6 +631,17 @@ pub(super) fn cockpit_inside() -> Vec<Part> {
             screen_finish,
         ),
         Part::finished("AirlinerCockpitSeatCovers", in_units(covers), fleece_finish),
+        Part::finished(
+            "AirlinerCockpitGlareshield",
+            in_units(shield_controls),
+            shield_finish,
+        ),
+        plain(
+            "AirlinerCockpitBezels",
+            bezels,
+            Material::SmoothPlastic,
+            BEZEL,
+        ),
     ]
 }
 
