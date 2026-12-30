@@ -20,6 +20,8 @@ use super::assets::{bounds, shift, with_descendants};
 use super::*;
 use crate::gizmo::Pose;
 
+pub(super) mod at_table;
+
 /// The number attribute on a piece's top object that turns its front to
 /// -Z: the degrees about Y, for a model made facing another way.
 pub(crate) const FRONT_TURN: &str = "FrontTurn";
@@ -70,6 +72,30 @@ fn is_wall(world: &World, id: InstanceId, instance: &Instance) -> bool {
     reach.y * 2.0 >= WALL_TALL && reach.x.max(reach.z) * 2.0 >= WALL_LONG
 }
 
+/// Whether a piece put on `support` keeps to the move grid: on the
+/// ground, a floor plan's piece or a part at least [`WALL_LONG`] across
+/// both ways (a floor), but not on a nightstand's top or a shelf, where a
+/// 1-unit grid would put a lamp off the middle or off the edge.
+pub(in crate::app) fn grid_holds(world: &World, support: Option<InstanceId>) -> bool {
+    let Some((support, instance)) = support.and_then(|id| Some((id, world.get(id)?))) else {
+        return true;
+    };
+    if instance.class() == ClassName::Terrain || is_wall(world, support, instance) {
+        return true;
+    }
+    Pose::of(instance).is_none_or(|pose| {
+        let reach = world_reach(&pose);
+        reach.x.min(reach.z) * 2.0 >= WALL_LONG
+    })
+}
+
+/// Whether `id` is a wall ([`is_wall`]), for a body drag's snaps.
+pub(crate) fn is_a_wall(world: &World, id: InstanceId) -> bool {
+    world
+        .get(id)
+        .is_some_and(|instance| is_wall(world, id, instance))
+}
+
 /// A part's half size along each world axis, however it's turned.
 fn world_reach(pose: &Pose) -> Vec3 {
     let half = pose.size / 2.0;
@@ -83,19 +109,19 @@ fn world_reach(pose: &Pose) -> Vec3 {
 /// its own origin went and how far it's turned, so the same move can be
 /// made to the real thing ([`Body::apply`]) or to a ghost's look.
 #[derive(Clone, Debug)]
-pub(in crate::app) struct Body {
+pub(crate) struct Body {
     boxes: Vec<Pose>,
     /// What rays pass through: the piece itself, when it's in the world.
     own: Vec<InstanceId>,
     /// Where the origin of the space it started in is now.
-    pub(in crate::app) origin: Vec3,
+    pub(crate) origin: Vec3,
     /// How far it's turned about Y from how it started, radians.
     pub(in crate::app) yaw: f32,
 }
 
 impl Body {
     /// The parts in `ids` (and inside them) where they are.
-    pub(in crate::app) fn of(world: &World, ids: &[InstanceId]) -> Option<Body> {
+    pub(crate) fn of(world: &World, ids: &[InstanceId]) -> Option<Body> {
         let own = with_descendants(world, ids);
         let boxes: Vec<Pose> = own
             .iter()
@@ -138,7 +164,7 @@ impl Body {
             .unwrap_or_default()
     }
 
-    pub(in crate::app) fn shift(&mut self, by: Vec3) {
+    pub(crate) fn shift(&mut self, by: Vec3) {
         for pose in &mut self.boxes {
             pose.position += by;
         }
@@ -267,6 +293,30 @@ fn out_of_walls(world: &World, assets: &Assets, body: &mut Body) {
     }
 }
 
+/// How near a wall (in units, about 35 cm) a piece dragged by its body
+/// across a floor snaps back against it.
+pub(crate) const DRAG_REACH: f32 = 1.0;
+
+/// `body`, dragged across a floor, goes back against the nearest wall its
+/// side is within `reach` of (not turning), and out of every wall. False
+/// with none that near, when it's left where it is.
+pub(crate) fn snap_to_wall(world: &World, assets: &Assets, body: &mut Body, reach: f32) -> bool {
+    let near = walls_around(world, assets, body, reach)
+        .into_iter()
+        .find(|wall| (-reach..=1e-4).contains(&depth_in(body, wall)));
+    let inside = walls_around(world, assets, body, 0.1)
+        .iter()
+        .any(|wall| depth_in(body, wall) > 1e-4);
+    if let Some(wall) = near {
+        against(body, &wall);
+    }
+    if near.is_some() || inside {
+        out_of_walls(world, assets, body);
+        return true;
+    }
+    false
+}
+
 /// The walls `body` is against now.
 fn walls_touching(world: &World, assets: &Assets, body: &Body) -> Vec<Wall> {
     walls_around(world, assets, body, 0.1)
@@ -287,7 +337,9 @@ fn yaw_toward(toward: Vec3) -> f32 {
     (-toward.x).atan2(-toward.z)
 }
 
-/// `body`, resting on an upward surface, goes back against the nearest
+/// `body`, resting on an upward surface, goes to a table there first
+/// ([`at_table`]: a chair beside it turns to it and tucks in, a setting
+/// on it faces out over its edge). Else it goes back against the nearest
 /// wall within reach: turned so its back (+Z, after `front`, its
 /// `FrontTurn` in radians) faces it, then by `turn` more (`,` and `.` on
 /// the Place panel's ghost), then moved straight back onto the wall's face
@@ -302,6 +354,9 @@ pub(in crate::app) fn back_to_wall(
     front: f32,
     turn: f32,
 ) -> bool {
+    if at_table::at_table(world, assets, body, support, front, turn) {
+        return true;
+    }
     let Some(wall) = walls_around(world, assets, body, NEAR).first().copied() else {
         return false;
     };
@@ -376,6 +431,8 @@ pub(in crate::app) fn hang_on_wall(
     against(body, &wall);
     out_of_walls(world, assets, body);
     // Not down into the floor: a bed dropped low on a wall stands on it.
+    // Only the floor: a hood or curtains hung over a cabinet or a chair
+    // stay where they're hung.
     if let Some(up) = floor_under(world, assets, body).map(|top| top - body.bounds().0.y)
         && up > 1e-4
     {
@@ -384,8 +441,10 @@ pub(in crate::app) fn hang_on_wall(
     true
 }
 
-/// The top of what's under `body`: the highest surface rays straight down
-/// from its middle height meet, at its middle and near its corners.
+/// The top of the floor under `body`: the highest floor ([`grid_holds`]:
+/// the ground, a floor plan's piece or a part as big as a floor) rays
+/// straight down from its middle height meet, at its middle and near its
+/// corners. They pass through furniture.
 fn floor_under(world: &World, assets: &Assets, body: &Body) -> Option<f32> {
     let (min, max) = body.bounds();
     let middle = (min + max) / 2.0;
@@ -403,7 +462,9 @@ fn floor_under(world: &World, assets: &Assets, body: &Body) -> Option<f32> {
             origin: middle + offset,
             direction: Vec3::NEG_Y,
         };
-        let hit = axcenity_scene::pick_drawn(world, assets, ray, |id, _| !body.own.contains(&id))?;
+        let hit = axcenity_scene::pick_drawn(world, assets, ray, |id, _| {
+            !body.own.contains(&id) && grid_holds(world, Some(id))
+        })?;
         Some(ray.at(hit.distance).y)
     })
     .max_by(f32::total_cmp)

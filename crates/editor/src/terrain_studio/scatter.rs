@@ -833,6 +833,69 @@ pub const SWAMP_SET: [RulePreset; 9] = [
 /// and last the scrub drawn far off (after the pebbles, which would
 /// gather round it too and fill the terrain's foliage budget with specks
 /// no one sees from that far).
+/// A lake's or river's banks (2026-12-30 review: the waterline was one
+/// clean curve all round, "a hard, polished rim"): clumps of reeds standing
+/// in the shallows and on the mud, sedge tufts along the edge leaning out
+/// over it, and water-worn stones half sunk at it, all within 3 to 3.5
+/// units of the water (`ShoreWidth`; the bank shots: at 2, on a terrain
+/// sampled 2 units apart, few were left, as a spot's distance is to the
+/// nearest sample across the waterline) so they break the line rather
+/// than ring the lake, and in clumps so stretches stay open. Planted with
+/// the first water painted or river dug on a terrain
+/// (`TerrainStudio::plant_banks`).
+pub const BANK_REEDS: RulePreset = RulePreset {
+    name: "Bank Reeds",
+    models: "assets/plants/Cattails.glb",
+    spacing: 2.5,
+    density: 12.0,
+    max_slope: 25.0,
+    clumping: 0.6,
+    clump_size: 9.0,
+    scale: (0.7, 1.1),
+    seed: 211.0,
+    lean: 0.0,
+    sink: 0.05,
+    underwater: true,
+    shore: 3.0,
+    ..LEAF_DRIFTS
+};
+pub const BANK_SEDGES: RulePreset = RulePreset {
+    name: "Bank Sedges",
+    models: "assets/plants/SedgeTuft.glb",
+    spacing: 1.0,
+    density: 80.0,
+    max_slope: 35.0,
+    clumping: 0.35,
+    clump_size: 6.0,
+    scale: (0.8, 1.5),
+    seed: 213.0,
+    // Leaning with the bank, so out over the water.
+    lean: 0.8,
+    sink: 0.03,
+    underwater: false,
+    shore: 3.5,
+    ..LEAF_DRIFTS
+};
+pub const BANK_STONES: RulePreset = RulePreset {
+    name: "Bank Stones",
+    // The Rocks and wood generator's water-worn stones.
+    models: "assets/debris/RiverbedStone.glb; assets/debris/RiverbedStone2.glb; \
+             assets/debris/RiverbedRock.glb; assets/debris/RiverbedPebble.glb",
+    spacing: 2.0,
+    density: 16.0,
+    max_slope: 40.0,
+    clumping: 0.3,
+    clump_size: 6.0,
+    scale: (1.0, 2.0),
+    seed: 217.0,
+    lean: 0.9,
+    sink: 0.1,
+    underwater: true,
+    shore: 3.0,
+    ..FOREST_DEBRIS
+};
+/// The banks' rules, as the first water on a terrain plants them.
+pub const BANK_SET: [RulePreset; 3] = [BANK_STONES, BANK_SEDGES, BANK_REEDS];
 pub const DUNE_SET: [RulePreset; 4] = [DUNE_GRASS, DESERT_STONES, DESERT_LITTER, DUNE_SCRUB];
 
 /// The ScatterRules of `terrain`, in order (switched off ones too): its

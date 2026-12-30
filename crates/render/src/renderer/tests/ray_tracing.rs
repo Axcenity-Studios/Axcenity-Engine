@@ -2058,6 +2058,199 @@ mod global_illumination {
         assert!(brightest > 0.02, "lit at all: {brightest}");
     }
 
+    /// A tree of the unit box's size (scaled by its item): a trunk 0.06
+    /// wide up to 0.45, and a crown of 96 leaf cards round (0, 0.2, 0),
+    /// 0.3 across, each two triangles, as a caller's mesh with key `key`.
+    struct LittleTree {
+        key: u64,
+        positions: Vec<[f32; 3]>,
+        normals: Vec<[f32; 3]>,
+        indices: Vec<u32>,
+    }
+
+    impl LittleTree {
+        fn new(key: u64) -> Self {
+            let mut positions: Vec<[f32; 3]> = Vec::new();
+            let mut indices = Vec::new();
+            let mut quad = |corners: [Vec3; 4]| {
+                let first = positions.len() as u32;
+                positions.extend(corners.map(|c| c.to_array()));
+                indices.extend([first, first + 1, first + 2, first, first + 2, first + 3]);
+            };
+            // The trunk: four sides from the foot to the crown.
+            let (w, foot, top) = (0.03, -0.5, -0.05);
+            for (a, b) in [
+                ((-w, -w), (w, -w)),
+                ((w, -w), (w, w)),
+                ((w, w), (-w, w)),
+                ((-w, w), (-w, -w)),
+            ] {
+                quad([
+                    Vec3::new(a.0, foot, a.1),
+                    Vec3::new(b.0, foot, b.1),
+                    Vec3::new(b.0, top, b.1),
+                    Vec3::new(a.0, top, a.1),
+                ]);
+            }
+            // The crown: cards spread through a ball, turned every way, by a
+            // fixed sequence so it's the same each time.
+            for index in 0..96u32 {
+                let f = index as f32;
+                let (u, v, r) = (
+                    (f * 0.618_034).fract(),
+                    (f * 0.414_214).fract(),
+                    (f * 0.302_776).fract().sqrt(),
+                );
+                let (theta, phi) = (u * std::f32::consts::TAU, (2.0 * v - 1.0).acos());
+                let middle = Vec3::new(phi.sin() * theta.cos(), phi.cos(), phi.sin() * theta.sin())
+                    * r
+                    * 0.36
+                    * Vec3::new(1.0, 0.75, 1.0)
+                    + Vec3::new(0.0, 0.2, 0.0);
+                let (a, b) = (theta * 3.0, phi * 5.0);
+                let across = Vec3::new(a.cos(), 0.3 * b.sin(), a.sin()).normalize() * 0.07;
+                let up = Vec3::new(-a.sin() * b.cos(), b.sin().abs() + 0.2, a.cos() * b.cos())
+                    .normalize()
+                    * 0.07;
+                quad([
+                    middle - across - up,
+                    middle + across - up,
+                    middle + across + up,
+                    middle - across + up,
+                ]);
+            }
+            Self {
+                key,
+                normals: vec![[0.0, 1.0, 0.0]; positions.len()],
+                positions,
+                indices,
+            }
+        }
+    }
+
+    impl crate::MeshSource for LittleTree {
+        fn key(&self) -> u64 {
+            self.key
+        }
+        fn positions(&self) -> &[[f32; 3]] {
+            &self.positions
+        }
+        fn normals(&self) -> &[[f32; 3]] {
+            &self.normals
+        }
+        fn uvs(&self) -> &[[f32; 2]] {
+            &[]
+        }
+        fn indices(&self) -> &[u32] {
+            &self.indices
+        }
+    }
+
+    /// A plant traced by its rough stand-in when asked for (2026-12-30: a
+    /// box over its crown, letting through as much light as its leaves)
+    /// shades and colours the probes under it about as its own leaves do: a
+    /// tree of 200 triangles over the probes, its leaves cut-outs, traced as
+    /// itself and as its stand-in of 12. Small leafy plants round them are
+    /// left out of the scene by default, and change the probes by little.
+    #[test]
+    fn traced_in_software_a_plants_stand_in_shades_like_its_leaves_and_small_plants_are_left_out() {
+        let Some((device, queue)) = test_device() else {
+            return skipped();
+        };
+        let mut list = yard(SUN_ON_WALL);
+        let mut tree = block(
+            Vec3::new(0.0, 4.5, 0.0),
+            Vec3::new(9.0, 9.0, 9.0),
+            [0.2, 0.45, 0.15],
+        );
+        tree.shape = Shape::Mesh(Arc::new(LittleTree::new(7101)));
+        tree.material.alpha_cutoff = 0.5;
+        tree.cull_distance = 300.0;
+        list.items.push(tree);
+        let bare = with_volume(&list, vec![[[0.0; 3]; 4]; PROBES as usize]);
+        // Sixteen leafy tufts 0.6 across round the volume, a little apart.
+        for index in 0..16 {
+            let turn = index as f32 / 16.0 * std::f32::consts::TAU;
+            let mut tuft = block(
+                Vec3::new(turn.cos() * 4.0, 0.3, turn.sin() * 4.0),
+                Vec3::splat(0.6),
+                [0.3, 0.5, 0.2],
+            );
+            tuft.cull_distance = 120.0;
+            tuft.material.alpha_cutoff = 0.5;
+            list.items.push(tuft);
+        }
+        let tufted = with_volume(&list, vec![[[0.0; 3]; 4]; PROBES as usize]);
+        let held = |world: &DrawList, left_out: crate::renderer::ray_soft::LeftOut| {
+            let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+            renderer.set_graphics(&traced(RayTracedGlobalIllumination::Medium));
+            renderer.render(world).unwrap();
+            renderer
+                .scene
+                .soft_scene
+                .as_mut()
+                .expect("a software scene")
+                .left_out = left_out;
+            for _ in 0..63 {
+                renderer.render(world).unwrap();
+            }
+            (probes_held(&renderer), renderer.stats().gi)
+        };
+        let exact = crate::renderer::ray_soft::LeftOut {
+            small_radius: 0.0,
+            ..Default::default()
+        };
+        let rough = crate::renderer::ray_soft::LeftOut {
+            stand_ins_from: Some(0.0),
+            ..Default::default()
+        };
+        let (as_itself, itself) = held(&bare, exact);
+        let (as_stand_in, stood) = held(&bare, rough);
+        let (tufts_kept, kept) = held(&tufted, exact);
+        let (tufts_out, out) = held(&tufted, crate::renderer::ray_soft::LeftOut::default());
+        // The yard's two blocks and the tree; with the tufts, 16 more kept
+        // or 16 left out.
+        assert_eq!((itself.items, itself.small_plants), (3, 0), "{itself:?}");
+        // The tree's own triangles as it's traced: 200, or its stand-in's 12.
+        assert_eq!(itself.scattered_triangles, 200, "{itself:?}");
+        assert_eq!(
+            (stood.items, stood.scattered_triangles),
+            (3, 12),
+            "{stood:?}"
+        );
+        assert_eq!((kept.items, kept.small_plants), (19, 0), "{kept:?}");
+        assert_eq!((out.items, out.small_plants), (3, 16), "{out:?}");
+        // The probes under the crown (the upper four) and by the ground.
+        let mean = |probes: &[[[f32; 3]; 4]], upper: bool| {
+            let picked: Vec<&[[f32; 3]; 4]> = probes
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| (index / 2) % 2 == usize::from(upper))
+                .map(|(_, probe)| probe)
+                .collect();
+            let sum = picked
+                .iter()
+                .fold(Vec3::ZERO, |sum, probe| sum + Vec3::from(probe[0]));
+            sum / picked.len() as f32
+        };
+        for upper in [false, true] {
+            let (a, b) = (mean(&as_itself, upper), mean(&as_stand_in, upper));
+            let (c, d) = (mean(&tufts_kept, upper), mean(&tufts_out, upper));
+            println!(
+                "upper {upper}: as itself {a}, its stand-in {b}; tufts kept {c}, left out {d}"
+            );
+            let off = |x: Vec3, y: Vec3| ((x - y).abs() / x.max(Vec3::splat(1e-3))).max_element();
+            assert!(
+                off(a, b) < 0.2,
+                "the stand-in's light is within a fifth of the tree's: {a} against {b}"
+            );
+            assert!(
+                off(c, d) < 0.05,
+                "small plants change it little: {c} against {d}"
+            );
+        }
+    }
+
     #[test]
     fn traced_in_software_a_mesh_is_traced_with_its_simplest_copy() {
         let Some((device, queue)) = test_device() else {

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "The Transit panel says when a track has no room for the next station, and offers longer trains back"
+details = "Step 1 no longer warns about the land before a track is drawn; the first station fits the trains to the track. When the track has no room for the next station, step 2 says so (\"The track has no room for station 2. Draw more track for it.\") with Draw more track, and Make the land bigger on land too small for it. When the track gets longer under trains the panel fitted shorter, it offers their length back in one click, its stations slid along only as far as they need. A refused click's note now goes on its own after 5 seconds instead of staying until closed. A drawn track's length is said in metres, a second track is named \"Double Track 2\", one road is \"1 road\", and the drawing hint in the status bar is one short sentence."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

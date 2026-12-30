@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Peeling paint gathers near the ground and fades upward"
+details = "A Weathering's peeling paint now comes mostly low on a wall, where splash, damp and snow sit, more on walls out in the rain and in hollows, and fades out up the wall, so a lightly weathered house shows a little wear near the ground instead of flakes everywhere, and it grows evenly up to Age 1, where a house looks neglected. On lap siding and other boards over a whole wall the peel no longer stops in a straight line where one storey meets the next, and the wood under the paint is weathered grey instead of near black. Meter boxes and air conditioners on floor plan walls keep their paint and get dirt and a little rust at their foot instead of flakes."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

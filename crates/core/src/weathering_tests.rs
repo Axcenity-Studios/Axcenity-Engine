@@ -80,6 +80,11 @@ fn grime_comes_first_and_moss_and_peeling_last() {
     assert!(grime > damp && damp > rust && rust > moss && moss == 0.0 && peel == 0.0);
     assert_eq!(onset(0.0), [0.0; 5]);
     assert_eq!(onset(1.0), [1.0; 5]);
+    // Peeling climbs evenly to the end of the slider: as much more from
+    // 0.7 to 1 as from 0.4 to 0.7.
+    let peel = |age: f64| onset(age)[3];
+    let (low, mid) = (peel(0.7) - peel(0.4), peel(1.0) - peel(0.7));
+    assert!((low - mid).abs() < 1.0e-9 && mid > 0.3, "{low} then {mid}");
 }
 
 #[test]
@@ -104,6 +109,18 @@ fn each_material_takes_what_suits_it() {
     let boards = of(Material::WoodPlanks);
     assert_eq!(boards.under, Underlayer::Wood);
     assert!(boards.peel > 0.0);
+    // Painted steel (a fixture's casing): no peeling, a little rust.
+    let steel = aging(
+        &full,
+        &takes(Material::SmoothPlastic).under_paint(Underlayer::Steel),
+        ClimateGrowth::NONE,
+    )
+    .unwrap();
+    assert_eq!(
+        (steel.under, steel.peel, steel.damp),
+        (Underlayer::Steel, 0.0, 0.0)
+    );
+    assert!(steel.rust > 0.0 && steel.rust < metal.rust);
     let glass = of(Material::Glass);
     assert_eq!(
         (glass.moss, glass.damp, glass.rust, glass.peel),

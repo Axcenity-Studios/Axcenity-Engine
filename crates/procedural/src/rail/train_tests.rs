@@ -736,6 +736,7 @@ fn out_and_back() -> crate::transit::route::Route {
                 alongs: alongs.clone(),
                 stops: vec![stop(100.0, 0, false, true), stop(900.0, 1, true, true)],
                 turns: Vec::new(),
+                crossovers: Vec::new(),
             },
             // Back again, seen the way it runs: from 1000 to 0, so the
             // sides swap.
@@ -744,6 +745,7 @@ fn out_and_back() -> crate::transit::route::Route {
                 alongs,
                 stops: vec![stop(100.0, 1, true, true), stop(900.0, 0, true, false)],
                 turns: Vec::new(),
+                crossovers: Vec::new(),
             },
         ],
         looped: false,

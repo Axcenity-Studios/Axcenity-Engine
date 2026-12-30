@@ -476,11 +476,14 @@ fn first_jobs_walk() {
         let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-house")));
         app.graphics = low();
         let mut walk = Walk::new(&mut app, &dir, "1-house");
+        let before = count(walk.app, ClassName::FloorPlan);
         walk.click_text(tr("Quick Building"), top());
+        // Since 2026-12-29 Quick Building opens a menu of houses.
+        walk.click_text(tr("Brick Cottage"), None);
         walk.idle(10);
         walk.shoot("built");
-        let made = count(walk.app, ClassName::BuildingGenerator);
-        walk.finish(serde_json::json!({"BuildingGenerators": made}));
+        let made = count(walk.app, ClassName::FloorPlan) - before;
+        walk.finish(serde_json::json!({"floor plans added": made}));
     }
     if wanted("2-street") {
         // As a person would (coordinator 2026-12-29): open ground in a new
@@ -794,14 +797,18 @@ fn second_day_walk() {
         walk.finish(serde_json::json!({"selected": selected, "OutsideFinish": finish}));
     }
     if wanted("8-road-point") {
-        // The street drawn on the first day, then picked again.
-        let mut app = EditorApp::new(Some(&copy_of_example("roads", "walk-road-point")));
+        // The street drawn on the first day, then picked again. It's drawn
+        // on open ground: drawn along the roads sample's road, it now joins
+        // that road and no street is made.
+        let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-road-point")));
         app.graphics = low();
+        app.viewport
+            .look_at(Vec3::new(-70.0, 150.0, 190.0), Vec3::new(-70.0, 0.0, 40.0));
         let mut walk = Walk::new(&mut app, &dir, "8-road-point");
         walk.click_text(tr("Transport"), rail());
         walk.click_text(tr("Road"), top());
-        let a = walk.scene_point(0.35, 0.7);
-        let b = walk.scene_point(0.65, 0.75);
+        let a = walk.world_point(-150.0, 80.0);
+        let b = walk.world_point(-40.0, 80.0);
         walk.click(a, "road start");
         walk.click(b, "road end");
         walk.key(egui::Key::Enter, "Enter");
@@ -817,7 +824,7 @@ fn second_day_walk() {
             .and_then(|path| walk.app.world.get(path)?.parent());
         let point = street.and_then(|s| crate::splines::points(&walk.app.world, s).last().copied());
         let before = point.and_then(|p| position_of(walk.app, p));
-        let middle = walk.scene_point(0.5, 0.725);
+        let middle = walk.world_point(-95.0, 80.0);
         walk.click(middle, "the street");
         let selected = walk
             .app
@@ -1035,11 +1042,14 @@ fn awkward_and_new_jobs() {
         app.graphics = low();
         over_trees(&mut app);
         let mut walk = Walk::new(&mut app, &dir, "1b-house-among-trees");
+        let before = count(walk.app, ClassName::FloorPlan);
         walk.click_text(tr("Quick Building"), top());
+        // Since 2026-12-29 Quick Building opens a menu of houses.
+        walk.click_text(tr("Brick Cottage"), None);
         walk.idle(10);
         walk.shoot("built");
-        let made = count(walk.app, ClassName::BuildingGenerator);
-        walk.finish(serde_json::json!({"BuildingGenerators": made}));
+        let made = count(walk.app, ClassName::FloorPlan) - before;
+        walk.finish(serde_json::json!({"floor plans added": made}));
     }
     if wanted("2b-street-off-the-edge") {
         // The part sample's Terrain ends at x = 256: a street drawn out
@@ -1354,6 +1364,50 @@ fn awkward_and_new_jobs() {
         walk.shoot("joined");
         let after = count(walk.app, ClassName::Spline);
         walk.finish(serde_json::json!({
+            "tracks before": before,
+            "tracks after": after,
+        }));
+    }
+    if wanted("16c-two-tracks-joined-by-their-button") {
+        // The same two tracks, made one as a beginner would without
+        // knowing how roads join: click a track, take what it offers
+        // (transit thread, PR 2041).
+        let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-tracks-button")));
+        app.graphics = low();
+        let mut walk = Walk::new(&mut app, &dir, "16c-two-tracks-joined-by-their-button");
+        walk.click_text(tr("Transport"), rail());
+        walk.click_text(tr("Trains"), top());
+        walk.click_text(tr("Railway"), top());
+        walk.app
+            .viewport
+            .look_at(Vec3::new(0.0, 700.0, 1.0), Vec3::ZERO);
+        walk.idle(4);
+        for (what, xs) in [
+            ("first track", [-220.0, -40.0]),
+            ("second track", [40.0, 220.0]),
+        ] {
+            for (k, x) in xs.into_iter().enumerate() {
+                let at = walk.world_point(x, 0.0);
+                walk.click(at, &format!("{what} point {}", k + 1));
+            }
+            walk.key(egui::Key::Enter, "Enter");
+        }
+        walk.key(egui::Key::Escape, "Escape");
+        walk.idle(6);
+        let before = count(walk.app, ClassName::Spline);
+        walk.steps
+            .push(serde_json::json!({"make them one track": "starts here"}));
+        let first = walk.world_point(-130.0, 0.0);
+        walk.click(first, "the first track");
+        walk.idle(4);
+        walk.shoot("selected");
+        let offered = walk.has_text(tr("Join these two tracks"));
+        walk.click_text(tr("Join these two tracks"), None);
+        walk.idle(8);
+        walk.shoot("joined");
+        let after = count(walk.app, ClassName::Spline);
+        walk.finish(serde_json::json!({
+            "offered": offered,
             "tracks before": before,
             "tracks after": after,
         }));

@@ -669,6 +669,66 @@ fn gaze_turns_the_eyes_toward_a_position_and_ahead_when_it_goes_behind() {
 }
 
 #[test]
+fn a_laughing_face_keeps_looking_at_what_it_looks_at() {
+    // Laughing narrows the eyes (squint, lower lids, cheeks) but turns
+    // none of their looks, so in play the gaze still follows its target.
+    let (assets, mesh) = humanoid();
+    let model = assets.model_blocking(mesh).unwrap();
+    let rig = model.rig.clone().unwrap();
+    let eye = rig.bone("LeftEye").unwrap();
+    let mut world = World::new();
+    let part = mesh_part(&mut world, mesh);
+    let face = face_controls(&mut world, part, &[("IdleMotion", 0.0)]);
+    for (name, value) in [
+        ("BlinkEnabled", Value::Bool(false)),
+        ("GazeMode", Value::String("Position".into())),
+        ("GazeSmoothing", Value::Number(0.0)),
+        // To its left (+X) and ahead (+Z), at about eye height, within the
+        // 30° limit.
+        (
+            "GazePosition",
+            Value::Vector3(axcenity_core::Vector3::new(10.0, 0.0, 100.0)),
+        ),
+    ] {
+        world.set_property(face, name, value).unwrap();
+    }
+    let looks = |world: &mut World| {
+        let mut animators = Animators::new();
+        for _ in 0..30 {
+            animators.update(world, &assets, FRAME);
+        }
+        assert_eq!(animators.take_errors(), Vec::<String>::new());
+        eye_turn(&rig, eye, animators.poses().get(&part).unwrap())
+    };
+    let plain = looks(&mut world);
+    world
+        .face_mut(face)
+        .unwrap()
+        .expressions
+        .push(axcenity_core::face::ExpressionPlay {
+            name: "Laughing".into(),
+            intensity: 1.0,
+            target_intensity: 1.0,
+            presence: 1.0,
+            target_presence: 1.0,
+            transition: Some(0.0),
+            weight: 1.0,
+            priority: 0,
+            asymmetry: 0.0,
+            order: 0,
+        });
+    let laughing = looks(&mut world);
+    assert!(
+        (5.0..28.0).contains(&plain.angle_between(Quat::IDENTITY).to_degrees()),
+        "turned toward it, short of the limit: {plain:?}"
+    );
+    assert!(
+        laughing.angle_between(plain).to_degrees() < 1.0,
+        "the laugh turns the eyes as the plain face does: {laughing:?} {plain:?}"
+    );
+}
+
+#[test]
 fn expressions_overrides_and_blinks_reach_the_shapes() {
     let (assets, mesh) = humanoid();
     let mut world = World::new();

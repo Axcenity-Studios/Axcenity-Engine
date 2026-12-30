@@ -4733,6 +4733,9 @@ impl ClassName {
                 ("HouseNumber", Value::String(String::new())),
                 ("Mailbox", Value::Bool(false)),
                 ("FixtureColor", Value::Color3(Color3::new(0.05, 0.05, 0.05))),
+                // A landing and steps down to the ground outside a door in
+                // an outside wall whose floor stands over the ground.
+                ("Stoop", Value::Bool(false)),
                 // How a window opens: Fixed glass, Casement (side-hinged
                 // sashes, Leaves of them), Awning (top-hinged), DoubleHung or
                 // Sliding. Open stands a casement or awning open.

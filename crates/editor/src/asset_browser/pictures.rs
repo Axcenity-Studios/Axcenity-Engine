@@ -39,7 +39,7 @@ pub const PICTURE_PIXELS: u32 = 192;
 /// Where the pictures are cached, in the project's folder.
 pub const PREVIEWS_FOLDER: &str = ".axcenity/previews";
 /// Bump to draw every picture again (the framing or lighting changed).
-const PICTURE_VERSION: u32 = 3;
+const PICTURE_VERSION: u32 = 4;
 /// How far (out of 255, in any channel) a pixel must be from the empty
 /// backdrop's to count as drawn, when the picture is fitted to what's
 /// drawn (`drawn_bounds`).

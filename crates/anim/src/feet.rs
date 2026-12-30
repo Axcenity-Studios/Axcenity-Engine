@@ -180,6 +180,8 @@ pub(crate) struct Legs {
     rest: [Vec3; 2],
     /// Each ball of the foot's (the toe bone's joint), with toe bones.
     rest_toes: [Option<Vec3>; 2],
+    /// The chest and arms that take a landing too.
+    upper: Option<crate::landing_give::Upper>,
 }
 
 impl Legs {
@@ -209,6 +211,7 @@ impl Legs {
             legs,
             rest: [joints[legs[0].foot], joints[legs[1].foot]],
             rest_toes: legs.map(|leg| leg.toe.map(|toe| joints[toe])),
+            upper: crate::landing_give::Upper::find(rig),
         })
     }
 }
@@ -244,6 +247,12 @@ impl Default for Planted {
         }
     }
 }
+
+/// Landing faster along the ground than this (units a second), the foot
+/// behind steps on as soon as it's held, for this long after the touch
+/// (seconds).
+const LAND_STEP_SPEED: f32 = 3.0;
+const LAND_STEP_TIME: f32 = 0.15;
 
 /// Which of the two feet (`Run::holds`, `Run::step_now`) is on `side`.
 fn side_index(side: Side) -> usize {
@@ -341,6 +350,9 @@ pub(crate) struct Run {
     box_speed: Option<f32>,
     /// The knees giving on landing.
     give: crate::landing_give::Give,
+    /// How much longer (seconds) the foot behind may still be asked to
+    /// step after a landing going along.
+    land_step: f32,
 }
 
 impl Run {
@@ -511,6 +523,25 @@ pub(crate) fn plant(
             0.0
         }
     };
+    // Landing going along, the foot behind steps on at once, so one foot
+    // takes the landing while the other swings through.
+    if run.give.landed() {
+        run.land_step = LAND_STEP_TIME;
+    }
+    if run.land_step > 0.0 {
+        run.land_step -= seconds;
+        if box_speed.is_finite()
+            && box_speed > LAND_STEP_SPEED
+            && let (Some(now), Some((was, _))) = (middle, run.stood)
+        {
+            let way = Vec3::new(now.x - was.x, 0.0, now.z - was.z).normalize_or_zero();
+            let behind = usize::from(ankles[1].dot(way) < ankles[0].dot(way));
+            if run.holds[behind].put.is_some() {
+                run.step_now[behind] = true;
+                run.land_step = 0.0;
+            }
+        }
+    }
     // Put somewhere new (moved farther than half a leg in one frame): nothing
     // held is kept where it was.
     if let (Some(now), Some((was, _))) = (middle, run.stood)
@@ -614,6 +645,7 @@ pub(crate) fn plant(
         .fold(Vec3::ZERO, |sum, by| sum + Vec3::new(by.x, 0.0, by.z));
     let lead = usize::from(run.holds[1].at.dot(carried) > run.holds[0].at.dot(carried));
     let step_now = std::mem::take(&mut run.step_now);
+    let in_air = frame.is_some_and(|frame| !frame.grounded);
     for side in [lead, 1 - lead] {
         // Whether the other foot is stepping: this one waits for it to land.
         let other = run.holds[1 - side];
@@ -693,14 +725,15 @@ pub(crate) fn plant(
         let put = hold
             .put
             .and_then(|(part, local)| Some(space(part)?.transform_point3(local)));
-        hold.stepped |= !down;
+        // In the air counts as a step, so a foot comes down where it lands.
+        hold.stepped |= !down || in_air;
         let was_held = hold.put.is_some();
         let weight_was = hold.weight;
         hold.put = match (down, ground, put) {
             // Put down where it is now: where the animation has it, or, still
             // easing away from a hold just let go, on the way from there, so
             // nothing jumps.
-            (true, Some(part), None) if hold.stepped || hold.weight == 0.0 => {
+            (true, Some(part), None) if !in_air && (hold.stepped || hold.weight == 0.0) => {
                 space(part).map(|space| {
                     hold.stepped = false;
                     let now = target + (hold.at - target) * Vec3::new(1.0, 0.0, 1.0) * hold.weight;
@@ -711,6 +744,7 @@ pub(crate) fn plant(
             }
             (true, Some(_), Some(put))
                 if !asked
+                    && !in_air
                     && (!both_down
                         || other_stepping
                         || Vec3::new(put.x - pivot.x, 0.0, put.z - pivot.z).length()
@@ -904,6 +938,14 @@ pub(crate) fn plant(
 
     // Leans the file's space as `normal` leans from straight up.
     let (_, turned, _) = place.to_scale_rotation_translation();
+    // The chest and arms take the landing too.
+    if let Some(upper) = &legs.upper
+        && run.give.busy()
+    {
+        let left = in_world(joints[legs.legs[0].thigh]) - in_world(joints[legs.legs[1].thigh]);
+        let left = Vec3::new(left.x, 0.0, left.z).normalize_or_zero();
+        run.give.take_up(rig, pose, turned, upper, left, reach);
+    }
     for (side, leg) in legs.legs.iter().enumerate() {
         let planted = run.feet[side];
         if drop == 0.0

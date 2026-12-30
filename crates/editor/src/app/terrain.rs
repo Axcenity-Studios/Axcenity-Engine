@@ -50,6 +50,7 @@ mod rivers;
 mod scatter;
 mod strokes;
 mod tiles;
+mod water_edge;
 pub(in crate::app) mod water_looks;
 mod world_presets;
 

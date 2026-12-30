@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Back teeth fade evenly into the mouth's shadow"
+details = "Deep in an open mouth the sun and lamps kept more of their light than the sky did, so in a laugh each bump of the back teeth was either lit or black and they read as speckled grey lumps. The mouth's shadow now dims all light evenly, and the back teeth fade into shadow and stay tooth-coloured."
+features = ["renderer.pbr", "gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
