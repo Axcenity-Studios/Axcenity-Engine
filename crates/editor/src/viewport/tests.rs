@@ -1166,14 +1166,15 @@ fn grass_menu_frame(
     world: &World,
     events: Vec<egui::Event>,
     clicked: Option<&Clicked>,
-) -> (Option<GrassPick>, Vec<(String, egui::Rect)>) {
+) -> (Option<GrassPick>, bool, Vec<(String, egui::Rect)>) {
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
     let input = egui::RawInput {
         screen_rect: Some(rect),
         events,
+        focused: true,
         ..Default::default()
     };
-    let mut picked = None;
+    let mut picked = (None, false);
     let output = crate::theme::run(ctx, input, |ui| {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
@@ -1200,22 +1201,42 @@ fn grass_menu_frame(
             _ => None,
         })
         .collect();
-    (picked, texts)
+    (picked.0, picked.1, texts)
 }
 
 /// The plant walk (2026-12-29): a forest's grass is a grass layer, which
-/// can't be picked blade by blade, so a plain click on it showed nothing
-/// to do with it. It now opens the grass menu at the click, saying why,
-/// and its Thin grass here thins the grass where it was clicked. A click
-/// on a plant, a Shift click or a terrain without grass opens nothing.
+/// can't be picked blade by blade. A plain click on it says so in the
+/// bottom bar and opens nothing, so the next click lands where it's aimed;
+/// a right click opens Thin grass here and Remove grass here, which a
+/// drag or the camera moving closes. A Shift click, or a terrain without
+/// grass, says nothing.
 #[test]
-fn a_plain_click_on_a_grass_layer_offers_to_thin_or_remove_it_there() {
-    use egui::PointerButton::Primary;
+fn a_click_on_a_grass_layer_says_how_to_thin_it_and_a_right_click_offers_it() {
+    use egui::PointerButton::{Primary, Secondary};
     let mut world = World::new();
     let terrain = world.create(ClassName::Terrain).unwrap();
     world.set_parent(terrain, Some(world.workspace())).unwrap();
+    world
+        .set_property(
+            terrain,
+            "Size",
+            axcenity_core::Value::Vector3(axcenity_core::Vector3::new(256.0, 20.0, 256.0)),
+        )
+        .unwrap();
+    world.set_terrain(
+        terrain,
+        std::sync::Arc::new(axcenity_core::TerrainData::flat(33, 33, 0.5).unwrap()),
+    );
     let bare = world.create(ClassName::Terrain).unwrap();
     world.set_parent(bare, Some(world.workspace())).unwrap();
+    // Out of the camera's way.
+    world
+        .set_property(
+            bare,
+            "Position",
+            axcenity_core::Value::Vector3(axcenity_core::Vector3::new(5000.0, 0.0, 0.0)),
+        )
+        .unwrap();
     let grass = world.create(ClassName::GrassLayer).unwrap();
     world.set_parent(grass, Some(terrain)).unwrap();
     let at = egui::pos2(640.0, 360.0);
@@ -1228,52 +1249,131 @@ fn a_plain_click_on_a_grass_layer_offers_to_thin_or_remove_it_there() {
         keep_group: false,
         at: Some(point),
     };
-    let press = |pos| {
+    let press = |which, pos| {
         vec![
             egui::Event::PointerMoved(pos),
-            button(Primary, pos, true),
-            button(Primary, pos, false),
+            button(which, pos, true),
+            button(which, pos, false),
         ]
     };
     let says = |texts: &[(String, egui::Rect)], text: &str| {
         texts.iter().find(|(t, _)| t == text).map(|(_, rect)| *rect)
     };
     let shift = egui::Modifiers::SHIFT;
-    for (part, modifiers) in [(bare, egui::Modifiers::NONE), (terrain, shift)] {
+    for (part, modifiers, hint) in [
+        (bare, egui::Modifiers::NONE, false),
+        (terrain, shift, false),
+        (terrain, egui::Modifiers::NONE, true),
+    ] {
         let ctx = crate::theme::test_context();
         let mut viewport = Viewport::new();
         let clicked = click(part, modifiers);
+        let (picked, on_grass, _) = grass_menu_frame(
+            &ctx,
+            &mut viewport,
+            &world,
+            press(Primary, at),
+            Some(&clicked),
+        );
+        assert_eq!((picked, on_grass), (None, hint));
         for _ in 0..2 {
-            let (picked, texts) =
-                grass_menu_frame(&ctx, &mut viewport, &world, press(at), Some(&clicked));
-            assert!(picked.is_none() && says(&texts, "Thin grass here").is_none());
+            let (_, _, texts) = grass_menu_frame(&ctx, &mut viewport, &world, Vec::new(), None);
+            assert!(
+                says(&texts, "Thin grass here").is_none(),
+                "a left click opens no menu"
+            );
         }
     }
+    // A right click opens it; its first frame only measures it.
+    let open = |ctx: &egui::Context, viewport: &mut Viewport| {
+        // The view is only under the pointer from its second frame.
+        grass_menu_frame(
+            ctx,
+            viewport,
+            &world,
+            vec![egui::Event::PointerMoved(at)],
+            None,
+        );
+        grass_menu_frame(
+            ctx,
+            viewport,
+            &world,
+            vec![button(Secondary, at, true)],
+            None,
+        );
+        grass_menu_frame(
+            ctx,
+            viewport,
+            &world,
+            vec![button(Secondary, at, false)],
+            None,
+        );
+        let mut texts = Vec::new();
+        for _ in 0..2 {
+            texts = grass_menu_frame(ctx, viewport, &world, Vec::new(), None).2;
+        }
+        texts
+    };
     let ctx = crate::theme::test_context();
     let mut viewport = Viewport::new();
-    let clicked = click(terrain, egui::Modifiers::NONE);
-    let (_, texts) = grass_menu_frame(&ctx, &mut viewport, &world, press(at), Some(&clicked));
-    let mut texts = texts;
-    // Its first frame only measures it.
-    for _ in 0..2 {
-        texts = grass_menu_frame(&ctx, &mut viewport, &world, Vec::new(), None).1;
-    }
+    let texts = open(&ctx, &mut viewport);
     let thin = says(&texts, "Thin grass here").expect("the menu is open");
     assert!(says(&texts, "Remove grass here").is_some());
-    assert!(
-        texts
-            .iter()
-            .any(|(t, _)| t.starts_with("Grass grows here as a layer")),
-        "{texts:?}"
+    let (picked, _, _) = grass_menu_frame(
+        &ctx,
+        &mut viewport,
+        &world,
+        press(Primary, thin.center()),
+        None,
     );
-    let (picked, _) = grass_menu_frame(&ctx, &mut viewport, &world, press(thin.center()), None);
-    assert_eq!(
-        picked,
-        Some(GrassPick {
-            terrain,
-            point,
-            remove: false,
-        })
+    let picked = picked.expect("Thin grass here picked");
+    assert_eq!((picked.terrain, picked.remove), (terrain, false));
+    // The camera moving closes it.
+    let ctx = crate::theme::test_context();
+    let mut viewport = Viewport::new();
+    assert!(says(&open(&ctx, &mut viewport), "Thin grass here").is_some());
+    // It stays open while nothing happens.
+    for _ in 0..3 {
+        let (_, _, texts) = grass_menu_frame(&ctx, &mut viewport, &world, Vec::new(), None);
+        assert!(
+            says(&texts, "Thin grass here").is_some(),
+            "closed by itself"
+        );
+    }
+    viewport.look_at(Vec3::new(40.0, 30.0, 40.0), Vec3::ZERO);
+    for _ in 0..2 {
+        let (_, _, texts) = grass_menu_frame(&ctx, &mut viewport, &world, Vec::new(), None);
+        assert!(
+            says(&texts, "Thin grass here").is_none(),
+            "closed by the camera"
+        );
+    }
+    // So does a drag in the view.
+    let ctx = crate::theme::test_context();
+    let mut viewport = Viewport::new();
+    assert!(says(&open(&ctx, &mut viewport), "Thin grass here").is_some());
+    let from = egui::pos2(200.0, 600.0);
+    grass_menu_frame(
+        &ctx,
+        &mut viewport,
+        &world,
+        vec![egui::Event::PointerMoved(from), button(Primary, from, true)],
+        None,
+    );
+    for k in 1..4 {
+        let to = from + egui::vec2(30.0 * k as f32, 0.0);
+        grass_menu_frame(
+            &ctx,
+            &mut viewport,
+            &world,
+            vec![egui::Event::PointerMoved(to)],
+            None,
+        );
+    }
+    let (_, _, texts) = grass_menu_frame(&ctx, &mut viewport, &world, Vec::new(), None);
+    assert!(
+        says(&texts, "Thin grass here").is_none(),
+        "closed by a drag"
     );
 }
 

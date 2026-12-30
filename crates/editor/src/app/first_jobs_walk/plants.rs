@@ -747,11 +747,30 @@ fn forest_walk() {
         }));
         if let Some(at) = ground {
             walk.timed_click(at, "the grass");
-            let menu = walk.has_text("Thin grass here");
+            // A plain click opens no menu under the pointer; the bottom
+            // bar says how to thin the grass.
+            let shown = |walk: &Walk, part: &str| {
+                walk.recorder.texts().iter().any(|t| t.text.contains(part))
+            };
             walk.steps.push(serde_json::json!({
-                "grass menu at the click": menu,
+                "menu after a plain click": walk.has_text("Thin grass here"),
+                "bottom bar says right-click": shown(&walk, "Right-click it to thin it"),
                 "selected with it": selected(walk.app),
             }));
+            let app = &mut *walk.app;
+            walk.recorder.click_at(
+                at,
+                egui::PointerButton::Secondary,
+                &mut |ui: &mut egui::Ui, rs: &_| {
+                    ui.ctx().set_pixels_per_point(1.0);
+                    app.frame(ui, Some(rs));
+                },
+            );
+            walk.idle(4);
+            walk.shoot("right-click the grass");
+            let menu = walk.has_text("Thin grass here");
+            walk.steps
+                .push(serde_json::json!({"grass menu after a right click": menu}));
             if deletes && menu {
                 walk.click_text("Thin grass here", None);
                 walk.idle(4);
@@ -759,6 +778,15 @@ fn forest_walk() {
                 walk.steps.push(serde_json::json!({
                     "undo": walk.app.history.undo_label(),
                     "tool": format!("{:?}", walk.app.terrain.tool),
+                }));
+            } else if menu {
+                // Moving the camera closes it.
+                walk.app
+                    .viewport
+                    .look_at(eye + Vec3::new(0.0, 1.0, 0.0), look);
+                walk.idle(4);
+                walk.steps.push(serde_json::json!({
+                    "menu after the camera moved": walk.has_text("Thin grass here"),
                 }));
             }
         }
