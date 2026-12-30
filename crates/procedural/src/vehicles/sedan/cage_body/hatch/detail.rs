@@ -285,7 +285,10 @@ fn bend_for_lamps(ends: &Ends, s: &mut Surfaces) {
             0.25,
             &[
                 (GRILLE_HALF, grille_half(v)),
-                (GRILLE_HALF + GRILLE_FRAME.0, grille_half(v) + GRILLE_FRAME.0),
+                (
+                    GRILLE_HALF + GRILLE_FRAME.0,
+                    grille_half(v) + GRILLE_FRAME.0,
+                ),
             ],
             GRILLE_BEND_END,
         );
@@ -758,7 +761,10 @@ fn fittings(ends: &Ends, s: &Surfaces) -> Mesh {
                 p - n * 0.025
             })
             .collect();
-        mesh.add(Look::BlackPlastic, beam(&points, &|_| 0.004, 0.012, DVec3::Z));
+        mesh.add(
+            Look::BlackPlastic,
+            beam(&points, &|_| 0.004, 0.012, DVec3::Z),
+        );
     }
     let strip: Vec<DVec3> = (0..=8)
         .map(|m| {
