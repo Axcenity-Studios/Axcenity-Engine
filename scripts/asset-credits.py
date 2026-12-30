@@ -209,6 +209,7 @@ PLANT_MODELS = {
     "CloverPatch": ([], []),
     "MeadowGrass": ([], []),
     "SowThistle": ([], []),
+    "JointGrass": ([], []),
     "Lavender": ([], []),
     "Hosta": ([], []),
     "HostaVariegated": ([], []),

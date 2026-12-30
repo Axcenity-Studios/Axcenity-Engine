@@ -2401,6 +2401,24 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         &ramp_spans,
     );
     let drain_spans = storm_drains::spans(&drains);
+    // Where weeds may come up in its cracks: along its curbs and
+    // sidewalks, where they're laid ([`crate::road_weeds`]).
+    let weed_spots = {
+        let whole = closed && cuts.is_empty();
+        let along = |drains: bool| {
+            [0, 1].map(|side| {
+                if whole {
+                    vec![(0.0, length)]
+                } else if drains {
+                    kept(length, &[&cuts.kerb[side], &ramp_spans[side], &drain_spans[side]])
+                } else {
+                    kept(length, &[&cuts.kerb[side], &ramp_spans[side]])
+                }
+            })
+        };
+        let (curbs, walks) = (along(true), along(false));
+        crate::road_weeds::spots(&path, &open, length, &curbs, &walks, seed.rotate_left(17))
+    };
     // Where tracks cross it at the same level ([`crate::rail_crossings`]).
     let crossed = if path.surface == Surface::Track {
         let laid: Vec<Vec3> = open.iter().map(|p| p.as_vec3()).collect();
@@ -2487,6 +2505,8 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     let marks = marks.then(|| LineIndex::new(&line));
     let bigger = (!meetings.is_empty()).then(|| Bend::new(world, id, &line, &meetings));
     let crown = Crown::of(&path, &line, &cuts.under, &level_crossings.level);
+    // The tops its weeds stand on, as laid.
+    let mut weed_tops = crate::road_weeds::Tops::default();
     let all = pieces
         .into_iter()
         .flat_map(|piece| chunks(piece, &line))
@@ -2516,6 +2536,12 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         // (Not a piece with its own simpler copies, which wouldn't follow.)
         if let Some(bend) = bigger.as_ref().filter(|_| lods.is_empty()) {
             bend.lay(&mut piece.body);
+        }
+        if !weed_spots.is_empty()
+            && (matches!(piece.name, "Surface" | "Curbs" | "Verge")
+                || piece.name.starts_with("Sidewalks"))
+        {
+            weed_tops.add(&piece.body.positions, &piece.body.indices);
         }
         let mut primitive = Primitive::new(
             piece.body.positions,
@@ -2565,6 +2591,15 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         }
         results.extend(add_result(world, id, piece.name, properties));
         models.push(model_id);
+    }
+    for weed in crate::road_weeds::stand(&weed_spots, &weed_tops) {
+        results.extend(add_instance(
+            world,
+            id,
+            ClassName::MeshPart,
+            crate::road_weeds::PIECE,
+            crate::road_weeds::part_properties(&weed),
+        ));
     }
     if let Some(props) = &props {
         results.extend(road_props::add_lights(
