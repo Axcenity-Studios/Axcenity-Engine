@@ -365,6 +365,29 @@ pub fn station_footprint(
     footprint(world, railway, along, long, Platforms::Both, None)
 }
 
+/// Where the Station `station`'s platforms would go moved to `along`
+/// `railway`: kept clear of the railway's ends and of every other station
+/// on it (not of itself, where it stands now).
+pub fn moved_footprint(
+    world: &World,
+    station: InstanceId,
+    railway: InstanceId,
+    along: f64,
+) -> Result<Footprint, TooClose> {
+    let settings = world
+        .get(station)
+        .and_then(StationSettings::of)
+        .ok_or(TooClose::NoRailway)?;
+    footprint(
+        world,
+        railway,
+        along,
+        settings.length,
+        settings.platforms,
+        Some(station),
+    )
+}
+
 /// Where platforms `long` units long on `sides` would go `along`
 /// `railway`, kept clear of every station on it but `skip`.
 fn footprint(

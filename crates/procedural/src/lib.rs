@@ -31,6 +31,7 @@ mod bare_paths_tests;
 mod bend;
 mod breakable;
 pub mod cliff_face;
+pub mod cliff_stone;
 #[cfg(test)]
 mod breakable_tests;
 pub mod building;

@@ -261,7 +261,7 @@ pub(crate) fn culverts(
     let shelf = shelf.map(|s| s.max(f64::from(path.span())));
     let need = ROAD_BURY + COVER + SLAB + LOWEST_RISE;
     let mut found = Vec::new();
-    for stretch in stretches(line, held, ground) {
+    for stretch in stretches(line, held, ground, crate::elevation::Clearance::of(path)) {
         if stretch.part != Part::Fill {
             continue;
         }

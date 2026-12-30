@@ -508,6 +508,11 @@ impl RibbonTabs {
         self.active = tab;
     }
 
+    /// Which tab shows now.
+    pub fn active(&self) -> ActiveTab {
+        self.active
+    }
+
     /// The groups the ribbon shows now, in order.
     pub fn groups(&self) -> Vec<RibbonGroup> {
         match self.active {
