@@ -120,7 +120,7 @@ impl RulePreset {
         let crowns: Vec<f64> = self
             .models
             .split(';')
-            .filter_map(|entry| crown(entry))
+            .filter_map(crown)
             .map(f64::from)
             .collect();
         if self.crown <= 0.0 || crowns.is_empty() {
