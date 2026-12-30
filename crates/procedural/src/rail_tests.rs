@@ -1370,6 +1370,7 @@ fn every_bogie_on_its_rails(mode: &str, low: f32) {
     let start = 1_798_000_000.0;
     generators.run_transit(&mut world, start - 0.5, true);
     let (mut worst, mut worst_at, mut off_rail) = (0.0_f64, String::new(), 0);
+    let (mut bridged, mut over_crossovers) = (0, 0);
     let mut t = start;
     while t < start + 900.0 {
         generators.run_trains(&mut world, t, true, true);
@@ -1382,24 +1383,38 @@ fn every_bogie_on_its_rails(mode: &str, low: f32) {
             for (bogie, &(at, across)) in bogies.iter().enumerate() {
                 // The rails' heads either side of the bogie's middle.
                 let half = (1.435 / 2.0 + 0.036) / 0.35;
+                let way = DVec3::new(across.z, 0.0, -across.x);
                 let tops: Vec<f32> = [-half, half]
                     .iter()
                     .filter_map(|&s| {
                         let p = at + across * s;
-                        heads.top(p.x as f32, p.z as f32)
+                        heads.top(p.x as f32, p.z as f32).or_else(|| {
+                            // Over a frog's gap, where a crossover's rail
+                            // crosses this one, the wheel rolls on from
+                            // the head behind it to the one ahead.
+                            let nearest = |toward: f64| {
+                                (1..=(FROG_GAP_REACH / 0.35 / 0.1) as usize).find_map(|k| {
+                                    let q = p + way * (toward * 0.1 * k as f64);
+                                    heads.top(q.x as f32, q.z as f32)
+                                })
+                            };
+                            let (behind, ahead) = (nearest(-1.0)?, nearest(1.0)?);
+                            bridged += 1;
+                            Some((behind + ahead) / 2.0)
+                        })
                     })
                     .collect();
                 if tops.len() < 2 {
-                    // Where the line crosses from one track to the other no
-                    // crossover's rails are laid yet: it runs between them.
-                    let crossing = crossing_over
-                        .iter()
-                        .any(|q| (q.x - at.x).hypot(q.z - at.z) < 4.0);
-                    if crossing {
-                        continue;
-                    }
                     off_rail += 1;
                     continue;
+                }
+                // Both wheels on rails while it crosses over: the
+                // crossover's own rails.
+                if crossing_over
+                    .iter()
+                    .any(|q| (q.x - at.x).hypot(q.z - at.z) < 2.0)
+                {
+                    over_crossovers += 1;
                 }
                 let rail = f64::from(tops[0] + tops[1]) / 2.0;
                 let gap = (at.y - rail) * 0.35;
@@ -1416,8 +1431,20 @@ fn every_bogie_on_its_rails(mode: &str, low: f32) {
         worst.abs() < 0.03,
         "{mode}: a bogie {worst} m off its rails: {worst_at}"
     );
-    assert_eq!(off_rail, 0, "{mode}: bogies with no rail under them");
+    assert_eq!(
+        off_rail, 0,
+        "{mode}: bogies with no rail under them ({bridged} wheels over frogs' gaps)"
+    );
+    assert!(
+        over_crossovers > 0,
+        "{mode}: no bogie ran on a crossover's rails"
+    );
 }
+
+/// How far (metres) a wheel reaches each way over a frog's gap: from the
+/// head behind it to the one ahead (a crossover's rail crossing halves a
+/// gap about a metre long).
+const FROG_GAP_REACH: f64 = 0.7;
 
 #[test]
 fn a_line_whose_track_ends_too_soon_past_its_end_stop_says_so() {

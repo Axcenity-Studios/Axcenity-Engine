@@ -337,6 +337,10 @@ pub struct Generators {
     /// Paul 2026-12-30), and a generator whose inputs and pieces are
     /// again as one of them left them takes it back, not made again.
     earlier: std::collections::VecDeque<(InstanceId, Made)>,
+    /// Where lines' trains cross over between each railway's tracks
+    /// (`transit::crossovers`), with a hash of the lines, stations and
+    /// roads they were worked out from.
+    crossovers: Option<(u64, HashMap<InstanceId, Vec<rail::crossovers::Crossover>>)>,
 }
 
 /// How many [`Generators::earlier`] results are kept: a few undo steps
@@ -571,6 +575,30 @@ impl Generators {
                         .map_or(0.0, |path| path.width / 2.0)
                         + PATH_BLOCK_REACH;
                     tops.hash_near(min, max, margin, &mut hasher);
+                }
+            }
+            // A railway lays the rails its lines' trains cross over on.
+            if class == ClassName::TerrainPath
+                && world
+                    .get(id)
+                    .and_then(PathSettings::of)
+                    .is_some_and(|path| path.surface == paths::Surface::Track)
+            {
+                let mut lines = DefaultHasher::new();
+                transit::signs::inputs(world, &mut lines);
+                stations
+                    .get_or_insert_with(|| stations_signature(world))
+                    .hash(&mut lines);
+                roads
+                    .get_or_insert_with(|| roads_signature(world, assets))
+                    .all
+                    .hash(&mut lines);
+                let key = lines.finish();
+                if self.crossovers.as_ref().is_none_or(|(k, _)| *k != key) {
+                    self.crossovers = Some((key, transit::crossovers(world)));
+                }
+                if let Some((_, on)) = &self.crossovers {
+                    format!("{:?}", on.get(&id)).hash(&mut hasher);
                 }
             }
             let base = hasher.clone();

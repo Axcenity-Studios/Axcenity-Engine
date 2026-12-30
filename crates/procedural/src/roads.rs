@@ -2404,9 +2404,15 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     // Where tracks cross it at the same level ([`crate::rail_crossings`]).
     let crossed = if path.surface == Surface::Track {
         let laid: Vec<Vec3> = open.iter().map(|p| p.as_vec3()).collect();
-        crate::rail_crossings::crossed(world, id, &path, &laid, |other| {
+        let mut crossed = crate::rail_crossings::crossed(world, id, &path, &laid, |other| {
             road_line(world, other, SPACING)
-        })
+        });
+        // Where its lines' trains cross over between its tracks.
+        if let Some(on) = crate::transit::crossovers(world).get(&id) {
+            let length: f64 = open.windows(2).map(|p| flat(p[0], p[1])).sum();
+            crate::rail::crossovers::make_way(&mut crossed, &path, length, closed, on);
+        }
+        crossed
     } else {
         Default::default()
     };
