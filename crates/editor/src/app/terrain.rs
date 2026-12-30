@@ -50,6 +50,7 @@ mod rivers;
 mod scatter;
 mod strokes;
 mod tiles;
+pub(in crate::app) mod water_looks;
 mod world_presets;
 
 pub(super) use built_in::TREE_VARIANTS;

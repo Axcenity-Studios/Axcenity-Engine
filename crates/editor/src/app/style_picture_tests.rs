@@ -229,6 +229,28 @@ fn the_pictures_show_each_styles_materials_without_adding_them_to_the_project() 
     let folder = copy_of_example("part", "style-pictures-materials");
     let mut app = EditorApp::new(Some(&folder));
     let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    // A new plan's white painted trim is added as it's inserted
+    // (`floor_plans::NEW_TRIM`); the pictures must add nothing more.
+    let files = |folder: &std::path::Path| {
+        let mut found = Vec::new();
+        let mut todo = vec![
+            folder.join("assets/materials"),
+            folder.join("assets/textures"),
+        ];
+        while let Some(dir) = todo.pop() {
+            for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    todo.push(path);
+                } else {
+                    found.push(path);
+                }
+            }
+        }
+        found.sort();
+        found
+    };
+    let before = files(&folder);
     let mut assets = super::style_pictures::PreviewAssets::new(Some(folder.clone()));
     for style in STYLES {
         let (mut world, camera) = styled_copy(&app.world, plan, style).unwrap();
@@ -274,7 +296,6 @@ fn the_pictures_show_each_styles_materials_without_adding_them_to_the_project() 
             style.name
         );
     }
-    // Nothing was written into the project.
-    assert!(!folder.join("assets/materials").exists());
-    assert!(!folder.join("assets/textures").exists());
+    // Nothing more was written into the project.
+    assert_eq!(files(&folder), before);
 }

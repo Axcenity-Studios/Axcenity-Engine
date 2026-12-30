@@ -18,7 +18,7 @@ use crate::street_kit::{Part, put, shapes};
 
 /// The stairs' steel and treads, and the truck under them.
 const STEEL: Color3 = Color3::new(0.84, 0.85, 0.86);
-const TREAD: Color3 = Color3::new(0.32, 0.33, 0.35);
+const TREAD: Color3 = Color3::new(0.5, 0.51, 0.52);
 const TRUCK: Color3 = Color3::new(0.93, 0.74, 0.18);
 
 /// How far the platform stands off the skin, metres: a hand's width, so
