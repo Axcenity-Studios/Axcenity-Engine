@@ -334,7 +334,9 @@ fn clicks_on_bare_track_make_stations_and_a_click_too_near_one_says_why() {
     let found = transit::line_route(&app.world, line);
     assert!(found.problems.is_empty(), "{:?}", found.problems);
     let out = &found.route.unwrap().legs[0];
-    assert!(out.stops.iter().all(|s| s.left_doors && s.right_doors));
+    // Platforms both sides of the double track: the doors open on the
+    // train's own track's side.
+    assert!(out.stops.iter().all(|s| s.left_doors != s.right_doors));
 
     // A click on a station's platforms calls there; one just past its end
     // makes nothing, and the ghost says why.
