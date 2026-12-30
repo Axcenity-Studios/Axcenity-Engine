@@ -111,6 +111,11 @@ fn the_ferry_bar_and_the_status_bar_follow_the_route() {
         let mut open = EditorApp::new(Some(&folder));
         open.transit.ferry.on = true;
         open.transit.ferry.picking = true;
+        // With the ferry (anything) selected, as it is while picking.
+        let workspace = open.world.workspace();
+        let first = open.world.get(workspace).unwrap().children()[0];
+        open.selected = Some(first);
+        open.selection = vec![first];
         assert_eq!(
             open.situation(),
             Some(super::next_step::Situation::PickSlip),

@@ -442,6 +442,11 @@ impl EditorApp {
         if let Some(dragged) = self.viewport.dragged() {
             return Some(S::Dragging(dragged));
         }
+        // Picking the slip a ferry sails to: what a click does now, over
+        // what the selection would say.
+        if self.transit.ferry.on && self.transit.ferry.picking {
+            return Some(S::PickSlip);
+        }
         if let Some(run) = self.copy_run.as_ref().filter(|run| run.ready()) {
             return Some(S::CopyRun {
                 typing: !run.typed.is_empty(),
@@ -495,9 +500,6 @@ impl EditorApp {
                 started: !self.viewport.road_tool.points.is_empty(),
                 track: kind.rail(),
             });
-        }
-        if self.transit.ferry.on && self.transit.ferry.picking && !self.playing() {
-            return Some(S::PickSlip);
         }
         if self.transit.adding && self.edited_line().is_some() {
             return Some(S::AddStops {
