@@ -250,6 +250,8 @@ pub const DESCRIBED_SYSTEM_METHODS: &[(ClassName, &str)] = &[
     (ClassName::Tool, "Drop"),
     (ClassName::Humanoid, "EquipTool"),
     (ClassName::Humanoid, "UnequipTools"),
+    (ClassName::TitleScreen, "Show"),
+    (ClassName::TitleScreen, "Hide"),
     (ClassName::Mechanism, "Open"),
     (ClassName::Mechanism, "Close"),
     (ClassName::Mechanism, "Toggle"),

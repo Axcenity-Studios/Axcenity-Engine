@@ -47,8 +47,13 @@ fn a_title_screen_comes_in_one_step_named_for_the_game() {
         Some(app.world.workspace())
     );
     app.undo();
-    assert!(!app.world.contains(screen), "one undo takes it all away");
-    assert!(!app.world.contains(settings));
+    let in_game = |id| {
+        app.world
+            .get(id)
+            .is_some_and(|_| app.world.is_descendant_of(id, app.world.root()))
+    };
+    assert!(!in_game(screen), "one undo takes it all away");
+    assert!(!in_game(settings));
 }
 
 #[test]

@@ -7926,6 +7926,27 @@ declare extern type Pickup extends Instance with
 	[string]: any
 end
 
+--- Inside a Screen: makes it the game's title screen. As the game starts each player sees it, with Title, Subtitle and a Start button (ButtonText), and with HoldPlayer they can't move and nothing hurts them until they press Start: a click or a tap on the button, Enter, or a controller's A or Start. Then it hides on their device and Started fires on the server with that Player. Scripts call Show and Hide on the player's device.
+declare extern type TitleScreen extends Instance with
+	--- The game's name, shown big in the middle (the Screen's Label named Title).
+	Title: string
+	--- A line under the title (the Label named Subtitle); empty shows none.
+	Subtitle: string
+	--- The words on its Start button (the Button named Start).
+	ButtonText: string
+	--- On: until the player presses Start, their character can't move and nothing hurts it (the server keeps its Health Invulnerable).
+	HoldPlayer: boolean
+	--- Read-only: whether this device's player still sees it. Call Show or Hide to change it.
+	IsShowing: boolean
+	--- Fires on the server with the Player who pressed Start, once they can move (and be hurt).
+	Started: Signal
+	[string]: any
+	--- LocalScripts: shows it again to this device's player (with HoldPlayer, holding them still until they press Start again).
+	function Show(self): ()
+	--- LocalScripts: hides it, as pressing Start does (Started fires on the server).
+	function Hide(self): ()
+end
+
 --- Inside a character's Model: makes it fight hand to hand. ControlledBy Player: Primary attacks (hold it for a heavy attack) and Block holds the guard up. ControlledBy Computer: it fights by itself as an enemy, as well as its Skill says. Scripts call Attack, HeavyAttack and Block. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked, Parried and KnockedOut.
 declare extern type Fighter extends Instance with
 	--- Off, it doesn't attack, block or react, and its character moves as it would without it.
@@ -10954,6 +10975,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Clickable") -> Clickable)
 		& ((className: "Mechanism") -> Mechanism)
 		& ((className: "Pickup") -> Pickup)
+		& ((className: "TitleScreen") -> TitleScreen)
 		& ((className: "Fighter") -> Fighter)
 		& ((className: "Tool") -> Tool)
 		& ((className: "Inventory") -> Inventory)

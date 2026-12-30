@@ -185,9 +185,12 @@ fn the_title_holds_the_player_safe_until_enter_then_lets_them_go() {
     assert!(!said(&mut runtime).iter().any(|l| l.starts_with("started")));
 }
 
+/// One way of pressing Start, given the Start button.
+type Press = dyn Fn(&mut ScriptRuntime, &mut World, InstanceId);
+
 #[test]
 fn a_click_or_tap_on_start_a_controllers_a_or_start_each_start_it() {
-    let presses: [&dyn Fn(&mut ScriptRuntime, &mut World, InstanceId); 3] = [
+    let presses: [&Press; 3] = [
         &|runtime, world, button| {
             // A click and a tap both activate the button.
             runtime.activate_ui_button(world, button);
@@ -294,7 +297,11 @@ fn on_a_server_each_player_is_safe_until_their_own_device_says_start() {
     }
     listen(&mut server, &mut server_world);
     frames(&mut server, &mut server_world, 2);
-    assert!(lives.iter().all(|&life| flag(&server_world, life, "Invulnerable")));
+    assert!(
+        lives
+            .iter()
+            .all(|&life| flag(&server_world, life, "Invulnerable"))
+    );
 
     // Ana's device follows the server and presses Enter.
     let mut device_world = World::new();
@@ -311,6 +318,9 @@ fn on_a_server_each_player_is_safe_until_their_own_device_says_start() {
     frames(&mut server, &mut server_world, 2);
 
     assert!(!flag(&server_world, lives[0], "Invulnerable"), "Ana plays");
-    assert!(flag(&server_world, lives[1], "Invulnerable"), "Ben still waits");
+    assert!(
+        flag(&server_world, lives[1], "Invulnerable"),
+        "Ben still waits"
+    );
     assert!(said(&mut server).contains(&"started by Ana".to_owned()));
 }
