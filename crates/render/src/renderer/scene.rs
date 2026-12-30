@@ -4244,6 +4244,7 @@ impl ScenePipeline {
                     gi.terrain_triangles = scene.terrain_triangles;
                     gi.scattered_items = scene.scattered_items;
                     gi.scattered_triangles = scene.scattered_triangles;
+                    gi.small_plants = scene.small_plants;
                 }
                 gi
             },

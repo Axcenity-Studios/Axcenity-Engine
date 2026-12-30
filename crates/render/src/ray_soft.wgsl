@@ -15,10 +15,14 @@
 //   mesh's BVH, items (four vec4s each) in the top one.
 // - An item: three rows of its world-to-mesh matrix (xyz times a point, w
 //   added), then x its mesh's root, y its mask (`MASK_*` in
-//   renderer/ray_tracing.rs), z its slot, w 1 for a cut-out.
+//   renderer/ray_tracing.rs), z its slot, w how many of 256 rays meeting
+//   one of its triangles pass it (0 solid, 128 a cut-out, a plant's rough
+//   stand-in its own).
 //
 // A cut-out's holes aren't known here: a ray passes one of its triangles
-// half the time, by a hash of the ray, so many rays see it half there.
+// half the time, by a hash of the ray, so many rays see it half there. A
+// plant's stand-in, a box over its crown, passes as much as its leaves let
+// through.
 
 // The deepest a BVH walk goes: renderer/ray_soft.rs builds none deeper.
 const SOFT_STACK: u32 = 32u;
@@ -160,8 +164,8 @@ fn soft_push_children(
 
 // The nearest hit (or, with `any_hit`, the first found) of a ray in a
 // mesh's own space with the mesh whose BVH's root is `root`, nearer than
-// `t_max`. A cut-out's triangles (`cut_out`) are passed half the time, by `seed`.
-fn soft_mesh(root: u32, origin: vec3<f32>, direction: vec3<f32>, t_max: f32, any_hit: bool, cut_out: bool, seed: u32, stored: bool) -> SoftMeshHit {
+// `t_max`. Its triangles are passed by `passes` of 256 rays, by `seed`.
+fn soft_mesh(root: u32, origin: vec3<f32>, direction: vec3<f32>, t_max: f32, any_hit: bool, passes: u32, seed: u32, stored: bool) -> SoftMeshHit {
     var best = SoftMeshHit(3.4e38, false, vec3<f32>(0.0));
     var reach = t_max;
     let inverse = soft_inverse(direction);
@@ -194,7 +198,7 @@ fn soft_mesh(root: u32, origin: vec3<f32>, direction: vec3<f32>, t_max: f32, any
             if hit.t >= reach {
                 continue;
             }
-            if cut_out && (soft_hash(seed ^ (at * 2654435761u)) & 1u) == 0u {
+            if passes > 0u && (soft_hash(seed ^ (at * 2654435761u)) & 255u) < passes {
                 continue;
             }
             best = hit;
@@ -257,7 +261,7 @@ fn soft_trace(origin: vec3<f32>, direction: vec3<f32>, t_max: f32, mask: u32, an
             let o = vec3<f32>(dot(r0.xyz, origin) + r0.w, dot(r1.xyz, origin) + r1.w,
                 dot(r2.xyz, origin) + r2.w);
             let d = vec3<f32>(dot(r0.xyz, direction), dot(r1.xyz, direction), dot(r2.xyz, direction));
-            let hit = soft_mesh(item.x, o, d, found.t, any_hit, item.w == 1u, seed ^ item.z, stored);
+            let hit = soft_mesh(item.x, o, d, found.t, any_hit, item.w, seed ^ item.z, stored);
             if hit.t < found.t {
                 // Transform local normal to world space by the inverse-transpose
                 // (transpose of the world-to-mesh 3x3 rows r0, r1, r2).
