@@ -296,6 +296,12 @@ pub(super) struct FrameUniform {
     /// without `Sky::world_ground` or the maps; lighting.wgsl's
     /// `sky_diffuse`), then unused.
     pub(super) ground_bounce: [f32; 4],
+    /// The light bounced round the rooms round the camera
+    /// (`DrawList::room_light`), kept in the weather field's buffer after
+    /// the shelter from the wind: its first entry (0 while there is none),
+    /// its side in cells, and world X and Z of its cell (0, 0)
+    /// (lighting.wgsl's `room_bounce`).
+    pub(super) room_light: [f32; 4],
 }
 
 /// One weather box. Must match `WeatherBox` in lighting.wgsl.
@@ -1830,6 +1836,9 @@ pub(super) struct ScenePipeline {
     /// Which shelter from the wind (key and version) is in the weather
     /// field buffer, and from which entry.
     pub(super) wind_shelter_uploaded: Option<(u64, u64, usize)>,
+    /// Which room light (`RoomLight::key`, `version`) is in the weather
+    /// field's buffer, and from which entry.
+    pub(super) room_light_uploaded: Option<(u64, u64, usize)>,
     /// How many bytes of print map have been written to `weather_field`
     /// since the renderer was made (tests read it).
     pub(super) weather_print_bytes: u64,
