@@ -6600,6 +6600,27 @@ declare extern type SplineScatter extends Instance with
 	[string]: any
 end
 
+--- Inside a Spline: a clipped hedge grown along the curve, Height tall and Width wide, its foot on the ground under it so it climbs a slope, full and closed at the spline's sharp corners and capped at its ends. Its pieces are anchored MeshParts about 10 units long with simpler copies for distance, made again whenever the spline, its settings or the ground change and when the game starts; they're its children, but never saved.
+declare extern type Hedge extends Instance with
+	--- Which clipped hedge it grows: Privet (the default: small glossy oval leaves), Boxwood (tiny round leaves, for low bed edges) or Yew (flat dark needles, for tall formal hedges).
+	Look: any
+	--- How tall it's clipped, in units, up from the ground under its spline. 5 (about 1.75 m) by default.
+	Height: number
+	--- How wide it's clipped, in units, across its spline. 2.5 (about 0.9 m) by default.
+	Width: number
+	--- The same seed grows the same leaves; another seed, other leaves on the same shape.
+	Seed: number
+	--- How long since it was clipped, from 0 (just now: flat and tight) to 1 (a season's growth: lumpy, with shoots standing out). 0.3 by default.
+	Growth: number
+	--- How round the top's long edges are, from 0 (sharp) to 1 (a half-round top). 0.12 by default: a few centimetres.
+	Round: number
+	--- If true (the default), its pieces block characters and loose parts.
+	CanCollide: boolean
+	--- If true (the default), its pieces cast shadows.
+	CastShadow: boolean
+	[string]: any
+end
+
 --- Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color and faded by Transparency. It's stretched across the face, or repeated every UnitsPerTileU by UnitsPerTileV units. It shows at every graphics quality.
 declare extern type Decal extends Instance with
 	--- The picture, a project path such as "assets/textures/logo.png". Its alpha is its shape. Empty shows a plain square.
@@ -10836,6 +10857,7 @@ declare extern type InstanceLibrary with
 		& ((className: "SplineFollower") -> SplineFollower)
 		& ((className: "SplineMesh") -> SplineMesh)
 		& ((className: "SplineScatter") -> SplineScatter)
+		& ((className: "Hedge") -> Hedge)
 		& ((className: "Decal") -> Decal)
 		& ((className: "ProjectedDecal") -> ProjectedDecal)
 		& ((className: "Terrain") -> Terrain)

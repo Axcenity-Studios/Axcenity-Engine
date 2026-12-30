@@ -54,6 +54,7 @@ mod fittings;
 mod flatten;
 pub mod ferry;
 pub mod floor_plan;
+pub mod hedge;
 #[cfg(test)]
 mod floor_plan_belly_band_tests;
 #[cfg(test)]
@@ -182,6 +183,7 @@ pub mod paint_frame;
 pub mod paths;
 pub mod ground_back;
 mod ground_near;
+mod hedges;
 mod road_jobs;
 #[cfg(test)]
 mod paths_tests;
@@ -508,6 +510,10 @@ impl Generators {
             if matches!(class, ClassName::Ferry | ClassName::FerrySlip) {
                 ferry::placed::inputs(world, id, &mut hasher);
             }
+            // A hedge stands on the ground under its spline.
+            if class == ClassName::Hedge {
+                terrains.hash(&mut hasher);
+            }
             if class == ClassName::SplineScatter {
                 terrains.hash(&mut hasher);
                 self.meshes_made.hash(&mut hasher);
@@ -696,6 +702,7 @@ impl Generators {
                 make_pieces(world, assets, id)
             }
             ClassName::BuildingGenerator => make_building(world, assets, id),
+            ClassName::Hedge => hedges::make_hedge(world, assets, id),
             ClassName::TerrainPath => roads::make_road(world, assets, id),
             ClassName::RoadSign => signs::make_sign(world, assets, id),
             ClassName::TrafficSignal => signals::make_signal(world, assets, id, &mut self.signals),
@@ -2142,7 +2149,7 @@ fn terrain_signature(world: &World) -> Vec<(u64, u64)> {
 }
 
 /// The curve of the Spline `generator` is in.
-fn curve_of(world: &World, generator: InstanceId) -> Option<SplineCurve> {
+pub(crate) fn curve_of(world: &World, generator: InstanceId) -> Option<SplineCurve> {
     SplineCurve::of(world, world.get(generator)?.parent()?)
 }
 

@@ -1789,9 +1789,12 @@ impl EditorApp {
                             pull: self.pull_tool.is_some(),
                             face_tool: self.face_tool.as_ref().map(|tool| tool.kind),
                             guide_tool: self.guide_tool,
-                            road_tool: self.road_tool.map(|_| {
-                                self.road_draw.drawing(&self.road_options, &self.road_lines)
-                            }),
+                            road_tool: match self.hedge_tool {
+                                Some(_) => Some(crate::app::hedge::hedge_drawing()),
+                                None => self.road_tool.map(|_| {
+                                    self.road_draw.drawing(&self.road_options, &self.road_lines)
+                                }),
+                            },
                             utility_line: self
                                 .utility_line
                                 .as_deref()

@@ -200,6 +200,7 @@ mod floor_plans;
 mod group_mesh;
 mod inventory;
 pub(crate) mod edge_weeds;
+pub(crate) mod hedge;
 pub(crate) mod ivy;
 mod physics_drop;
 mod plan_drawing;
@@ -293,7 +294,7 @@ mod voice_settings;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use debris::debris_model_in_memory;
-pub(crate) use place_plants::{garden_plant_bytes, garden_plant_model};
+pub(crate) use place_plants::{garden_plant_key, garden_plant_parts};
 pub(crate) use road_panel::{KIND_TILES_SHOWN, kind_tile};
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use roads::{road_of, track_join_for};
@@ -739,6 +740,9 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The Draw Hedge tool, while it's on, and the hedge it draws
+    /// (`app/hedge.rs`): drawn with the Draw Road tool's drawing.
+    hedge_tool: Option<axcenity_procedural::hedge::HedgeLook>,
     /// The last road kind and the last railway kind drawn, which the
     /// Transport tabs' Road and Railway buttons start with (the kinds are
     /// picked in the tool's options since 2026-12-29).
@@ -1773,6 +1777,7 @@ impl EditorApp {
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            hedge_tool: None,
             last_path_kinds: [
                 axcenity_procedural::PathPreset::Street,
                 axcenity_procedural::PathPreset::Railway,

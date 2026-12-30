@@ -216,13 +216,17 @@ pub(crate) fn world_triangles(
     triangles
 }
 
-/// Whether a part is ivy or a ground plant made by these tools (the
+/// Whether a part is ivy, a hedge or a ground plant made by these tools (the
 /// Insert left selected): plants don't grow on plants.
 fn is_grown_plant(instance: &axcenity_core::Instance) -> bool {
     instance
         .property("MeshId")
         .and_then(Value::as_str)
-        .is_some_and(|mesh| mesh.starts_with("assets/ivy/") || mesh.starts_with("assets/plants/"))
+        .is_some_and(|mesh| {
+            ["assets/ivy/", "assets/plants/", "assets/hedges/"]
+                .iter()
+                .any(|folder| mesh.starts_with(folder))
+        })
 }
 
 /// One piece of a grown plant: its model and where its part goes.
