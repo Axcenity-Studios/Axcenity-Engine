@@ -502,7 +502,7 @@ impl MeshSource for Plant {
 }
 
 #[test]
-fn a_plant_casts_its_simpler_copies_in_every_cascade() {
+fn a_plant_casts_its_first_copy_near_and_its_second_farther() {
     use super::level_of_detail::Detailed;
     // A plant and a block-like mesh, side by side near the camera, both
     // drawn at full detail, big in every cascade's map.
@@ -551,10 +551,17 @@ fn a_plant_casts_its_simpler_copies_in_every_cascade() {
             })
             .collect()
     };
-    // Its first copy in every cascade, though it fills each map, its
-    // leaves cast fuller: its second lets too much light through.
-    let first = MeshKey::Custom(901);
-    assert_eq!(meshes_in(&casters), vec![(vec![first], vec![true]); 3]);
+    // Its first copy in the nearest cascade and its second past it, though
+    // it fills each map, its leaves cast fuller.
+    let (first, second) = (MeshKey::Custom(901), MeshKey::Custom(902));
+    assert_eq!(
+        meshes_in(&casters),
+        vec![
+            (vec![first], vec![true]),
+            (vec![second], vec![true]),
+            (vec![second], vec![true]),
+        ]
+    );
     // Something else is cast as the camera draws it, but in the farthest,
     // and as it is.
     let list = list_of(vec![near(1.0, false)]);

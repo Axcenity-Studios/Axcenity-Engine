@@ -1948,10 +1948,16 @@ impl FarCascadeLods<'_> {
 
 /// The simplest level of detail a plant's leaves are cast with in the
 /// sun's nearest cascade, and in the rest ([`FarCascadeLods::mesh`]):
-/// never its own mesh. Its second copy, fuller, still shades only 65% of
-/// the outline its own mesh shades 88% of, so its first casts in every
-/// cascade.
-pub(super) const PLANT_SHADOW_LEVELS: [usize; 2] = [1, 1];
+/// never its own mesh. Its first copy in the nearest, where the ground
+/// under the tree you stand by is: its second's shadow has holes there.
+/// Its second past it: a shadow map's cost is about the area of leaf cards
+/// drawn, and a big tree's second copy, its cards grown to cover for the
+/// clusters it leaves out (`LodDetail::growth`, the Maple's 2.6), casts as
+/// dark a shadow fuller for three quarters of the first's card area. With
+/// its first in every cascade, twelve 21 m maples along a street spent
+/// 6.5 ms of a frame on shadows, about 2 in each of the three nearest
+/// cascades, against 2.4 for main's 8 m ones (PR 1935, 2026-12-30).
+pub(super) const PLANT_SHADOW_LEVELS: [usize; 2] = [1, 2];
 
 /// The level of detail an item `size` across, as a fraction of a shadow
 /// map's width, is drawn with there: as the camera picks it by the share
