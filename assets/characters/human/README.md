@@ -134,6 +134,7 @@ python -I assets/characters/human/body_blows.py       # adds the shoulder charge
 python -I assets/characters/human/hit_reactions.py    # adds a boxer struck: the head and shoulders give way, the guard up (BoxingHit*), after body_blows.py
 python -I assets/characters/human/contact_reactions.py # adds a blow on the raised guard (BoxingBlocked) and one to the body (BoxingHitBody), after hit_reactions.py
 python -I assets/characters/human/stance_breath.py    # adds the stance eased between exchanges, breathing and rocking (FightStanceEasy), after contact_reactions.py
+python -I assets/characters/human/garment_holes.py    # the sweater's and the polo's unjoined slits closed, after take_library.py
 python -I assets/characters/human/skin_cover.py       # red for the garments whose files hide no skin, after wardrobe.py
 python -I assets/characters/human/refine.py           # the hands and toes divided finer
 python -I assets/characters/human/refine_covers.py    # after refine.py and after anything that writes cover maps
