@@ -62,11 +62,14 @@ const BONNET_LINE: f64 = 9.875;
 const GRILLE_HALF: f64 = 1.25;
 const GRILLE_FOOT_HALF: f64 = 0.8;
 const GRILLE_ROWS: (f64, f64) = (2.25, 8.5);
-const GRILLE_FRAME: (f64, f64) = (0.125, 0.25);
-/// How far out the nose's columns are moved to follow the grille's side:
-/// its frame moves with it, so it stays thin, and the columns from there
-/// out to this one spread over the bumper.
-const GRILLE_BEND_END: f64 = 1.75;
+const GRILLE_FRAME: (f64, f64) = (0.125, 0.125);
+/// How wide the frame is on the surface (columns): narrower than its
+/// one cell of the grid, which [`bend`] draws in to this.
+const GRILLE_FRAME_WIDTH: f64 = 0.055;
+/// How far out the nose's columns are moved to follow the grille's side
+/// and the fog lamps' pockets' (its frame moves with it, so it stays
+/// thin; the columns between spread over the bumper).
+const FOG_BEND_END: f64 = 2.875;
 /// The thin intake under it, and the dark splitter along the bumper's
 /// lower edge.
 const INTAKE_HALF: f64 = 1.75;
@@ -97,8 +100,8 @@ const FRONT_BUMPER_END: f64 = -1.74;
 /// top (rows); round the corner it runs on between the side's same rows
 /// (3 higher), its foot rising along the quarter to a point.
 const LAMP_INNER: f64 = 1.6;
-const LAMP_FOOT: (f64, f64) = (5.5, 3.75);
-const LAMP_TOP: (f64, f64) = (6.5, 6.75);
+const LAMP_FOOT: (f64, f64) = (5.0, 3.375);
+const LAMP_TOP: (f64, f64) = (6.75, 6.875);
 const LAMP_TIP: f64 = 1.58;
 const LAMP_TIP_FOOT: f64 = 9.5;
 /// The tailgate's side edge below the glass, through the lamps (the
@@ -111,6 +114,9 @@ const TAILGATE_SIDE: f64 = OUTER - 0.125;
 const TAILGATE_TOP: f64 = 9.875;
 /// The back glass's foot (the tailgate's fold under it).
 const BACK_GLASS_FOOT: f64 = 7.0;
+/// The rear bumper's black lower band (the back's rows): right across
+/// the back and round its corners along the side to the rear arches.
+const REAR_DIFFUSER: f64 = 0.875;
 /// The rear plate's recess on the bumper: rows and half width (columns).
 const REAR_PLATE: (f64, f64) = (0.875, 1.75);
 const REAR_PLATE_HALF: f64 = 0.95;
@@ -225,6 +231,26 @@ fn grille_half(v: f64) -> f64 {
     GRILLE_HALF + (inside - GRILLE_HALF) * out
 }
 
+/// A fog lamp pocket's sides (columns) at row `v`: drawn in toward its
+/// top and round at its foot and top, so it reads as a rounded, tapering
+/// pocket instead of an upright box; its own columns away from it.
+fn fog_side(v: f64) -> (f64, f64) {
+    let ((u0, u1), (v0, v1)) = FOG;
+    let t = ((v - v0) / (v1 - v0)).clamp(0.0, 1.0);
+    // Round at both ends (a quarter circle's worth in each), the inner
+    // side drawn well in toward the top, the outer a little.
+    let round = |t: f64| 1.0 - (1.0 - (2.0 * t - 1.0).powi(2)).max(0.0).sqrt();
+    let width = u1 - u0;
+    let inner = u0 + width * (FOG_TAPER * t + 0.35 * round(t));
+    let outer = u1 - width * (0.08 * t + 0.25 * round(t));
+    let on = smoothstep(v0 - 0.5, v0, v) * (1.0 - smoothstep(v1, v1 + 0.5, v));
+    (u0 + (inner - u0) * on, u1 + (outer - u1) * on)
+}
+
+/// How far in a fog pocket's inner side draws toward its top (a share of
+/// its width).
+const FOG_TAPER: f64 = 0.3;
+
 /// The bumper's sculpting, out along the nose's own normals (metres, in
 /// at a negative): the scoop round each fog lamp's pocket and the crease
 /// running from it, at column `u`, row `v`.
@@ -287,10 +313,12 @@ fn bend_for_lamps(ends: &Ends, s: &mut Surfaces) {
                 (GRILLE_HALF, grille_half(v)),
                 (
                     GRILLE_HALF + GRILLE_FRAME.0,
-                    grille_half(v) + GRILLE_FRAME.0,
+                    grille_half(v) + GRILLE_FRAME_WIDTH,
                 ),
+                (FOG.0.0, fog_side(v).0),
+                (FOG.0.1, fog_side(v).1),
             ],
-            GRILLE_BEND_END,
+            FOG_BEND_END,
         );
     }
     // The nose: the headlamp's foot rising toward the corner.
@@ -458,6 +486,12 @@ fn side_region(shape: &Shape, ends: &Ends, s: &Surfaces, i: usize, j: usize) -> 
     let lamp = z > LAMP_TIP && (SIDE_LAMP_ROW..LAMP_TOP_ROW + 3.0).contains(&v);
     Some(match v {
         _ if v < 2.5 => Region::plain(Look::Underbody, UNDER),
+        // The rear bumper's black lower band, from the back round the
+        // corner to the rear arch.
+        v if v < REAR_DIFFUSER + 3.0 && z > REAR_AXLE && !arched => Region {
+            gap: 0.002,
+            ..Region::plain(Look::BlackPlastic, DIFFUSER)
+        },
         _ if lamp => tail_lamp(TAIL_LAMP),
         v if z < HEADLAMP_TIP && (WING_HEADLAMP_ROW..13.0).contains(&v) => headlamp(),
         v if z < FRONT_BUMPER_END && v < 10.0 => paint(FRONT_BUMPER),
@@ -560,7 +594,7 @@ fn back_region(i: usize, j: usize) -> Option<Region> {
         }
     };
     Some(match v {
-        v if v < SPLITTER && u < INTAKE_HALF => Region {
+        v if v < REAR_DIFFUSER => Region {
             gap: 0.002,
             ..Region::plain(Look::BlackPlastic, DIFFUSER)
         },
@@ -647,6 +681,41 @@ fn back_at(s: &Surfaces, a: f64, v: f64) -> (DVec3, DVec3) {
     );
     (b.at(i, j), s.back_normals[i * b.rows + j])
 }
+
+/// The lip over the back glass: the roof carried on back past its edge a
+/// few centimetres, thin, its ends drawn in round the roof's corners.
+fn roof_lip(s: &Surfaces) -> axcenity_mesh_edit::profile::Body {
+    let count = 24;
+    let points: Vec<(DVec3, DVec3)> = (0..=count)
+        .map(|k| {
+            let a = k as f64 / count as f64 * 2.0 - 1.0;
+            let (p, n) = back_at(s, a.abs() * ROOF_LIP_REACH, TAILGATE_TOP + 0.06);
+            let mirror = |v: DVec3| DVec3::new(v.x * a.signum(), v.y, v.z);
+            (mirror(p), mirror(n))
+        })
+        .collect();
+    // Out over the glass along the roof's own way back (its normal tipped
+    // level), and its face's middle a little under the roof's line.
+    let up = DVec3::Y;
+    let line: Vec<DVec3> = points
+        .iter()
+        .map(|&(p, n)| {
+            let back = DVec3::new(0.0, 0.0, n.z.max(0.2)).normalize();
+            p + back * (ROOF_LIP.0 / 2.0) - up * (ROOF_LIP.1 / 2.0)
+        })
+        .collect();
+    let width = |t: f64| {
+        let ends = (2.0 * t - 1.0).abs();
+        ROOF_LIP.0 * (1.0 - 0.7 * smoothstep(0.75, 1.0, ends))
+    };
+    beam(&line, &width, ROOF_LIP.1, up)
+}
+
+/// How far back the lip reaches over the glass and how thick it is
+/// (metres), and how far out across the back it runs (a share of the
+/// back's half width).
+const ROOF_LIP: (f64, f64) = (0.06, 0.018);
+const ROOF_LIP_REACH: f64 = 0.8;
 
 /// The tail lamp's one light strip, just behind its lens: from its inner
 /// end across the back, curving down to the corner and round it, then up
@@ -775,6 +844,7 @@ fn fittings(ends: &Ends, s: &Surfaces) -> Mesh {
         .collect();
     mesh.add(Look::RunningLamp, beam(&strip, &|_| 0.007, 0.007, DVec3::Z));
     mesh.add(Look::TailGlow, tail_lamp_strip(ends, s));
+    mesh.add(Look::Paint, roof_lip(s));
     mesh.extend(mirrors::housing_on(side_at(s, -0.9, 10.45)));
     mesh
 }

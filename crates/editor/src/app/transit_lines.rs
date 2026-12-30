@@ -508,7 +508,7 @@ impl EditorApp {
         let Some(bus) = axcenity_procedural::vehicles::make("City Bus") else {
             return;
         };
-        if let Err(err) = super::vehicles::write_vehicle_files(&folder, &bus) {
+        if let Err(err) = super::vehicles::write_vehicle_files_in_place(&folder, &bus) {
             self.output
                 .error(format!("Could not write the City Bus's files: {err}"));
         }
