@@ -42,6 +42,7 @@ pub use axcenity_editor_tools::asset_entry::{AssetEntry, AssetKind, AssetPayload
 
 mod folder_view;
 pub mod look;
+pub mod objects;
 pub mod origin;
 pub mod packages;
 mod panel;
@@ -525,6 +526,9 @@ pub struct AssetBrowser {
     /// The editor's GPU, which the app sets each frame: `None` without
     /// the wgpu renderer (tests), when tiles keep their icons.
     pub render_state: Option<eframe::egui_wgpu::RenderState>,
+    /// The objects of model files that hold several, and which are
+    /// unfolded into tiles of their own (`objects.rs`).
+    objects: objects::Objects,
 }
 
 impl AssetBrowser {
@@ -541,6 +545,7 @@ impl AssetBrowser {
         self.open_package = None;
         self.open_custom_folder = None;
         self.show_hidden = false;
+        self.objects.clear();
         self.load_folder_view();
     }
 
@@ -573,7 +578,9 @@ impl AssetBrowser {
     /// The name of the asset library the asset at `path` would be copied
     /// from, if it's one of a library's the project hasn't got.
     pub fn library_of(&self, path: &str) -> Option<&str> {
-        let index = self.shared_from.get(&path.to_lowercase())?;
+        let index = self
+            .shared_from
+            .get(&objects::file_of(path).to_lowercase())?;
         self.libraries
             .get(*index)
             .map(|library| library.name.as_str())
@@ -664,6 +671,7 @@ impl AssetBrowser {
     pub fn file_changed(&mut self, path: &str) {
         self.thumbnails.forget(path);
         self.pictures.forget(path);
+        self.objects.changed(path);
         self.origins_stale = true;
         self.refresh();
     }
@@ -770,6 +778,8 @@ impl AssetBrowser {
         let Some(project) = &self.folder else {
             return Ok(0);
         };
+        // One object of a file (`file.glb#Object`) needs the whole file.
+        let path = objects::file_of(path);
         // A global asset first, then the asset library it's listed from.
         let from_library = self
             .shared_from
@@ -813,15 +823,37 @@ impl AssetBrowser {
         }
     }
 
+    /// A tile for each object of the model file `entry` when they're
+    /// unfolded (`objects.rs`), else none.
+    fn unfolded_objects(&mut self, entry: &AssetEntry) -> Vec<AssetEntry> {
+        if entry.kind != AssetKind::Model || !self.objects.is_unfolded(&entry.path) {
+            return Vec::new();
+        }
+        let Some(root) = self.root_of(entry) else {
+            return Vec::new();
+        };
+        self.objects
+            .of(self.generation, &root.join(&entry.path), &entry.path)
+            .iter()
+            .map(|object| AssetEntry {
+                kind: AssetKind::Model,
+                path: object.path.clone(),
+                name: object.name.clone(),
+            })
+            .collect()
+    }
+
     /// The folder the asset `entry` is read from: the project's, an asset
     /// library's or the global assets'. Empty for a built-in prop.
     fn root_of(&self, entry: &AssetEntry) -> Option<PathBuf> {
         if entry.kind == AssetKind::Prop {
             return Some(PathBuf::new());
         }
-        if self.is_local(&entry.path) {
+        // An object's tile (`file.glb#Object`) is read from its file's folder.
+        let file = objects::file_of(&entry.path);
+        if self.is_local(file) {
             self.folder.clone()
-        } else if let Some(&index) = self.shared_from.get(&entry.path.to_lowercase()) {
+        } else if let Some(&index) = self.shared_from.get(&file.to_lowercase()) {
             self.libraries
                 .get(index)
                 .map(|library| library.folder.clone())
@@ -1399,6 +1431,61 @@ pub(super) fn kind_badge(ui: &egui::Ui, picture: egui::Rect, kind: AssetKind) {
         egui::StrokeKind::Inside,
     );
     painter.galley(pill.min + egui::vec2(3.0, 1.0), galley, color);
+}
+
+/// How many objects a model file holds, at the bottom right of its
+/// picture: a button of its own (`id`), true when clicked, so the tile's
+/// click still places the whole file. `open` while they're unfolded.
+pub(super) fn objects_badge(
+    ui: &egui::Ui,
+    picture: egui::Rect,
+    id: egui::Id,
+    count: usize,
+    open: bool,
+) -> bool {
+    let palette = theme::palette(ui.ctx());
+    let caret = if open {
+        icons::CARET_LEFT
+    } else {
+        icons::CARET_RIGHT
+    };
+    let font = egui::FontId::new(theme::type_scale::MICRO, theme::medium_family());
+    let text = format!("{} {count} {caret}", icons::STACK);
+    let galley = ui.painter().layout_no_wrap(text, font, palette.text_strong);
+    let pill = egui::Rect::from_min_size(
+        picture.right_bottom() - galley.size() - egui::vec2(9.0, 7.0),
+        galley.size() + egui::vec2(6.0, 2.0),
+    );
+    let response = ui.interact(pill.expand(2.0), id, egui::Sense::click());
+    let hover = if open {
+        tr("Fold its objects away again.")
+    } else {
+        tr("Show a tile for each of its objects, to place one on its own.")
+    };
+    let response = response.on_hover_text(tr_args(
+        "{hover}\n{count} objects in this file. A click on the tile itself places them all.",
+        &[("hover", &hover), ("count", &count.to_string())],
+    ));
+    let (fill, stroke) = if response.hovered() || open {
+        (palette.accent, palette.accent)
+    } else {
+        (palette.elevated.gamma_multiply(0.92), palette.text_weak)
+    };
+    let text_color = if response.hovered() || open {
+        palette.on_accent
+    } else {
+        palette.text_strong
+    };
+    let painter = ui.painter();
+    painter.rect(
+        pill,
+        3.0,
+        fill,
+        egui::Stroke::new(1.0_f32, stroke),
+        egui::StrokeKind::Inside,
+    );
+    painter.galley(pill.min + egui::vec2(3.0, 1.0), galley, text_color);
+    response.clicked()
 }
 
 /// A warning sign at the top left of a 3D asset's picture when it

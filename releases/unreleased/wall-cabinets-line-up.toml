@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Wall cabinets line up with the one beside them when hung"
+details = "A piece dropped on a wall beside another piece on the same wall now lines its top or bottom up with that piece, whichever is nearer, if they're within about 20 cm already. A wall cabinet hung next to another lines up with it and butts up against it, with no gap. A picture hung beside another lines up but keeps its gap. A cabinet over the fridge is never lined up down into the fridge. The Place panel's preview does the same."
+features = ["editor.asset-browser", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

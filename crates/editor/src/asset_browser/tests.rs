@@ -586,6 +586,229 @@ fn favorite_folders_sit_on_top_and_hidden_ones_leave_until_shown() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+use objects::test_files::{mesh, set_file};
+
+/// Snag 7 of the kitchen and living room walk: a model file of several
+/// objects (a set of vases) offers each to place on its own; its LOD copies
+/// and collision pieces come with their object, a lone object or an
+/// exporter's one root group isn't a set, and a destruction model's pieces
+/// aren't offered.
+#[test]
+fn a_model_file_of_several_objects_lists_each_to_place_on_its_own() {
+    let folder =
+        std::env::temp_dir().join(format!("axcenity-assets-objects-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let write = |name: &str, bytes: Vec<u8>| {
+        let file = folder.join(name);
+        std::fs::write(&file, bytes).unwrap();
+        file
+    };
+    let set = write(
+        "Vases.glb",
+        set_file(
+            &[
+                mesh("Tall"),
+                mesh("Tall_LOD1"),
+                mesh("Squat"),
+                mesh("Squat_COL"),
+            ],
+            &[0, 1, 2, 3],
+        ),
+    );
+    let names = |file: &Path, path: &str| -> Vec<(String, String)> {
+        objects::objects_of(file, path)
+            .into_iter()
+            .map(|object| (object.path, object.name))
+            .collect()
+    };
+    assert_eq!(
+        names(&set, "assets/models/Vases.glb"),
+        [
+            ("assets/models/Vases.glb#Tall".to_owned(), "Tall".to_owned()),
+            (
+                "assets/models/Vases.glb#Squat".to_owned(),
+                "Squat".to_owned()
+            ),
+        ]
+    );
+    let lone = write(
+        "Jug.glb",
+        set_file(&[mesh("Jug"), mesh("Jug_LOD1")], &[0, 1]),
+    );
+    assert!(names(&lone, "assets/models/Jug.glb").is_empty());
+    // An exporter's root group: the objects inside it.
+    let rooted = write(
+        "Baskets.glb",
+        set_file(
+            &[
+                r#"{"name":"Scene","children":[1,2]}"#.to_owned(),
+                mesh("Round"),
+                mesh("Square"),
+            ],
+            &[0],
+        ),
+    );
+    assert_eq!(
+        names(&rooted, "assets/models/Baskets.glb"),
+        [
+            (
+                "assets/models/Baskets.glb#Scene/Round".to_owned(),
+                "Round".to_owned()
+            ),
+            (
+                "assets/models/Baskets.glb#Scene/Square".to_owned(),
+                "Square".to_owned()
+            ),
+        ]
+    );
+    let pieces = write(
+        "Plank.fracture.glb",
+        set_file(&[mesh("Piece1"), mesh("Piece2")], &[0, 1]),
+    );
+    assert!(names(&pieces, "assets/models/Plank.fracture.glb").is_empty());
+    let broken = write("Broken.glb", b"not a model".to_vec());
+    assert!(names(&broken, "assets/models/Broken.glb").is_empty());
+    assert_eq!(scan::display_name("assets/models/Vases.glb#Tall"), "Tall");
+    assert_eq!(
+        scan::display_name("assets/models/Baskets.glb#Scene/Round"),
+        "Round"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// The layout thread's two asks for snag 7: the badge on a many-object
+/// file's tile unfolds a tile for each object, which names its file under
+/// its own name and places on its own; a click on the file's tile places
+/// the whole set and never unfolds it.
+#[test]
+fn the_objects_badge_unfolds_tiles_that_place_one_object_and_the_tile_places_the_set() {
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-assets-objects-panel-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(folder.join("assets/models")).unwrap();
+    std::fs::write(
+        folder.join("assets/models/Vases.glb"),
+        set_file(&[mesh("Tall"), mesh("Squat")], &[0, 1]),
+    )
+    .unwrap();
+    let mut browser = AssetBrowser::default();
+    browser.open(Some(&folder));
+    browser.category = Category::Models;
+    fn texts(output: &egui::FullOutput) -> Vec<(String, egui::Pos2)> {
+        fn walk(shape: &egui::Shape, found: &mut Vec<(String, egui::Pos2)>) {
+            match shape {
+                egui::Shape::Text(text) => found.push((
+                    text.galley.text().to_owned(),
+                    text.visual_bounding_rect().center(),
+                )),
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, found)),
+                _ => {}
+            }
+        }
+        let mut found = Vec::new();
+        for clipped in &output.shapes {
+            walk(&clipped.shape, &mut found);
+        }
+        found
+    }
+    let ctx = theme::test_context();
+    // A second between frames, so clicks at different tiles aren't one
+    // double or triple click.
+    let mut time = 0.0;
+    let mut frame = |events: Vec<egui::Event>| {
+        time += 1.0;
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(720.0, 480.0),
+            )),
+            events,
+            time: Some(time),
+            ..Default::default()
+        };
+        let mut action = None;
+        let output = crate::theme::run(&ctx, input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                if let Some(done) = browser.show(ui, true, false, None) {
+                    action = Some(done);
+                }
+            });
+        });
+        (texts(&output), action)
+    };
+    let press = |at: egui::Pos2, pressed: bool| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let find = |shown: &[(String, egui::Pos2)], what: &dyn Fn(&str) -> bool| {
+        shown.iter().find(|(text, _)| what(text)).map(|(_, at)| *at)
+    };
+    // A click (press, release) at `at`, then a frame to draw what it did.
+    type Frame<'a> =
+        dyn FnMut(Vec<egui::Event>) -> (Vec<(String, egui::Pos2)>, Option<BrowserAction>) + 'a;
+    let click = |frame: &mut Frame, at: egui::Pos2, twice: bool| {
+        frame(vec![egui::Event::PointerMoved(at)]);
+        let mut events = vec![press(at, true), press(at, false)];
+        if twice {
+            events.extend([press(at, true), press(at, false)]);
+        }
+        let (_, action) = frame(events);
+        let (shown, _) = frame(Vec::new());
+        (shown, action)
+    };
+    frame(Vec::new());
+    let (shown, _) = frame(Vec::new());
+    let badge = find(&shown, &|text| text.contains(" 2 "))
+        .unwrap_or_else(|| panic!("no objects badge in {shown:?}"));
+    let tile = find(&shown, &|text| text == "Vases").unwrap();
+    assert!(find(&shown, &|text| text == "Tall").is_none());
+    // The file's tile, clicked twice, places the whole set and unfolds nothing.
+    let (shown, action) = click(&mut frame, tile, true);
+    assert!(
+        matches!(&action, Some(BrowserAction::Place(entry)) if entry.path == "assets/models/Vases.glb"),
+        "{action:?}"
+    );
+    assert!(find(&shown, &|text| text == "Tall").is_none(), "{shown:?}");
+    // The badge unfolds the objects, each with its file under its name.
+    let (shown, action) = click(&mut frame, badge, false);
+    assert!(action.is_none(), "{action:?}");
+    let tall =
+        find(&shown, &|text| text == "Tall").unwrap_or_else(|| panic!("no Tall tile in {shown:?}"));
+    assert!(find(&shown, &|text| text == "Squat").is_some());
+    assert_eq!(
+        shown.iter().filter(|(text, _)| text == "Vases.glb").count(),
+        2,
+        "{shown:?}"
+    );
+    let (_, action) = click(&mut frame, tall, true);
+    assert!(
+        matches!(&action, Some(BrowserAction::Place(entry))
+            if entry.path == "assets/models/Vases.glb#Tall" && entry.name == "Tall"),
+        "{action:?}"
+    );
+    // And folds them away again.
+    let (shown, _) = click(&mut frame, badge, false);
+    assert!(find(&shown, &|text| text == "Tall").is_none(), "{shown:?}");
+    if let Some(snapshots) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        browser.objects.toggle("assets/models/Vases.glb");
+        browser.tile_size = TileSize::Large;
+        crate::snapshot::snapshot(
+            &PathBuf::from(snapshots).join("assets-panel-set-objects.png"),
+            egui::vec2(560.0, 360.0),
+            vec![Vec::new(); 4],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| browser.show(ui, true, false, None));
+            },
+        );
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// The scan every couple of seconds reads the folders on a thread of its
 /// own, and still finds files another program added, renamed or deleted;
 /// a scan the editor asks for after changing files itself is read at once.

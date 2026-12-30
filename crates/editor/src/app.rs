@@ -39,6 +39,7 @@ mod assistant;
 mod assistant_settings;
 mod autorecover;
 mod awning_canvas;
+mod curtain_cloth;
 mod behavior_trees;
 mod block_undo;
 mod bookmarks;
@@ -111,6 +112,7 @@ mod movie;
 mod native_menu;
 mod nav_overlay;
 mod next_step;
+mod nothing_under;
 mod open;
 mod openers;
 mod opening_canopies;
@@ -140,6 +142,7 @@ mod probes;
 mod project_materials;
 mod project_upgrade;
 mod point_keys;
+mod road_changes;
 mod road_ground;
 mod road_ghost;
 mod road_laying;
@@ -221,6 +224,7 @@ mod plan_sheet;
 mod porch_options;
 mod wall_fixtures;
 mod building_lamps;
+mod enemy_fighter;
 mod ceiling_lights;
 mod bay_windows;
 mod balconies;
@@ -686,6 +690,8 @@ pub struct EditorApp {
     /// Selected Spline points being moved by the arrow keys, until the
     /// keys stop (`app/point_keys.rs`).
     point_nudge: Option<point_keys::PointNudge>,
+    /// Properties changes to roads, waiting to settle (`app/road_changes.rs`).
+    road_edit: Option<road_changes::RoadEdit>,
     /// The selected stretches of the Spline being edited, by their start
     /// points (`road_segments.rs`).
     spline_segments: Vec<InstanceId>,
@@ -1738,6 +1744,7 @@ impl EditorApp {
             measure_tool: None,
             road_drag: None,
             point_nudge: None,
+            road_edit: None,
             spline_segments: Vec::new(),
             pull_tool: None,
             shaping: None,
@@ -3522,6 +3529,8 @@ mod at_table_tests;
 #[cfg(test)]
 mod place_furniture_tests;
 #[cfg(test)]
+mod set_objects_tests;
+#[cfg(test)]
 mod drop_to_surface_tests;
 #[cfg(test)]
 mod exact_tests;
@@ -3650,6 +3659,8 @@ mod ribbon_picture_tests;
 #[cfg(test)]
 mod intersections_tests;
 #[cfg(test)]
+mod road_change_ground_tests;
+#[cfg(test)]
 mod road_ground_tests;
 #[cfg(test)]
 mod road_laying_tests;
@@ -3723,6 +3734,8 @@ mod style_picture_tests;
 mod surface_paint_tests;
 #[cfg(test)]
 mod template_tests;
+#[cfg(test)]
+mod landing_tests;
 #[cfg(test)]
 mod terrain_object_tests;
 #[cfg(test)]

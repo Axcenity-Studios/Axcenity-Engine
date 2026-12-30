@@ -79,6 +79,22 @@ pub(super) fn new_door_entry(world: &World, wall: InstanceId) -> Vec<(&'static s
     ]
 }
 
+/// What a window placed in `wall` has inside if the wall is an outside
+/// wall: curtains, a blind or neither, each window its own (`Mixed`), so
+/// a new house's windows look lived in from the street.
+pub(super) fn new_window_dressing(world: &World, wall: InstanceId) -> Vec<(&'static str, Value)> {
+    if !axcenity_procedural::floor_plan::is_outside_wall(world, wall) {
+        return Vec::new();
+    }
+    vec![(
+        "Dressing",
+        Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "PlanWindowDressing".to_owned(),
+            item: "Mixed".to_owned(),
+        }),
+    )]
+}
+
 impl EditorApp {
     /// The FloorPlan the selection edits, outside Play.
     pub(super) fn floor_plan_editing(&self) -> Option<InstanceId> {
@@ -985,6 +1001,14 @@ impl EditorApp {
         // A door outdoors steps down to the ground, with a lantern by it.
         if kind == OpeningKind::Door && !preset.operation.rises() {
             for (key, value) in new_door_entry(&self.world, wall) {
+                if properties.iter().all(|(set, _)| *set != key) {
+                    properties.push((key, value));
+                }
+            }
+        }
+        // A window outdoors has curtains or a blind in some, as lived in.
+        if kind == OpeningKind::Window {
+            for (key, value) in new_window_dressing(&self.world, wall) {
                 if properties.iter().all(|(set, _)| *set != key) {
                     properties.push((key, value));
                 }
