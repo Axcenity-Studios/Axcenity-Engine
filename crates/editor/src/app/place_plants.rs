@@ -191,7 +191,7 @@ pub(in crate::app) const GARDEN_PLANTS: [GardenPlant; 15] = [
         section: tr_key("Topiary"),
         cut: Some(Cut {
             look: HedgeLook::Boxwood,
-            shape: Topiary::Spiral { turns: 3.5 },
+            shape: Topiary::Spiral { turns: 5.5 },
             width: 0.6,
             height: 1.5,
             clear: 0.0,
@@ -330,7 +330,6 @@ fn grow_topiary(cut: Cut) -> axcenity_procedural::hedge::Hedge {
     let recipe = axcenity_procedural::hedge::HedgeRecipe {
         look: cut.look,
         seed: TOPIARY_SEED,
-        growth: 0.15,
         ..Default::default()
     };
     let m = UNITS_PER_METRE;

@@ -376,6 +376,10 @@ pub fn generate_in_pieces(recipe: &HedgeRecipe, size: Vec3, piece: f32) -> Hedge
     }
 }
 
+/// A topiary's sprigs against its look's hedge sprigs: as long, and as many.
+const TOPIARY_SPRIG: f32 = 0.5;
+const TOPIARY_DENSITY: f32 = 3.0;
+
 /// A topiary shape: a single clipped plant cut to a form of its own,
 /// in the look's leaves.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -394,7 +398,21 @@ pub enum Topiary {
 /// has a stem up its middle, showing in its groove.
 pub fn topiary(recipe: &HedgeRecipe, shape: Topiary, size: Vec3, clear: f32) -> Hedge {
     let size = size.max(Vec3::splat(0.2));
+    // A topiary is clipped tighter than a hedge and seen closer: no shoots
+    // grown out (on a ball they stood out as spikes), no dark hollows (on a
+    // cone they were black patches), and sprigs half as long, three times
+    // as many, lying close, so its face is many small leaves with light
+    // and dark between them (a few long ones on a smooth ball read as a
+    // painted ball with leaves stuck on).
+    let recipe = &HedgeRecipe {
+        growth: 0.0,
+        ..recipe.clone()
+    };
     let mut form = shell::Form::new(recipe, size);
+    form.shape.sprig *= TOPIARY_SPRIG;
+    form.shape.density *= TOPIARY_DENSITY;
+    form.shape.hollows = 0.0;
+    form.shape.lie = (1.2, 1.45);
     form.solid = match shape {
         Topiary::Ball => shell::Solid::Ball,
         Topiary::Cone => shell::Solid::Cone,
@@ -406,6 +424,12 @@ pub fn topiary(recipe: &HedgeRecipe, shape: Topiary, size: Vec3, clear: f32) -> 
         .iter()
         .enumerate()
         .map(|(level, &(step, share, grow))| {
+            // A spiral's coils are narrower than the hedge grid: a finer one,
+            // or the gaps between them come out jagged.
+            let step = match shape {
+                Topiary::Spiral { .. } => step * [0.5, 0.6, 0.55][level],
+                _ => step,
+            };
             let mut inside = form.mesh(span, step, level > 0);
             let mut leaves = sprigs::place(&form, recipe, span, level as u64, share, grow);
             for p in inside

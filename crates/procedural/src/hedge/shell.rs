@@ -16,10 +16,13 @@ const HOLLOW_DEPTH: f32 = 0.5;
 /// The shell faces less up than this (the cosine of its slope) are its
 /// sides, in shade under the top ([`super::side_material`]).
 const SIDE_FROM: f32 = 0.45;
-/// How deep a spiral's groove cuts in, as a share of the cone's radius.
-const SPIRAL_DEPTH: f32 = 0.8;
-/// How much of a turn the ribbon's round back takes up; the groove the rest.
-const SPIRAL_RIBBON: f32 = 0.86;
+/// How deep a spiral's groove cuts in, as a share of the cone's radius: a
+/// coil about as deep as it is tall (cut to the stem, five turns read as a
+/// thin flange wound round it; at 0.8 over most of three turns, as one fat
+/// twist).
+const SPIRAL_DEPTH: f32 = 0.66;
+/// How much of a turn the ribbon's round back takes up; the gap the rest.
+const SPIRAL_RIBBON: f32 = 0.8;
 /// How much larger the bulges are a season after a clip.
 const GROWN_BULGE: f32 = 1.8;
 
