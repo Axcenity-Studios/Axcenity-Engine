@@ -164,10 +164,10 @@ pub(in crate::app) const OLD_ROAD_PAINT_MAPS: [(&str, usize, u64); 1] = [
     ),
 ];
 
-/// The cobblestone, sidewalk, curb, paver and bridge stone and concrete
-/// maps older engines wrote into a project, as [`OLD_ASPHALT_MAPS`] are for
+/// The cobblestone, sidewalk, curb, paver, bridge stone and concrete and
+/// railway ballast maps older engines wrote into a project, as [`OLD_ASPHALT_MAPS`] are for
 /// the asphalt.
-pub(in crate::app) const OLD_ROAD_SURFACE_MAPS: [(&str, usize, u64); 15] = [
+pub(in crate::app) const OLD_ROAD_SURFACE_MAPS: [(&str, usize, u64); 16] = [
     // Before their once-a-copy patches, bands and drips were evened out,
     // 2026-12-26 (a grid where they tile).
     (
@@ -245,6 +245,12 @@ pub(in crate::app) const OLD_ROAD_SURFACE_MAPS: [(&str, usize, u64); 15] = [
         149_259,
         0x33ec_b5a4_8d55_e1ad,
     ),
+    // The railway ballast before it was drawn grey-brown, 2026-12-30.
+    (
+        "assets/rail/textures/ballast_color.jpg",
+        547_941,
+        0x34f3_72cc_98de_4e01,
+    ),
 ];
 
 /// The asphalt's material file as older engines wrote it: the smoother
@@ -286,7 +292,7 @@ pub(in crate::app) fn refresh_old_road_maps(folder: &Path) -> Vec<String> {
 }
 
 /// The road surface sets [`OLD_ROAD_SURFACE_MAPS`] holds old versions of.
-pub(in crate::app) static ROAD_SURFACE_MAPS: [&[(&str, &[u8])]; 7] = [
+pub(in crate::app) static ROAD_SURFACE_MAPS: [&[(&str, &[u8])]; 8] = [
     &COBBLESTONE_MAPS,
     &SIDEWALK_MAPS,
     &CURB_MAPS,
@@ -294,6 +300,7 @@ pub(in crate::app) static ROAD_SURFACE_MAPS: [&[(&str, &[u8])]; 7] = [
     &BRIDGE_CONCRETE_MAPS,
     &BRIDGE_STONE_MAPS,
     &BRIDGE_PLAIN_STONE_MAPS,
+    &BALLAST_MAPS,
 ];
 
 /// Writes today's `maps` over each one in the project in `folder` that's
