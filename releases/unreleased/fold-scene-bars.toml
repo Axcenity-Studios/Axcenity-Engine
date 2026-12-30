@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Fold the Scene view's bars into a button at the edge"
+details = "The viewport bar, the view cube, the wind dial, the ray tracing bar and the terrain, floor plan and transit tool bars each have a small minus button. A click folds it into a round button at the edge of the Scene view, and a click on that brings it back. The editor remembers which are folded. The ray tracing bar no longer sits under the terrain bar."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

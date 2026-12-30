@@ -1027,6 +1027,9 @@ pub struct EditorApp {
     viewport_bar: bool,
     /// What the viewport bar measures between frames.
     viewport_bar_state: viewport_bar::ViewportBar,
+    /// Which of the Scene View's bars are folded into edge buttons, as
+    /// saved (`scene_folds`; the live set is in egui's memory).
+    scene_folds: String,
     /// Whether the viewport shows the ray tracing badge (Viewport > Ray
     /// Tracing Badge). On unless turned off; saved between runs.
     ray_badge: bool,
@@ -1881,6 +1884,7 @@ impl EditorApp {
             view_cube: true,
             wind_dial: true,
             viewport_bar: true,
+            scene_folds: String::new(),
             viewport_bar_state: Default::default(),
             ray_badge: true,
             ai: Default::default(),
@@ -2024,6 +2028,10 @@ impl EditorApp {
             self.play_game_graphics =
                 storage.get_string(PLAY_GRAPHICS_KEY).as_deref() != Some("editor");
             self.viewport_bar = storage.get_string(VIEWPORT_BAR_KEY).as_deref() != Some("off");
+            self.scene_folds = storage
+                .get_string(crate::scene_folds::STORAGE_KEY)
+                .unwrap_or_default();
+            crate::scene_folds::read_text(ctx, &self.scene_folds);
             self.ray_badge = storage.get_string(RAY_BADGE_KEY).as_deref() != Some("off");
             self.ai.allowed = storage.get_string(AI_CONNECTIONS_KEY).as_deref() == Some("on");
             if let Some(mode) = storage
@@ -2181,6 +2189,11 @@ impl eframe::App for EditorApp {
         let frame_started = Instant::now();
         self.run_native_menu_clicks(&ctx);
         self.frame(ui, frame.wgpu_render_state());
+        // Kept for `save`, which has no Context.
+        let folds = crate::scene_folds::to_text(&ctx);
+        if folds != self.scene_folds {
+            self.scene_folds = folds;
+        }
         // After the frame, so the menu bar shows what it changed.
         self.sync_native_menu(&ctx);
         let cpu = frame_started.elapsed();
@@ -2247,6 +2260,7 @@ impl eframe::App for EditorApp {
         storage.set_string(PLAY_GRAPHICS_KEY, play_graphics.to_owned());
         let bar = if self.viewport_bar { "on" } else { "off" };
         storage.set_string(VIEWPORT_BAR_KEY, bar.to_owned());
+        storage.set_string(crate::scene_folds::STORAGE_KEY, self.scene_folds.clone());
         let badge = if self.ray_badge { "on" } else { "off" };
         storage.set_string(RAY_BADGE_KEY, badge.to_owned());
         let ai = if self.ai.allowed { "on" } else { "off" };
@@ -3686,6 +3700,8 @@ mod roads_tests;
 mod lane_lines_tests;
 #[cfg(test)]
 mod round_trip_tests;
+#[cfg(test)]
+mod scene_folds_tests;
 #[cfg(test)]
 mod scene_tools_tests;
 #[cfg(test)]
