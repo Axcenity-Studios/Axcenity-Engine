@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Model parts can stop drawing past a distance"
+details = "A MeshPart has a new DrawDistance setting: past it, in units from the camera, the part fades out and isn't drawn, which keeps thousands of small things like grass tufts cheap from far away (0, the default, draws it at any distance). The Coast tool's cliff grass now uses it, ending where the ground's grass does."
+features = []
+prs = []

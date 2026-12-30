@@ -3748,6 +3748,9 @@ impl ClassName {
                     // How much farther it keeps its model's finer levels of
                     // detail: 2 keeps each twice as far (weapons POC E6).
                     ("DetailScale", Value::Number(1.0)),
+                    // How far from the camera it's still drawn, in units,
+                    // fading out over the last tenth: 0 at any distance.
+                    ("DrawDistance", Value::Number(0.0)),
                     ("CanCollide", Value::Bool(true)),
                     ("WindAffected", Value::Bool(false)),
                     // What it collides as: Default is the model's own

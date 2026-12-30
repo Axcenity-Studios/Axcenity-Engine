@@ -30,6 +30,7 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "WeatherSurface",
             "TerrainBlend",
             "DetailScale",
+            "DrawDistance",
         ],
     ),
     (
@@ -759,6 +760,7 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "WeatherSurface",
             "TerrainBlend",
             "DetailScale",
+            "DrawDistance",
         ],
     ),
     // A Terrain's or WaterVolume's waves, the long swell under them, and
