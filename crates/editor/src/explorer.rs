@@ -2156,8 +2156,8 @@ pub fn insert_hint(what: Insertable) -> String {
              ContainerName (or its Container), and items drag between grids."
         }
         Insertable::Vehicle => {
-            "Insert a ready-to-drive car. During Play, walk into its seat on the left to drive \
-             with the move keys or a stick; Jump gets out."
+            "Insert a ready-to-drive car. During Play, walk up to it and press Interact (E) to \
+             drive with the move keys or a stick; E gets out."
         }
         Insertable::VehicleSeat => {
             "Insert a Vehicle Seat: weld it to a car's chassis to drive it, on wheels inserted \

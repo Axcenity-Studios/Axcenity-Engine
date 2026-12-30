@@ -3848,6 +3848,8 @@ mod undo_target_tests;
 #[cfg(test)]
 mod undo_tests;
 #[cfg(test)]
+mod vehicle_entry_tests;
+#[cfg(test)]
 mod vehicle_tests;
 #[cfg(test)]
 mod version_history_tests;

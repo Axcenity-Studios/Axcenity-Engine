@@ -501,6 +501,10 @@ pub struct Controllers {
     built_in: BTreeMap<InstanceId, String>,
     /// The controllers whose characters sit on a seat.
     seated: BTreeMap<InstanceId, seat::Seated>,
+    /// The seat each controller last stood up from, and the seconds left
+    /// before a touch may sit it there again (see `seat::LEFT_SEAT_TIME`).
+    /// Not saved.
+    left_seat: BTreeMap<InstanceId, (InstanceId, f32)>,
     seat_changes: Vec<SeatChange>,
     /// Controllers that landed, with how fast they were falling (Phase 43).
     landings: Vec<(InstanceId, f32)>,
@@ -663,7 +667,7 @@ impl Controllers {
         let active = self.active_of(world);
         let interact = input.interact && !self.interact_held;
         self.interact_held = input.interact;
-        self.update_seats(world, assets, active, input.jump, interact);
+        self.update_seats(world, assets, active, input.jump, interact, dt);
         // Controllers without input move once something asks them to,
         // and from then on keep falling and landing.
         for id in controllers(world) {
