@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "A new lake or river plants reeds, sedge tufts and stones along its banks"
+details = "The first water you paint with the Lake brush or dig with the River tool now plants its banks: clumps of reeds in the shallows, sedge tufts leaning over the edge and half-sunk stones, with open stretches between, so the waterline isn't one clean curve. They're three ordinary scatter rules on the terrain, added in the same undo step, that follow every later lake and river. Untick Bank plants in the tool's options to leave the banks bare."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
