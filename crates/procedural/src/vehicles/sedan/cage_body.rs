@@ -65,6 +65,10 @@ pub struct Shape {
     /// A side station (one of `rear_stations`) where the roof ends in a
     /// crisp edge over the back glass, as a hatchback's spoiler does.
     roof_edge: Option<f64>,
+    /// Whether the top over the tail is the hatch's glass, falling from
+    /// the roof to the tailgate's edge: laid on one smooth slope (see
+    /// [`smooth_hatch`]) rather than a lid over the tail.
+    hatch_glass: bool,
 }
 
 /// The four-door sedan.
@@ -141,6 +145,104 @@ pub const SEDAN: Shape = Shape {
     rear_lip: [0.004, 0.008, 0.012],
     deck_rise: (1.35, 0.05),
     roof_edge: None,
+    hatch_glass: false,
+};
+
+/// The five-door hatchback on the same nose, doors and wheelbase: the
+/// roof runs on nearly level past the rear doors to a short spoiler, the
+/// hatch's glass falls steeply from it to a short tail that stands nearly
+/// upright, 19 cm shorter than the sedan's (4.44 m long). The beltline
+/// stays lower than the sedan's at the back, so the side glass is taller
+/// and runs back past the rear wheel's middle.
+pub const HATCHBACK: Shape = Shape {
+    belt: &[
+        (-1.84, 0.775),
+        (-1.60, 0.845),
+        (-1.41, 0.885),
+        (-1.0, 0.915),
+        (-0.84, 0.92),
+        (0.0, 0.93),
+        (0.5, 0.945),
+        (1.0, 0.97),
+        (1.4, 0.99),
+        (1.66, 1.0),
+        (1.86, 0.985),
+        (2.2, 0.96),
+    ],
+    top: &[
+        (-1.84, 0.89),
+        (-1.60, 0.945),
+        (-1.40, 0.978),
+        (-1.26, 0.995),
+        (COWL, 1.005),
+        (-1.0, 1.05),
+        (-0.80, 1.13),
+        (-0.62, 1.215),
+        (-0.44, 1.31),
+        (-0.26, 1.39),
+        (-0.05, 1.445),
+        (0.20, 1.468),
+        (0.60, 1.47),
+        (1.00, 1.462),
+        (1.35, 1.448),
+        (1.55, 1.44),
+        (1.66, 1.432),
+        (1.71, 1.41),
+        (1.76, 1.34),
+        (1.82, 1.24),
+        (1.88, 1.14),
+        (1.94, 1.07),
+        (2.01, 1.0),
+        (2.06, 0.93),
+    ],
+    glass_top: &[
+        (-1.01, 0.93),
+        (-0.76, 1.085),
+        (-0.52, 1.215),
+        (-0.30, 1.315),
+        (-0.08, 1.375),
+        (0.20, 1.405),
+        (0.60, 1.41),
+        (1.00, 1.405),
+        (1.35, 1.39),
+        (1.55, 1.37),
+        (1.66, 1.33),
+        (1.76, 1.22),
+        (1.84, 1.09),
+        (1.88, 1.0),
+    ],
+    // The glass's foot draws in over the tail, so in plan the
+    // greenhouse narrows to the hatch over broad shoulders.
+    glass_foot: &[
+        (COWL, 0.73),
+        (-0.95, 0.79),
+        (-0.30, 0.802),
+        (0.60, 0.80),
+        (1.30, 0.788),
+        (1.55, 0.78),
+        (1.72, 0.77),
+        (1.86, 0.76),
+    ],
+    rear_end: 1.86,
+    tail: 2.13,
+    rear_stations: &[0.95, 1.15, 1.30, 1.45, 1.58, 1.69],
+    rear_face: [
+        DVec2::new(-0.07, 0.30),
+        DVec2::new(-0.02, 0.37),
+        DVec2::new(0.0, 0.55),
+        DVec2::new(-0.012, 0.60),
+        DVec2::new(-0.03, 0.65),
+        DVec2::new(-0.05, 0.84),
+        DVec2::new(-0.075, 0.95),
+        DVec2::new(-0.12, 1.0),
+    ],
+    rear_kick: 0.08,
+    rear_squareness: 1.5,
+    rear_round: 1.0,
+    rear_lip: [0.03, 0.07, 0.12],
+    deck_rise: (1.75, 0.0),
+    roof_edge: Some(1.69),
+    hatch_glass: true,
 };
 
 impl Shape {
@@ -730,6 +832,9 @@ pub fn surface(shape: &Shape, levels: u32) -> (Surface, Vec<bool>) {
         }
     }
     smooth_bonnet(shape, &mut surface, levels);
+    if shape.hatch_glass {
+        smooth_hatch(shape, &mut surface, levels);
+    }
     (surface, open)
 }
 
@@ -782,6 +887,77 @@ fn smooth_bonnet(shape: &Shape, surface: &mut Surface, levels: u32) {
                 * (1.0 - smoothstep(COWL - 0.3, COWL, p.z))
                 * smoothstep(0.0, 0.7, fall);
             surface.points[i * rows + j].y = lid + (p.y - lid) * keep + dome;
+        }
+    }
+}
+
+/// Lays the hatch's glass over the tail (the points above the tailgate's
+/// edge row, behind the side's end) on one smooth surface: the top's own
+/// slope down the middle to the tailgate's edge, across it the side's
+/// crown at its end, lower as the middle falls.
+/// The tail's columns fan in over it to one point in the middle of the
+/// roof, and a fan subdivided rose there in a peak; a height for each
+/// place, as the bonnet has, doesn't.
+fn smooth_hatch(shape: &Shape, surface: &mut Surface, levels: u32) {
+    let rows = surface.rows;
+    let edge_row = 10 << levels;
+    let first = edge_row + 1;
+    // Across the glass at the side's end, from its middle out to the rim:
+    // the surface's own crown there (not its control points', which stand
+    // above it), which the glass keeps behind it, lower as its middle
+    // falls to the tailgate.
+    let end = stations(shape)
+        .iter()
+        .position(|st| matches!(st, Station::Side(z) if *z == shape.rear_end))
+        .expect("the side ends at rear_end")
+        << levels;
+    let mut crown: Vec<DVec3> = (edge_row..rows).map(|j| surface.at(end, j)).collect();
+    crown.sort_by(|a, b| a.x.total_cmp(&b.x));
+    let across = |x: f64| -> f64 {
+        let k = crown.partition_point(|p| p.x < x).clamp(1, crown.len() - 1);
+        let (a, b) = (crown[k - 1], crown[k]);
+        let t = ((x - a.x) / (b.x - a.x).max(1e-9)).clamp(0.0, 1.0);
+        a.y + (b.y - a.y) * t
+    };
+    // The tailgate's edge round the tail, as its Z and height across: X
+    // rising. Each place on the glass falls to it over its own depth
+    // there (from the side's end back to the edge), as the middle does.
+    let mut edge: Vec<DVec3> = (0..surface.stations)
+        .map(|i| surface.at(i, edge_row))
+        .filter(|p| p.z > shape.rear_end && p.x >= 0.0)
+        .collect();
+    edge.sort_by(|a, b| a.x.total_cmp(&b.x));
+    let edge_at = |x: f64| -> (f64, f64) {
+        let k = edge.partition_point(|p| p.x < x);
+        if k == 0 {
+            return (edge[0].z, edge[0].y);
+        }
+        if k >= edge.len() {
+            let p = edge[edge.len() - 1];
+            return (p.z, p.y);
+        }
+        let (a, b) = (edge[k - 1], edge[k]);
+        let t = ((x - a.x) / (b.x - a.x).max(1e-9)).clamp(0.0, 1.0);
+        (a.z + (b.z - a.z) * t, a.y + (b.y - a.y) * t)
+    };
+    let (middle_edge, _) = edge_at(0.0);
+    let middle_depth = middle_edge - shape.rear_end;
+    let rise = (shape.top(shape.rear_end) - shape.top(middle_edge)).max(1e-6);
+    for i in 0..surface.stations {
+        for j in first..rows {
+            let p = surface.points[i * rows + j];
+            if p.z < shape.rear_end - 0.02 {
+                continue;
+            }
+            let (edge_z, edge_y) = edge_at(p.x.abs());
+            let depth = (edge_z - shape.rear_end).max(0.005);
+            let u = ((edge_z - p.z) / depth).clamp(0.0, 1.0);
+            let scale = (shape.top(middle_edge - u * middle_depth) - shape.top(middle_edge)) / rise;
+            let y = edge_y + (across(p.x.abs()) - edge_y) * scale;
+            // Left as it is on the side's columns, which already lie on
+            // this surface.
+            let keep = 1.0 - smoothstep(shape.rear_end - 0.02, shape.rear_end + 0.03, p.z);
+            surface.points[i * rows + j].y = y + (p.y - y) * keep;
         }
     }
 }
