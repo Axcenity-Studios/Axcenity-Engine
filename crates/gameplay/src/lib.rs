@@ -88,6 +88,8 @@ mod balcony_walk_tests;
 #[cfg(test)]
 mod items_bench;
 #[cfg(test)]
+mod door_approach_tests;
+#[cfg(test)]
 mod mechanism_tests;
 #[cfg(test)]
 mod path_tests;

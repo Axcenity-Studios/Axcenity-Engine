@@ -414,6 +414,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Open", tr_key("Ajar while shut")),
                     ("IsLocked", tr_key("Is locked")),
                     ("Interactive", tr_key("Can be opened")),
+                    ("Opens", tr_key("Opens")),
                     ("KeyItem", tr_key("Key item")),
                 ],
             ),

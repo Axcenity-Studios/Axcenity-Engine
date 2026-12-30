@@ -355,6 +355,12 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanDoorOperation",
         items: &["Hinged", "Sliding", "RollUp", "Sectional"],
     },
+    // When a door (a PlanOpening or a Mechanism) opens for players: when
+    // they use its prompt (E), or by itself as they walk up.
+    PropertyEnum {
+        name: "DoorOpens",
+        items: &["WhenUsed", "WhenNear"],
+    },
     // A sectional garage door's panels (world building).
     PropertyEnum {
         name: "PlanGarageStyle",
