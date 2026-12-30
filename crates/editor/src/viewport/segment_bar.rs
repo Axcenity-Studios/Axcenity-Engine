@@ -375,7 +375,7 @@ pub(super) fn show(
 /// A round icon button, `on` drawn picked.
 fn icon(ui: &mut egui::Ui, glyph: &str, on: bool, tip: &str) -> egui::Response {
     ui.add(
-        egui::Button::new(egui::RichText::new(glyph).size(15.0))
+        egui::Button::new(egui::RichText::new(glyph).size(theme::size::ICON_MEDIUM))
             .selected(on)
             .frame(on)
             .corner_radius(SIZE / 2.0)
