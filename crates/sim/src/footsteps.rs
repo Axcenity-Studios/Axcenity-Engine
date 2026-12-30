@@ -45,8 +45,11 @@ const DISTANCES: (f32, f32) = (8.0, EARSHOT);
 const LIFTED: f32 = 0.05;
 const LANDED: f32 = 0.05;
 /// The lowest a foot has been rises by this share of the body's height a
-/// second, so it follows the character onto a crouch or a slope.
-const LOWEST_RISE: f32 = 0.08;
+/// second, so it follows the character onto a crouch or a slope. Slowly:
+/// the brisk walk's heel rises through the stance before its low swing,
+/// and at 0.08 the lowest followed it up so far that no foot ever lifted
+/// (its steps were made up by stride, every 0.8 s; 2026-12-30).
+const LOWEST_RISE: f32 = 0.02;
 /// A foot coming down slower than this share of the body's height a second
 /// has stopped: on the ground it still sinks a little as the body rides
 /// over it, and waiting for that to end heard the default walk's steps up

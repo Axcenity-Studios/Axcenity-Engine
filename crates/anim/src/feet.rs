@@ -55,6 +55,11 @@ const LIFTED_SHARE: f32 = 0.25;
 /// An animated ankle within this share of the leg above its resting height
 /// is down: the foot is held where it was put.
 const DOWN_SHARE: f32 = 0.06;
+/// Going faster than this along the ground (units a second), a foot the
+/// animation carries forward from the box faster than this share of the
+/// box's speed is swinging through the air, never down.
+const SWINGING_FROM: f32 = 1.0;
+const SWINGING_PACE: f32 = 0.25;
 /// A held foot the animation would carry farther than this share of the
 /// leg from where it was put (along the ground) is let go: the step the
 /// animation would have taken.
@@ -236,6 +241,9 @@ struct Planted {
     /// Whether there's ground under it to stand on, and the part that is
     /// (`None` for ground that isn't a part, such as terrain).
     ground: Option<Option<InstanceId>>,
+    /// The highest ground under the ball of the foot and the tips of its
+    /// toes, from the character's bottom, for a foot in the air to clear.
+    toes: Option<f32>,
 }
 
 impl Default for Planted {
@@ -244,9 +252,14 @@ impl Default for Planted {
             lift: 0.0,
             normal: Vec3::Y,
             ground: None,
+            toes: None,
         }
     }
 }
+
+/// How high the animation lifts a foot's toes (a share of the leg) before
+/// they're kept above the ground under them: a foot in the air.
+const SWINGING_SHARE: f32 = 0.02;
 
 /// Landing faster along the ground than this (units a second), the foot
 /// behind steps on as soon as it's held, for this long after the touch
@@ -353,6 +366,9 @@ pub(crate) struct Run {
     /// How much longer (seconds) the foot behind may still be asked to
     /// step after a landing going along.
     land_step: f32,
+    /// Where the animation had each ankle last frame from the box's
+    /// bottom, along the ground: how fast it swings forward.
+    ankles_from_box: [Option<Vec3>; 2],
 }
 
 impl Run {
@@ -511,6 +527,13 @@ pub(crate) fn plant(
             .box_speed
             .is_some_and(|was| box_speed < was - STEP_WAIT_SLOWING * seconds);
     run.box_speed = box_speed.is_finite().then_some(box_speed);
+    // The way the box goes, while it goes faster than `SWINGING_FROM`.
+    let going = match (middle, run.stood) {
+        (Some(now), Some((was, _))) if box_speed.is_finite() && box_speed > SWINGING_FROM => {
+            Vec3::new(now.x - was.x, 0.0, now.z - was.z).try_normalize()
+        }
+        _ => None,
+    };
     // The knees give landing, by the clip's hips over the box.
     let give = match (on, middle) {
         (true, Some(now)) => {
@@ -593,6 +616,16 @@ pub(crate) fn plant(
         } else {
             foot.lift
         };
+        // A foot in the air keeps its toes above the ground under them, so
+        // they go over a stair's nosing instead of into the riser: a brisk
+        // walk's toes pass a few centimetres off the ground (2026-12-30).
+        if let (Some(ground), Some(toe), Some(rest)) = (goal.toes, toes[side], rest_toes[side]) {
+            let toe_up = toe.y - rest.y;
+            if toe_up > reach * SWINGING_SHARE {
+                foot.lift = foot.lift.max(ground - toe_up);
+                hold.ahead = hold.ahead.max(ground - toe_up);
+            }
+        }
         foot.normal = foot
             .normal
             .lerp(goal.normal, follow)
@@ -632,8 +665,24 @@ pub(crate) fn plant(
         let ball_up = toes[side]
             .zip(rest_toes[side])
             .map(|(toe, rest)| toe.y - rest.y);
-        let down = ankle_up.min(ball_up.unwrap_or(f32::INFINITY)) <= reach * DOWN_SHARE;
+        // A foot the animation swings forward faster than `SWINGING_PACE`
+        // of the box's speed is in the air, however low: a brisk walk's
+        // toes pass a few centimetres off the ground (2026-12-30), and taken
+        // as down mid-swing the foot was put down and stepped again.
+        let from_box =
+            middle.map(|now| Vec3::new(ankles[side].x - now.x, 0.0, ankles[side].z - now.z));
+        let swinging = match (going, from_box, run.ankles_from_box[side]) {
+            (Some(way), Some(now), Some(was)) => {
+                (now - was).dot(way) / (dt as f32).max(1e-4) > box_speed * SWINGING_PACE
+            }
+            _ => false,
+        };
+        let down =
+            !swinging && ankle_up.min(ball_up.unwrap_or(f32::INFINITY)) <= reach * DOWN_SHARE;
         (ankle_up, ball_up, down)
+    });
+    run.ankles_from_box = [0, 1].map(|side| {
+        middle.map(|now| Vec3::new(ankles[side].x - now.x, 0.0, ankles[side].z - now.z))
     });
     // One foot steps at a time, the one leading the way the body moves
     // first: the foot farther along the way the animation carries the feet
@@ -1248,12 +1297,22 @@ fn goals(
                 lift: hit.position.y - bottom,
                 normal: normal_of(&hit),
                 ground: Some(hit.part),
+                toes: None,
             });
         };
         let across = Vec3::new(ball_at.x - ankles[side].x, 0.0, ball_at.z - ankles[side].z);
         let length = across.length();
         let forward = across.try_normalize().unwrap_or(Vec3::Z);
         let ball = look_from(ball_at.x, ball_at.z, held_at[side].unwrap_or(bottom));
+        let tip = ball_at + forward * length * TOE_SHARE;
+        let toes = [
+            ball,
+            look_from(tip.x, tip.z, held_at[side].unwrap_or(bottom)),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|hit| hit.position.y - bottom)
+        .reduce(f32::max);
         let part = heel.or(ball).map(|hit| hit.part);
         let found = heel_and_toes(
             heel.map(|hit| (hit.position.y - bottom, normal_of(&hit))),
@@ -1266,6 +1325,7 @@ fn goals(
                 lift,
                 normal,
                 ground: Some(part),
+                toes,
             },
             _ => Planted::default(),
         }
