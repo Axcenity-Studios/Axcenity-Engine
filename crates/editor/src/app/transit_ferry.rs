@@ -183,9 +183,14 @@ impl EditorApp {
             self.transit.ferry.current = Some(ferry);
             return;
         }
+        // Picking, a slip selected sets the route: one clicked, or the far
+        // slip just put in and still selected when Pick the slip is
+        // pressed. Never the slip the ferry lies at: that's where it
+        // sails from, so the next click picks.
         let slip = owner(&self.world, selected, ClassName::FerrySlip);
         if let (true, Some(slip), Some(ferry)) =
             (self.transit.ferry.picking, slip, self.route_ferry())
+            && axcenity_procedural::ferry::placed::docked_at(&self.world, ferry) != Some(slip)
         {
             self.transit.ferry.picking = false;
             self.set_line_property(

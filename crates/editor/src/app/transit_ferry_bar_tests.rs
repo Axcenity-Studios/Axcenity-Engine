@@ -173,3 +173,30 @@ fn with_no_water_step_one_says_so_and_add_water_opens_the_water_tool() {
     app.open_water_tool();
     assert!(app.ferry_at().water, "water now");
 }
+
+/// The re-walk: Pick the slip pressed with the far slip just put in (so
+/// still selected) set the route at once, which saves a click; but the
+/// slip the ferry lies at, selected, must never become where it sails.
+#[test]
+fn pick_the_slip_takes_a_selected_far_slip_but_never_the_one_it_lies_at() {
+    let mut app = EditorApp::new(None);
+    let (ferry, slips) = harbour(&mut app);
+    app.insert_ferry_route();
+    app.follow_ferry_route();
+    let lies = placed::docked_at(&app.world, ferry).expect("docked");
+    let far = slips.into_iter().find(|&s| s != lies).unwrap();
+    let destination = |app: &EditorApp| match app.world.get(ferry).unwrap().property("Destination")
+    {
+        Some(Value::Instance(slip)) => *slip,
+        _ => None,
+    };
+    app.select_from_viewport(Some(lies));
+    app.transit.ferry.picking = true;
+    app.follow_ferry_route();
+    assert!(app.transit.ferry.picking, "still picking");
+    assert_eq!(destination(&app), None);
+    app.select_from_viewport(Some(far));
+    app.follow_ferry_route();
+    assert!(!app.transit.ferry.picking);
+    assert_eq!(destination(&app), Some(far));
+}
