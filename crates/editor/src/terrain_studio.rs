@@ -395,8 +395,9 @@ pub struct TerrainStudio {
     /// Each step's brush size while another step's brush is held, by
     /// [`StudioTab::ALL`]'s order (`tabs.rs` `swap_brush_size`).
     brush_sizes: [Option<f32>; 4],
-    /// The step of the brush held last, whose size `brush` has.
-    last_brush_step: Option<StudioTab>,
+    /// The step whose size `brush` has: the last brush held's, Land's
+    /// before any.
+    last_brush_step: StudioTab,
     pub sculpt: SculptMode,
     pub terrace_step: f32,
     pub flatten_mode: FlattenMode,
@@ -543,7 +544,7 @@ impl Default for TerrainStudio {
             target: None,
             brush: Brush::default(),
             brush_sizes: [None; 4],
-            last_brush_step: None,
+            last_brush_step: StudioTab::Land,
             sculpt: SculptMode::Hill,
             terrace_step: 4.0,
             flatten_mode: FlattenMode::Both,

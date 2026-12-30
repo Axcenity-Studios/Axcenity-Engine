@@ -1043,13 +1043,20 @@ fn each_step_keeps_its_own_brush_size() {
     // Smooth is in the same step: the same brush.
     studio.pick(Some(TerrainTool::Smooth));
     assert_eq!(studio.brush.radius, 27.8);
-    // The Lake brush starts at the default, not at Raise's.
+    // The Lake brush starts at its own size, not at Raise's.
     studio.pick(Some(TerrainTool::Water));
-    assert_eq!(studio.brush.radius, Brush::default().radius);
+    assert_eq!(studio.brush.radius, tabs::LAKE_BRUSH);
     studio.brush.radius = 9.0;
     studio.pick(None);
     studio.pick(Some(TerrainTool::Raise));
     assert_eq!(studio.brush.radius, 27.8);
     studio.pick(Some(TerrainTool::Water));
     assert_eq!(studio.brush.radius, 9.0);
+    // A size set before any brush is held is Land's, not the Lake's.
+    let mut studio = TerrainStudio::default();
+    studio.brush.radius = 27.8;
+    studio.pick(Some(TerrainTool::Water));
+    assert_eq!(studio.brush.radius, tabs::LAKE_BRUSH);
+    studio.pick(Some(TerrainTool::Raise));
+    assert_eq!(studio.brush.radius, 27.8);
 }

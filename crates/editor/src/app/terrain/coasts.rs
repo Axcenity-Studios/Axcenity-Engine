@@ -380,16 +380,22 @@ fn sea_ghost(
     mut data: TerrainData,
     placement: &Placement,
 ) -> TerrainGhost {
+    // The sea's outline lies on the ground as it is now, every couple of
+    // units, so the ground doesn't hide it (at the sea's level it was under
+    // the land it lowers).
+    let mut reach = Vec::new();
+    let corners = sea.outline.len();
+    for (i, &from) in sea.outline.iter().enumerate() {
+        let to = sea.outline[(i + 1) % corners];
+        let steps = ((to - from).length() / 2.0).ceil().max(1.0) as usize;
+        for step in 0..=steps {
+            let at = from.lerp(to, step as f32 / steps as f32);
+            let ground = placement.ground_y(&data, at.x, at.y).unwrap_or(sea.water);
+            reach.push(Vec3::new(at.x, ground.max(sea.water) + 0.1, at.y));
+        }
+    }
     axcenity_terrain::grade::write(&mut data, &sea.ground);
     let mut ghost = coast_ghost(tool, made, &data, placement);
-    let mut reach: Vec<Vec3> = sea
-        .outline
-        .iter()
-        .map(|p| Vec3::new(p.x, sea.water, p.y))
-        .collect();
-    if let Some(&first) = reach.first() {
-        reach.push(first);
-    }
     ghost.reach = reach;
     if ghost.fits {
         ghost.label = format!(
