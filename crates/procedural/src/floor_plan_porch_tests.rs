@@ -707,3 +707,69 @@ fn a_ground_floor_porch_is_covered_like_the_roof_upstairs() {
     assert!(size.x > 10.0, "seams across only {} of its 12", size.x);
     assert!(size.z > 4.0, "seams only {} down its slope", size.z);
 }
+
+#[test]
+fn under_a_level_above_a_porch_roof_ties_in_at_its_floor_band_under_its_windows() {
+    let tie = |window_sill: Option<f32>, back: f32| {
+        let mut world = World::new();
+        let (plan, roof) = house(&mut world);
+        let upstairs = floor_plan(&mut world);
+        world.set_parent(upstairs, Some(plan)).unwrap();
+        world
+            .set_property(
+                upstairs,
+                "Position",
+                Value::Vector3(axcenity_core::Vector3::new(0.0, 11.0, 0.0)),
+            )
+            .unwrap();
+        let mut front = None;
+        for (a, b) in [
+            ((0.0, back), (30.0, back)),
+            ((30.0, back), (30.0, 20.0)),
+            ((30.0, 20.0), (0.0, 20.0)),
+            ((0.0, 20.0), (0.0, back)),
+        ] {
+            let id = wall(&mut world, upstairs, a, b);
+            front.get_or_insert(id);
+        }
+        world.set_parent(roof, Some(upstairs)).unwrap();
+        if let Some(sill) = window_sill {
+            let window = world.create(ClassName::PlanOpening).unwrap();
+            set(
+                &mut world,
+                window,
+                &[
+                    ("Wall", Value::Instance(front)),
+                    ("Kind", item("PlanOpeningKind", "Window")),
+                    ("Offset", Value::Number(10.0)),
+                    ("Sill", Value::Number(sill as f64)),
+                ],
+            );
+            world.set_parent(window, Some(upstairs)).unwrap();
+        }
+        let id = porch(&mut world, plan, (4.0, 0.0), (16.0, 0.0));
+        make(&mut world);
+        let made = parts(&world, &[id]);
+        let beam = named(&made, "Beam");
+        let beam_bottom = beam[0].1.y - beam[0].2.y / 2.0;
+        assert!(beam_bottom >= crate::floor_plan::PORCH_HEADROOM - 1e-3);
+        let flashing = named(&made, "Flashing");
+        assert_eq!(flashing.len(), 1, "{made:?}");
+        let (_, at, size, _) = flashing[0];
+        at.y + size.y / 2.0
+    };
+    // Up past the ground floor's wall top (10) to the band over the
+    // floor above (11), as a real porch's ledger is.
+    let free = tie(None, 0.0);
+    assert!(
+        free > 11.5 && free < 11.0 + crate::floor_plan::PORCH_UPPER_BAND + 0.5,
+        "{free}"
+    );
+    // Kept under a low window's sill over it.
+    let under = tie(Some(1.0), 0.0);
+    assert!(under < free - 0.4 && under < 11.0 + 1.0, "{under} {free}");
+    // A level set back from the porch's wall leaves it under this
+    // wall's top, as before.
+    let set_back = tie(None, 6.0);
+    assert!(set_back <= 10.0 + 1e-3, "{set_back}");
+}
