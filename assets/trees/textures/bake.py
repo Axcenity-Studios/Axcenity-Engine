@@ -576,7 +576,7 @@ def flatten_scan(leaves: list[Leaf], saturation: float):
 
 def broad_spray(canvas: Canvas, leaves, rng, target, *, count, leaf_len, width_scale=1.0,
                 angle=(35, 65), droop=0.0, stem_color=(0.06, 0.045, 0.025), side_shoots=1,
-                stalk_len=(0.08, 0.16), stem_len=0.82, young=1.0):
+                stalk_len=(0.08, 0.16), stem_len=0.82, young=1.0, stem_width=(7.0, 2.0)):
     """A twig with `count` alternate leaves (each about `leaf_len` of the
     cell's height) and a few side shoots: a broadleaf's spray. Above 1,
     `young` makes the leaves toward each shoot's tip that much lighter and
@@ -586,7 +586,7 @@ def broad_spray(canvas: Canvas, leaves, rng, target, *, count, leaf_len, width_s
     base = np.array([w * 0.5, h - 2 * SUPER], np.float32)
     lean = rng.normal(0, 0.12)
     stem = curve(base, rotate(np.array([0, -1.0]), lean), h * stem_len, rng.normal(0, 0.35) + droop, 24, rng)
-    stem_w = np.linspace(7.0, 2.0, len(stem)) * SUPER
+    stem_w = np.linspace(*stem_width, len(stem)) * SUPER
     shoots = [(stem, stem_w, count)]
     for k in range(side_shoots):
         t = rng.uniform(0.25, 0.55)
@@ -595,7 +595,8 @@ def broad_spray(canvas: Canvas, leaves, rng, target, *, count, leaf_len, width_s
         sd = rotate(d, side * math.radians(rng.uniform(30, 50)))
         length = h * rng.uniform(0.3, 0.42)
         pts = curve(p, sd, length, -side * rng.uniform(0.1, 0.4), 12, rng)
-        shoots.append((pts, np.linspace(4.0, 1.5, len(pts)) * SUPER, max(count // 3, 3)))
+        side_width = (stem_width[0] * 4.0 / 7.0, stem_width[1] * 0.75)
+        shoots.append((pts, np.linspace(*side_width, len(pts)) * SUPER, max(count // 3, 3)))
     pieces = []  # (depth, kind, args): stalks first, then leaves by depth
     for pts, widths, n in shoots:
         draw_stalk(canvas, pts, widths, stem_color)
@@ -1031,6 +1032,8 @@ LIGHT = srgb8((92, 106, 44))
 WILLOW = srgb8((92, 104, 62))
 PINE = srgb8((72, 86, 46))
 SPRUCE = srgb8((54, 72, 50))
+# An oak's summer green.
+OAK = srgb8((68, 90, 34))
 # A maple's deeper, cooler green.
 MAPLE = srgb8((70, 92, 38))
 
@@ -1161,6 +1164,50 @@ def bake_maple(root: Path):
     write_atlas("leaves_maple_sprays", cells(maple_cell, 27), (0.4, 0.62), paint=True)
 
 
+def bake_birch(root: Path):
+    """Birch shoots: a 50 cm hanging shoot of about 25 small, pointed,
+    double-toothed leaves at their real 3 to 7 cm, on short stalks along a
+    fine dark twig and two side shoots, the twig showing between them, so
+    a 17 m birch's crown is a mass of fine hanging shoots rather than a
+    few big leafy sprays (2026-12-29 review), lighter toward each tip
+    (`young`). LeafSet014's scans, taken to grey and painted."""
+    grid = [
+        (c / 3, r / 2, (c + 1) / 3, (r + 1) / 2) for r in range(2) for c in range(3)
+    ]
+    birch = cut_leaves(find_set(root, "LeafSet014"), "LeafSet014", grid, stem_right=False)
+    flatten_scan(birch, 0.4)
+    print(len(birch), "birch leaves")
+
+    def birch_cell(c, rng, i):
+        broad_spray(c, birch, rng, LIGHT, count=int(rng.integers(17, 22)), leaf_len=0.1,
+                    angle=(35, 70), droop=0.5, side_shoots=2, stalk_len=(0.3, 0.5), stem_len=0.92,
+                    young=1.15, stem_width=(3.5, 1.2), stem_color=(0.045, 0.028, 0.022))
+
+    write_atlas("leaves_birch_shoots", cells(birch_cell, 31), (0.4, 0.62), paint=True)
+
+
+def bake_oak(root: Path):
+    """Oak shoots: a 60 cm shoot of about 25 lobed English oak leaves at
+    their real 7 to 12 cm, on short stalks, crowded toward the tips of a
+    stout twig and three side shoots as an oak's are, so a 22 m oak's
+    crown is covered with real-size leaves (2026-12-29 review), lighter
+    toward each tip (`young`). LeafSet016's scans of young oak leaves,
+    taken to grey and painted summer green."""
+    grid = [
+        (c / 3, r / 2, (c + 1) / 3, (r + 1) / 2) for r in range(2) for c in range(3)
+    ]
+    oak = cut_leaves(find_set(root, "LeafSet016"), "LeafSet016", grid, stem_right=False)
+    flatten_scan(oak, 0.3)
+    print(len(oak), "oak leaves")
+
+    def oak_cell(c, rng, i):
+        broad_spray(c, oak, rng, OAK, count=int(rng.integers(13, 17)), leaf_len=0.16,
+                    angle=(30, 65), side_shoots=3, stalk_len=(0.04, 0.1), stem_len=0.84,
+                    young=1.15, stem_width=(6.0, 2.0))
+
+    write_atlas("leaves_oak_shoots", cells(oak_cell, 33), (0.4, 0.62), paint=True)
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -1175,6 +1222,10 @@ def main():
         bake_leaves(root)
     if not only or "maple" in only:
         bake_maple(root)
+    if not only or "oak" in only:
+        bake_oak(root)
+    if not only or "birch" in only:
+        bake_birch(root)
     if not only or "shrub" in only:
         bake_shrub(root)
     if "needles" in only:

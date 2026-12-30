@@ -23,7 +23,7 @@ pub(crate) use crate::tree_studio::TREES_FOLDER;
 
 /// The bark and leaf maps the built-in looks name, by their path relative
 /// to the trees folder (`assets/trees/textures/README.md`).
-const TEXTURES: [(&str, &[u8]); 50] = [
+const TEXTURES: [(&str, &[u8]); 58] = [
     (
         textures::OAK_BARK,
         include_bytes!("../../../../assets/trees/textures/bark_oak_color.jpg"),
@@ -99,6 +99,38 @@ const TEXTURES: [(&str, &[u8]); 50] = [
     (
         textures::BROAD_SPRAYS_PAINT,
         include_bytes!("../../../../assets/trees/textures/leaves_broad_sprays_paint.png"),
+    ),
+    (
+        textures::OAK_SHOOTS,
+        include_bytes!("../../../../assets/trees/textures/leaves_oak_shoots.png"),
+    ),
+    (
+        textures::OAK_SHOOTS_NORMAL,
+        include_bytes!("../../../../assets/trees/textures/leaves_oak_shoots_normal.jpg"),
+    ),
+    (
+        textures::OAK_SHOOTS_ORM,
+        include_bytes!("../../../../assets/trees/textures/leaves_oak_shoots_orm.jpg"),
+    ),
+    (
+        textures::OAK_SHOOTS_PAINT,
+        include_bytes!("../../../../assets/trees/textures/leaves_oak_shoots_paint.png"),
+    ),
+    (
+        textures::BIRCH_SHOOTS,
+        include_bytes!("../../../../assets/trees/textures/leaves_birch_shoots.png"),
+    ),
+    (
+        textures::BIRCH_SHOOTS_NORMAL,
+        include_bytes!("../../../../assets/trees/textures/leaves_birch_shoots_normal.jpg"),
+    ),
+    (
+        textures::BIRCH_SHOOTS_ORM,
+        include_bytes!("../../../../assets/trees/textures/leaves_birch_shoots_orm.jpg"),
+    ),
+    (
+        textures::BIRCH_SHOOTS_PAINT,
+        include_bytes!("../../../../assets/trees/textures/leaves_birch_shoots_paint.png"),
     ),
     (
         textures::MAPLE_SPRAYS,
@@ -2255,8 +2287,10 @@ mod tests {
         let first = tree_files(&project, Preset::Oak).unwrap();
         assert!(first.grown);
         assert_eq!(first.mesh_id, "assets/trees/Oak.glb");
+        // At its real height, about 22 m (62 units of trunk), since
+        // 2026-12-29.
         assert!(
-            first.size.y > 20.0 && first.size.y < 45.0,
+            first.size.y > 55.0 && first.size.y < 80.0,
             "{:?}",
             first.size
         );

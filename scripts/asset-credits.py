@@ -118,6 +118,8 @@ TREE_MAPS = {
     "bark_smooth": ("Smooth bark", ["Bark003"]),
     "leaves_broad_sprays": ("Broad leaf sprays", ["LeafSet024"]),
     "leaves_small_sprays": ("Small leaf sprays", ["LeafSet024"]),
+    "leaves_birch_shoots": ("Birch leaf shoots", ["LeafSet014"]),
+    "leaves_oak_shoots": ("Oak leaf shoots", ["LeafSet016"]),
     "leaves_maple_sprays": ("Maple leaf sprays", ["LeafSet027"]),
     "leaves_shrub_shoots": ("Shrub shoots of paired leaves", ["LeafSet024"]),
     "leaves_willow_sprays": ("Willow leaf sprays (narrowed)", ["LeafSet024"]),

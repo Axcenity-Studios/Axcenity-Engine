@@ -32,6 +32,8 @@ A card is a twig with its leaves at their real size, not one leaf: a crown made 
 |---|---|---|
 | `leaves_broad_sprays*` | LeafSet024 (https://ambientcg.com/a/LeafSet024) | Broad green leaves (beech-like) on twigs; `_paint.png` is it in greys, for any colour |
 | `leaves_small_sprays*` | LeafSet024 | Smaller, lighter leaves on finer twigs (birch, poplar, shrubs); `_paint.png` in greys |
+| `leaves_oak_shoots*` | LeafSet016 (https://ambientcg.com/a/LeafSet016) | An English oak's 60 cm shoot on each card: about 25 lobed leaves at their real 7 to 12 cm on short stalks, crowded toward the tips of a stout twig and three side shoots, lighter toward each tip; `_paint.png` in greys |
+| `leaves_birch_shoots*` | LeafSet014 (https://ambientcg.com/a/LeafSet014) | A birch's 50 cm hanging shoot on each card: about 25 small, pointed, double-toothed leaves at their real 3 to 7 cm on short stalks along a fine dark twig and two side shoots, the twig showing between them, lighter toward each tip; `_paint.png` in greys |
 | `leaves_maple_sprays*` | LeafSet027 (https://ambientcg.com/a/LeafSet027) | Five-lobed maple leaves, five to seven on long stalks along a short twig, big enough on the card (about a quarter of its height) that the lobes still read 10 m off; the autumn scans taken to grey and painted summer green; `_paint.png` in greys |
 | `leaves_shrub_shoots*` | LeafSet024 (https://ambientcg.com/a/LeafSet024) | A shrub's 20 to 30 cm shoot on each card: 8 to 14 pairs of small oval leaves opposite each other along a thin stem, smaller and a lighter, yellower green toward its tip (`bake.py` `paired_shoot`); `_paint.png` in greys |
 | `leaves_willow_sprays*` | LeafSet024, narrowed | Long narrow grey-green leaves; `_paint.png` in greys |
