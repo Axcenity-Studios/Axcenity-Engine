@@ -500,8 +500,15 @@ pub(in crate::app) fn stroke_active(
                 active.recorder.before_change(data, rect);
             }
             brush::apply(data, &placement, brush, &active.operation, center);
-            if let Some(also) = &active.also {
-                brush::apply(data, &placement, brush, also, center);
+            // Blades fade over the whole brush, not only its rim, so a
+            // painted patch thins out at its edge instead of ending at once.
+            let soft = Brush {
+                falloff: 1.0,
+                ..brush.clone()
+            };
+            for also in &active.also {
+                let erasing = matches!(also, Operation::Grass { erase: true, .. });
+                brush::apply(data, &placement, if erasing { brush } else { &soft }, also, center);
             }
         }
     }

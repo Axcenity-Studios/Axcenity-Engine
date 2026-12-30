@@ -35,7 +35,7 @@ impl GrassPreset {
     }
 }
 
-pub const GRASS_PRESETS: [GrassPreset; 7] = [
+pub const GRASS_PRESETS: [GrassPreset; 8] = [
     GrassPreset {
         name: "Wild Meadow",
         hint: tr_key("Knee-high grass in patches, with weeds, flowers and seed heads among it"),
@@ -135,10 +135,206 @@ pub const GRASS_PRESETS: [GrassPreset; 7] = [
             ("TipColor", [0.36, 0.42, 0.18]),
         ],
     },
+    // Plain field grass about ankle-high (0.6 units, ~21 cm), with no
+    // flowers: what the Paint brush grows on a grass layer unless told
+    // otherwise (`PaintedBlades::ShortGrass`; a yard shouldn't turn into
+    // a wildflower field). Not named "Grass": that's the new terrain's
+    // first ground layer. Dryness and ColorVariation keep a short, even
+    // grass from reading blotchy (the foliage thread, 2026-12-30).
+    GrassPreset {
+        name: "Short Grass",
+        hint: tr_key("Plain grass about ankle-high, with no flowers"),
+        numbers: &[
+            ("BladeHeight", 0.6),
+            ("Density", 18.0),
+            ("Clumping", 0.3),
+            ("Lean", 0.35),
+            ("Dryness", 0.1),
+            ("ColorVariation", 0.4),
+            ("Weeds", 0.03),
+            ("Flowers", 0.0),
+            ("SeedHeads", 0.02),
+            ("DeadBrush", 0.01),
+        ],
+        colors: &[],
+    },
 ];
 
 /// The flowering meadow, for the Meadow biome.
 pub const WILDFLOWERS: GrassPreset = GRASS_PRESETS[5];
+
+/// The grass blades the Paint brush grows where it paints a grass layer
+/// (`app/terrain/grass_blades.rs`), picked by picture beside the brush.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PaintedBlades {
+    /// Only the ground's colour.
+    None,
+    Lawn,
+    #[default]
+    ShortGrass,
+    WildMeadow,
+}
+
+impl PaintedBlades {
+    pub const ALL: [Self; 4] = [Self::None, Self::Lawn, Self::ShortGrass, Self::WildMeadow];
+
+    /// The grass type it paints, `None` for none.
+    pub fn preset(self) -> Option<&'static GrassPreset> {
+        let named = |name: &str| GRASS_PRESETS.iter().find(|preset| preset.name == name);
+        match self {
+            Self::None => None,
+            Self::Lawn => named("Lawn"),
+            Self::ShortGrass => named("Short Grass"),
+            Self::WildMeadow => named("Wild Meadow"),
+        }
+    }
+
+    /// Its name under its picture: the grass type's own (as grass type
+    /// names are everywhere, they aren't translated: they name layers).
+    pub fn label(self) -> String {
+        match self.preset() {
+            Some(preset) => preset.name.to_owned(),
+            None => tr("None").to_owned(),
+        }
+    }
+
+    fn hint(self) -> &'static str {
+        match self {
+            Self::None => tr_key("Paint only the ground's colour, with no grass blades"),
+            _ => self.preset().map_or("", |preset| preset.hint),
+        }
+    }
+
+    /// Where it's kept between uses (egui's memory, saved with the window).
+    const MEMORY: &'static str = "terrain paint grass blades";
+
+    /// The kind last used, if one was kept.
+    pub fn remembered(ctx: &egui::Context) -> Option<Self> {
+        let index =
+            ctx.data_mut(|data| data.get_persisted::<usize>(egui::Id::new(Self::MEMORY)))?;
+        Self::ALL.get(index).copied()
+    }
+
+    pub fn remember(self, ctx: &egui::Context) {
+        let index = Self::ALL.iter().position(|&kind| kind == self).unwrap_or(0);
+        ctx.data_mut(|data| data.insert_persisted(egui::Id::new(Self::MEMORY), index));
+    }
+}
+
+/// The row of [`PaintedBlades`] pictures, `picked` marked; true when the
+/// pick changed.
+pub fn blades_choice(ui: &mut egui::Ui, picked: &mut PaintedBlades) -> bool {
+    let mut changed = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        for kind in PaintedBlades::ALL {
+            let response = blades_picture(ui, kind, *picked == kind).on_hover_text(tr(kind.hint()));
+            if response.clicked() && *picked != kind {
+                *picked = kind;
+                changed = true;
+            }
+        }
+    });
+    changed
+}
+
+/// One kind's button: a little drawing of its blades over the ground (as
+/// tall as each other as the grass is, flowers where it has them), its
+/// name under it.
+fn blades_picture(ui: &mut egui::Ui, kind: PaintedBlades, picked: bool) -> egui::Response {
+    let palette = theme::palette(ui.ctx());
+    let font = egui::TextStyle::Small.resolve(ui.style());
+    let name = ui
+        .painter()
+        .layout_no_wrap(kind.label(), font, palette.text_strong);
+    let picture = egui::vec2(44.0, 26.0);
+    let width = picture.x.max(name.size().x) + 4.0;
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(width, picture.y + name.size().y + 7.0),
+        egui::Sense::click(),
+    );
+    let painter = ui.painter_at(rect);
+    let back = if picked {
+        palette.accent_soft
+    } else if response.hovered() {
+        palette.control_hover
+    } else {
+        egui::Color32::TRANSPARENT
+    };
+    painter.rect_filled(rect, 4.0, back);
+    if picked {
+        painter.rect_stroke(
+            rect,
+            4.0,
+            egui::Stroke::new(1.5, palette.accent),
+            egui::StrokeKind::Inside,
+        );
+    }
+    let art = egui::Rect::from_center_size(
+        egui::pos2(rect.center().x, rect.top() + 3.0 + picture.y / 2.0),
+        picture,
+    );
+    painter.rect_filled(art, 3.0, egui::Color32::from_rgb(150, 182, 205));
+    let ground = egui::Rect::from_min_max(egui::pos2(art.left(), art.bottom() - 7.0), art.max);
+    painter.rect_filled(
+        ground,
+        egui::CornerRadius {
+            nw: 0,
+            ne: 0,
+            sw: 3,
+            se: 3,
+        },
+        egui::Color32::from_rgb(112, 96, 62),
+    );
+    if let Some(preset) = kind.preset() {
+        let number = |name: &str, or: f64| {
+            preset
+                .numbers
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map_or(or, |&(_, v)| v) as f32
+        };
+        // Blade heights to scale: Wild Meadow's 1.4 reaches near the top.
+        let tall = (number("BladeHeight", 1.4) / 1.4 * (art.height() - 9.0))
+            .clamp(3.0, art.height() - 4.0);
+        let count = (number("Density", 12.0) * 1.1).clamp(10.0, 30.0) as usize;
+        let tip = preset_color(preset);
+        let root = egui::Color32::from_rgb(52, 70, 28);
+        let foot = ground.top() + 3.0;
+        for i in 0..count {
+            // A fixed scatter, so the pictures don't flicker.
+            let along = (i as f32 + 0.5) / count as f32;
+            let wobble = ((i * 7919) % 13) as f32 / 13.0;
+            let x = art.left() + 2.0 + along * (art.width() - 4.0);
+            let height = tall * (0.65 + 0.35 * wobble);
+            let lean = (wobble - 0.5) * tall * 0.35;
+            let top = egui::pos2(x + lean, foot - height);
+            painter.line_segment([egui::pos2(x, foot), top], egui::Stroke::new(1.4, root));
+            painter.line_segment(
+                [egui::pos2(x + lean * 0.5, foot - height * 0.5), top],
+                egui::Stroke::new(1.2, tip),
+            );
+        }
+        if number("Flowers", 0.04) > 0.0 {
+            let colors = [
+                egui::Color32::from_rgb(250, 214, 64),
+                egui::Color32::WHITE,
+                egui::Color32::from_rgb(190, 120, 220),
+            ];
+            for (i, color) in colors.into_iter().cycle().take(5).enumerate() {
+                let x = art.left() + 7.0 + i as f32 * (art.width() - 14.0) / 4.0;
+                let y = foot - tall * (0.75 + 0.2 * ((i * 5) % 3) as f32 / 2.0);
+                painter.circle_filled(egui::pos2(x, y), 1.8, color);
+            }
+        }
+    }
+    painter.galley(
+        egui::pos2(rect.center().x - name.size().x / 2.0, art.bottom() + 3.0),
+        name,
+        palette.text_strong,
+    );
+    response
+}
 
 /// A swamp's banks (the Swamp biome): low, dense marsh grass between the
 /// water's channels, olive with dry, browning tips, the reeds and cattails

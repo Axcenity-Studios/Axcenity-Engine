@@ -324,7 +324,13 @@ impl TerrainStudio {
 
     pub(super) fn paint_settings(&mut self, ui: &mut egui::Ui, world: &World, terrain: InstanceId) {
         let mut mode = self.paint_mode;
-        let mut blades = self.grow_blades;
+        if !self.blades_restored {
+            self.blades_restored = true;
+            if let Some(kind) = super::grass::PaintedBlades::remembered(ui.ctx()) {
+                self.blades = kind;
+            }
+        }
+        let mut blades = self.blades;
         let start = TerrainStudio::default();
         // Only while a grass layer is picked: it's what grows blades.
         let grassy = axcenity_terrain::materials::layers(world, terrain)
@@ -344,20 +350,22 @@ impl TerrainStudio {
                     ],
                 );
                 ui.end_row();
-                if grassy {
-                    field_reset(ui, tr("Grass blades"), &mut blades, start.grow_blades);
-                    to_edge(ui, |ui| {
-                        ui.checkbox(&mut blades, tr("Grow grass blades where you paint"))
-                            .on_hover_text(tr(
-                                "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.",
-                            ))
-                    });
-                    ui.end_row();
-                }
             }),
         );
+        // Only while a grass layer is picked, under the brush: the grass
+        // it grows, by picture, the whole width (a row of four fits).
+        if grassy {
+            ui.add_space(4.0);
+            field_reset(ui, tr("Grass blades"), &mut blades, start.blades).on_hover_text(tr(
+                "The grass that grows where you paint this layer, as a painted grass type you can change in the Plants step. It changes only what you paint next; painting another kind over grass takes its place.",
+            ));
+            to_edge(ui, |ui| super::grass::blades_choice(ui, &mut blades));
+        }
         self.paint_mode = mode;
-        self.grow_blades = blades;
+        if blades != self.blades {
+            blades.remember(ui.ctx());
+        }
+        self.blades = blades;
     }
 
     pub(super) fn mask_settings(&mut self, ui: &mut egui::Ui) {

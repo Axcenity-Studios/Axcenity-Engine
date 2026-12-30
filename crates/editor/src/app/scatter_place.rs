@@ -115,7 +115,7 @@ impl EditorApp {
         }
         self.scatter.seed = self.scatter.seed.wrapping_add(1);
         self.record_stroke(ActiveStroke {
-            also: None,
+            also: Vec::new(),
             added: None,
             terrain,
             operation: Operation::Scatter(scatter),
@@ -164,7 +164,7 @@ impl EditorApp {
             ));
         }
         self.record_stroke(ActiveStroke {
-            also: None,
+            also: Vec::new(),
             added: None,
             terrain,
             operation: Operation::Scatter(scatter),

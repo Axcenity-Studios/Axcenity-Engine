@@ -305,7 +305,7 @@ pub struct ActiveStroke {
     pub once: bool,
     /// What else each stamp does, under the same brush: a Paint stroke of
     /// a grass layer also paints grass blades (`app/terrain/grass_blades.rs`).
-    pub also: Option<axcenity_terrain::brush::Operation>,
+    pub also: Vec<axcenity_terrain::brush::Operation>,
     /// The GrassLayer the stroke added for `also`, put into the tree as
     /// part of the stroke's undo step.
     pub added: Option<InstanceId>,
@@ -413,9 +413,11 @@ pub struct TerrainStudio {
     /// every water's edge (`BANK_SET`, added as scatter rules once,
     /// `app/terrain/water_edge.rs`).
     pub plant_banks: bool,
-    /// Whether painting a grass layer also grows grass blades where it's
-    /// painted (`app/terrain/grass_blades.rs`).
-    pub grow_blades: bool,
+    /// The grass blades painting a grass layer grows where it's painted
+    /// (`app/terrain/grass_blades.rs`), the kind last used.
+    pub blades: grass::PaintedBlades,
+    /// Whether `blades` was read back from egui's memory yet.
+    pub blades_restored: bool,
     /// Layers painting doesn't take from.
     pub locked: [bool; MAX_TERRAIN_LAYERS],
     /// The painted GrassLayer the Grass brush paints (the terrain's first
@@ -543,7 +545,8 @@ impl Default for TerrainStudio {
             water_depth: 3.0,
             water_level: 0.0,
             plant_banks: true,
-            grow_blades: true,
+            blades: grass::PaintedBlades::default(),
+            blades_restored: false,
             locked: [false; MAX_TERRAIN_LAYERS],
             grass_type: None,
             grass_erase_all: true,

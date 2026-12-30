@@ -632,7 +632,7 @@ impl EditorApp {
                 .terrain(terrain)
                 .map_or(0, |data| data.foliage().len());
             self.scatter.stroke = Some(ActiveStroke {
-                also: None,
+                also: Vec::new(),
                 added: None,
                 terrain,
                 operation,

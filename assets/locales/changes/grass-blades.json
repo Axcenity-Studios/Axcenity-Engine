@@ -1,57 +1,68 @@
 {
   "de": {
     "Grass blades": "Grashalme",
-    "Grow grass blades where you paint": "Grashalme wachsen lassen, wo du malst",
-    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "Wo du diese Ebene malst, wächst Wildwiesengras, als gemalte Grasart, die du im Schritt Pflanzen ändern kannst. Abwählen, um nur die Farbe des Bodens zu malen."
+    "Paint only the ground's colour, with no grass blades": "Nur die Farbe des Bodens malen, ohne Grashalme",
+    "Plain grass about ankle-high, with no flowers": "Schlichtes Gras, etwa knöchelhoch, ohne Blumen",
+    "The grass that grows where you paint this layer, as a painted grass type you can change in the Plants step. It changes only what you paint next; painting another kind over grass takes its place.": "Das Gras, das wächst, wo du diese Ebene malst, als gemalte Grasart, die du im Schritt Pflanzen ändern kannst. Es ändert nur, was du als Nächstes malst; eine andere Art über Gras gemalt tritt an seine Stelle."
   },
   "es": {
     "Grass blades": "Briznas de hierba",
-    "Grow grass blades where you paint": "Hacer crecer briznas de hierba donde pintas",
-    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "Donde pintas esta capa crece hierba de prado silvestre, como un tipo de hierba pintada que puedes cambiar en el paso Plantas. Desmárcalo para pintar solo el color del suelo."
+    "Paint only the ground's colour, with no grass blades": "Pintar solo el color del suelo, sin briznas de hierba",
+    "Plain grass about ankle-high, with no flowers": "Hierba sencilla a la altura del tobillo, sin flores",
+    "The grass that grows where you paint this layer, as a painted grass type you can change in the Plants step. It changes only what you paint next; painting another kind over grass takes its place.": "La hierba que crece donde pintas esta capa, como un tipo de hierba pintada que puedes cambiar en el paso Plantas. Solo cambia lo que pintes después; pintar otro tipo sobre la hierba ocupa su lugar."
   },
   "fr": {
     "Grass blades": "Brins d'herbe",
-    "Grow grass blades where you paint": "Faire pousser des brins d'herbe là où vous peignez",
-    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "De l'herbe de prairie sauvage pousse là où vous peignez ce calque, comme un type d'herbe peint que vous pouvez modifier à l'étape Plantes. Décochez pour ne peindre que la couleur du sol."
+    "Paint only the ground's colour, with no grass blades": "Ne peindre que la couleur du sol, sans brins d'herbe",
+    "Plain grass about ankle-high, with no flowers": "Herbe simple à hauteur de cheville, sans fleurs",
+    "The grass that grows where you paint this layer, as a painted grass type you can change in the Plants step. It changes only what you paint next; painting another kind over grass takes its place.": "L'herbe qui pousse là où vous peignez ce calque, comme un type d'herbe peint que vous pouvez modifier à l'étape Plantes. Seul ce que vous peignez ensuite change ; peindre une autre sorte sur de l'herbe prend sa place."
   },
   "it": {
     "Grass blades": "Fili d'erba",
-    "Grow grass blades where you paint": "Fai crescere fili d'erba dove dipingi",
-    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "Dove dipingi questo strato cresce erba da prato selvatico, come tipo d'erba dipinto che puoi cambiare nel passo Piante. Togli la spunta per dipingere solo il colore del suolo."
+    "Paint only the ground's colour, with no grass blades": "Dipingi solo il colore del suolo, senza fili d'erba",
+    "Plain grass about ankle-high, with no flowers": "Erba semplice alta fino alla caviglia, senza fiori",
+    "The grass that grows where you paint this layer, as a painted grass type you can change in the Plants step. It changes only what you paint next; painting another kind over grass takes its place.": "L'erba che cresce dove dipingi questo strato, come tipo d'erba dipinto che puoi cambiare nel passo Piante. Cambia solo ciò che dipingi dopo; dipingere un altro tipo sopra l'erba ne prende il posto."
   },
   "ja": {
     "Grass blades": "草の葉",
-    "Grow grass blades where you paint": "塗った場所に草を生やす",
-    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "このレイヤーを塗った場所に野原の草が生えます。塗った草の種類として「植物」ステップで変更できます。地面の色だけを塗るにはチェックを外します。"
+    "Paint only the ground's colour, with no grass blades": "草を生やさず、地面の色だけを塗る",
+    "Plain grass about ankle-high, with no flowers": "足首ほどの高さの、花のない普通の草",
+    "The grass that grows where you paint this layer, as a painted grass type you can change in the Plants step. It changes only what you paint next; painting another kind over grass takes its place.": "このレイヤーを塗った場所に生える草です。塗った草の種類として「植物」ステップで変更できます。変わるのは次に塗る部分だけで、草の上に別の種類を塗るとそれに置き換わります。"
   },
   "ko": {
     "Grass blades": "풀잎",
-    "Grow grass blades where you paint": "칠한 곳에 풀잎 자라게 하기",
-    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "이 레이어를 칠한 곳에 들판 풀이 자랍니다. 칠한 풀 종류로, 식물 단계에서 바꿀 수 있습니다. 땅의 색만 칠하려면 체크를 해제하세요."
+    "Paint only the ground's colour, with no grass blades": "풀잎 없이 땅의 색만 칠하기",
+    "Plain grass about ankle-high, with no flowers": "발목 높이쯤의 꽃 없는 평범한 풀",
+    "The grass that grows where you paint this layer, as a painted grass type you can change in the Plants step. It changes only what you paint next; painting another kind over grass takes its place.": "이 레이어를 칠한 곳에 자라는 풀로, 식물 단계에서 바꿀 수 있는 칠한 풀 종류입니다. 다음에 칠하는 부분만 바뀌며, 풀 위에 다른 종류를 칠하면 그 자리를 대신합니다."
   },
   "pl": {
     "Grass blades": "Źdźbła trawy",
-    "Grow grass blades where you paint": "Wyhoduj źdźbła trawy tam, gdzie malujesz",
-    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "Tam, gdzie malujesz tę warstwę, rośnie trawa dzikiej łąki, jako malowany rodzaj trawy, który możesz zmienić w kroku Rośliny. Odznacz, aby malować tylko kolor podłoża."
+    "Paint only the ground's colour, with no grass blades": "Maluj tylko kolor podłoża, bez źdźbeł trawy",
+    "Plain grass about ankle-high, with no flowers": "Zwykła trawa do kostek, bez kwiatów",
+    "The grass that grows where you paint this layer, as a painted grass type you can change in the Plants step. It changes only what you paint next; painting another kind over grass takes its place.": "Trawa, która rośnie tam, gdzie malujesz tę warstwę, jako malowany rodzaj trawy, który możesz zmienić w kroku Rośliny. Zmienia tylko to, co namalujesz dalej; inny rodzaj namalowany na trawie zajmuje jej miejsce."
   },
   "pt-BR": {
     "Grass blades": "Folhas de grama",
-    "Grow grass blades where you paint": "Fazer crescer folhas de grama onde você pinta",
-    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "Onde você pinta esta camada cresce grama de campo silvestre, como um tipo de grama pintada que você pode mudar na etapa Plantas. Desmarque para pintar só a cor do chão."
+    "Paint only the ground's colour, with no grass blades": "Pintar só a cor do chão, sem folhas de grama",
+    "Plain grass about ankle-high, with no flowers": "Grama simples na altura do tornozelo, sem flores",
+    "The grass that grows where you paint this layer, as a painted grass type you can change in the Plants step. It changes only what you paint next; painting another kind over grass takes its place.": "A grama que cresce onde você pinta esta camada, como um tipo de grama pintada que você pode mudar na etapa Plantas. Muda só o que você pintar depois; pintar outro tipo sobre a grama toma o lugar dela."
   },
   "ru": {
     "Grass blades": "Травинки",
-    "Grow grass blades where you paint": "Выращивать травинки там, где рисуете",
-    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "Там, где вы рисуете этот слой, растёт трава дикого луга — как нарисованный тип травы, который можно изменить на шаге «Растения». Снимите флажок, чтобы рисовать только цвет земли."
+    "Paint only the ground's colour, with no grass blades": "Рисовать только цвет земли, без травинок",
+    "Plain grass about ankle-high, with no flowers": "Простая трава по щиколотку, без цветов",
+    "The grass that grows where you paint this layer, as a painted grass type you can change in the Plants step. It changes only what you paint next; painting another kind over grass takes its place.": "Трава, которая растёт там, где вы рисуете этот слой, — нарисованный тип травы, который можно изменить на шаге «Растения». Меняется только то, что вы нарисуете дальше; другой вид поверх травы занимает её место."
   },
   "tr": {
     "Grass blades": "Çim yaprakları",
-    "Grow grass blades where you paint": "Boyadığın yerde çim yaprakları büyüt",
-    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "Bu katmanı boyadığın yerde yabani çayır otu büyür; Bitkiler adımında değiştirebileceğin boyanmış bir çim türü olarak. Yalnızca zeminin rengini boyamak için işareti kaldır."
+    "Paint only the ground's colour, with no grass blades": "Çim yaprağı olmadan yalnızca zeminin rengini boya",
+    "Plain grass about ankle-high, with no flowers": "Ayak bileği boyunda, çiçeksiz sade çim",
+    "The grass that grows where you paint this layer, as a painted grass type you can change in the Plants step. It changes only what you paint next; painting another kind over grass takes its place.": "Bu katmanı boyadığın yerde büyüyen çim; Bitkiler adımında değiştirebileceğin boyanmış bir çim türü. Yalnızca bundan sonra boyadığını değiştirir; çimin üzerine başka bir tür boyamak onun yerini alır."
   },
   "zh-Hans": {
     "Grass blades": "草叶",
-    "Grow grass blades where you paint": "在涂抹处长出草叶",
-    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "涂抹此图层的地方会长出野草地的草，作为一种涂抹的草类型，可在“植物”步骤中更改。取消勾选则只涂地面的颜色。"
+    "Paint only the ground's colour, with no grass blades": "只涂地面的颜色，不长草叶",
+    "Plain grass about ankle-high, with no flowers": "约到脚踝高的普通草，没有花",
+    "The grass that grows where you paint this layer, as a painted grass type you can change in the Plants step. It changes only what you paint next; painting another kind over grass takes its place.": "涂抹此图层处长出的草，是一种涂抹的草类型，可在“植物”步骤中更改。只会改变你接下来涂抹的部分；在草上涂抹另一种草会取而代之。"
   }
 }

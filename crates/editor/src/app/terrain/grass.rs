@@ -209,7 +209,7 @@ impl EditorApp {
             return;
         };
         self.terrain.stroke = Some(ActiveStroke {
-            also: None,
+            also: Vec::new(),
             added: None,
             terrain: pick.terrain,
             once: false,
