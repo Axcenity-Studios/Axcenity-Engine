@@ -1368,6 +1368,50 @@ fn awkward_and_new_jobs() {
             "tracks after": after,
         }));
     }
+    if wanted("16c-two-tracks-joined-by-their-button") {
+        // The same two tracks, made one as a beginner would without
+        // knowing how roads join: click a track, take what it offers
+        // (transit thread, PR 2041).
+        let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-tracks-button")));
+        app.graphics = low();
+        let mut walk = Walk::new(&mut app, &dir, "16c-two-tracks-joined-by-their-button");
+        walk.click_text(tr("Transport"), rail());
+        walk.click_text(tr("Trains"), top());
+        walk.click_text(tr("Railway"), top());
+        walk.app
+            .viewport
+            .look_at(Vec3::new(0.0, 700.0, 1.0), Vec3::ZERO);
+        walk.idle(4);
+        for (what, xs) in [
+            ("first track", [-220.0, -40.0]),
+            ("second track", [40.0, 220.0]),
+        ] {
+            for (k, x) in xs.into_iter().enumerate() {
+                let at = walk.world_point(x, 0.0);
+                walk.click(at, &format!("{what} point {}", k + 1));
+            }
+            walk.key(egui::Key::Enter, "Enter");
+        }
+        walk.key(egui::Key::Escape, "Escape");
+        walk.idle(6);
+        let before = count(walk.app, ClassName::Spline);
+        walk.steps
+            .push(serde_json::json!({"make them one track": "starts here"}));
+        let first = walk.world_point(-130.0, 0.0);
+        walk.click(first, "the first track");
+        walk.idle(4);
+        walk.shoot("selected");
+        let offered = walk.has_text(tr("Join these two tracks"));
+        walk.click_text(tr("Join these two tracks"), None);
+        walk.idle(8);
+        walk.shoot("joined");
+        let after = count(walk.app, ClassName::Spline);
+        walk.finish(serde_json::json!({
+            "offered": offered,
+            "tracks before": before,
+            "tracks after": after,
+        }));
+    }
     if wanted("14-river-into-lake") {
         let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-river")));
         app.graphics = low();
