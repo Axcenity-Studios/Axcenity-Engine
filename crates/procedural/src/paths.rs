@@ -1098,6 +1098,47 @@ fn control_points(world: &World, spline: InstanceId) -> Vec<(InstanceId, Elevati
         .collect()
 }
 
+/// The top of a block under `at` that the path lies on ([`Tops::at`]
+/// under `up_to`), `along` the way it runs there. A railway lies only on
+/// a block that holds its whole bed: one as wide as the track at least,
+/// its top level under both of the bed's edges. A train can't climb a
+/// step, so a small block under the ballast (the sample scenes' red
+/// Block) is buried, not ridden over in a hump. A road lies on any block
+/// it crosses.
+///
+/// [`Tops::at`]: crate::part_tops::Tops::at
+fn block_top(
+    tops: &crate::part_tops::Tops,
+    settings: &PathSettings,
+    at: Vec2,
+    along: Vec2,
+    up_to: f32,
+) -> Option<f32> {
+    let top = tops.at(at, up_to)?;
+    if settings.surface != Surface::Track {
+        return Some(top);
+    }
+    let right = Vec2::new(-along.y, along.x) * (settings.width / 2.0);
+    [right, -right]
+        .into_iter()
+        .all(|out| {
+            tops.at(at + out, up_to)
+                .is_some_and(|edge| (edge - top).abs() <= BED_LEVEL)
+        })
+        .then_some(top)
+}
+
+/// How much a block's top may differ under a railway's bed, units: a
+/// few centimetres.
+const BED_LEVEL: f32 = 0.2;
+
+/// The way `line` runs at its point `i`, seen from above.
+fn along_at(line: &[Vec3], i: usize) -> Vec2 {
+    let before = line[i.saturating_sub(1)];
+    let after = line[(i + 1).min(line.len() - 1)];
+    Vec2::new(after.x - before.x, after.z - before.z).normalize_or_zero()
+}
+
 /// The ground under each of `points` ([`ground_under_points`]).
 fn under_points(
     world: &World,
@@ -1107,14 +1148,20 @@ fn under_points(
     let terrains = ground(world);
     let tops = crate::part_tops::Tops::of(world);
     let read = settings.level_span() + settings.falloff + GROUND_READ;
+    let line: Vec<Vec3> = points.iter().map(|point| point.2).collect();
     (0..points.len())
         .map(|i| {
             let p = points[i].2;
             let at = Vec2::new(p.x, p.z);
             let terrain = ground_at(&terrains, at);
-            let top = tops
-                .at(at, p.y + crate::part_tops::TOP_REACH)
-                .filter(|&top| terrain.is_none_or(|g| top > g));
+            let top = block_top(
+                &tops,
+                settings,
+                at,
+                along_at(&line, i),
+                p.y + crate::part_tops::TOP_REACH,
+            )
+            .filter(|&top| terrain.is_none_or(|g| top > g));
             top.or_else(|| {
                 let before = points[i.saturating_sub(1)].2;
                 let after = points[(i + 1).min(points.len() - 1)].2;
@@ -1225,12 +1272,14 @@ pub fn road_line_held(
         let on_top: Vec<Option<f32>> = line
             .iter()
             .zip(&held)
-            .map(|(p, held)| {
+            .enumerate()
+            .map(|(i, (p, held))| {
                 if tops.is_empty() || held.lift > 0.0 {
                     return None;
                 }
                 let at = Vec2::new(p.x, p.z);
-                let top = tops.at(at, p.y + crate::part_tops::TOP_REACH)?;
+                let up_to = p.y + crate::part_tops::TOP_REACH;
+                let top = block_top(&tops, &settings, at, along_at(&line, i), up_to)?;
                 let terrain = ground_at(&terrains, at);
                 terrain.is_none_or(|g| top > g).then_some(top)
             })
@@ -1334,12 +1383,13 @@ pub fn road_line_held(
         let tops = crate::part_tops::Tops::of(world);
         let terrains = ground(world);
         if !tops.is_empty() {
-            for (p, held) in line.iter().zip(held.iter_mut()) {
+            for (i, (p, held)) in line.iter().zip(held.iter_mut()).enumerate() {
                 if held.on_ground() || held.lift < 1.0 {
                     continue;
                 }
                 let at = Vec2::new(p.x, p.z);
-                let top = tops.at(at, p.y + crate::part_tops::TOP_REACH);
+                let up_to = p.y + crate::part_tops::TOP_REACH;
+                let top = block_top(&tops, &settings, at, along_at(&line, i), up_to);
                 let terrain = ground_at(&terrains, at);
                 held.on_part |= top.is_some_and(|top| {
                     p.y - top < crate::part_tops::TOP_REACH && terrain.is_none_or(|g| top > g)

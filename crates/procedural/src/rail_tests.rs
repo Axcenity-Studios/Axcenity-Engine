@@ -947,3 +947,114 @@ fn an_underground_station_gives_its_signs_spots_on_its_platforms() {
         }
     }
 }
+
+/// Flat terrain round the origin, its ground at Y 0, and a block `size`
+/// standing on it there: the sample scenes' red Block is 4 by 2 by 3.
+fn flat_ground_with_a_block(world: &mut World, size: Vector3) {
+    let workspace = world.workspace();
+    let terrain = world.create(ClassName::Terrain).unwrap();
+    world.set_parent(terrain, Some(workspace)).unwrap();
+    set(
+        world,
+        terrain,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, 0.0, 0.0)),
+    );
+    set(
+        world,
+        terrain,
+        "Size",
+        Value::Vector3(Vector3::new(800.0, 100.0, 800.0)),
+    );
+    let data = axcenity_core::TerrainData::flat(401, 401, 0.0).unwrap();
+    world.set_terrain(terrain, std::sync::Arc::new(data));
+    let block = world.create(ClassName::Part).unwrap();
+    world.set_parent(block, Some(workspace)).unwrap();
+    set(
+        world,
+        block,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, size.y / 2.0 - 1.0, 0.0)),
+    );
+    set(world, block, "Size", Value::Vector3(size));
+    set(world, block, "Anchored", Value::Bool(true));
+}
+
+/// How far `p` is from `line` seen from above, and the line's height
+/// nearest it.
+fn off_line(line: &[glam::Vec3], p: [f32; 3]) -> (f32, f32) {
+    let at = glam::Vec2::new(p[0], p[2]);
+    line.windows(2)
+        .map(|w| {
+            let (a, b) = (
+                glam::Vec2::new(w[0].x, w[0].z),
+                glam::Vec2::new(w[1].x, w[1].z),
+            );
+            let t = ((at - a).dot(b - a) / (b - a).length_squared().max(1e-6)).clamp(0.0, 1.0);
+            (at.distance(a + (b - a) * t), w[0].y + (w[1].y - w[0].y) * t)
+        })
+        .min_by(|x, y| x.0.total_cmp(&y.0))
+        .unwrap()
+}
+
+#[test]
+fn the_rails_run_level_and_true_over_a_small_block_under_the_track() {
+    // A train can't climb a step: the sample scenes' small Block, hidden
+    // under the ballast where a track is drawn over it (often at a
+    // joined track's middle point), was ridden over in a 0.35 m hump
+    // that looked like the rails jogging sideways. Single and double
+    // track, straight through a middle point and round a curve.
+    let straight = [(-230.0, 0.0), (20.0, 0.0), (230.0, 0.0)];
+    let curve = [(-150.0, 40.0), (0.0, 0.0), (150.0, 40.0)];
+    for preset in [PathPreset::Railway, PathPreset::DoubleTrack] {
+        for points in [&straight[..], &curve[..]] {
+            let mut world = World::new();
+            let assets = Assets::new(std::env::temp_dir());
+            flat_ground_with_a_block(&mut world, Vector3::new(4.0, 2.0, 3.0));
+            let path = railway_through(&mut world, preset, points);
+            set(&mut world, path, "LineSpeed", Value::Number(40.0));
+            let mut generators = Generators::default();
+            let pieces = built(&mut generators, &mut world, &assets, path);
+            // The train's own path: level all along, and on the drawn
+            // line.
+            let line = crate::paths::road_line(&world, path, crate::roads::SPACING).unwrap();
+            let (low, high) = line
+                .iter()
+                .fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p.y), h.max(p.y)));
+            assert!(high - low < 0.05, "{preset:?} {points:?}: {low}..{high}");
+            // Every rail head keeps its distance from the line and its
+            // height over it, past the block too.
+            let middles = rail::track_middles(&PathSettings::of(world.get(path).unwrap()).unwrap());
+            let heads = all_corners(&world, &assets, &pieces, "RailHeads");
+            let across = clusters(heads.iter().map(|&p| off_line(&line, p).0).collect(), 0.2);
+            assert_eq!(
+                across.len(),
+                middles.len(),
+                "{preset:?} {points:?}: {across:?}"
+            );
+            let heights = clusters(
+                heads.iter().map(|&p| p[1] - off_line(&line, p).1).collect(),
+                0.05,
+            );
+            assert_eq!(heights.len(), 1, "{preset:?} {points:?}: {heights:?}");
+        }
+    }
+}
+
+#[test]
+fn a_railway_still_lies_on_a_block_wide_enough_for_its_bed() {
+    // A baseplate under the whole track carries it on its top.
+    let mut world = World::new();
+    flat_ground_with_a_block(&mut world, Vector3::new(120.0, 2.0, 120.0));
+    let path = railway_through(
+        &mut world,
+        PathPreset::Railway,
+        &[(-40.0, 0.0), (40.0, 0.0)],
+    );
+    let line = crate::paths::road_line(&world, path, crate::roads::SPACING).unwrap();
+    let middle = line
+        .iter()
+        .min_by(|a, b| a.x.abs().total_cmp(&b.x.abs()))
+        .unwrap();
+    assert!((middle.y - 1.0).abs() < 0.05, "{middle}");
+}
