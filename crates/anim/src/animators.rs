@@ -1811,6 +1811,7 @@ impl Animators {
                                     &mut pose,
                                     &mut running.feet,
                                     on && !climbing,
+                                    moving.frame,
                                     game_dt,
                                 ),
                                 None if on => {

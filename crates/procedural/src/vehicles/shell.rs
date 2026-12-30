@@ -56,10 +56,23 @@ pub struct Region {
     pub walled: bool,
 }
 
-/// How far each side of a panel gap its dark band reaches, metres, and
-/// the fainter band round that: the shadow of the panels' rounded edges.
-const SEAM_SHADE: f64 = 0.002;
-const SEAM_SOFT: f64 = 0.005;
+/// How far in from the middle of a panel gap the strip its line is drawn
+/// on reaches, metres: the line's map ([`super::panel_line`])
+/// fits its dark gap, its rolled edge and their soft shadow in this.
+pub const LINE_REACH: f64 = 0.012;
+/// The line map's U at the middle of the gap; U falls to 0 at
+/// [`LINE_REACH`] (and the map is the same the other way, to 1), so a
+/// surface with no line, all at U = 0, shows the map's plain edge.
+pub const LINE_MIDDLE: f64 = 0.5;
+
+/// The look a panel line is drawn in on a panel of `look`, if it has one.
+fn line_look(look: Look) -> Option<Look> {
+    match look {
+        Look::Paint => Some(Look::PaintLine),
+        Look::Livery => Some(Look::LiveryLine),
+        _ => None,
+    }
+}
 
 impl Region {
     /// A painted panel, 3.5 mm from its neighbours with a dark return.
@@ -463,41 +476,30 @@ pub fn skin(grid: &Grid, region: impl Fn(usize, usize) -> Option<Region>) -> Mes
                     flange
                         .indices
                         .extend([base, base + 2, base + 1, base, base + 3, base + 2]);
-                    // A faint dark band over the gap's lips, wider than the
-                    // gap: from far off, where the gap is thinner than a
-                    // pixel and would break into dots, it still reads as a
-                    // soft dark line.
-                    if here.flange_look == Look::Seam {
-                        let lift = 0.0015;
-                        let (inner, outer) = (SEAM_SHADE - here.gap / 2.0, here.gap / 2.0);
-                        let shade = shades.entry(Look::SeamShade).or_default();
-                        let base = shade.positions.len() as u32;
-                        for (v, nv) in [
-                            (p + np * lift - out * inner, np),
-                            (q + nq * lift - out * inner, nq),
-                            (q + nq * lift + out * outer, nq),
-                            (p + np * lift + out * outer, np),
+                    // A strip of the panel's own paint along its edge, from
+                    // the middle of the gap to LINE_REACH in, a hair over
+                    // the surface: the panel line's map draws the line on
+                    // it (dark in the gap, the edge rolling in) and its
+                    // smaller copies fade it with distance, where the gap
+                    // is thinner than a pixel and would break into dots.
+                    if here.flange_look == Look::Seam
+                        && let Some(line) = line_look(here.look)
+                    {
+                        let lift = 0.0012;
+                        let strip = shades.entry(line).or_default();
+                        let base = strip.positions.len() as u32;
+                        let along = (q - p).length();
+                        for (v, nv, uv) in [
+                            (p + out * (here.gap / 2.0), np, [LINE_MIDDLE, 0.0]),
+                            (q + out * (here.gap / 2.0), nq, [LINE_MIDDLE, along]),
+                            (q - out * LINE_REACH, nq, [0.0, along]),
+                            (p - out * LINE_REACH, np, [0.0, 0.0]),
                         ] {
-                            push(shade, v, nv, uv(v, nv));
+                            push(strip, v + nv * lift, nv, uv);
                         }
-                        shade
+                        strip
                             .indices
-                            .extend([base, base + 2, base + 1, base, base + 3, base + 2]);
-                        // Under it, the wider soft shadow, on this side of
-                        // the gap only (the neighbour lays its own).
-                        let soft = shades.entry(Look::SeamSoft).or_default();
-                        let base = soft.positions.len() as u32;
-                        let lift = 0.0011;
-                        for (v, nv) in [
-                            (p + np * lift - out * SEAM_SOFT, np),
-                            (q + nq * lift - out * SEAM_SOFT, nq),
-                            (q + nq * lift, nq),
-                            (p + np * lift, np),
-                        ] {
-                            push(soft, v, nv, uv(v, nv));
-                        }
-                        soft.indices
-                            .extend([base, base + 2, base + 1, base, base + 3, base + 2]);
+                            .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
                     }
                 }
             }

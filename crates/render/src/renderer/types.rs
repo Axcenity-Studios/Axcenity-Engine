@@ -814,8 +814,8 @@ pub(super) struct MapsUniform {
     /// moss, damp, rust and peeling paint.
     pub(super) aging: [f32; 4],
     /// Then grime's share, the ground's height (below -1e8: the item's own
-    /// bottom), how high damp rises, and 1 for bare wood under the paint
-    /// plus the seed's fraction.
+    /// bottom), how high damp rises, and what's under the paint (0
+    /// plaster, 1 bare wood, 2 painted steel) plus the seed's fraction.
     pub(super) aging_place: [f32; 4],
     /// The levels the cut-out's alpha texture left out
     /// (`texture_need.rs`; set by `create_material`), a wire's radius
@@ -1508,6 +1508,11 @@ pub(super) struct ScenePipeline {
     pub(super) cut_out_cascades: usize,
     /// Each sun cascade as last drawn, while the shadow map still holds it.
     pub(super) cascades_drawn: [Option<DrawnCascade>; SHADOW_CASCADES],
+    /// Whether a sun cascade with nothing in it changed or moving keeps
+    /// its layer (`lamp_shadows::sun_cascade_print`): on unless
+    /// `AXCENITY_NO_SUN_SHADOW_KEEP` asks otherwise. Tests that count what
+    /// the cascades draw frame by frame turn it off.
+    pub(super) keep_still_cascades: bool,
     /// How many shadow casters the last frame planned, whose far cascades
     /// take turns when it's many (see `ScenePipeline::schedule_cascades`).
     pub(super) casters_planned: usize,
@@ -1872,6 +1877,9 @@ pub(super) struct ScenePipeline {
     pub(super) freed_for_budget: u64,
     /// While streaming: the thread that uploads what comes into range.
     pub(super) uploader: Option<super::uploads::Uploader>,
+    /// Meshes the next frame uploads itself all the same
+    /// (`Renderer::upload_at_once`).
+    pub(super) at_once: rustc_hash::FxHashSet<u64>,
     /// Snow skirts made on a worker while frames are shown
     /// (`one_frame_ahead`; `snow_caps.rs`).
     pub(super) skirts: super::snow_caps::Skirts,
@@ -1927,6 +1935,7 @@ pub(super) struct FrameCounts {
     /// were kept from an earlier frame (renderer/lamp_shadows.rs).
     pub(super) lamp_shadow_draws: u32,
     pub(super) lamp_views_kept: u32,
+    pub(super) sun_cascades_kept: u32,
 }
 
 /// Turned UI text: glyphon only draws text upright, so each turned text is

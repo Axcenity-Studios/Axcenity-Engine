@@ -16,11 +16,24 @@ skin's triangles, and
 - (hair) a rest corner nearer the skin than `CLEAR`, or inside it, goes
   out along the skin's normal there to `CLEAR` off it (one tucked deeper
   than `TUCK` is drawn back along its faces' edges to the skin instead);
-- each of its shapes takes the skin's own move at that point, wholly
+- each of its shapes takes the skin's own move at that point (hair: all
+  of it but a move into the skin past the hair's own, along the skin's
+  normal; glasses: the whole move), wholly
   within `FOLLOW` of the skin and less and less out to `REACH`, so it
   keeps its place off the skin on every body the shapes make; and (hair)
   every corner near those takes their move too (`LAYERS_WHOLE`,
   `LAYERS_REACH`), so the outer cards move with the inner ones.
+
+Version 2 (2026-12-30): hair follows the skin along it and out of it,
+but is never drawn into it. Version 1 gave the hair the skin's whole
+move, so where a face's sliders bring the skull in (a narrower head), the
+hair came in with it, close over the skull, and the long cuts came to a
+peak at the parting (the avatar maker on axcenity.com, a narrow tall
+head). Along the skin's normal the hair now keeps its own move (MakeHuman's
+shapes keep its volume there) unless the skin comes out further; along
+the skin it still takes the skin's move, so it rises with a longer neck. The long cuts made
+from `long01` are cleared with version 2; the buzz cut, the combed-back cut
+and the bun keep version 1's (close to the skull there anyway).
 
     python -I hair_clear.py <file.glb>... [--no-clear]
 
@@ -84,7 +97,7 @@ TUCK = 0.002
 #: feminine frame (up to 7 mm at the parting), and the gap showed as bumps
 #: and a pale patch along the hairline.
 LAYERS_WHOLE, LAYERS_REACH = 0.006, 0.03
-MARK, VERSION = "axcenity_hair_clear", 1
+MARK, VERSION = "axcenity_hair_clear", 2
 
 
 def body_head():
@@ -234,7 +247,9 @@ def cleared(path, head, clear=True, follow=FOLLOW, reach=REACH, arms_only=False)
     body, places, normals, triangles, shapes = head
     model = Glb(path)
     materials = model.json.get("materials") or [{}]
-    if any((m.get("extras") or {}).get(MARK, 0) >= VERSION for m in materials):
+    # Any version: a file cleared once has lost its own shapes near the skin, so
+    # it is made again from its file before this (git) rather than cleared twice.
+    if any(MARK in (m.get("extras") or {}) for m in materials):
         return None
     writer = Writer(model)
     pushed, most, followed = 0, 0.0, 0
@@ -281,7 +296,13 @@ def cleared(path, head, clear=True, follow=FOLLOW, reach=REACH, arms_only=False)
                 target = primitive["targets"][k]
                 own = read(model, target["POSITION"]).astype(np.float64)
                 skin = (w[:, :, None] * read(body, shapes[name]).astype(np.float64)[tri]).sum(axis=1)
-                change = share[:, None] * (skin - own)
+                if arms_only:
+                    change = share[:, None] * (skin - own)
+                else:
+                    # Hair: the skin's move, but none of it into the skin past the hair's own.
+                    gap = skin - own
+                    inward = np.minimum((gap * n).sum(axis=1), 0.0)
+                    change = share[:, None] * (gap - n * inward[:, None])
                 if layers is not None:
                     sources, weights = layers
                     change = (weights[:, :, None] * change[sources]).sum(axis=1)

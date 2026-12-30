@@ -10,6 +10,13 @@ use rustc_hash::FxHashMap;
 const WET_ON: f32 = 0.15;
 const WET_OFF: f32 = 0.05;
 
+/// How long a frame spends uploading what an edit made
+/// (`Renderer::upload_at_once`) before it leaves the rest to the
+/// background thread. Redoing a town of six streets (106 meshes, 947,000
+/// corners) took 60 ms at once on a software GPU (2026-12-30): a hitch,
+/// where a road's few pieces fit with room to spare.
+const AT_ONCE_BUDGET: std::time::Duration = std::time::Duration::from_millis(8);
+
 impl ScenePipeline {
     pub(super) fn new(
         device: wgpu::Device,
@@ -355,6 +362,7 @@ impl ScenePipeline {
             cascades_drawn: [None; SHADOW_CASCADES],
             casters_planned: 0,
             far_cascades: FarCascadeCost::default(),
+            keep_still_cascades: !lamp_shadows::sun_redrawn_every_frame(),
             eye: EyeTurn::Whole,
             eye_lamps: Vec::new(),
             eye_exposure: 1.0,
@@ -451,6 +459,7 @@ impl ScenePipeline {
             white_texture,
             plain_material,
             uploader: None,
+            at_once: Default::default(),
             skirts: Default::default(),
             frame_clock: std::collections::VecDeque::new(),
             custom_meshes: FxHashMap::default(),
@@ -1543,7 +1552,7 @@ impl ScenePipeline {
                 None => self.room_light_uploaded = None,
             }
         }
-        let cascade_drawn = self.schedule_cascades(list, &mut frame_uniform, aspect);
+        let mut cascade_drawn = self.schedule_cascades(list, &mut frame_uniform, aspect);
         self.queue
             .write_buffer(&self.frame_buffer, 0, bytemuck::bytes_of(&frame_uniform));
         // Each face of the camera's reflection probe drawn this frame sees
@@ -1786,6 +1795,7 @@ impl ScenePipeline {
             in_view,
             instance_draws,
             terrain_blends,
+            terrain_meshes,
         } = {
             let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
             plan_draws(
@@ -1821,6 +1831,9 @@ impl ScenePipeline {
         // Only the capture reads which draw each instance is of.
         #[cfg(not(feature = "debug-views"))]
         let _ = instance_draws;
+        // The grid's lines on the terrain in view, when it's on terrain.
+        self.grid_pass
+            .set_terrain(list.grid.as_ref(), terrain_meshes);
         // What blends into the terrain it stands in, over each chunk under it.
         self.terrain.blend.plan(
             &self.queue,
@@ -2499,6 +2512,43 @@ impl ScenePipeline {
         let (cascade_casters, lamp_casters) = casters_by_view.split_at(cascades);
         let (spot_casters, point_casters) =
             lamp_casters.split_at(planned_lights.spot_shadows.len());
+        // A cascade to be drawn whose view and casters are as they were
+        // when its layer was drawn, with none of them moving, keeps that
+        // layer (renderer/lamp_shadows.rs): under a still sun, a camera
+        // that stays put draws no cascade again.
+        let touched = !list.plant_touches.is_empty();
+        let sun_prints: Vec<Option<u64>> = (view_casters[..cascades].iter().enumerate())
+            .map(|(index, view)| {
+                let asked = cascade_drawn[index] && self.keep_still_cascades;
+                asked
+                    .then(|| {
+                        lamp_shadows::sun_cascade_print(
+                            glam::Mat4::from_cols_array_2d(&frame_uniform.cascades[index]),
+                            view,
+                            (windy, touched),
+                            |mesh| self.gpu_mesh(mesh).map(|mesh| mesh.version),
+                            |material| self.cut_out_material(&uses, material).serial,
+                        )
+                    })
+                    .flatten()
+            })
+            .collect();
+        let mut sun_cascades_kept = 0;
+        if let Some(map) = self.shadow_map.as_mut() {
+            for (index, print) in sun_prints.into_iter().enumerate() {
+                if !cascade_drawn[index] {
+                    // Waiting its turn, or left to ray traced shadows: its
+                    // layer holds what it last drew.
+                    continue;
+                }
+                if print.is_some() && map.drawn_from[index] == print {
+                    cascade_drawn[index] = false;
+                    sun_cascades_kept += 1;
+                } else {
+                    map.drawn_from[index] = print;
+                }
+            }
+        }
         // Each lamp view keeps its layer, draws it, or draws its moving
         // casters over its kept still ones (renderer/lamp_shadows.rs).
         let lamp_views = &view_casters[cascades..];
@@ -3175,7 +3225,9 @@ impl ScenePipeline {
             // left alone by the prepass's depth).
             self.decal_pass.draw(&mut pass, &decal_draws);
             if list.grid.is_some() {
-                self.grid_pass.draw(&mut pass);
+                let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
+                self.grid_pass
+                    .draw(&mut pass, |key| gpu_mesh_in(meshes, custom_meshes, key));
                 pass.set_bind_group(0, frame_bind_group, &[]);
             }
             // Screen-space outlines over the solid scene and the sky.
@@ -3435,6 +3487,7 @@ impl ScenePipeline {
         counts.cascade_draws = cascade_counts.map(|(_, _, draws)| draws);
         counts.lamp_shadow_draws = lamp_shadow_draws;
         counts.lamp_views_kept = lamp_views_kept as u32;
+        counts.sun_cascades_kept = sun_cascades_kept;
         self.counts = counts;
         match &self.frame_targets.temporal {
             Some(temporal) => {
@@ -4135,6 +4188,7 @@ impl ScenePipeline {
             cascade_draws: counts.cascade_draws,
             lamp_shadow_draws: counts.lamp_shadow_draws,
             lamp_views_kept: counts.lamp_views_kept,
+            sun_cascades_kept: counts.sun_cascades_kept,
             pass_times: self
                 .gpu_timer
                 .as_ref()
@@ -4198,6 +4252,7 @@ impl ScenePipeline {
                     gi.terrain_triangles = scene.terrain_triangles;
                     gi.scattered_items = scene.scattered_items;
                     gi.scattered_triangles = scene.scattered_triangles;
+                    gi.small_plants = scene.small_plants;
                 }
                 gi
             },
@@ -4505,6 +4560,11 @@ impl ScenePipeline {
                 .collect(),
             None => Default::default(),
         };
+        // What an edit made goes up now too, so what it replaced doesn't
+        // leave a gap (`Renderer::upload_at_once`), up to
+        // `AT_ONCE_BUDGET` a frame: the rest goes to the thread.
+        let at_once = std::mem::take(&mut self.at_once);
+        let mut at_once_spent = std::time::Duration::ZERO;
         // Thousands of draws share a few meshes and textures: each is
         // looked up once rather than once per draw.
         for &source in &uses.meshes {
@@ -4526,8 +4586,10 @@ impl ScenePipeline {
                     }
                 }
                 Entry::Vacant(slot) => {
+                    let now_too = at_once.contains(&source.key()) && at_once_spent < AT_ONCE_BUDGET;
                     if let Some(uploader) = &mut self.uploader
                         && !terrain_meshes.contains(&source.key())
+                        && !now_too
                     {
                         // Not drawn until its thread is done with it.
                         uploader.mesh(source);
@@ -4537,6 +4599,7 @@ impl ScenePipeline {
                     // away from the frame; an offline one (tests, stills)
                     // draws the frame asked for with it.
                     let later = self.one_frame_ahead;
+                    let started = web_time::Instant::now();
                     slot.insert(Cached {
                         gpu: upload_custom_mesh_with(
                             &self.device,
@@ -4547,6 +4610,9 @@ impl ScenePipeline {
                         ),
                         last_drawn: frame,
                     });
+                    if now_too {
+                        at_once_spent += started.elapsed();
+                    }
                     if later {
                         self.skirts.request(Arc::clone(source));
                     }
@@ -4803,6 +4869,14 @@ impl ScenePipeline {
                     last_drawn: frame,
                 });
             }
+        }
+    }
+
+    /// See [`Renderer::upload_at_once`](super::Renderer::upload_at_once).
+    pub(super) fn upload_at_once(&mut self, keys: &[u64]) {
+        self.at_once.clear();
+        if self.uploader.is_some() {
+            self.at_once.extend(keys.iter().copied());
         }
     }
 

@@ -60,11 +60,12 @@ const NOT_TOOL_MENUS: &[(&str, usize, &str)] = &[
     ),
     (
         "viewport/segment_bar.rs",
-        1,
+        2,
         // Three buttons (Curve, Straight, Break segment) for the road
         // stretches just clicked: it sits under the last one so the choice
-        // is next to what it changes, and goes when they're let go.
-        "the road segment bar, under the picked stretch",
+        // is next to what it changes, and goes when they're let go. And
+        // "Join these two tracks", standing at the gap it closes.
+        "the road segment bar, under the picked stretch, and the track join button at its gap",
     ),
     (
         "viewport/legend.rs",

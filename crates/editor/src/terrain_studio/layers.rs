@@ -502,6 +502,14 @@ pub(super) fn rule_editor(
         value(ui, "SlopeFade", 0.25, 0.0..=90.0, "°");
     });
     ui.horizontal_wrapped(|ui| {
+        ui.label(tr("and the water is"));
+        value(ui, "MinWaterDistance", 0.25, 0.0..=10000.0, "");
+        ui.label(tr("to"));
+        value(ui, "MaxWaterDistance", 0.25, 0.0..=10000.0, " units away,");
+        ui.label(tr("fading over"));
+        value(ui, "WaterDistanceFade", 0.25, 0.0..=10000.0, " units");
+    });
+    ui.horizontal_wrapped(|ui| {
         ui.label(tr("covering"));
         value(ui, "RuleStrength", 0.01, 0.0..=1.0, "");
         ui.label(tr("with noise"));

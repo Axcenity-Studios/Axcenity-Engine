@@ -1,5 +1,5 @@
 use super::*;
-use axcenity_terrain::coast_rocks::Cut;
+use axcenity_terrain::coast_rocks::{Cut, TOP_STONE};
 use glam::Vec2;
 
 fn rock(cuts: Vec<Cut>) -> CoastRock {
@@ -78,17 +78,41 @@ fn rocks_near_each_other_are_one_model_with_a_primitive_a_stone_and_a_piece_a_ro
     assert_eq!(models.len(), 2);
     let first = &models[0];
     assert_eq!(first.objects[0].0, "CliffFace");
-    assert_eq!(first.objects[0].1.len(), 2);
-    assert_eq!(first.objects.len(), 3);
-    assert!(first.objects[1].0.starts_with("CliffFace_COL"));
-    assert_eq!(first.triangles, 24);
+    // A primitive a stone (the surface's colour where each lies, not its
+    // own), and one for what looks up (weathered darker).
+    let stones: std::collections::BTreeSet<usize> = rocks[..2]
+        .iter()
+        .map(|r| relief::patch_stone(r.middle))
+        .collect();
+    assert_eq!(first.objects[0].1.len(), stones.len() + 1);
+    assert!(
+        first.objects[0]
+            .1
+            .iter()
+            .any(|p| p.material.name == relief::rock_material_name(TOP_STONE))
+    );
+    // The drawn face, its far copy (plain, a primitive a stone too), then
+    // a collision piece a rock.
+    assert_eq!(first.objects.len(), 4);
+    assert_eq!(first.objects[1].0, "CliffFace_LOD1");
+    assert_eq!(first.objects[1].1.len(), stones.len() + 1);
+    assert!(first.objects[2].0.starts_with("CliffFace_COL"));
+    // Broken up, the drawn face has more than the far copy's two boxes.
+    let far: usize = first.objects[1].1.iter().map(|p| p.indices.len() / 3).sum();
+    assert_eq!(far, 24);
+    assert!(first.triangles > far, "{}", first.triangles);
     // About its own middle, which is its box's.
     assert!((first.middle - Vec3::new(12.5, 5.0, -3.0)).length() < 1e-4);
     assert!((first.size - Vec3::new(9.0, 6.0, 2.0)).length() < 1e-4);
     // The texture at one scale in world units: the front face (the box's
-    // last, -Z), 4 wide and 6 high, spans 4 and 6 over the tile.
-    let primitive = &first.objects[0].1[0];
-    let front = &primitive.uvs[20..24];
+    // last, -Z; its top is the weathered primitive's), 4 wide and 6 high,
+    // spans 4 and 6 over the tile.
+    let primitive = first.objects[1]
+        .1
+        .iter()
+        .find(|p| p.material.name != relief::rock_material_name(TOP_STONE))
+        .unwrap();
+    let front = &primitive.uvs[primitive.uvs.len() - 4..];
     let span = |axis: usize| {
         let (lo, hi) = front.iter().fold((f32::MAX, f32::MIN), |(lo, hi), uv| {
             (lo.min(uv[axis]), hi.max(uv[axis]))
@@ -113,20 +137,20 @@ fn top_blocks_are_models_of_their_own_in_runs_of_about_one_height() {
     rocks.push(rock(Vec::new()));
     let models = face_models(&rocks);
     // The lower block, then tops 1-2, top 3, tops 4-5.
-    let counts: Vec<usize> = models.iter().map(|m| m.objects.len() - 1).collect();
+    let counts: Vec<usize> = models.iter().map(|m| m.objects.len() - 2).collect();
     assert_eq!(counts, vec![1, 2, 1, 2]);
     // A bare top stands with the lower blocks (and the tops either side,
     // at one level, are one run).
     rocks[2].soil = BARE;
     let counts: Vec<usize> = face_models(&rocks)
         .iter()
-        .map(|m| m.objects.len() - 1)
+        .map(|m| m.objects.len() - 2)
         .collect();
     assert_eq!(counts, vec![2, 4]);
 }
 
 #[test]
-fn stains_run_down_from_the_crack_over_about_half_the_blocks() {
+fn stains_run_down_from_the_crack_over_about_a_quarter_of_the_blocks() {
     let rocks: Vec<CoastRock> = (0..40)
         .map(|i| {
             let mut rock = rock(Vec::new());
@@ -135,7 +159,7 @@ fn stains_run_down_from_the_crack_over_about_half_the_blocks() {
         })
         .collect();
     let streaks = streaks(&rocks);
-    assert!(streaks.len() > 8 && streaks.len() < 32, "{}", streaks.len());
+    assert!(streaks.len() > 4 && streaks.len() < 18, "{}", streaks.len());
     for streak in &streaks {
         // From the block's top down its face (its front at z - 1 - 1).
         assert!((streak.middle.y + streak.size.y * 0.5 - 8.0).abs() < 1e-4);
@@ -150,4 +174,38 @@ fn stains_run_down_from_the_crack_over_about_half_the_blocks() {
     // Solid along its top, clear at its foot.
     assert!(pixels[(w / 2) as usize][3] > 150);
     assert!(pixels[((h - 1) * w + w / 2) as usize][3] < 10);
+}
+
+#[test]
+fn some_tall_fins_get_a_soft_damp_wash_down_from_their_top() {
+    let rocks: Vec<CoastRock> = (0..40)
+        .map(|i| {
+            let mut rock = rock(Vec::new());
+            rock.place = RockPlace::Top;
+            rock.size.y = 20.0;
+            rock.middle.y = 10.0;
+            rock.middle.x += i as f32 * 4.0;
+            rock
+        })
+        .collect();
+    let damp: Vec<Streak> = streaks(&rocks)
+        .into_iter()
+        .filter(|s| s.picture == DAMP_PICTURE)
+        .collect();
+    // About a third of them, from the top most of the way down.
+    assert!(damp.len() > 6 && damp.len() < 22, "{}", damp.len());
+    for wash in &damp {
+        assert!((wash.middle.y + wash.size.y * 0.5 - 20.0).abs() < 1e-4);
+        assert!(
+            wash.size.y >= 10.0 - 1e-4 && wash.size.x >= 2.4 - 1e-4,
+            "{wash:?}"
+        );
+    }
+    // Soft: no hard line along its top, darkest a little down, clear at
+    // its foot.
+    let (w, h, pixels) = streak_picture(DAMP_PICTURE);
+    let most = (0..w * h / 4).map(|i| pixels[i as usize][3]).max().unwrap();
+    assert!(most > 60 && most < 230, "{most}");
+    assert!((0..w).all(|x| pixels[x as usize][3] < 20));
+    assert!((0..w).all(|x| pixels[((h - 1) * w + x) as usize][3] < 10));
 }

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "The measuring grid no longer draws over roads and curbs seen from low down"
+details = "Seen from low down and a little way off, the measuring grid's lines showed on top of anything lying a few centimetres up on the ground they're on, such as a road's asphalt or a curb. They now stay on their own surface and hide under what lies on it."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -3909,6 +3909,14 @@ impl ClassName {
                 ("MinSlope", Value::Number(0.0)),
                 ("MaxSlope", Value::Number(90.0)),
                 ("SlopeFade", Value::Number(5.0)),
+                // Units from the terrain's water across the ground (its
+                // flood and painted water; 0 in it), fading over
+                // WaterDistanceFade: a Max keeps it to the water (mud along
+                // a lake's bank), a Min keeps it back (rock off the shore).
+                // 0 and 10000 cover anywhere.
+                ("MinWaterDistance", Value::Number(0.0)),
+                ("MaxWaterDistance", Value::Number(10000.0)),
+                ("WaterDistanceFade", Value::Number(2.0)),
                 // 0 to 1: how fully it covers where the rule holds.
                 ("RuleStrength", Value::Number(1.0)),
                 // 0 to 1: breaks the rule's edges up with noise NoiseScale units across.
@@ -4664,6 +4672,9 @@ impl ClassName {
                 ("HouseNumber", Value::String(String::new())),
                 ("Mailbox", Value::Bool(false)),
                 ("FixtureColor", Value::Color3(Color3::new(0.05, 0.05, 0.05))),
+                // A landing and steps down to the ground outside a door in
+                // an outside wall whose floor stands over the ground.
+                ("Stoop", Value::Bool(false)),
                 // How a window opens: Fixed glass, Casement (side-hinged
                 // sashes, Leaves of them), Awning (top-hinged), DoubleHung or
                 // Sliding. Open stands a casement or awning open.

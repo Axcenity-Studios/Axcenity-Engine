@@ -77,7 +77,7 @@ fn a_tile_added_on_each_side_meets_its_edge_copies_its_setup_and_undoes_in_one_s
             assert_eq!(tiles::neighbour_on(&app.world, terrain, side), Some(tile));
             assert_eq!(
                 materials::layers(&app.world, tile).len(),
-                3,
+                4,
                 "layers copied"
             );
             let tile_folder = axcenity_project::data_folder(&app.world, tile).unwrap();

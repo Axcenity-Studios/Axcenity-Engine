@@ -2408,6 +2408,7 @@ impl App {
                 ("cascade 2 casters", u64::from(stats.cascade_casters[1])),
                 ("cascade 3 casters", u64::from(stats.cascade_casters[2])),
                 ("cascade 4 casters", u64::from(stats.cascade_casters[3])),
+                ("sun cascades kept", u64::from(stats.sun_cascades_kept)),
                 ("traced instances", u64::from(stats.ray_tracing.instances)),
                 (
                     "TLAS instances",
@@ -2485,6 +2486,10 @@ impl App {
                 (
                     "software GI scattered triangles",
                     stats.gi.scattered_triangles,
+                ),
+                (
+                    "software GI plants left out",
+                    u64::from(stats.gi.small_plants),
                 ),
                 ("command buffers", u64::from(stats.command_buffers)),
                 ("triangles", stats.triangles),

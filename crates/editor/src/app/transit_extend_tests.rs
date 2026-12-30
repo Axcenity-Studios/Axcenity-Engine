@@ -249,7 +249,9 @@ fn tracks_that_meet_end_to_end_join_into_one_track_in_one_click() {
     assert_eq!(meeting.len(), 1, "{meeting:?}");
     let (path, other, here, theirs) = meeting[0];
     assert_eq!((path, other), (first, second));
-    assert!(app.join_ends(path, other, (here, theirs)));
+    let join = super::roads::track_join_for(&app.world, path).expect("an offer to join");
+    assert_eq!((join.other, join.at, join.theirs), (other, here, theirs));
+    assert!(app.join_track_pair(join));
     app.history.seal();
     assert_eq!(railways(&app), vec![first], "one track");
     assert_eq!(spline_points(&app, first).len(), 3);
@@ -352,4 +354,140 @@ fn a_click_on_a_tracks_last_stretch_is_its_end() {
     )
     .unwrap();
     assert_eq!(kind, Snapped::Road);
+}
+
+/// The layout thread's job (2026-12-29): a second track beside the
+/// first. Draw more track starts at the first's end, but with the pointer
+/// behind that end (no track turns back on itself) the end is let go, so
+/// the click starts a new track there; ahead of it, it carries on.
+#[test]
+fn draw_more_track_behind_the_end_starts_a_track_beside_it() {
+    let (mut app, terrain) = wooded_ground();
+    let _track = panel_track(&mut app, terrain);
+    app.transit.adding = false;
+    app.start_drawing_track();
+    let tool = &mut app.viewport.road_tool;
+    let end = tool.points[0];
+    let (_, way) = tool.carry_on.expect("carrying on from the end");
+    // Ahead of the end, a little to one side: carried on.
+    tool.hover = Some(end + way * 60.0 + Vec3::new(-way.z, 0.0, way.x) * 20.0);
+    tool.follow_carry_on();
+    assert_eq!(tool.points, [end]);
+    // Back along the track and beside it: let go.
+    let beside = end - way * 200.0 + Vec3::new(-way.z, 0.0, way.x) * 80.0 / 0.35;
+    tool.hover = Some(beside);
+    tool.follow_carry_on();
+    assert!(tool.points.is_empty(), "{:?}", tool.points);
+    // Ahead again: back on the end.
+    tool.hover = Some(end + way * 30.0);
+    tool.follow_carry_on();
+    assert_eq!(tool.points, [end]);
+    // Once a point is down past it, it is settled.
+    tool.points.push(end + way * 30.0);
+    tool.follow_carry_on();
+    assert!(tool.carry_on.is_none());
+    assert_eq!(tool.points.len(), 2);
+}
+
+/// Coordinator 2026-12-29: two tracks a little apart end to end (as on
+/// an older build) offer "Join these two tracks" on their own once one is
+/// selected: at the gap in the Scene View, in its Properties and on the
+/// Transit panel's first card. One click makes one track, the stations on
+/// both kept; one undo puts both back. A track beside it isn't offered.
+#[test]
+fn a_selected_track_near_another_offers_join_these_two_tracks() {
+    let (mut app, terrain) = wooded_ground();
+    let first = panel_track(&mut app, terrain);
+    let end = spline_points(&app, first).last().copied().unwrap();
+    // 14 m on, a second track carrying on the same way.
+    let (a, b) = (at(&app, terrain, end.x + 40.0), at(&app, terrain, 230.0));
+    let second = app.draw_road(PathPreset::DoubleTrack, &[a, b]).unwrap();
+    // And one beside the first, as far from its end.
+    let beside = app
+        .draw_road(
+            PathPreset::DoubleTrack,
+            &[
+                at(&app, terrain, -100.0) + Vec3::new(0.0, 0.0, 40.0 / 0.35),
+                at(&app, terrain, end.x) + Vec3::new(0.0, 0.0, 40.0 / 0.35),
+            ],
+        )
+        .unwrap();
+    let station_2 =
+        axcenity_procedural::rail::station::station_at(&mut app.world, second, 60.0, "Station 2");
+    app.generate_frame();
+    app.history.seal();
+    assert_eq!(railways(&app).len(), 3);
+
+    // Nothing selected: nothing offered in the Scene View.
+    app.selected = None;
+    assert!(app.track_join_offer().is_none());
+    // The one beside: no join (its gap runs across, not along).
+    app.selected = Some(beside);
+    assert!(app.track_join_offer().is_none(), "not a track beside it");
+    // The first track, by its Spline as a click on it selects.
+    app.selected = app.world.get(first).and_then(|p| p.parent());
+    let offer = app.track_join_offer().expect("offered at the gap");
+    assert_eq!((offer.path, offer.other), (first, second));
+    assert!((offer.metres() - 14.0).abs() < 0.5, "{}", offer.metres());
+    let middle = offer.middle();
+    assert!(middle.x > end.x && middle.x < a.x, "{middle:?}");
+    // Its Properties and the card find the same pair.
+    assert_eq!(super::roads::track_join_for(&app.world, first), Some(offer));
+
+    app.spline_action(crate::viewport::SplineAction::JoinTracks);
+    app.history.seal();
+    assert_eq!(railways(&app).len(), 2, "first and second are one");
+    assert!(railways(&app).contains(&first) && !railways(&app).contains(&second));
+    assert_eq!(railway_of(&app, station_2), Some(first), "its station kept");
+    assert_eq!(app.history.undo_label(), Some("Join tracks"));
+    assert!(app.track_join_offer().is_none(), "nothing left to join");
+
+    app.undo();
+    assert_eq!(railways(&app).len(), 3, "one undo step puts both back");
+    assert_eq!(railway_of(&app, station_2), Some(second));
+}
+
+#[test]
+fn the_trains_page_with_nothing_selected_shows_the_line_and_the_join() {
+    let (mut app, terrain) = wooded_ground();
+    let first = panel_track(&mut app, terrain);
+    let line = app.edited_line().expect("the line being made");
+    // Paul's state: a second track drawn apart, touching the first's end.
+    let end = spline_points(&app, first).last().copied().unwrap();
+    let second = app
+        .draw_road(PathPreset::DoubleTrack, &[end, at(&app, terrain, 230.0)])
+        .unwrap();
+    app.generate_frame();
+    app.history.seal();
+    // Reopened, as it were: nothing picked, no line being made.
+    app.select_from_viewport(None);
+    app.transit.current = None;
+    app.transit.adding = false;
+    app.transit.drawing_track = false;
+    assert!(
+        !app.transit_in_use(),
+        "the Home page shows no Transit panel"
+    );
+
+    app.ribbon_tabs
+        .set_active_for_tour(crate::ribbon_tabs::BuiltInTab::Trains);
+    assert!(app.transit_in_use(), "Transport > Trains shows it");
+    app.transit.in_properties = true;
+    assert_eq!(app.edited_line(), Some(line), "with the line's card");
+    let join = super::roads::track_join_for(&app.world, first).expect("the join offer");
+    assert_eq!(join.other, second);
+    assert!(join.touching());
+    let (one, other) = join.names(&app.world);
+    assert!(
+        !one.is_empty() && !other.is_empty() && one != other,
+        "{one} {other}"
+    );
+
+    // Something picked: Properties is about that again.
+    app.select_from_viewport(Some(terrain));
+    assert!(!app.transit_in_use());
+    app.select_from_viewport(None);
+    app.ribbon_tabs
+        .set_active_for_tour(crate::ribbon_tabs::BuiltInTab::Roads);
+    assert!(!app.transit_in_use(), "only the train pages");
 }

@@ -233,6 +233,11 @@ pub enum Action {
     /// End: each selected thing drops straight down onto the surface
     /// below it (`app/drop_to_surface.rs`), as Unreal's End does.
     DropToSurface,
+    /// `,` and `.`: the piece being placed, or the selection, turns 15°
+    /// about Y (`app/back_to_wall.rs`), seen from above clockwise and
+    /// anticlockwise.
+    TurnClockwise,
+    TurnAnticlockwise,
 
     // Explorer.
     ExplorerMove,
@@ -424,6 +429,8 @@ impl Action {
             JumpToBookmark,
             SaveBookmark,
             DropToSurface,
+            TurnClockwise,
+            TurnAnticlockwise,
             ExplorerMove,
             ExplorerExtend,
             ExplorerClose,
@@ -658,6 +665,8 @@ impl Action {
                 CMD_SHIFT Num9,
             ],
             DropToSurface => keys![NONE End],
+            TurnClockwise => keys![NONE Comma],
+            TurnAnticlockwise => keys![NONE Period],
 
             ExplorerMove => keys![NONE ArrowUp, NONE ArrowDown],
             ExplorerExtend => keys![
@@ -823,7 +832,7 @@ impl Action {
             LookAround | Fly | FlySlower | Pan | Orbit | FlySpeed | BoxSelectScene => {
                 Context::Camera
             }
-            DropToSurface => Context::Scene,
+            DropToSurface | TurnClockwise | TurnAnticlockwise => Context::Scene,
             TerrainTool(_) | PutBrushDown => Context::Terrain,
             BrushSmaller | BrushBigger => Context::Brushes,
             ConsoleRun | ConsoleComplete | ConsoleHistory => Context::Console,
@@ -887,6 +896,8 @@ impl Action {
             JumpToBookmark => "Jump the view to bookmark 1 to 9",
             SaveBookmark => "Save the view as bookmark 1 to 9",
             DropToSurface => "Drop the selection onto the surface below",
+            TurnClockwise => "Turn the selection, or the piece being placed, clockwise",
+            TurnAnticlockwise => "Turn the selection, or the piece being placed, anticlockwise",
             ExplorerMove => "Move the selection",
             ExplorerExtend => "Extend the selection",
             ExplorerClose => "Close, or go to the parent",

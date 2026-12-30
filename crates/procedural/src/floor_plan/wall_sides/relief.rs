@@ -79,6 +79,17 @@ impl Relief {
     }
 
     /// How far its furthest point stands out of its skin's face.
+    /// Whether it stops at a door's casing, which stands out past it
+    /// (siding's courses, boards, battens and ribs), rather than running
+    /// round the door with heads of its own (bricks, stones) or standing
+    /// lower than the casing (a rail).
+    pub fn butts_casings(self) -> bool {
+        matches!(
+            self,
+            Relief::Courses { .. } | Relief::Strips { .. } | Relief::Bands { .. }
+        )
+    }
+
     pub fn out(self) -> f32 {
         let furthest = |section: &[[f32; 2]]| section.iter().map(|p| p[1]).fold(0.0, f32::max);
         match self {
