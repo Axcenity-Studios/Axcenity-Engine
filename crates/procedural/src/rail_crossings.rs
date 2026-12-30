@@ -594,7 +594,7 @@ pub fn level_fit(
         if s.surface == Surface::Track {
             rail::rail_top(s) as f32
         } else {
-            0.0
+            road_top()
         }
     };
     // (along, target, level, grade, other) for each crossing the drawn
@@ -689,11 +689,7 @@ pub fn level_fit(
                 let (level, grade) = if both {
                     ((crest(&their) + crest(settings) * cos) / sin, GRADE)
                 } else {
-                    (
-                        (outmost(&rail::rail_offsets(&their)) + ROAD_LEVEL_PAST) / sin
-                            + f64::from(settings.width) / 2.0 * cos / sin,
-                        ROAD_GRADE,
-                    )
+                    (road_level(&their, settings, sin, cos), ROAD_GRADE)
                 };
                 targets.push((cross.along[0], mine - apart, level, grade, other));
             }
@@ -750,4 +746,235 @@ fn plan_at(plan: &[DVec2], along: &[f64], at: f64) -> DVec2 {
     let i = along.partition_point(|&a| a < at).clamp(1, plan.len() - 1);
     let span = (along[i] - along[i - 1]).max(1e-9);
     plan[i - 1].lerp(plan[i], ((at - along[i - 1]) / span).clamp(0.0, 1.0))
+}
+
+/// Units a level crossing's panels reach past a track's outermost rail.
+const PANEL_PAST: f64 = 0.6 / 0.35;
+/// Units deep a level crossing's panels are, down from the rails' tops to
+/// the ties.
+const PANEL_DEEP: f64 = 0.17 / 0.35;
+/// Units a level crossing's panels are long along the track, and the joint
+/// between them (as the street kit's RailCrossing lays them: 2.44 m).
+const PANEL_LONG: f64 = 2.44 / 0.35;
+const PANEL_JOINT: f64 = 0.012 / 0.35;
+/// The flangeway inside each rail's head, where a wheel's flange runs.
+const PANEL_FLANGEWAY: f64 = 0.075 / 0.35;
+/// Units a road's surface comes under a level crossing's panels' tops, so
+/// the panels show over it where it runs under their ends.
+pub const UNDER_PANELS: f32 = 0.006 / 0.35;
+/// Concrete crossing panels, weathered grey.
+pub const PANEL_COLOR: axcenity_core::Color3 = axcenity_core::Color3 {
+    r: 0.56,
+    g: 0.55,
+    b: 0.52,
+};
+
+/// Units over its line a road's (or path's) running surface is, as a
+/// level crossing brings it to a track's rails.
+fn road_top() -> f32 {
+    crate::paths::SURFACE_RISE + UNDER_PANELS
+}
+
+/// Units along a road either side of where it crosses a track's middle
+/// line (`track`, at an angle of `sin`, `cos`) that it lies level with
+/// the rails: past its own edges, the track's panels and a car's length.
+fn road_level(track: &PathSettings, road: &PathSettings, sin: f64, cos: f64) -> f64 {
+    (outmost(&rail::rail_offsets(track)) + ROAD_LEVEL_PAST) / sin
+        + f64::from(road.span()) * cos / sin
+}
+
+/// Where the road (or path) `path` comes to the height of each track it
+/// crosses at the same level: its surface just under the rails' tops over
+/// the crossing, easing back to its own heights no steeper than
+/// [`ROAD_GRADE`]. Not where it's too shallow for a level crossing
+/// ([`ROAD_SHALLOWEST`]) or too far apart to meet (the drawing tool says
+/// so, [`level_fit`]). `line` is its line; `track_line` gives a track's.
+pub fn meet_tracks(
+    world: &World,
+    settings: &PathSettings,
+    line: &mut [Vec3],
+    mut track_line: impl FnMut(InstanceId) -> Option<Vec<Vec3>>,
+) {
+    if line.len() < 2 || settings.surface == Surface::Track {
+        return;
+    }
+    let all = tracks(world);
+    if all.is_empty() {
+        return;
+    }
+    let plan = plan_of(line);
+    let along = alongs(&plan);
+    for track in &all {
+        let Some(theirs) = track_line(track.id).filter(|l| l.len() >= 2) else {
+            continue;
+        };
+        let their_plan = plan_of(&theirs);
+        let their_along = alongs(&their_plan);
+        for cross in crosses(&plan, &their_plan) {
+            let (sin, cos) = (cross.sin(), cross.cos());
+            if sin < ROAD_SHALLOWEST {
+                continue;
+            }
+            let target = height_along(&theirs, &their_along, cross.along[1])
+                + rail::rail_top(&track.settings) as f32
+                - road_top();
+            let mine = height_along(line, &along, cross.along[0]);
+            if crate::elevation::meeting(mine, target) < 1.0 {
+                continue;
+            }
+            let level = road_level(&track.settings, settings, sin, cos);
+            ease_to(line, &along, cross.along[0], target, level, ROAD_GRADE);
+        }
+    }
+}
+
+/// What a road (or path) lays where it crosses tracks at the same level.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct LevelCrossings {
+    /// Where along it its surface, curbs and sidewalks stop: wholly over a
+    /// crossing's panels.
+    pub surface: Vec<(f64, f64)>,
+    /// Where its paint stops: anywhere over the panels.
+    pub paint: Vec<(f64, f64)>,
+    /// The panels, flush with the rails' tops, between and beside the
+    /// rails, a flangeway inside each rail's head.
+    pub panels: axcenity_mesh_edit::profile::Body,
+}
+
+/// The level crossings of the road (or path) `path` (`settings`, laid
+/// along `line`) over the tracks it crosses at the same level.
+pub(crate) fn level_crossings(
+    world: &World,
+    settings: &PathSettings,
+    line: &[Vec3],
+    mut track_line: impl FnMut(InstanceId) -> Option<Vec<Vec3>>,
+) -> LevelCrossings {
+    let mut out = LevelCrossings::default();
+    if line.len() < 2 || settings.surface == Surface::Track {
+        return out;
+    }
+    let plan = plan_of(line);
+    let along = alongs(&plan);
+    let span = f64::from(settings.span());
+    for track in tracks(world) {
+        let Some(theirs) = track_line(track.id).filter(|l| l.len() >= 2) else {
+            continue;
+        };
+        let their_plan = plan_of(&theirs);
+        let their_along = alongs(&their_plan);
+        let rails = rail::rail_offsets(&track.settings);
+        let reach = outmost(&rails) + PANEL_PAST;
+        let top = rail::rail_top(&track.settings) as f32;
+        for cross in crosses(&plan, &their_plan) {
+            let (sin, cos) = (cross.sin(), cross.cos());
+            if sin < ROAD_SHALLOWEST {
+                continue;
+            }
+            let mine = height_along(line, &along, cross.along[0]) + road_top();
+            let there = height_along(&theirs, &their_along, cross.along[1]) + top;
+            if (mine - there).abs() > 0.1 {
+                continue;
+            }
+            let at = cross.along[0];
+            // Wholly over the panels, and anywhere over them.
+            let inner = (reach - span * cos) / sin;
+            if inner > 0.0 {
+                out.surface.push((at - inner, at + inner));
+            }
+            let outer = (reach + span * cos) / sin;
+            out.paint.push((at - outer, at + outer));
+            // Along the track as far as the road's outside reaches.
+            let long = (span + reach * cos) / sin;
+            lay_panels(
+                &mut out.panels,
+                &theirs,
+                &their_along,
+                top,
+                &rails,
+                reach,
+                (cross.along[1] - long, cross.along[1] + long),
+            );
+        }
+    }
+    out
+}
+
+/// Concrete panels on the track `line` (its points `along` along it, its
+/// rails' tops `top` over it, its rails at `rails` across it) from
+/// `stretch.0` to `stretch.1` along it, `reach` either side of its line:
+/// in [`PANEL_LONG`] lengths, cut for each rail's head and a flangeway
+/// inside it.
+fn lay_panels(
+    body: &mut axcenity_mesh_edit::profile::Body,
+    line: &[Vec3],
+    along: &[f64],
+    top: f32,
+    rails: &[[f64; 2]],
+    reach: f64,
+    stretch: (f64, f64),
+) {
+    let plan = plan_of(line);
+    let length = along.last().copied().unwrap_or(0.0);
+    let (from, to) = (stretch.0.max(0.0), stretch.1.min(length));
+    if to - from < 1.0 {
+        return;
+    }
+    // Across the track: from -reach to reach, less each rail's head and
+    // the flangeway inside it (the side toward its track's middle).
+    let head = rail::HEAD_UNITS / 2.0;
+    let mut gone: Vec<(f64, f64)> = Vec::new();
+    for pair in rails {
+        let middle = (pair[0] + pair[1]) / 2.0;
+        for &x in pair {
+            let inward = (middle - x).signum();
+            let (a, b) = (x - head, x + head);
+            gone.push(if inward > 0.0 {
+                (a, b + PANEL_FLANGEWAY)
+            } else {
+                (a - PANEL_FLANGEWAY, b)
+            });
+        }
+    }
+    gone.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut strips = Vec::new();
+    let mut start = -reach;
+    for (a, b) in gone {
+        if a > start {
+            strips.push((start, a));
+        }
+        start = start.max(b);
+    }
+    if start < reach {
+        strips.push((start, reach));
+    }
+    let count = ((to - from) / PANEL_LONG).ceil().max(1.0);
+    let each = (to - from) / count;
+    for k in 0..count as usize {
+        let (a, b) = (
+            from + each * k as f64 + PANEL_JOINT / 2.0,
+            from + each * (k + 1) as f64 - PANEL_JOINT / 2.0,
+        );
+        let middle = (a + b) / 2.0;
+        let point = plan_at(&plan, along, middle);
+        let (p, q) = (plan_at(&plan, along, a), plan_at(&plan, along, b));
+        let way2 = (q - p).normalize_or_zero();
+        let rise = f64::from(height_along(line, along, b) - height_along(line, along, a));
+        let way = glam::DVec3::new(way2.x * (b - a), rise, way2.y * (b - a)).normalize_or_zero();
+        let right = glam::DVec3::new(-way2.y, 0.0, way2.x);
+        let up = right.cross(way).normalize_or_zero() * -1.0;
+        let up = if up.y < 0.0 { -up } else { up };
+        let base = glam::DVec3::new(
+            point.x,
+            f64::from(height_along(line, along, middle) + top),
+            point.y,
+        );
+        for &(l, r) in &strips {
+            crate::rail::brick(
+                body,
+                base + right * ((l + r) / 2.0) - up * (PANEL_DEEP / 2.0),
+                [way, up, right],
+                [(b - a) / 2.0, PANEL_DEEP / 2.0, (r - l) / 2.0],
+            );
+        }
+    }
 }

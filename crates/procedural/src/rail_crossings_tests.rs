@@ -450,13 +450,15 @@ fn a_road_drawn_across_a_track_comes_to_the_rails_at_a_level_crossing() {
     let mut world = World::new();
     let double = double_along_x(&mut world);
     let rail_top = rail::rail_top(&settings(&world, double)) as f32;
-    // At 60°, 0.5 units under the rails' tops.
-    let line = drawn(&[(-35.0, rail_top - 0.5, -60.0), (35.0, rail_top - 0.5, 60.0)]);
+    // At 60°, its surface 0.5 units under the rails' tops.
+    let surface = crate::paths::SURFACE_RISE + rail_crossings::UNDER_PANELS;
+    let y = rail_top - surface - 0.5;
+    let line = drawn(&[(-35.0, y, -60.0), (35.0, y, 60.0)]);
     let fit = fit(&world, PathPreset::Street, &line).unwrap();
     assert_eq!(fit.met[0].meets, Meets::LevelCrossing);
     assert!((fit.met[0].moved - 0.5).abs() < 1e-3);
     assert!(
-        (fit.met[0].at.y - rail_top).abs() < 0.02,
+        (fit.met[0].at.y + surface - rail_top).abs() < 0.02,
         "{:?}",
         fit.met[0]
     );
@@ -568,4 +570,100 @@ fn a_train_runs_through_the_diamond_on_either_line_without_a_jump() {
             .y
     };
     assert!((near(&laid[0]) - near(&laid[1])).abs() < 0.02);
+}
+
+/// A Street (curbs, sidewalks, paint) across the double track at 60°,
+/// its surface `under` units below the rails' tops where it's drawn.
+fn street_across(world: &mut World, under: f32) -> (InstanceId, InstanceId) {
+    let double = double_along_x(world);
+    let rail_top = rail::rail_top(&settings(world, double)) as f32;
+    let y = rail_top - crate::paths::SURFACE_RISE - under;
+    let street = railway(
+        world,
+        PathPreset::Street,
+        "Ground",
+        &[(-40.0, y, -69.0), (40.0, y, 69.0)],
+    );
+    (double, street)
+}
+
+#[test]
+fn a_street_across_a_track_is_a_level_crossing_flush_with_the_rails() {
+    let mut world = World::new();
+    let (double, street) = street_across(&mut world, 0.5);
+    let rail_top = rail::rail_top(&settings(&world, double)) as f32;
+    // Its line comes to the rails, its surface just under their tops, at
+    // 5% at most, and back to where it was drawn.
+    let laid = line(&world, street);
+    let surface = crate::paths::SURFACE_RISE + rail_crossings::UNDER_PANELS;
+    let middle = laid
+        .iter()
+        .min_by(|a, b| a.x.hypot(a.z).total_cmp(&b.x.hypot(b.z)))
+        .unwrap();
+    assert!((middle.y + surface - rail_top).abs() < 0.02, "{middle}");
+    for pair in laid.windows(2) {
+        let run = Vec3::new(pair[1].x - pair[0].x, 0.0, pair[1].z - pair[0].z).length();
+        assert!((pair[1].y - pair[0].y).abs() <= run * 0.051, "{pair:?}");
+    }
+    let drawn_y = rail_top - crate::paths::SURFACE_RISE - 0.5;
+    assert!((laid[0].y - drawn_y).abs() < 0.01);
+    // The track runs on untouched: a level crossing isn't a diamond.
+    assert!(crossed(&world, double).is_empty());
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    // Panels flush with the rails' tops, across all four rails and past
+    // them, a flangeway inside each rail.
+    let panels = corners(&world, &assets, street, "CrossingPanels");
+    assert!(!panels.is_empty(), "no panels");
+    let top = panels.iter().fold(f32::MIN, |most, p| most.max(p.y));
+    assert!((top - rail_top).abs() < 0.01, "{top} {rail_top}");
+    let spacing = rail::TRACK_SPACING as f32;
+    let reach = panels.iter().fold(0.0_f32, |most, p| most.max(p.z.abs()));
+    assert!(
+        reach > spacing / 2.0 + 2.5 && reach < spacing / 2.0 + 30.0,
+        "{reach}"
+    );
+    // No panel over a rail's head.
+    let heads: Vec<f32> = rail::rail_offsets(&settings(&world, double))
+        .into_iter()
+        .flatten()
+        .map(|x| x as f32)
+        .collect();
+    let half_head = rail::HEAD_UNITS as f32 / 2.0;
+    for p in &panels {
+        for &z in &heads {
+            // The rails run along X at z = -offset (right of a line along
+            // +X is -Z).
+            assert!(
+                (p.z + z).abs() >= half_head - 1e-3 || (p.z - z).abs() >= half_head - 1e-3,
+                "{p}"
+            );
+        }
+    }
+    // Its asphalt stops where the panels cover it all, and runs just
+    // under them where they don't (its edges, crossing at an angle).
+    let asphalt = corners(&world, &assets, street, "Surface");
+    let over: Vec<&Vec3> = asphalt
+        .iter()
+        .filter(|p| p.z.abs() < spacing / 2.0 + 3.0 && p.y > top - 0.01)
+        .collect();
+    assert!(
+        over.is_empty(),
+        "top {top}: {:?}",
+        &over[..over.len().min(4)]
+    );
+}
+
+#[test]
+fn a_street_too_far_below_the_rails_is_no_level_crossing() {
+    let mut world = World::new();
+    let (_, street) = street_across(&mut world, 10.0);
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    assert!(corners(&world, &assets, street, "CrossingPanels").is_empty());
+    let laid = line(&world, street);
+    assert!(laid.windows(2).all(|p| (p[1].y - p[0].y).abs() < 1e-3));
 }

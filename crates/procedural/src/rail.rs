@@ -620,7 +620,7 @@ fn spill(
 /// A box in `frame`'s axes (along, up, right), its middle `at`, half its
 /// size along each (units): 24 corners, 12 triangles, textured across
 /// each face.
-fn brick(body: &mut Body, at: DVec3, axes: [DVec3; 3], half: [f64; 3]) {
+pub(crate) fn brick(body: &mut Body, at: DVec3, axes: [DVec3; 3], half: [f64; 3]) {
     let corner = |s: [f64; 3]| {
         at + axes[0] * (half[0] * s[0]) + axes[1] * (half[1] * s[1]) + axes[2] * (half[2] * s[2])
     };

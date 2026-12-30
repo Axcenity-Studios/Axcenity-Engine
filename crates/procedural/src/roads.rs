@@ -2282,7 +2282,33 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         (props.wall_gaps, props.light_gaps) =
             structures::prop_gaps(&line, &held, ground, crate::elevation::Clearance::of(&path));
     }
-    let (cuts, meetings) = layout_of(world, id);
+    let (mut cuts, meetings) = layout_of(world, id);
+    // Where it crosses tracks at the same level ([`crate::rail_crossings`]):
+    // no surface, curbs, sidewalks or paint over the crossing's panels.
+    let level_crossings = if path.surface == Surface::Track {
+        Default::default()
+    } else {
+        let laid: Vec<Vec3> = line.iter().map(|p| p.as_vec3()).collect();
+        crate::rail_crossings::level_crossings(world, &path, &laid, |track| {
+            road_line(world, track, SPACING)
+        })
+    };
+    cuts.surface.extend(&level_crossings.surface);
+    for side in 0..2 {
+        cuts.kerb[side].extend(&level_crossings.surface);
+        cuts.edge[side].extend(&level_crossings.paint);
+    }
+    cuts.paint.extend(&level_crossings.paint);
+    let panels = (!level_crossings.panels.indices.is_empty()).then(|| Piece {
+        name: "CrossingPanels",
+        body: level_crossings.panels.clone(),
+        material: Material::Concrete,
+        color: crate::rail_crossings::PANEL_COLOR,
+        variant: String::new(),
+        collides: true,
+        shadow: true,
+        retroreflection: 0.0,
+    });
     let mut copied = Vec::new();
     let open: Vec<DVec3> = line
         .iter()
@@ -2350,6 +2376,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             pieces.extend(strip);
             pieces.extend(steps);
             pieces.extend(crate::path_edging::pieces(&path, &open, &cuts)?);
+            pieces.extend(panels);
             if let Some(props) = &props {
                 let ground = road_props::ground_reader(world);
                 pieces.extend(road_props::pieces(
@@ -2406,7 +2433,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     let marks = !matches!(path.surface, Surface::Planks | Surface::Track);
     let marks = marks.then(|| LineIndex::new(&line));
     let bigger = (!meetings.is_empty()).then(|| Bend::new(world, id, &line, &meetings));
-    let crown = Crown::of(&path, &line, &cuts.under);
+    let crown = Crown::of(&path, &line, &cuts.under, &level_crossings.paint);
     let all = pieces
         .into_iter()
         .flat_map(|piece| chunks(piece, &line))
@@ -2780,6 +2807,8 @@ struct Crown<'a> {
     /// Rise a unit in from the edge.
     slope: f64,
     under: &'a [Paved],
+    /// Where along it it's flat across: over level crossings' panels.
+    level: &'a [(f64, f64)],
 }
 
 impl<'a> Crown<'a> {
@@ -2818,7 +2847,12 @@ impl<'a> Crown<'a> {
     ];
 
     /// The crown of `path` laid along `line`, or `None` without one.
-    fn of(path: &PathSettings, line: &'a [DVec3], under: &'a [Paved]) -> Option<Self> {
+    fn of(
+        path: &PathSettings,
+        line: &'a [DVec3],
+        under: &'a [Paved],
+        level: &'a [(f64, f64)],
+    ) -> Option<Self> {
         if matches!(
             path.surface,
             Surface::None | Surface::Planks | Surface::Track
@@ -2839,6 +2873,7 @@ impl<'a> Crown<'a> {
             flat: Self::flat_top(path).min(edge),
             slope: f64::from(path.camber) / 100.0,
             under,
+            level,
         })
     }
 
@@ -2853,8 +2888,15 @@ impl<'a> Crown<'a> {
     }
 
     /// How much of the crown is left at `at`: 1, but less within
-    /// [`Self::FADE`] of the surface edge of a bigger road it comes into.
+    /// [`Self::FADE`] of the surface edge of a bigger road it comes into,
+    /// or of a level crossing's panels, and none over them.
     fn left(&self, at: DVec2) -> f64 {
+        let along = self.index.along(at);
+        let level = self
+            .level
+            .iter()
+            .map(|&(from, to)| (from - along).max(along - to).max(0.0))
+            .fold(f64::MAX, f64::min);
         let out = self
             .under
             .iter()
@@ -2868,7 +2910,8 @@ impl<'a> Crown<'a> {
                 };
                 near.beside.then_some(near.offset.abs() - (half - gutter))
             })
-            .fold(f64::MAX, f64::min);
+            .fold(f64::MAX, f64::min)
+            .min(level);
         if out == f64::MAX {
             1.0
         } else {
