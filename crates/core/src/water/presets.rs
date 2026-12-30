@@ -198,6 +198,36 @@ pub fn water_preset(name: &str) -> Option<&'static WaterPreset> {
 }
 
 impl WaterPreset {
+    /// Whether `water`'s colour, clarity, silt and depth tint are this
+    /// preset's (its waves aside): what it was given by a tool or a click.
+    pub fn look_matches(&self, water: &crate::Instance) -> bool {
+        let [r, g, b] = self.color;
+        let number = |name: &str, value: f64| {
+            water
+                .property(name)
+                .and_then(Value::as_number)
+                .is_some_and(|have| (have - value).abs() < 1e-6)
+        };
+        water.property("WaterColor") == Some(&Value::Color3(Color3::new(r, g, b)))
+            && number("WaterClarity", self.clarity)
+            && number("WaterTurbidity", self.turbidity)
+            && number("DepthTint", self.depth_tint)
+    }
+
+    /// The look properties a terrain's tools set from it: colour, silt and
+    /// its colour, clarity and depth tint, not the waves.
+    pub fn look(&self) -> [(&'static str, Value); 5] {
+        let [r, g, b] = self.color;
+        let [tr, tg, tb] = self.turbidity_color;
+        [
+            ("WaterColor", Value::Color3(Color3::new(r, g, b))),
+            ("TurbidityColor", Value::Color3(Color3::new(tr, tg, tb))),
+            ("WaterClarity", Value::Number(self.clarity)),
+            ("WaterTurbidity", Value::Number(self.turbidity)),
+            ("DepthTint", Value::Number(self.depth_tint)),
+        ]
+    }
+
     /// Sets `water`'s (a Terrain's or a WaterVolume's) look to this preset.
     /// Its WaveDirection stays, and its `WaterCurrent` flows along it at
     /// the preset's speed (none for still water).
