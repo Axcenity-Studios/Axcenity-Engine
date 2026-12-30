@@ -61,7 +61,7 @@ const BONNET_LINE: f64 = 9.875;
 /// columns and rows wide. Two wide openings stacked read as a box.
 const GRILLE_HALF: f64 = 1.25;
 const GRILLE_FOOT_HALF: f64 = 0.8;
-const GRILLE_ROWS: (f64, f64) = (2.25, 9.5);
+const GRILLE_ROWS: (f64, f64) = (2.25, 8.5);
 const GRILLE_FRAME: (f64, f64) = (0.125, 0.25);
 /// How far out the nose's columns are moved to follow the grille's side:
 /// its frame moves with it, so it stays thin, and the columns from there
