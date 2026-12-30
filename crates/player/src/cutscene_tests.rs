@@ -419,8 +419,18 @@ fn the_environment_track_plays_in_a_built_game_with_the_projects_own_preset() {
             Vector3::new(*x, *y, *z),
             &format!("the wind at {time:.2}s"),
         );
-        // Nothing but what the presets set and this world has is touched.
-        assert_eq!(capture_like(world, &want).fields().count(), 3);
+        // Nothing but what the presets set and this world has is touched:
+        // the hour, exposure and wind, and the sample's sky (Atmosphere's
+        // two and Clouds' four).
+        assert_eq!(capture_like(world, &want).fields().count(), 9);
+        let clouds = world.find_first_child(world.lighting(), "Clouds").unwrap();
+        let cover = world.get(clouds).unwrap().property("Cover").unwrap();
+        assert!(
+            (cover.as_number().unwrap() - want.number(EnvironmentTarget::Clouds, "Cover").unwrap())
+                .abs()
+                < 1e-3,
+            "the clouds at {time:.2}s"
+        );
         hours.push(hour);
     }
     // From Clear's 13.4 through Dusk's 18 back to Storm's 15, and the wind
@@ -433,15 +443,12 @@ fn the_environment_track_plays_in_a_built_game_with_the_projects_own_preset() {
         Vector3::new(16.0, 0.0, 6.0),
         "Storm's wind",
     );
-    // The example's Lighting has no Clouds or Weather for the presets'
-    // values: said once each, and the cutscene's own lines are all there.
-    for missing in ["Lighting/Clouds", "Lighting/Weather"] {
-        assert_eq!(
-            printed.iter().filter(|line| line.contains(missing)).count(),
-            1,
-            "{printed:?}"
-        );
-    }
+    // The example's Lighting has no Weather for the presets' values: said
+    // once, and the cutscene's own lines are all there. (It has had a sky,
+    // Atmosphere and Clouds, since 2026-12-29.)
+    let said = |what: &str| printed.iter().filter(|line| line.contains(what)).count();
+    assert_eq!(said("Lighting/Weather"), 1, "{printed:?}");
+    assert_eq!(said("Lighting/Clouds"), 0, "{printed:?}");
     assert!(
         printed
             .iter()

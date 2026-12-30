@@ -33,10 +33,13 @@ mod asset_fixes;
 mod asset_libraries;
 mod asset_refs;
 mod assets;
+pub(crate) mod back_to_wall;
+mod bulbs;
 mod assistant;
 mod assistant_settings;
 mod autorecover;
 mod awning_canvas;
+mod curtain_cloth;
 mod behavior_trees;
 mod block_undo;
 mod bookmarks;
@@ -109,6 +112,7 @@ mod movie;
 mod native_menu;
 mod nav_overlay;
 mod next_step;
+mod nothing_under;
 mod open;
 mod openers;
 mod opening_canopies;
@@ -130,6 +134,9 @@ mod photo_match;
 mod plan_pick;
 mod plan_tool_icons;
 mod plant_selection;
+mod play_warm_up;
+#[cfg(test)]
+mod play_warm_up_tests;
 mod plugins;
 mod prefabs;
 mod probe_bake;
@@ -138,6 +145,7 @@ mod probes;
 mod project_materials;
 mod project_upgrade;
 mod point_keys;
+mod road_changes;
 mod road_ground;
 mod road_ghost;
 mod road_laying;
@@ -208,6 +216,7 @@ mod place_vehicles;
 mod place_parts;
 mod place_plants;
 mod place_browser;
+mod place_furniture;
 mod plan_gutters;
 mod plan_gutter_pieces;
 mod plan_materials;
@@ -218,6 +227,7 @@ mod plan_sheet;
 mod porch_options;
 mod wall_fixtures;
 mod building_lamps;
+mod enemy_fighter;
 mod ceiling_lights;
 mod bay_windows;
 mod balconies;
@@ -255,10 +265,13 @@ mod tree_ops;
 mod trees;
 mod utility_line;
 mod transit_ferry;
+mod transit_ferry_bar;
 mod transit_land;
 mod transit_lines;
 mod transit_pill;
 mod transit_steps;
+mod transit_station_card;
+mod transit_train_card;
 mod transit_voices;
 mod vehicles;
 mod wall_finishes;
@@ -277,8 +290,10 @@ mod voice_settings;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use debris::debris_model_in_memory;
+pub(crate) use place_plants::{garden_plant_bytes, garden_plant_model};
 pub(crate) use road_panel::{KIND_TILES_SHOWN, kind_tile};
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
+pub(crate) use roads::{railway_of, track_join_for};
 pub(crate) use version_history::local_when;
 mod scene_pill;
 mod viewport_bar;
@@ -521,6 +536,9 @@ pub struct EditorApp {
     last_drag: Option<crate::viewport::DragEdit>,
     /// The game, while Play is on. `world` stays as it was before Play.
     play: Option<Play>,
+    /// The thread reading Play's character as the project opened
+    /// (`play_warm_up.rs`): its models' `MeshId`s once done.
+    play_warm_up: Option<std::thread::JoinHandle<Vec<String>>>,
     /// Play's clients and emulated network (Phase 64 and 67), kept until
     /// the editor closes.
     play_settings: PlaySettings,
@@ -681,6 +699,8 @@ pub struct EditorApp {
     /// Selected Spline points being moved by the arrow keys, until the
     /// keys stop (`app/point_keys.rs`).
     point_nudge: Option<point_keys::PointNudge>,
+    /// Properties changes to roads, waiting to settle (`app/road_changes.rs`).
+    road_edit: Option<road_changes::RoadEdit>,
     /// The selected stretches of the Spline being edited, by their start
     /// points (`road_segments.rs`).
     spline_segments: Vec<InstanceId>,
@@ -1530,6 +1550,9 @@ struct Keys {
     delete: bool,
     /// End: drop the selection onto the surface below.
     drop_to_surface: bool,
+    /// `,` and `.`: the degrees to turn the piece being placed, or the
+    /// selection.
+    turn: f64,
 }
 
 /// What the editor remembers about the open project.
@@ -1667,6 +1690,7 @@ impl EditorApp {
             dragged_parts: Vec::new(),
             last_drag: None,
             play: None,
+            play_warm_up: None,
             play_settings: PlaySettings::default(),
             play_window: PlayWindow::default(),
             play_game_graphics: true,
@@ -1730,6 +1754,7 @@ impl EditorApp {
             measure_tool: None,
             road_drag: None,
             point_nudge: None,
+            road_edit: None,
             spline_segments: Vec::new(),
             pull_tool: None,
             shaping: None,
@@ -3177,6 +3202,10 @@ impl EditorApp {
         if let Some(action) = output.line_tool.take() {
             self.line_tool_action(action);
         }
+        if let Some(station) = output.station_drag.take() {
+            self.drag_station(station);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.utility_line.take() {
             self.utility_line_action(action);
             ctx.request_repaint();
@@ -3239,24 +3268,6 @@ impl EditorApp {
                 || ctx.input(|input| shortcuts::pressed(input, shortcuts::Action::PutToolDown)))
         {
             self.put_piece_down();
-        }
-        if self.placing.is_some() && !ctx.egui_wants_keyboard_input() {
-            let turn = ctx.input_mut(|input| {
-                let mut turn = 0.0;
-                if input.consume_key(egui::Modifiers::NONE, egui::Key::Comma) {
-                    turn -= place_browser::TURN_STEP;
-                }
-                if input.consume_key(egui::Modifiers::NONE, egui::Key::Period) {
-                    turn += place_browser::TURN_STEP;
-                }
-                turn
-            });
-            if turn != 0.0
-                && let Some(placing) = self.placing.as_mut()
-            {
-                placing.turn += turn;
-                ctx.request_repaint();
-            }
         }
         if self.constraint_tool.is_some()
             && (self.playing()
@@ -3323,6 +3334,7 @@ impl EditorApp {
             self.floor_plan_panel(ctx, rect);
             self.terrain_pill(ctx, rect);
             self.transit_pill(ctx, rect);
+            self.ferry_pill(ctx, rect);
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
             self.section_panel(ctx, rect);
@@ -3522,6 +3534,14 @@ mod garage_doors_tests;
 #[cfg(test)]
 mod opening_grilles_tests;
 #[cfg(test)]
+mod back_to_wall_tests;
+#[cfg(test)]
+mod at_table_tests;
+#[cfg(test)]
+mod place_furniture_tests;
+#[cfg(test)]
+mod set_objects_tests;
+#[cfg(test)]
 mod drop_to_surface_tests;
 #[cfg(test)]
 mod exact_tests;
@@ -3650,6 +3670,10 @@ mod ribbon_picture_tests;
 #[cfg(test)]
 mod intersections_tests;
 #[cfg(test)]
+mod road_change_ground_tests;
+#[cfg(test)]
+mod undo_pieces_tests;
+#[cfg(test)]
 mod road_ground_tests;
 #[cfg(test)]
 mod road_laying_tests;
@@ -3706,7 +3730,15 @@ mod transit_land_tests;
 #[cfg(test)]
 mod transit_extend_tests;
 #[cfg(test)]
+mod transit_station_card_tests;
+#[cfg(test)]
+mod transit_room_tests;
+#[cfg(test)]
+mod transit_train_card_tests;
+#[cfg(test)]
 mod transit_ferry_tests;
+#[cfg(test)]
+mod transit_ferry_bar_tests;
 #[cfg(test)]
 mod airliner_tests;
 #[cfg(test)]
@@ -3717,6 +3749,8 @@ mod style_picture_tests;
 mod surface_paint_tests;
 #[cfg(test)]
 mod template_tests;
+#[cfg(test)]
+mod landing_tests;
 #[cfg(test)]
 mod terrain_object_tests;
 #[cfg(test)]

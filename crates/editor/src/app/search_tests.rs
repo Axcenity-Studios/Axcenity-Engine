@@ -270,6 +270,17 @@ fn synonyms_and_descriptions_find_commands_and_tools() {
     assert_eq!(best(&app, "> remove").0, "Delete");
     assert!(best(&app, "> export").0.starts_with("Build Game"));
     assert_eq!(best(&app, "> preferences").0, "Settings…");
+    // A beginner's words for a game's pieces (the game jobs walk,
+    // 2026-12-30).
+    assert_eq!(best(&app, "> music").0, "Insert Sound");
+    assert!(best(&app, "> share").0.starts_with("Build Game"));
+    assert!(
+        ["Insert Spline Follower", "Insert Mechanism"]
+            .contains(&best(&app, "> moving platform").0.as_str())
+    );
+    assert_eq!(best(&app, "> lava").0, "Insert Damage Zone");
+    assert_eq!(best(&app, "> title").0, "Insert Label");
+    assert!(best(&app, "> health").0.contains("Health"));
     // Tools are their own category, and say what they do.
     let (title, category) = best(&app, "> move tool");
     assert_eq!((title.as_str(), category), ("Move Tool", Category::Tool));
@@ -750,7 +761,10 @@ fn door_or_roof_in_search_opens_its_floor_plan_step_with_no_plan_yet() {
         ("door", Step::Openings, PlanTool::Door),
         ("roof", Step::Roof, PlanTool::Select),
     ] {
-        let mut app = EditorApp::new(Some(&example("part")));
+        // A copy: picking the tool inserts a plan, which adds its trim's
+        // material to the project.
+        let folder = super::tests::copy_of_example("part", "search-plan-step");
+        let mut app = EditorApp::new(Some(&folder));
         let ctx = theme::test_context();
         assert!(app.floor_plan_editing().is_none(), "no plan yet");
         frame(

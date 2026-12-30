@@ -2,7 +2,10 @@
 //! "Imported `crate.glb`") go away on their own and never take clicks.
 //! Warnings and errors ("Could not save") stay until they're seen: closed
 //! with their ×, or clicked, which shows the Console scrolled to the error.
-//! The full message is always in the Console too.
+//! The full message is always in the Console too. A click the tool
+//! refused ("That would overlap Station 1's platforms") is a warning that
+//! goes on its own, after longer: the pointer's ghost already says why, and
+//! one that stayed sat over the panel long after (2026-12-30).
 //!
 //! Under them, work still going on ([`Busy`], such as textures loading)
 //! shows with a spinner and a bar until it's done. At the bottom, an
@@ -15,6 +18,8 @@ use crate::theme::{self, icons, space, type_scale};
 
 /// How long a toast stays, and how long it takes to come and go, in seconds.
 const SHOWN_SECONDS: f64 = 2.4;
+/// How long a refused click's note stays, seconds: long enough to read.
+const REFUSED_SECONDS: f64 = 5.0;
 const FADE_SECONDS: f64 = 0.18;
 /// At most this many show at once; older ones go first.
 const MAX_SHOWN: usize = 3;
@@ -24,6 +29,8 @@ pub enum Kind {
     Success,
     Warning,
     Error,
+    /// A click a tool turned down: looks like a warning, goes on its own.
+    Refused,
 }
 
 impl Kind {
@@ -31,6 +38,14 @@ impl Kind {
     /// missed while the user looks elsewhere.
     pub fn stays(self) -> bool {
         matches!(self, Kind::Warning | Kind::Error)
+    }
+
+    /// How long one that goes on its own is shown, seconds.
+    fn shown_seconds(self) -> f64 {
+        match self {
+            Kind::Refused => REFUSED_SECONDS,
+            _ => SHOWN_SECONDS,
+        }
     }
 }
 
@@ -78,6 +93,9 @@ pub enum OfferAction {
         light: axcenity_core::InstanceId,
         plan: axcenity_core::InstanceId,
     },
+    /// Turn on StarterPlayer's `CharacterFighting`, offered as the first
+    /// Enemy Fighter goes in (`app/enemy_fighter.rs`).
+    PlayersFight,
 }
 
 /// What was clicked on the toasts this frame.
@@ -144,6 +162,15 @@ impl Toasts {
         self.push(Kind::Error, text);
     }
 
+    /// Why a click was turned down, in place of the same words shown
+    /// before (clicking again doesn't stack them); it goes on its own.
+    pub fn refused(&mut self, text: impl Into<String>) {
+        let text = text.into();
+        self.toasts
+            .retain(|toast| toast.kind != Kind::Refused || toast.text != text);
+        self.push(Kind::Refused, text);
+    }
+
     /// How many warnings and errors didn't fit and wait in the Console.
     #[cfg(test)]
     pub fn more(&self) -> usize {
@@ -171,7 +198,7 @@ impl Toasts {
             toast.kind.stays()
                 || toast
                     .shown_at
-                    .is_none_or(|at| now - at < SHOWN_SECONDS + FADE_SECONDS)
+                    .is_none_or(|at| now - at < toast.kind.shown_seconds() + FADE_SECONDS)
         });
         let palette = theme::palette(ctx);
         let screen = ctx.content_rect();
@@ -252,7 +279,8 @@ impl Toasts {
             let fade_out = if toast.kind.stays() {
                 1.0
             } else {
-                ((SHOWN_SECONDS + FADE_SECONDS - age) / FADE_SECONDS).clamp(0.0, 1.0) as f32
+                ((toast.kind.shown_seconds() + FADE_SECONDS - age) / FADE_SECONDS).clamp(0.0, 1.0)
+                    as f32
             };
             let opacity = if reduce_motion {
                 1.0
@@ -267,7 +295,7 @@ impl Toasts {
             };
             let (icon, color) = match toast.kind {
                 Kind::Success => (icons::CHECK_CIRCLE, palette.success),
-                Kind::Warning => (icons::WARNING, palette.warning),
+                Kind::Warning | Kind::Refused => (icons::WARNING, palette.warning),
                 Kind::Error => (icons::WARNING_CIRCLE, palette.error),
             };
             let stays = toast.kind.stays();
@@ -398,6 +426,35 @@ mod tests {
                 toasts.show(ctx);
             });
         }
+        assert!(toasts.texts().is_empty());
+    }
+
+    #[test]
+    fn a_refused_click_goes_on_its_own_and_the_same_words_dont_stack() {
+        let ctx = theme::test_context();
+        let mut toasts = Toasts::default();
+        toasts.refused("That would overlap Station 1's platforms.");
+        toasts.refused("That would overlap Station 1's platforms.");
+        assert_eq!(toasts.texts().len(), 1);
+        for time in [0.0, SHOWN_SECONDS + FADE_SECONDS + 0.1] {
+            let input = egui::RawInput {
+                time: Some(time),
+                ..Default::default()
+            };
+            let _ = crate::theme::run(&ctx, input, |ui| {
+                let ctx = &ui.ctx().clone();
+                toasts.show(ctx);
+            });
+        }
+        assert_eq!(toasts.texts().len(), 1, "longer than a success note");
+        let input = egui::RawInput {
+            time: Some(REFUSED_SECONDS + FADE_SECONDS + 0.1),
+            ..Default::default()
+        };
+        let _ = crate::theme::run(&ctx, input, |ui| {
+            let ctx = &ui.ctx().clone();
+            toasts.show(ctx);
+        });
         assert!(toasts.texts().is_empty());
     }
 }

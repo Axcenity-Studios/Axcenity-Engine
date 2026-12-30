@@ -1,15 +1,17 @@
-//! Whether a train line's two stations fit the land it's drawn on
-//! (`docs/editor/transit-lines.md`). Step 1 of the Transit panel says so
-//! at the first point when they don't: how big the land is, how much
-//! straight track two stations need for the line's trains (by the same
-//! rules a station click keeps, `rail::station::two_stations_need`), and
-//! buttons to take shorter trains or make the land bigger. A starter
-//! scene's 112 m field or 179 m terrain has no room for two six-car
-//! stations (330 m), and a newcomer was left with one station and "Too
-//! near the end of the track" everywhere else.
+//! Whether a train line's stations fit the track and land it's drawn on
+//! (`docs/editor/transit-lines.md`). The first station fits the line's
+//! trains to a short track (`planned_station_click`); when the track has
+//! no room for the next station, step 2 says to draw more track (and, on
+//! land too small for it, offers to make the land bigger); and when the
+//! track gets longer under trains the panel fitted shorter, it offers
+//! their length back in one click. Until 2026-12-30 step 1 warned about
+//! the land before any track was drawn, and the first station then fitted
+//! shorter trains anyway: two answers to one question.
 
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
-use axcenity_procedural::rail::station::{STATION_LENGTH, platform_for, two_stations_need};
+use axcenity_procedural::rail::station::{
+    STATION_LENGTH, longer_platforms, platform_for, room_for_one_more,
+};
 use axcenity_procedural::transit::{self, LineSettings};
 use axcenity_render::glam::DVec3;
 use axcenity_terrain::tiles::{self, Side};
@@ -22,10 +24,6 @@ use crate::terrain_studio::TileFill;
 use crate::viewport::road::Blocked;
 use crate::widgets::Tip;
 
-/// Cars in a short train, and its speed (km/h): light rail's, so its
-/// track may bend as tight as 73 m (`rail::tightest_radius`).
-pub(in crate::app) const SHORT_TRAIN: usize = 2;
-pub(in crate::app) const SHORT_SPEED: f64 = 40.0;
 /// The attribute on a line holding the train length the panel last fitted
 /// or offered: a Cars other than it was picked by hand.
 pub(in crate::app) const FITTED_CARS: &str = "FittedCars";
@@ -36,7 +34,7 @@ const RIDE_GAP: f64 = 60.0;
 /// Metres of track that `stations` stations of `cars`-car platforms
 /// take, end to end: their platforms, the gaps between them and the
 /// clear track past each end.
-fn stations_need(stations: usize, cars: usize) -> f64 {
+pub(in crate::app) fn stations_need(stations: usize, cars: usize) -> f64 {
     use axcenity_procedural::rail::station::{END_CLEAR, STATION_GAP};
     let n = stations as f64;
     n * platform_for(cars) * METRES + (n - 1.0).max(0.0) * STATION_GAP + 2.0 * END_CLEAR
@@ -157,87 +155,9 @@ impl EditorApp {
             .map(|settings| settings.speed_kmh)
     }
 
-    /// In step 1, under its instructions: when two of the line's stations
-    /// won't fit the biggest land, how big it is, what they need, and
-    /// buttons to take shorter trains or make the land bigger.
-    /// Whether two of the panel's line's stations won't fit the biggest
-    /// land: what [`Self::land_note`] speaks of.
-    pub(in crate::app) fn land_too_small(&self) -> bool {
-        let (Some(settings), Some(land)) = (self.edited_line_settings(), biggest_land(&self.world))
-        else {
-            return false;
-        };
-        land.room() < two_stations_need(platform_for(settings.cars))
-    }
-
-    pub(in crate::app) fn land_note(&mut self, ui: &mut egui::Ui, playing: bool) {
-        let Some(settings) = self.edited_line_settings() else {
-            return;
-        };
-        let Some(land) = biggest_land(&self.world) else {
-            return;
-        };
-        let need = two_stations_need(platform_for(settings.cars));
-        if land.room() >= need {
-            return;
-        }
-        let short = two_stations_need(platform_for(SHORT_TRAIN));
-        let mut words = tr_args(
-            "This land is {long} m long. Two stations for {cars}-car trains need about {need} m of straight track.",
-            &[
-                ("long", &land.size[0].max(land.size[1]).round()),
-                ("cars", &settings.cars),
-                ("need", &need.round()),
-            ],
-        );
-        if settings.cars > SHORT_TRAIN {
-            words.push(' ');
-            words.push_str(&tr_args(
-                "For 2-car trains, about {need} m.",
-                &[("need", &short.round())],
-            ));
-        }
-        ui.label(egui::RichText::new(words).weak());
-        let mut shorter = false;
-        let mut bigger = false;
-        ui.add_enabled_ui(!playing, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                if settings.cars > SHORT_TRAIN {
-                    shorter = ui
-                        .button(tr("Use 2-car trains"))
-                        .tip(tr("Shorter platforms, and a slower line (40 km/h) whose track can bend tighter. Its stations get shorter platforms too."))
-                        .clicked();
-                }
-                let can_grow = !land.terrain || self.project.is_some();
-                if can_grow {
-                    bigger = ui
-                        .button(tr("Make the land bigger"))
-                        .tip(if land.terrain {
-                            tr("Adds a flat terrain tile beside it, as Tiles in the Terrain panel does. The terrain there now stays as it is.")
-                        } else {
-                            tr("Makes it long enough for two stations.")
-                        })
-                        .clicked();
-                }
-            });
-        });
-        if shorter {
-            self.use_short_trains();
-        }
-        if bigger {
-            self.make_land_bigger(land, need);
-        }
-    }
-
-    /// The panel's line takes 2-car trains at light rail's speed, its own
-    /// stations' platforms shortened to fit them and its new track laid
-    /// for that speed: one undo step.
-    pub(in crate::app) fn use_short_trains(&mut self) {
-        self.use_trains(SHORT_TRAIN, Some(SHORT_SPEED));
-    }
-
     /// The panel's line takes `cars`-car trains (at `speed` km/h, if
     /// given), its own stations' platforms fitted to them: one undo step.
+    #[cfg(test)]
     pub(in crate::app) fn use_trains(&mut self, cars: usize, speed: Option<f64>) {
         let Some(edits) = self.trains_edits(cars, speed) else {
             return;
@@ -283,7 +203,16 @@ impl EditorApp {
         cars: usize,
         speed: Option<f64>,
     ) -> Option<Vec<(InstanceId, Vec<Edit>)>> {
-        let line = self.edited_line()?;
+        self.trains_edits_for(self.edited_line()?, cars, speed)
+    }
+
+    /// [`Self::trains_edits`] for the line `line`.
+    pub(in crate::app) fn trains_edits_for(
+        &self,
+        line: InstanceId,
+        cars: usize,
+        speed: Option<f64>,
+    ) -> Option<Vec<(InstanceId, Vec<Edit>)>> {
         let long = platform_for(cars);
         let mut line_edits = vec![
             Edit::Property("Cars", Value::Number(cars as f64)),
@@ -388,6 +317,180 @@ impl EditorApp {
             _ => None,
         };
         Some((click, fewer))
+    }
+
+    /// Whether no track has room for one more of the line's stations, at
+    /// its trains' length or, when the panel may shorten them, at one car:
+    /// a click anywhere would be refused, so the panel says to draw more
+    /// track instead of "click the track again".
+    pub(in crate::app) fn no_room_for_next_station(&self) -> bool {
+        let Some(line) = self.edited_line() else {
+            return false;
+        };
+        let Some(settings) = LineSettings::of(&self.world, line) else {
+            return false;
+        };
+        let cars = if self.cars_by_hand(line) {
+            settings.cars
+        } else {
+            1
+        };
+        let railways = transit::railways(&self.world);
+        !railways.is_empty()
+            && railways
+                .iter()
+                .all(|(id, ..)| !room_for_one_more(&self.world, *id, platform_for(cars)))
+    }
+
+    /// The most cars, up to a new line's, the panel's line `line` may take
+    /// again now that its track is longer, and where its stations go for
+    /// them (each where it stands, or slid along just enough): only when
+    /// the panel fitted its trains shorter, never a length picked by hand.
+    pub(in crate::app) fn longer_trains_fit(
+        &self,
+        line: InstanceId,
+    ) -> Option<(usize, Vec<(InstanceId, DVec3)>)> {
+        let settings = LineSettings::of(&self.world, line)?;
+        let fitted = self.world.get(line)?.attribute(FITTED_CARS).is_some();
+        let most = super::transit_lines::new_line_cars(settings.mode);
+        if !fitted || self.cars_by_hand(line) || settings.cars >= most {
+            return None;
+        }
+        let stations = self.line_stations(line);
+        if stations.is_empty() {
+            return None;
+        }
+        // With one station so far, only a length that still leaves room for
+        // a second with a ride between (as the first station's fit asks):
+        // else the offer would leave no room for station 2.
+        let room_for_two = |cars: usize, at: &[(InstanceId, DVec3)]| {
+            stations.len() >= 2
+                || at.iter().all(|&(_, p)| {
+                    transit::railway_metres_at(&self.world, p)
+                        .is_some_and(|(_, metres)| metres >= ride_need(cars))
+                })
+        };
+        ((settings.cars + 1)..=most).rev().find_map(|cars| {
+            longer_platforms(&self.world, &stations, platform_for(cars))
+                .filter(|at| room_for_two(cars, at))
+                .map(|at| (cars, at))
+        })
+    }
+
+    /// The line `line` takes `cars`-car trains with its stations where
+    /// [`Self::longer_trains_fit`] puts them, and the stops at each with
+    /// it: one undo step.
+    pub(in crate::app) fn use_longer_trains(
+        &mut self,
+        line: InstanceId,
+        cars: usize,
+        at: &[(InstanceId, DVec3)],
+    ) {
+        let Some(mut edits) = self.trains_edits_for(line, cars, None) else {
+            return;
+        };
+        let stops = transit::stops_of(&self.world, line);
+        for &(station, p) in at {
+            let place = Value::Vector3(Vector3::new(p.x as f32, p.y as f32, p.z as f32));
+            let moved =
+                self.world.get(station).and_then(|s| s.property("Position")) != Some(&place);
+            if !moved {
+                continue;
+            }
+            match edits.iter_mut().find(|(id, _)| *id == station) {
+                Some((_, list)) => list.push(Edit::Property("Position", place.clone())),
+                None => edits.push((station, vec![Edit::Property("Position", place.clone())])),
+            }
+            for &stop in &stops {
+                let here = matches!(
+                    self.world.get(stop).and_then(|i| i.property("Station")),
+                    Some(Value::Instance(Some(id))) if *id == station
+                );
+                if here {
+                    edits.push((stop, vec![Edit::Property("Position", place.clone())]));
+                }
+            }
+        }
+        self.history.seal();
+        self.change_many(
+            Field::Property("Cars"),
+            tr_args("Use {cars}-car trains", &[("cars", &cars)]),
+            edits,
+        );
+        self.history.seal();
+        self.generate_frame();
+    }
+
+    /// In step 2, in place of "click the track again" when the track has no
+    /// room for station `next`: why, with Draw more track and, on land too
+    /// small for that much track, Make the land bigger.
+    pub(in crate::app) fn room_note(&mut self, ui: &mut egui::Ui, playing: bool, next: usize) {
+        ui.label(
+            egui::RichText::new(tr_args(
+                "{n}  The track has no room for station {n}. Draw more track for it.",
+                &[("n", &next)],
+            ))
+            .weak(),
+        );
+        let cars = self
+            .edited_line_settings()
+            .map_or(1, |settings| settings.cars);
+        let need = stations_need(next, cars);
+        let land = biggest_land(&self.world).filter(|land| land.room() < need);
+        let mut more = false;
+        let mut bigger = false;
+        ui.add_enabled_ui(!playing, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                more = ui
+                    .button(theme::with_icon(icons::PATH, tr("Draw more track")))
+                    .tip(tr("Draws on from the end of the track. Stations need 30 m between them and 10 m from the track's ends."))
+                    .clicked();
+                if let Some(land) = land
+                    && (!land.terrain || self.project.is_some())
+                {
+                    bigger = ui
+                        .button(tr("Make the land bigger"))
+                        .tip(tr("There isn't room on this land for that much track."))
+                        .clicked();
+                }
+            });
+        });
+        if more {
+            self.start_drawing_track();
+        }
+        if bigger && let Some(land) = land {
+            self.make_land_bigger(land, need);
+        }
+    }
+
+    /// In step 2, when the track got longer under trains the panel fitted
+    /// shorter: one click gives them their length back.
+    pub(in crate::app) fn longer_trains_note(&mut self, ui: &mut egui::Ui, playing: bool) {
+        let Some(line) = self.edited_line() else {
+            return;
+        };
+        let Some((cars, at)) = self.longer_trains_fit(line) else {
+            return;
+        };
+        ui.label(
+            egui::RichText::new(tr_args(
+                "This line's stations have room for {cars}-car trains.",
+                &[("cars", &cars)],
+            ))
+            .weak(),
+        );
+        let clicked = ui
+            .add_enabled(
+                !playing,
+                egui::Button::new(tr_args("Use {cars}-car trains", &[("cars", &cars)])),
+            )
+            .tip(tr(
+                "Its stations' platforms get longer to match. A station slides along the track only as far as it needs to.",
+            ))
+            .clicked();
+        if clicked {
+            self.use_longer_trains(line, cars, &at);
+        }
     }
 
     /// Makes `land` long enough for `need` metres of straight track: a

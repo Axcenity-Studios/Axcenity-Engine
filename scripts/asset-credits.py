@@ -144,6 +144,9 @@ GROUND_MAPS = {
     "dune_sand": ("Sand 02", "sand_02", "Charlotte Baglioni"),
     "forest_moss": ("Forest Ground 01", "forrest_ground_01", "Rob Tuytel"),
     "beach_sand": ("Sand 02", "sand_02", "Charlotte Baglioni"),
+    "path_gravel": ("Gravel Floor 02", "gravel_floor_02", "Jenelle van Heerden, Dimitrios Savva"),
+    "packed_earth": ("Dirt Floor", "dirt_floor", "eye-candy.xyz"),
+    "bark_mulch": ("Wood Chip Path", "wood_chip_path", "Dimitrios Savva"),
 }
 
 # The rocks and wood generator's stone and moss photographs
@@ -203,6 +206,10 @@ PLANT_MODELS = {
     "CloverPatch": ([], []),
     "MeadowGrass": ([], []),
     "SowThistle": ([], []),
+    "Lavender": ([], []),
+    "Hosta": ([], []),
+    "HostaVariegated": ([], []),
+    "FountainGrass": ([], []),
 }
 
 # The road surface photographs (`assets/roads/textures/`, baked by

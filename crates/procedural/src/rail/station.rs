@@ -353,6 +353,89 @@ pub fn point_along(world: &World, railway: InstanceId, along: f64) -> Option<DVe
     Some(line.line[k].lerp(line.line[k + 1], t))
 }
 
+/// Whether one more station with platforms `long` units long fits
+/// anywhere on `railway`: [`END_CLEAR`] from its ends and [`STATION_GAP`]
+/// from every station on it. The Transit panel says to draw more track
+/// when none does, rather than "click the track again".
+pub fn room_for_one_more(world: &World, railway: InstanceId, long: f64) -> bool {
+    let Some(line) = RailLine::of(world, railway) else {
+        return false;
+    };
+    let (clear, gap) = (u(END_CLEAR), u(STATION_GAP));
+    // The free stretches between the ends and the stations, in order.
+    let mut start = clear;
+    for other in stations_on(world, railway) {
+        if other.from - gap - start >= long {
+            return true;
+        }
+        start = start.max(other.to + gap);
+    }
+    line.length() - clear - start >= long
+}
+
+/// Where the Stations `stations` go with platforms `long` units long:
+/// each where it stands (its middle kept) where that fits, else slid along
+/// its railway just enough to stay [`END_CLEAR`] from the ends and
+/// [`STATION_GAP`] from the stations either side, in the same order. None
+/// when they don't fit even so. Each comes with its new middle in the
+/// world (units). When the track under a line's fitted short trains gets
+/// longer, the Transit panel offers their longer length back with this.
+pub fn longer_platforms(
+    world: &World,
+    stations: &[InstanceId],
+    long: f64,
+) -> Option<Vec<(InstanceId, DVec3)>> {
+    let ons: Vec<StationOn> = stations
+        .iter()
+        .map(|&id| station_on(world, id))
+        .collect::<Option<_>>()?;
+    let mut railways: Vec<InstanceId> = ons.iter().map(|on| on.railway).collect();
+    railways.sort();
+    railways.dedup();
+    let (half, clear, gap) = (long / 2.0, u(END_CLEAR), u(STATION_GAP));
+    let hair = 1e-6;
+    let mut out = Vec::new();
+    for railway in railways {
+        let length = RailLine::of(world, railway)?.length();
+        let mut mine: Vec<&StationOn> = ons.iter().filter(|on| on.railway == railway).collect();
+        mine.sort_by(|a, b| a.middle().total_cmp(&b.middle()));
+        let others: Vec<StationOn> = stations_on(world, railway)
+            .into_iter()
+            .filter(|on| !stations.contains(&on.id))
+            .collect();
+        // Pushed clear of the start end and the one before, then of the
+        // far end and the one after: the least sliding there is.
+        let mut at: Vec<f64> = mine.iter().map(|on| on.middle()).collect();
+        let mut lo = clear + half;
+        for a in at.iter_mut() {
+            *a = a.max(lo);
+            lo = *a + long + gap;
+        }
+        let mut hi = length - clear - half;
+        for a in at.iter_mut().rev() {
+            *a = a.min(hi);
+            hi = *a - long - gap;
+        }
+        let in_order = at.windows(2).all(|w| w[1] - w[0] >= long + gap - hair);
+        let on_track = at.first().is_some_and(|&a| a >= clear + half - hair)
+            && at
+                .last()
+                .is_some_and(|&a| a <= length - clear - half + hair);
+        let clear_of_others = at.iter().all(|&a| {
+            others
+                .iter()
+                .all(|other| (other.from - (a + half)).max((a - half) - other.to) >= gap - hair)
+        });
+        if !(in_order && on_track && clear_of_others) {
+            return None;
+        }
+        for (on, a) in mine.into_iter().zip(at) {
+            out.push((on.id, point_along(world, railway, a)?));
+        }
+    }
+    Some(out)
+}
+
 /// Where a Station with platforms `long` units long both sides would
 /// go `along` the railway `railway` (units from its first point), or why
 /// it can't.
@@ -363,6 +446,29 @@ pub fn station_footprint(
     long: f64,
 ) -> Result<Footprint, TooClose> {
     footprint(world, railway, along, long, Platforms::Both, None)
+}
+
+/// Where the Station `station`'s platforms would go moved to `along`
+/// `railway`: kept clear of the railway's ends and of every other station
+/// on it (not of itself, where it stands now).
+pub fn moved_footprint(
+    world: &World,
+    station: InstanceId,
+    railway: InstanceId,
+    along: f64,
+) -> Result<Footprint, TooClose> {
+    let settings = world
+        .get(station)
+        .and_then(StationSettings::of)
+        .ok_or(TooClose::NoRailway)?;
+    footprint(
+        world,
+        railway,
+        along,
+        settings.length,
+        settings.platforms,
+        Some(station),
+    )
 }
 
 /// Where platforms `long` units long on `sides` would go `along`

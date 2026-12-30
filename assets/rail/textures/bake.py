@@ -31,14 +31,16 @@ SET = "Rocks006"
 MAPS = ["Color", "NormalGL", "Roughness", "AmbientOcclusion"]
 SIZE = 1024
 AGENT = {"User-Agent": "axcenity-rail-bake/1.0"}
-# How much of each stone's own colour is kept (0 grey, 1 the photo's): a
-# little, so the odd stone reads warmer or cooler, as a granite bed does.
-SATURATION = 0.3
+# How much of each stone's own colour is kept (0 grey, 1 the photo's):
+# under half, so the bed reads grey-brown with the odd stone warmer or
+# cooler, as a weathered granite bed does.
+SATURATION = 0.45
 # The average brightness (sRGB) the colour is brought to: weathered grey
 # granite ballast, lighter than the asphalt beside a level crossing.
 BRIGHT = 0.47
-# A touch warm: dust and the brown off the rails.
-TINT = (1.0, 0.985, 0.96)
+# Warm: the soil dust and the brown off the wheels and brakes a line's
+# stones wear after their first years.
+TINT = (1.0, 0.955, 0.89)
 
 
 def fetch(folder: Path) -> None:

@@ -1,0 +1,57 @@
+{
+  "de": {
+    "{line} is ready: press Play to watch it run.": "{line} ist fertig: Drücke Spielen, um sie fahren zu sehen.",
+    "{line}: click beside a road where each stop goes, in the order buses call there.": "{line}: Klicke neben eine Straße, wo jede Haltestelle hin soll, in der Reihenfolge, in der die Busse halten.",
+    "{line}: click on the track where each station goes, in the order trains call there.": "{line}: Klicke auf das Gleis, wo jeder Bahnhof hin soll, in der Reihenfolge, in der die Züge halten."
+  },
+  "es": {
+    "{line} is ready: press Play to watch it run.": "{line} está lista: pulsa Jugar para verla funcionar.",
+    "{line}: click beside a road where each stop goes, in the order buses call there.": "{line}: haz clic junto a una calle donde va cada parada, en el orden en que paran los autobuses.",
+    "{line}: click on the track where each station goes, in the order trains call there.": "{line}: haz clic en la vía donde va cada estación, en el orden en que paran los trenes."
+  },
+  "fr": {
+    "{line} is ready: press Play to watch it run.": "La {line} est prête : appuie sur Jouer pour la voir rouler.",
+    "{line}: click beside a road where each stop goes, in the order buses call there.": "{line} : clique à côté d'une route là où va chaque arrêt, dans l'ordre où les bus s'arrêtent.",
+    "{line}: click on the track where each station goes, in the order trains call there.": "{line} : clique sur la voie là où va chaque gare, dans l'ordre où les trains s'arrêtent."
+  },
+  "it": {
+    "{line} is ready: press Play to watch it run.": "{line} è pronta: premi Gioca per vederla in funzione.",
+    "{line}: click beside a road where each stop goes, in the order buses call there.": "{line}: fai clic accanto a una strada dove va ogni fermata, nell'ordine in cui fermano gli autobus.",
+    "{line}: click on the track where each station goes, in the order trains call there.": "{line}: fai clic sul binario dove va ogni stazione, nell'ordine in cui fermano i treni."
+  },
+  "ja": {
+    "{line} is ready: press Play to watch it run.": "{line}の準備ができました。プレイを押して走る様子を見てください。",
+    "{line}: click beside a road where each stop goes, in the order buses call there.": "{line}：バスが停まる順に、各停留所を置く道路の横をクリックします。",
+    "{line}: click on the track where each station goes, in the order trains call there.": "{line}：列車が停まる順に、各駅を置く線路をクリックします。"
+  },
+  "ko": {
+    "{line} is ready: press Play to watch it run.": "{line} 준비 완료: 플레이를 눌러 운행하는 모습을 보세요.",
+    "{line}: click beside a road where each stop goes, in the order buses call there.": "{line}: 버스가 서는 순서대로 정류장마다 도로 옆을 클릭하세요.",
+    "{line}: click on the track where each station goes, in the order trains call there.": "{line}: 열차가 서는 순서대로 역마다 선로를 클릭하세요."
+  },
+  "pl": {
+    "{line} is ready: press Play to watch it run.": "{line} jest gotowa: naciśnij Graj, aby zobaczyć, jak kursuje.",
+    "{line}: click beside a road where each stop goes, in the order buses call there.": "{line}: kliknij obok drogi tam, gdzie ma być każdy przystanek, w kolejności, w jakiej zatrzymują się autobusy.",
+    "{line}: click on the track where each station goes, in the order trains call there.": "{line}: kliknij tor tam, gdzie ma być każda stacja, w kolejności, w jakiej zatrzymują się pociągi."
+  },
+  "pt-BR": {
+    "{line} is ready: press Play to watch it run.": "A {line} está pronta: aperte Jogar para vê-la rodar.",
+    "{line}: click beside a road where each stop goes, in the order buses call there.": "{line}: clique ao lado de uma rua onde fica cada parada, na ordem em que os ônibus param.",
+    "{line}: click on the track where each station goes, in the order trains call there.": "{line}: clique no trilho onde fica cada estação, na ordem em que os trens param."
+  },
+  "ru": {
+    "{line} is ready: press Play to watch it run.": "{line} готова: нажмите «Играть», чтобы увидеть её в работе.",
+    "{line}: click beside a road where each stop goes, in the order buses call there.": "{line}: щёлкните у дороги там, где будет каждая остановка, в том порядке, в каком останавливаются автобусы.",
+    "{line}: click on the track where each station goes, in the order trains call there.": "{line}: щёлкните по пути там, где будет каждая станция, в том порядке, в каком останавливаются поезда."
+  },
+  "tr": {
+    "{line} is ready: press Play to watch it run.": "{line} hazır: çalışmasını izlemek için Oyna'ya bas.",
+    "{line}: click beside a road where each stop goes, in the order buses call there.": "{line}: her durağın gideceği yerde, otobüslerin durduğu sırayla bir yolun yanına tıkla.",
+    "{line}: click on the track where each station goes, in the order trains call there.": "{line}: her istasyonun gideceği yerde, trenlerin durduğu sırayla raya tıkla."
+  },
+  "zh-Hans": {
+    "{line} is ready: press Play to watch it run.": "{line}已就绪：按“开始游戏”看它运行。",
+    "{line}: click beside a road where each stop goes, in the order buses call there.": "{line}：按公交车停靠的顺序，在道路旁点击每个站点的位置。",
+    "{line}: click on the track where each station goes, in the order trains call there.": "{line}：按列车停靠的顺序，在轨道上点击每个车站的位置。"
+  }
+}

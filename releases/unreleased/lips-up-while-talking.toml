@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "Talking characters show their upper teeth"
+details = "While a default character talked you mostly saw its lower teeth and almost never the upper ones, the opposite of a real person. Its lips now rise a little while it speaks, with the moustache and short beard moving with them, so the upper teeth show and the lower ones only on wide vowels. The lips still close fully on m, b and p, smiles keep their look while talking, and the face at rest is unchanged."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -982,13 +982,14 @@ fn the_human_bases_face_has_readable_names_features_and_handles() {
 /// test of 2026-11-25: underwear came through the outfits). Every garment
 /// of the base says what it hides beneath it: its cover map's green is lit
 /// wherever its red is (cloth is never left drawn where the skin isn't)
-/// and its blue wherever its green is. The underwear cut from the body
-/// has the shape that presses it onto the skin under other clothes, and
-/// wears it only then; a converted garment carries its corners' places on
-/// the skin, so the engine tucks its edge under what is worn over it (the
-/// socks of the shoes under the jeans). Under a garment that takes its
-/// place the underwear isn't drawn at all (`Slot::hidden_by`).
-/// And the frame moves the twist bones with the limbs they are inside.
+/// and its blue wherever its green is, and a top or a bottom hides some
+/// skin. The underwear cut from the body has the shape that presses it
+/// onto the skin under other clothes, and wears it only then; a converted
+/// garment carries its corners' places on the skin, so the engine tucks
+/// its edge under what is worn over it (the socks of the shoes under the
+/// jeans). Under a garment that takes its place the underwear isn't drawn
+/// at all (`Slot::hidden_by`). And the frame moves the twist bones with
+/// the limbs they are inside.
 #[test]
 fn the_human_bases_underwear_goes_under_its_clothes() {
     use axcenity_avatar::{WornItem, resolve};
@@ -1021,6 +1022,16 @@ fn the_human_bases_underwear_goes_under_its_clothes() {
             continue;
         }
         assert!(green > 0 && green >= red, "{id}: red {red}, green {green}");
+        // A top or a bottom hides the skin well inside it: the fisherman
+        // sweater, the polo, the tucked T-shirt and the wool trousers hid
+        // none (their MakeHuman files delete no skin), and the skin showed
+        // through them wherever their cloth came near it (2026-12-30).
+        // `skin_cover.py` gives such a garment its red.
+        assert!(
+            !matches!(item.slot.as_str(), "top" | "bottom") || red > 0,
+            "{id}: a {} that hides no skin (run skin_cover.py)",
+            item.slot
+        );
         assert_eq!(bare, 0, "{id}: skin hidden where cloth beneath isn't");
         assert_eq!(untucked, 0, "{id}: blue is at least green");
     }

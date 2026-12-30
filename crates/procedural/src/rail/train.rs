@@ -21,7 +21,7 @@ use axcenity_assets::Assets;
 use axcenity_core::{ClassName, Color3, EnumItem, InstanceId, Value, World};
 use glam::{DMat3, DQuat, DVec3, Quat, Vec3};
 
-use super::stock::{self, Stock};
+use super::stock::{self, Layer, Stock};
 use crate::transit::route::Route;
 use crate::transit::timetable::LineTimetable;
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, orientation_from_rotation, vector3};
@@ -285,7 +285,7 @@ impl Timetable {
 /// door's leaf, or a cab's lamps lit for leading or trailing.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Kind {
-    Car(Stock, bool),
+    Car(Stock, bool, Layer),
     Leaf(Stock),
     Lamps(Stock, bool),
 }
@@ -298,12 +298,14 @@ struct Made {
     size: Vec3,
 }
 
-/// A car a Train made: its MeshPart and its model's middle, whether it's
-/// turned (its cab toward the line's start), its doors' leaves and, with
-/// a cab, its lamps.
+/// A car a Train made: its MeshPart (its body) and its model's middle,
+/// the MeshParts of its other layers and their middles (see [`Layer`]),
+/// whether it's turned (its cab toward the line's start), its doors'
+/// leaves and, with a cab, its lamps.
 struct Car {
     part: InstanceId,
     center: Vec3,
+    layers: Vec<(InstanceId, Vec3)>,
     turned: bool,
     leaves: Vec<Leaf>,
     lamps: Option<Lamps>,
@@ -435,11 +437,15 @@ impl Trains {
         }
         let assets = self.assets.as_ref()?;
         let fixture = match kind {
-            Kind::Car(stock, cab) => stock.car(cab),
+            Kind::Car(stock, cab, layer) => stock.car_layer(cab, layer),
             Kind::Leaf(stock) => stock.door_leaf(),
             Kind::Lamps(stock, leads) => stock.cab_lamps(leads),
         };
-        let model = fixture.model()?;
+        let mut model = fixture.model()?;
+        stock::thin_far(&fixture, &mut model);
+        if let Kind::Car(_, _, layer) = kind {
+            model.drawn_within = layer.drawn_within();
+        }
         let id = format!(
             ":runtime/train{}.glb",
             NEXT_MODEL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
@@ -613,6 +619,9 @@ impl Trains {
                     );
                 };
                 put(world, car.part, DVec3::ZERO, turn, car.center);
+                for &(part, center) in &car.layers {
+                    put(world, part, DVec3::ZERO, turn, center);
+                }
                 // The doors on a platform's side: the car's +Z is the
                 // line's right, or its left when the car is turned.
                 for leaf in &car.leaves {
@@ -1017,7 +1026,7 @@ fn add_cars(
     let mut results = Vec::new();
     for k in 0..cars {
         let cab = k == 0 || k == cars - 1;
-        let model = trains.model(Kind::Car(stock, cab))?;
+        let model = trains.model(Kind::Car(stock, cab, Layer::Body))?;
         let turned = k == cars - 1 && cars > 1;
         let part = |world: &mut World, name: String, made: &Made| {
             add_result(
@@ -1036,6 +1045,29 @@ fn add_cars(
             continue;
         };
         results.push(car);
+        // Its other layers, which ride with it and collide with nothing
+        // (the body holds its collision).
+        let mut layers = Vec::new();
+        for layer in &Layer::ALL[1..] {
+            let Some(made) = trains.model(Kind::Car(stock, cab, *layer)) else {
+                continue;
+            };
+            let name = format!("Car{}{layer:?}", k + 1);
+            if let Some(piece) = add_result(
+                world,
+                id,
+                &name,
+                vec![
+                    ("Anchored", Value::Bool(true)),
+                    ("MeshId", Value::String(made.id.clone())),
+                    ("Size", Value::Vector3(vector3(made.size))),
+                    ("CanCollide", Value::Bool(false)),
+                ],
+            ) {
+                results.push(piece);
+                layers.push((piece, made.center));
+            }
+        }
         // The lights that light its saloon, carried along with it.
         for at in stock.saloon_lights(cab) {
             let mut properties = light_properties(at, model.center, None);
@@ -1087,6 +1119,7 @@ fn add_cars(
         made.push(Car {
             part: car,
             center: model.center,
+            layers,
             turned,
             leaves,
             lamps,

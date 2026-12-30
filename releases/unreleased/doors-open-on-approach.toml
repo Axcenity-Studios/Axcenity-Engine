@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Doors can open as you walk up to them"
+details = "A house door, or any door made with a Mechanism, has a new Opens choice in Properties: When you press E (as before) or When you walk up. A door that opens as you walk up has no prompt. It opens as a player comes near and closes a second after the last one leaves, and a locked one opens only for a player holding its key. Scripts read and set it as Opens, \"WhenUsed\" or \"WhenNear\"."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

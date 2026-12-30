@@ -67,6 +67,52 @@ pub fn time_of_day_for(direction: [f64; 3]) -> Option<(f64, f64)> {
 mod tests {
     use super::*;
 
+    /// A new world's Lighting with `changes` set.
+    fn lighting_with(changes: &[(&str, crate::Value)]) -> crate::World {
+        let mut world = crate::World::new();
+        let lighting = world.lighting();
+        for (name, value) in changes {
+            world.set_property(lighting, name, value.clone()).unwrap();
+        }
+        world
+    }
+
+    #[test]
+    fn the_evening_clock_is_when_the_worlds_own_sun_is_that_low() {
+        use crate::Value;
+        let evening = |world: &crate::World, elevation| {
+            evening_clock(world.get(world.lighting()).unwrap(), elevation)
+        };
+        // A new world's default day: an equinox at about 14° north, the sun
+        // setting at 18:00 and 4° up at about 17:43.
+        let world = lighting_with(&[]);
+        let sunset = evening(&world, 0.0).unwrap();
+        assert!((sunset - 18.0).abs() < 1e-3, "{sunset}");
+        let low = evening(&world, 4.0).unwrap();
+        let want = 12.0
+            + ((4.0f64.to_radians().sin()) / crate::DEFAULT_LATITUDE.to_radians().cos())
+                .acos()
+                .to_degrees()
+                / 15.0;
+        assert!((low - want).abs() < 1e-3, "{low} {want}");
+        // Further north in June the sun sets later and slower.
+        let june = lighting_with(&[
+            ("GeographicLatitude", Value::Number(52.0)),
+            ("SunDeclination", Value::Number(23.4)),
+        ]);
+        let late = evening(&june, 4.0).unwrap();
+        assert!(late > 19.5 && late < 20.5, "{late}");
+        let at = june.get(june.lighting()).unwrap();
+        let height = lighting_sun_at(at, late)[1].asin().to_degrees();
+        assert!((height - 4.0).abs() < 1e-3, "{height}");
+        // Where the sun never comes down that low, none.
+        let midnight_sun = lighting_with(&[
+            ("GeographicLatitude", Value::Number(80.0)),
+            ("SunDeclination", Value::Number(23.4)),
+        ]);
+        assert_eq!(evening(&midnight_sun, 0.0), None);
+    }
+
     #[test]
     fn the_time_of_day_for_a_suns_direction_puts_the_sun_back_there() {
         for (time, latitude) in [(10.52, -36.77), (6.5, 0.0), (12.0, 50.0), (17.2, 14.0)] {
@@ -377,6 +423,62 @@ pub fn sun_path(date: CalendarDate, place: Place, step: f64) -> Vec<([f64; 3], f
 /// (Geographic) and place; a setting missing or not
 /// a finite number takes its default.
 pub fn lighting_sun(lighting: &crate::Instance) -> [f64; 3] {
+    let clock = match lighting.property("ClockTime") {
+        Some(crate::Value::Number(value)) if value.is_finite() => *value,
+        _ => crate::DEFAULT_CLOCK_TIME,
+    };
+    lighting_sun_at(lighting, clock)
+}
+
+/// The clock time on `lighting`'s own day and at its own place when its
+/// sun, on its way down after its highest, stands `elevation` degrees over
+/// the horizon (its middle, without the air's bending): the evening's
+/// light at a height the same whatever the latitude, the date or the
+/// `SunMode`. `None` where it never comes down that low (a midnight sun)
+/// or never climbs that high (a polar night). For the Evening preset: on
+/// a new world's default day the sun sets at 18:00, and the fixed 19:12 it
+/// set until 2026-12-30 put it 17° under the horizon, in near night.
+pub fn evening_clock(lighting: &crate::Instance, elevation: f64) -> Option<f64> {
+    let height = |clock: f64| {
+        lighting_sun_at(lighting, clock)[1]
+            .clamp(-1.0, 1.0)
+            .asin()
+            .to_degrees()
+    };
+    // The day's highest sun, to a quarter of an hour, then the first time
+    // after it that the sun is down to `elevation`.
+    let steps = 96;
+    let step = 24.0 / f64::from(steps);
+    let highest = (0..steps)
+        .map(|i| f64::from(i) * step)
+        .max_by(|a, b| height(*a).total_cmp(&height(*b)))?;
+    if height(highest) < elevation {
+        return None;
+    }
+    let mut above = highest;
+    let mut below = None;
+    for i in 1..=steps {
+        let clock = highest + f64::from(i) * step;
+        if height(clock) < elevation {
+            below = Some(clock);
+            break;
+        }
+        above = clock;
+    }
+    let mut below = below?;
+    for _ in 0..40 {
+        let middle = 0.5 * (above + below);
+        if height(middle) >= elevation {
+            above = middle;
+        } else {
+            below = middle;
+        }
+    }
+    Some((0.5 * (above + below)).rem_euclid(24.0))
+}
+
+/// [`lighting_sun`] at `clock_time` in place of its `ClockTime`.
+pub fn lighting_sun_at(lighting: &crate::Instance, clock_time: f64) -> [f64; 3] {
     use crate::Value;
     let number = |name, default: f64| match lighting.property(name) {
         Some(Value::Number(value)) if value.is_finite() => *value,
@@ -392,7 +494,7 @@ pub fn lighting_sun(lighting: &crate::Instance) -> [f64; 3] {
     };
     lighting_sun_direction(
         mode,
-        number("ClockTime", crate::DEFAULT_CLOCK_TIME),
+        clock_time,
         date,
         lighting_place(lighting),
         number("SunDeclination", 0.0),

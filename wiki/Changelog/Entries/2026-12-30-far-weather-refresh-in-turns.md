@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **The far weather field looks again a block in 8 updates, and at once where an edit is** (`scene/src/weather/far.rs`, `FarGrid::refresh`, `REFRESH_EVERY`): once every block is known, a block was cast again every update in turn (a sweep of up to 10 s was all that caught a far roof or door that moved). Now the edits the near field reads also mark the far blocks a changed part stands over, or whose roof was a part that moved or went, and those are cast within an update or two; the sweep goes on at one block in 8 updates for what changes without an edit. With leaves falling in a 512-unit forest the editor's weather update at rest went from 4.2 to 2.8 ms a frame (release, cloud), 2.0 to 1.6 in a 160-unit forest; clear weather is unchanged (it already swept one block in 8). Test scene `a_far_edit_is_cast_again_at_once_and_the_rest_looked_at_slowly`. `docs/rendering/weather.md`.

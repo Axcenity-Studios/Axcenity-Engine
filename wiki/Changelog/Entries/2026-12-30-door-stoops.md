@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **Stoops, foundations on new houses, siding stops at door casings** (whole house from the sidewalk): PlanOpening `Stoop` (`procedural` `floor_plan/stoops.rs`) lays a landing 0.1 under an outside door's sill and equal steps (0.55 at most) down to `Plan::ground_at`, in the plinth's, foundation's or concrete look, none onto a porch's floor (`porches::floor_at`). Insert ▸ Floor Plan stands a new plan `NEW_FLOOR_UP` (1.6) over the ground with `Foundation` on; the Floor Plan tools give a door in an outside wall `Stoop` and a Lantern (`floor_plans::new_door_entry`, `floor_plan::is_outside_wall`), as do Quick Building's doors. Siding-type relief (`Relief::butts_casings`) stops at a door's casing sides and head (`cladding::skin` `round_trim`), and the casing stands out past it (`openings::casing_proud`). Saved plans and doors keep their look. `docs/editor/floor-plans.md`.
