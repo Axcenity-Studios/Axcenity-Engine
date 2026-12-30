@@ -457,6 +457,9 @@ impl EditorApp {
     /// ghost: call at the station there, put a new one (its platforms
     /// drawn blue), or why none fits (orange).
     pub(in crate::app) fn follow_station_ghost(&mut self) {
+        if self.transit.moving_station.is_some() {
+            return;
+        }
         let spot = self.viewport.line_tool.track_spot();
         let Some(view) = self.transit.view.as_ref() else {
             return;

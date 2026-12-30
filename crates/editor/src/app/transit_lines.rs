@@ -42,7 +42,7 @@ pub(in crate::app) struct TransitLines {
     /// What the Scene view draws for the edited line.
     pub view: Option<LineView>,
     /// The world revision, line and Add stops `view` was made for.
-    view_for: Option<(u64, InstanceId, bool)>,
+    pub(in crate::app) view_for: Option<(u64, InstanceId, bool)>,
     /// The world revision and track spot the Scene view's station ghost
     /// was worked out for.
     pub(in crate::app) ghost_for: Option<(u64, [i32; 3])>,
@@ -65,6 +65,9 @@ pub(in crate::app) struct TransitLines {
     /// Model). The line makes its trains afresh when its cars or speed
     /// change, so `keep_train_picked` picks the new one.
     pub train_picked: Option<(InstanceId, usize, InstanceId)>,
+    /// The Station whose card's Move was pressed: the Scene view's
+    /// clicks put it on a track (`transit_station_card.rs`).
+    pub moving_station: Option<InstanceId>,
     /// The panel's More options are open.
     pub more_options: bool,
     /// The ferry route the panel is on instead of a line
@@ -263,6 +266,10 @@ impl EditorApp {
     /// What the Scene view draws for the edited line this frame (nothing
     /// with no line selected, or in Play).
     pub(in crate::app) fn refresh_transit_view(&mut self) {
+        if self.transit.moving_station.is_some() {
+            // A station being moved has the view (`follow_station_move`).
+            return;
+        }
         if self.playing() {
             self.transit.view = None;
             self.transit.adding = false;
@@ -740,6 +747,10 @@ impl EditorApp {
     }
 
     pub(in crate::app) fn line_tool_action(&mut self, action: LineToolAction) {
+        if self.transit.moving_station.is_some() {
+            self.station_move_action(action);
+            return;
+        }
         match action {
             LineToolAction::AddStop(at) => {
                 self.add_transit_stop(at);

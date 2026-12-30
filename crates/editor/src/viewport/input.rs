@@ -906,7 +906,11 @@ impl Viewport {
         super::section::pick_kept(world, ray, self.section, |id| {
             skip(id) || made_by(id, ClassName::Station)
         })
-        .filter(|under| made_by(under.part, ClassName::TransitLine))
+        // A train, not a line's sign on the platform.
+        .filter(|under| {
+            made_by(under.part, ClassName::TransitLine)
+                && line_train_model(world, under.part).is_some()
+        })
         .unwrap_or(hit)
     }
 
@@ -1147,15 +1151,15 @@ fn parts_are_points(world: &World, parts: &[(InstanceId, Pose)]) -> bool {
             .all(|(id, _)| world.get(*id).map(|i| i.class()) == Some(ClassName::SplinePoint))
 }
 
-/// The train (the "Train N" Model a TransitLine makes) that `id` is part
-/// of, if it's part of one.
+/// The train or bus (the "Train N" or "Bus N" Model a TransitLine makes)
+/// that `id` is part of, if it's part of one.
 pub(crate) fn line_train_model(world: &World, id: InstanceId) -> Option<InstanceId> {
     let mut at = Some(id);
     while let Some(current) = at {
         let instance = world.get(current)?;
         let parent = instance.parent();
         if instance.class() == ClassName::Model
-            && instance.name().starts_with("Train ")
+            && (instance.name().starts_with("Train ") || instance.name().starts_with("Bus "))
             && parent
                 .and_then(|p| world.get(p))
                 .is_some_and(|p| p.class() == ClassName::TransitLine)

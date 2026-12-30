@@ -64,6 +64,9 @@ pub struct LineView {
     /// On a rail line, what a click at the track spot under the pointer
     /// would do (the app works it out from [`LineToolInput::track_spot`]).
     pub ghost: Option<StationGhost>,
+    /// Said by the pointer off any track, in place of what Add stops says
+    /// (a station being moved: `app/transit_station_card.rs`).
+    pub hint: Option<String>,
 }
 
 /// The station a click would make or call at, under the pointer.
@@ -402,7 +405,9 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &LineToolInput, vi
         }
         None => {
             if let Some(at) = input.pointer {
-                let hint = if view.bus {
+                let hint = if let Some(hint) = &view.hint {
+                    hint.as_str()
+                } else if view.bus {
                     axcenity_locale::tr("Click by roads in the order the bus calls at them")
                 } else {
                     // Off the track a click adds nothing: say where to.

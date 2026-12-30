@@ -10,7 +10,7 @@ use crate::viewport::road::RoadAction;
 
 /// A metro line on a straight double track 1200 m long with two
 /// stations, its trains made.
-fn running_line(name: &str) -> (EditorApp, InstanceId) {
+pub(super) fn running_line(name: &str) -> (EditorApp, InstanceId) {
     let project = super::tests::copy_of_example("roads", name);
     let mut app = EditorApp::new(Some(&project));
     app.insert_transit_line(Mode::Metro);
@@ -57,13 +57,20 @@ fn platform_of(app: &EditorApp, station: InstanceId) -> f64 {
         .unwrap()
 }
 
-/// What Properties' card drew, as text.
 fn card_texts(app: &mut EditorApp) -> Vec<String> {
+    card_texts_of(app, |app, ui| app.train_card(ui))
+}
+
+/// What a card of Properties drew, as text.
+pub(super) fn card_texts_of(
+    app: &mut EditorApp,
+    card: impl Fn(&mut EditorApp, &mut egui::Ui),
+) -> Vec<String> {
     let ctx = crate::theme::test_context();
     let mut texts = Vec::new();
     for _ in 0..2 {
         let output = crate::theme::run(&ctx, egui::RawInput::default(), |ui| {
-            app.train_card(ui);
+            card(app, ui);
         });
         texts.clear();
         fn walk(shape: &egui::Shape, found: &mut Vec<String>) {
@@ -238,4 +245,31 @@ fn a_click_on_a_train_at_a_station_picks_the_train() {
         Some(train),
         "and a click on a car picks its train, not the line"
     );
+}
+
+/// A bus line's bus gets the same card, in a bus's words, with no cars.
+#[test]
+fn a_picked_bus_says_its_line_and_has_no_cars() {
+    let project = super::tests::copy_of_example("roads", "bus-card");
+    let mut app = EditorApp::new(Some(&project));
+    app.insert_transit_line(Mode::Bus);
+    let line = app.edited_line().expect("the bus line");
+    let bus = app.world.create(ClassName::Model).unwrap();
+    app.world.set_name(bus, "Bus 1".to_owned()).unwrap();
+    app.world.set_parent(bus, Some(line)).unwrap();
+    let seat = app.world.create(ClassName::Part).unwrap();
+    app.world.set_parent(seat, Some(bus)).unwrap();
+    assert_eq!(app.line_train_of(seat), Some((line, bus, 0)));
+    assert_eq!(
+        crate::viewport::line_train_model(&app.world, seat),
+        Some(bus),
+        "a click on it picks the bus"
+    );
+    app.select_from_viewport(Some(bus));
+    let texts = card_texts(&mut app);
+    let has = |want: &str| texts.iter().any(|t| t.contains(want));
+    assert!(has("Bus 1 of "), "{texts:?}");
+    assert!(has("All buses on "), "{texts:?}");
+    assert!(!has("Cars"), "{texts:?}");
+    assert!(has("Top speed") && has("Ride it"), "{texts:?}");
 }
