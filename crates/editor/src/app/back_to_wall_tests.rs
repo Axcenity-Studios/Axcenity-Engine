@@ -233,34 +233,54 @@ fn comma_and_period_turn_a_dropped_piece_and_keep_it_against_the_wall() {
 }
 
 #[test]
-fn near_a_floor_plans_wall_a_piece_sits_against_its_baseboard() {
+fn near_a_floor_plans_wall_a_shallow_piece_sits_against_its_baseboard_and_a_fitted_one_goes_past_it()
+ {
     let mut app = opened("back-to-wall-baseboard");
     let (_, baseboard) = super::drop_to_surface_tests::room_with_a_baseboard(&mut app);
     let (floor, _) = super::drop_to_surface_tests::heights(&app, baseboard);
     let mid = super::drop_to_surface_tests::middle(&app, baseboard);
     let (_, room_max) = bounds(&app.world, &[baseboard]).unwrap();
-    // Where the baseboard's moulding is, just off the floor.
-    let ray = axcenity_scene::Ray {
-        origin: Vec3::new(mid.x, floor + 0.1, mid.z),
-        direction: Vec3::X,
+    // Where the baseboard's moulding is, just off the floor, and the
+    // wall's face above it.
+    let face_at = |app: &EditorApp, height: f32| {
+        let ray = axcenity_scene::Ray {
+            origin: Vec3::new(mid.x, floor + height, mid.z),
+            direction: Vec3::X,
+        };
+        let hit = axcenity_scene::pick_drawn(&app.world, &app.assets, ray, |_, _| true).unwrap();
+        ray.at(hit.distance).x
     };
-    let hit = axcenity_scene::pick_drawn(&app.world, &app.assets, ray, |_, _| true).unwrap();
-    let board_face = ray.at(hit.distance).x;
-    let path = bed_prefab(&mut app, None, 3.15);
+    let board_face = face_at(&app, 0.1);
+    let wall_face = face_at(&app, 2.0);
+    assert!(wall_face > board_face + 0.05, "{wall_face} {board_face}");
     let under = app
         .world
         .descendants(app.world.workspace())
         .into_iter()
         .find(|&id| app.world.get(id).unwrap().name() == "Floor")
         .unwrap_or(baseboard);
-    let bed = drop_at(
+    // A console table, a metre long and 35 cm deep: against the moulding.
+    let console = part(&mut app, "Console", AT, Vec3::new(3.0, 2.4, 1.0));
+    app.selection = vec![console];
+    app.save_prefab();
+    let path = app
+        .world
+        .get(console)
+        .unwrap()
+        .prefab()
+        .unwrap()
+        .path
+        .clone();
+    app.world.set_parent(console, None).unwrap();
+    app.history.seal();
+    let console = drop_at(
         &mut app,
         &path,
-        Vec3::new(room_max.x - 1.0, floor, mid.z),
+        Vec3::new(room_max.x - 1.0, floor, mid.z - 4.0),
         Vec3::Y,
         under,
     );
-    let (min, max) = bounds(&app.world, &[bed]).unwrap();
+    let (min, max) = bounds(&app.world, &[console]).unwrap();
     assert!(
         (max.x - board_face).abs() < 0.02,
         "against the baseboard at {board_face}: {max}"
@@ -269,6 +289,63 @@ fn near_a_floor_plans_wall_a_piece_sits_against_its_baseboard() {
         (min.y - floor).abs() < 0.02,
         "on the floor at {floor}: {min}"
     );
+    // A bed is fitted: on to the wall's face, the baseboard behind it.
+    let path = bed_prefab(&mut app, None, 3.15);
+    let bed = drop_at(
+        &mut app,
+        &path,
+        Vec3::new(room_max.x - 1.0, floor, mid.z + 4.0),
+        Vec3::Y,
+        under,
+    );
+    let (_, max) = bounds(&app.world, &[bed]).unwrap();
+    assert!(
+        (max.x - wall_face).abs() < 0.02,
+        "on the wall's face at {wall_face}: {max}"
+    );
+}
+
+#[test]
+fn a_cabinet_dropped_beside_another_against_the_wall_butts_up_against_it() {
+    let mut app = opened("back-to-wall-run");
+    let (floor, _) = floor_and_wall(&mut app);
+    // A base cabinet against the wall's face (at x 10), 2 units wide.
+    part(
+        &mut app,
+        "Cabinet",
+        AT + Vec3::new(9.15, 1.5, 0.0),
+        Vec3::new(1.7, 3.0, 2.0),
+    );
+    let next = part(&mut app, "Next", AT, Vec3::new(1.8, 3.0, 1.7));
+    app.selection = vec![next];
+    app.save_prefab();
+    let path = app.world.get(next).unwrap().prefab().unwrap().path.clone();
+    app.world.set_parent(next, None).unwrap();
+    app.history.seal();
+    // Let go on the grid, 0.1 units short of it along the wall.
+    let dropped = drop_at(
+        &mut app,
+        &path,
+        AT + Vec3::new(9.0, 0.0, 2.0),
+        Vec3::Y,
+        floor,
+    );
+    let (min, max) = bounds(&app.world, &[dropped]).unwrap();
+    assert!((max.x - (AT.x + 10.0)).abs() < 0.01, "on the wall: {max}");
+    assert!(
+        (min.z - (AT.z + 1.0)).abs() < 0.01,
+        "against the cabinet: {min}"
+    );
+    // Let go further off, it stays where it's put.
+    let apart = drop_at(
+        &mut app,
+        &path,
+        AT + Vec3::new(9.0, 0.0, -4.0),
+        Vec3::Y,
+        floor,
+    );
+    let (_, max) = bounds(&app.world, &[apart]).unwrap();
+    assert!((max.z - (AT.z - 3.1)).abs() < 0.01, "where it's put: {max}");
 }
 
 /// Where a 2-unit crate dragged by its body ends with the mouse over the
@@ -379,4 +456,41 @@ fn a_piece_hung_over_a_cabinet_stays_where_its_hung_but_never_goes_into_the_floo
     let at = middle(&app, low);
     assert!((at.y - (AT.y + 2.0)).abs() < 0.01, "on the floor: {at}");
     let _ = (floor, cabinet);
+}
+
+#[test]
+fn in_a_corner_a_piece_goes_back_to_the_wall_it_turns_least_for() {
+    let mut app = opened("back-to-wall-corner");
+    let (floor, _) = floor_and_wall(&mut app);
+    // A second wall, its face 10 units along +Z from `AT`, facing back.
+    part(
+        &mut app,
+        "Wall2",
+        AT + Vec3::new(0.0, 5.0, 10.5),
+        Vec3::new(30.0, 10.0, 1.0),
+    );
+    let block = part(&mut app, "Block", AT, Vec3::new(2.0, 3.0, 2.0));
+    app.selection = vec![block];
+    app.save_prefab();
+    let path = app.world.get(block).unwrap().prefab().unwrap().path.clone();
+    app.world.set_parent(block, None).unwrap();
+    app.history.seal();
+    // As near one wall as the other; its back (+Z) already faces Wall2.
+    let dropped = drop_at(
+        &mut app,
+        &path,
+        AT + Vec3::new(8.0, 0.0, 8.0),
+        Vec3::Y,
+        floor,
+    );
+    let (_, max) = bounds(&app.world, &[dropped]).unwrap();
+    assert!((max.z - (AT.z + 10.0)).abs() < 0.01, "back on Wall2: {max}");
+    let orientation = app
+        .world
+        .get(dropped)
+        .unwrap()
+        .property("Orientation")
+        .and_then(Value::as_vector3)
+        .unwrap();
+    assert!(orientation.y.abs() < 0.5, "not turned: {orientation:?}");
 }
