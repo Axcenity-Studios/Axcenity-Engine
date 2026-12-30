@@ -1616,7 +1616,11 @@ impl EditorApp {
             }
             _ => None,
         };
-        let spline_editing = self.spline_editing();
+        // While a station is being placed, the selected track's points
+        // and stretch buttons hide: a click on the track places it.
+        let spline_editing = self
+            .spline_editing()
+            .filter(|_| self.transit.placing_station.is_none());
         // Two tracks close end to end: "Join these two tracks" at the gap.
         let track_join = self.track_join_offer().map(|join| join.middle());
         self.viewport.spline_segments = self.live_segments(spline_editing);
