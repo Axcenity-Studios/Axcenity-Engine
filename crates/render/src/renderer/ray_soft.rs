@@ -846,12 +846,27 @@ fn stand_in(triangles: &[[Vec3; 3]]) -> Option<StandIn> {
                 (count, true) => 0.5f32.powi(count.min(64) as i32),
             })
             .sum();
-        let face = (total / crossings.len() as f32).sqrt();
+        let face = (total / crossings.len() as f32).sqrt() * stand_in_light();
         (face * 256.0).round().clamp(0.0, 255.0) as u8
     };
     Some(StandIn {
         triangles: box_triangles(crown_low, crown_high),
         passes: [through(false), through(true)],
+    })
+}
+
+/// How much of the light measured through a crown its stand-in lets
+/// through: `AXCENITY_SOFT_GI_STAND_IN_LIGHT=<share>` (read once; 1, all of
+/// it, otherwise), to find on the owner's forest how much darker a box
+/// must be than its leaves straight down to shade as they do from the side.
+fn stand_in_light() -> f32 {
+    static LIGHT: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *LIGHT.get_or_init(|| {
+        std::env::var("AXCENITY_SOFT_GI_STAND_IN_LIGHT")
+            .ok()
+            .and_then(|value| value.trim().parse::<f32>().ok())
+            .filter(|share| share.is_finite() && *share >= 0.0)
+            .map_or(1.0, |share| share.min(1.0))
     })
 }
 
