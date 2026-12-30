@@ -273,14 +273,24 @@ fn every_preset_sets_real_properties_and_is_told_apart_from_the_others() {
             .collect();
         assert_eq!(matching, [preset.name]);
     }
-    for kind in [OpeningKind::Door, OpeningKind::Window, OpeningKind::Opening] {
-        let first = Preset::of_kind(kind).next().unwrap().1;
-        let (width, height, sill) = kind.defaults();
-        assert_eq!(
-            (first.width, first.height, first.sill),
-            (width, height, sill)
-        );
+    // A bare opening (nothing set) is one of its kind's presets: a door
+    // or an opening its first, a window the plain Single. The Window tool
+    // places Double Hung first, which saved houses' bare windows aren't.
+    for (kind, name) in [
+        (OpeningKind::Door, PRESETS[0].name),
+        (OpeningKind::Window, "Single"),
+        (OpeningKind::Opening, "Opening"),
+    ] {
+        let bare = Preset::of_kind(kind)
+            .map(|(_, preset)| preset)
+            .find(|preset| (preset.width, preset.height, preset.sill) == kind.defaults())
+            .unwrap();
+        assert_eq!(bare.name, name);
     }
+    assert_eq!(
+        Preset::of_kind(OpeningKind::Window).next().unwrap().1.name,
+        "Double Hung"
+    );
 }
 
 #[test]

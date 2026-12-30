@@ -304,6 +304,8 @@ impl EditorApp {
         let position = Vector3::new(spot.point.x, spot.point.y, spot.point.z);
         let id = self.new_mesh_part(entry.path.clone(), &model, position);
         let _ = self.world.set_name(id, display_name(&entry.path));
+        // A lamp lights up (`bulbs.rs`).
+        super::bulbs::light_its_bulb(&mut self.world, id, &model);
         self.rest_on(&[id], spot);
         self.back_to_wall(&[id], spot);
         let workspace = self.world.workspace();
@@ -463,9 +465,10 @@ impl EditorApp {
         let normal = spot.normal.normalize_or(Vec3::Y);
         let reach = normal.abs().dot(half);
         let mut wanted = spot.point + normal * reach;
-        // Snap across the surface, never off it.
+        // Snap across the surface, never off it, and not on a small top.
+        let grid = super::back_to_wall::grid_holds(&self.world, spot.part);
         for axis in 0..3 {
-            if normal[axis].abs() < 0.5 {
+            if grid && normal[axis].abs() < 0.5 {
                 wanted[axis] = self.snap.units(wanted[axis]);
             }
         }

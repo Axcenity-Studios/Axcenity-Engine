@@ -1,7 +1,7 @@
 //! Fixtures on a house's walls outside (a PlanFixture;
 //! `floor_plan/wall_fixtures.rs`).
 
-use axcenity_core::{ClassName, EnumItem, InstanceId, Value, World};
+use axcenity_core::{ClassName, EnumItem, InstanceId, Material, Value, World};
 use glam::Vec3;
 
 use crate::building::{Block, Look};
@@ -203,6 +203,36 @@ fn a_plan_fixture_makes_its_parts_as_its_children() {
     assert!(generators.update(&mut world, &assets()).is_empty());
     let children = world.get(id).unwrap().children().len();
     assert!(children > 10, "{children}");
+}
+
+#[test]
+fn an_air_conditioners_painted_casing_ages_as_steel_and_its_pad_as_concrete() {
+    use axcenity_core::weathering::UNDER_PAINT;
+    let (mut world, _, id) = house(FixtureKind::AirConditioner, &[]);
+    let mut generators = crate::Generators::default();
+    assert!(generators.update(&mut world, &assets()).is_empty());
+    // What's under the paint of each of its pieces named `name`.
+    let under = |name: &str| -> Vec<Option<Value>> {
+        let parts = world.get(id).unwrap().children().iter();
+        parts
+            .filter_map(|&c| world.get(c).filter(|c| c.name() == name))
+            .filter(|c| {
+                c.property("Material").and_then(Value::as_material) != Some(Material::Metal)
+            })
+            .map(|c| c.attribute(UNDER_PAINT).cloned())
+            .collect()
+    };
+    let steel = Some(Value::String("Steel".into()));
+    // Its painted casing and its guards' swept slats: their paint holds
+    // and rusts a little at the foot, no flakes.
+    for name in ["AcCasing", "AcGuard"] {
+        let pieces = under(name);
+        assert!(
+            !pieces.is_empty() && pieces.iter().all(|u| *u == steel),
+            "{name}: {pieces:?}"
+        );
+    }
+    assert_eq!(under("AcPad"), vec![None], "concrete has no paint");
 }
 
 #[test]

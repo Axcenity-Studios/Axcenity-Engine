@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A road made again never shows only its curbs while its new pieces arrive"
+details = "When a road was made again (a point added, moved or undone), the Scene view sent the new pieces' meshes to the graphics card in the background and drew nothing for each until it arrived, so for a few frames the road showed only its asphalt and curbs, with grass where the sidewalks, lines and crosswalks were, and after an undo both roads vanished for a frame. What an edit makes now goes up in the frame that draws it, so the old road shows until the new one does, with at most about 8 ms of that a frame so a big edit doesn't stall. Meshes coming into view as the camera turns still go in the background."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "gameplay"
+title = "Running off an edge keeps the stride"
+details = "A character that walks or runs off an edge now holds its stride in the air for about half a second, the front leg reaching for the ground, the legs still moving slowly and the arms lifting a little, before it goes into the falling pose. A short drop taken at a run lands in the stride and runs on, where the body used to straighten up stiffly in the air. With FootPlacement on, a foot no longer stays on the edge while the body falls past it."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = [2114]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -39,7 +39,7 @@ pub const PICTURE_PIXELS: u32 = 192;
 /// Where the pictures are cached, in the project's folder.
 pub const PREVIEWS_FOLDER: &str = ".axcenity/previews";
 /// Bump to draw every picture again (the framing or lighting changed).
-const PICTURE_VERSION: u32 = 3;
+const PICTURE_VERSION: u32 = 4;
 /// How far (out of 255, in any channel) a pixel must be from the empty
 /// backdrop's to count as drawn, when the picture is fitted to what's
 /// drawn (`drawn_bounds`).
@@ -316,7 +316,8 @@ fn cache_file(cache: &Path, (root, path): &Key) -> Option<PathBuf> {
         let prop = PROPS.iter().find(|prop| prop.name == path)?;
         format!("prop\n{}\n{}", prop.name, prop.prefab)
     } else {
-        let relative = axcenity_assets::safe_path(path)?;
+        // One object of a file (`file.glb#Object`) changes with its file.
+        let relative = axcenity_assets::safe_path(super::objects::file_of(path))?;
         let meta = std::fs::metadata(root.join(relative)).ok()?;
         let changed = meta
             .modified()

@@ -22,9 +22,11 @@ use super::*;
 
 /// The ground some roads lay: on each terrain, each road's line and
 /// settings, as they were before a change.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 pub(super) struct LaidGround {
-    roads: Vec<(InstanceId, Vec<Vec3>, PathSettings)>,
+    /// On each terrain, each road's line, settings and how far from the
+    /// line it changed the ground (its sloped sides too, raised).
+    roads: Vec<(InstanceId, Vec<Vec3>, PathSettings, f32)>,
     /// The roads it's the ground of.
     paths: Vec<InstanceId>,
 }
@@ -32,6 +34,34 @@ pub(super) struct LaidGround {
 impl LaidGround {
     pub(super) fn is_empty(&self) -> bool {
         self.roads.is_empty()
+    }
+
+    /// The roads it's the ground of.
+    pub(super) fn paths(&self) -> &[InstanceId] {
+        &self.paths
+    }
+
+    /// Whether some of it was laid by a road's Apply, as `world`'s
+    /// terrains keep it: not a TerrainPath that was never applied.
+    pub(super) fn was_laid(&self, world: &World) -> bool {
+        self.roads.iter().any(|(terrain, line, _, reach)| {
+            let (Some(data), Some(placement)) = (
+                world.terrain(*terrain),
+                world.get(*terrain).and_then(Placement::of),
+            ) else {
+                return false;
+            };
+            let (size_x, _) = data.size();
+            let blocks = LineBlocks::new(line);
+            data.kept_ground().samples.keys().any(|&index| {
+                let index = index as usize;
+                let grid = Vec2::new((index % size_x) as f32, (index / size_x) as f32);
+                let at = placement.to_world_xz(data, grid);
+                !blocks.all_farther_than(at, *reach)
+                    && axcenity_procedural::plan_index::nearest_on(line, &blocks, at)
+                        .is_some_and(|(away, ..)| away <= *reach)
+            })
+        })
     }
 
     /// This ground (still being put back) and `other`'s, a later drag's,
@@ -174,6 +204,7 @@ impl EditorApp {
         // Ground still being put back goes on meanwhile: this drag doesn't
         // wait for it, and its let go joins it (`end_road_drag`).
         // A move by the arrow keys under way is its own step first.
+        self.finish_road_edit();
         self.finish_point_nudge();
         self.road_drag = None;
         self.viewport.road_reshaping = None;
@@ -798,11 +829,8 @@ fn comes_near(world: &World, road: InstanceId, was: &LaidGround) -> bool {
         return true;
     };
     let line = curve.polyline(2.0);
-    was.roads.iter().any(|(_, old, old_path)| {
-        let within = ground_back::reach(&settings)
-            + ground_back::reach(old_path)
-            + READ_MARGIN
-            + CURVE_MARGIN;
+    was.roads.iter().any(|(_, old, _, old_reach)| {
+        let within = ground_back::reach(&settings) + old_reach + READ_MARGIN + CURVE_MARGIN;
         line.iter().any(|p| {
             old.iter()
                 .any(|q| Vec2::new(p.x - q.x, p.z - q.z).length() <= within)
@@ -877,7 +905,7 @@ fn differs<T: PartialEq>(a: &[T], b: &[T], i: usize) -> bool {
 }
 
 /// The ground `paths` lay now, on every terrain of `world`.
-fn laid_ground_in(world: &World, paths: &[InstanceId]) -> LaidGround {
+pub(super) fn laid_ground_in(world: &World, paths: &[InstanceId]) -> LaidGround {
     let mut laid = LaidGround {
         paths: paths.to_vec(),
         ..LaidGround::default()
@@ -891,10 +919,13 @@ fn laid_ground_in(world: &World, paths: &[InstanceId]) -> LaidGround {
             let Some(settings) = world.get(path).and_then(PathSettings::of) else {
                 continue;
             };
-            if let Some((line, _)) =
+            if let Some((line, held)) =
                 axcenity_procedural::road_line_held(world, path, (cell / 2.0).max(0.25))
             {
-                laid.roads.push((terrain, line, settings));
+                let under = ground_back::ground_before(data, &placement, &line);
+                let reach = axcenity_procedural::paths::laid_reach(&line, &held, &under, &settings)
+                    .max(ground_back::reach(&settings));
+                laid.roads.push((terrain, line, settings, reach));
             }
         }
     }
@@ -933,18 +964,11 @@ fn put_ground_back_in(
         .filter(|&&road| was.paths.contains(&road) || comes_near(world, road, was))
         .map(|&road| (road, laid_ground_in(world, &[road])))
         .collect();
-    let now = LaidGround {
-        roads: each
-            .iter()
-            .flat_map(|(_, laid)| laid.roads.iter().cloned())
-            .collect(),
-        paths: roads.clone(),
-    };
     // Each line in blocks, so ground far from it is told at once.
-    let now_blocks: Vec<_> = now
-        .roads
+    let now_blocks: Vec<_> = each
         .iter()
-        .map(|(on, line, path)| (*on, line, path, LineBlocks::new(line)))
+        .flat_map(|(_, laid)| laid.roads.iter())
+        .map(|(on, line, path, _)| (*on, line, path, LineBlocks::new(line)))
         .collect();
     // Where the ground changed, on each terrain, and whether plants
     // were put back.
@@ -975,14 +999,14 @@ fn put_ground_back_in(
                 })
         };
         let mut changed = 0;
-        for (on, line, path) in &was.roads {
+        for (on, line, path, reach) in &was.roads {
             if *on != terrain {
                 continue;
             }
             // The ground as it was before the road, where it was kept;
             // else (a road laid before it was) smoothed between its
             // banks.
-            let back = ground_back::lay_back(&mut data, &placement, line, path, &kept);
+            let back = ground_back::lay_back_within(&mut data, &placement, line, &kept, *reach);
             changed += back.restored + back.foliage;
             regrown |= back.foliage > 0;
             if !back.handled.is_empty() || back.foliage > 0 {
@@ -1003,16 +1027,16 @@ fn put_ground_back_in(
     // (or read it beside themselves), lay their own ground again: only
     // those, as laying a road takes a while (each road crossing a
     // dragged one was laid again, a second of every let go in a town).
-    let lays_where_changed = |terrain: InstanceId, line: &[Vec3], path: &PathSettings| {
-        changed_at.iter().any(|(on, changed)| {
-            *on == terrain && changed.near(line, ground_back::reach(path) + READ_MARGIN)
-        })
+    let lays_where_changed = |terrain: InstanceId, line: &[Vec3], reach: f32| {
+        changed_at
+            .iter()
+            .any(|(on, changed)| *on == terrain && changed.near(line, reach + READ_MARGIN))
     };
     // Plants put back aren't compared: with any, every road near the
     // old one lays its ground again, as each did before.
-    let near = |line: &[Vec3], path: &PathSettings| {
-        was.roads.iter().any(|(_, old, old_path)| {
-            let reach = ground_back::reach(path) + ground_back::reach(old_path);
+    let near = |line: &[Vec3], reach: f32| {
+        was.roads.iter().any(|(_, old, _, old_reach)| {
+            let reach = reach + old_reach;
             line.iter().any(|p| {
                 old.iter()
                     .any(|q| Vec2::new(p.x - q.x, p.z - q.z).length() <= reach)
@@ -1023,11 +1047,11 @@ fn put_ground_back_in(
         .iter()
         .filter(|(road, laid)| {
             was.paths.contains(road)
-                || laid.roads.iter().any(|(terrain, line, path)| {
+                || laid.roads.iter().any(|(terrain, line, _, reach)| {
                     if regrown {
-                        near(line, path)
+                        near(line, *reach)
                     } else {
-                        lays_where_changed(*terrain, line, path)
+                        lays_where_changed(*terrain, line, *reach)
                     }
                 })
         })

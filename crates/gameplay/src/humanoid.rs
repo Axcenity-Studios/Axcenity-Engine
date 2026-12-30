@@ -640,6 +640,10 @@ pub struct Humanoids {
     /// crouched: it gets up as far as the take's crouch, then crouches.
     settling: HashMap<InstanceId, f32>,
     feet: HashMap<InstanceId, Vector3>,
+    /// Seconds each has been in the air since it went off an edge walking
+    /// or running (not a jump), and the stride it was in: the stride holds,
+    /// a foot reaching for the ground, before it falls ([`OFF_EDGE_TIME`]).
+    off_edge: HashMap<InstanceId, (f32, &'static str)>,
     /// How fast each walks across the ground, eased (units a second), for
     /// its Animator's `Speed` parameter.
     speeds: HashMap<InstanceId, f32>,
@@ -1385,7 +1389,25 @@ impl Humanoids {
                 }
             }
             Some(State::Jumping) => Some("Jump"),
-            Some(State::Freefall) => Some("Fall"),
+            Some(State::Freefall) => {
+                // Off an edge walking or running: the stride goes on, held
+                // with a foot out ahead, for a moment (a short drop lands in
+                // it and runs on); only then the fall (2026-12-30).
+                let off = match (self.off_edge.get(&humanoid).copied(), playing) {
+                    (Some((time, stride)), _) => Some((time + dt.max(0.0), stride)),
+                    (None, Some(Some(stride @ ("Walk" | "Run" | "WalkBack")))) => {
+                        Some((0.0, stride))
+                    }
+                    _ => None,
+                };
+                match off {
+                    Some(off) => {
+                        self.off_edge.insert(humanoid, off);
+                        Some(if off.0 < OFF_EDGE_TIME { off.1 } else { "Fall" })
+                    }
+                    None => Some("Fall"),
+                }
+            }
             Some(State::Swimming) => Some(if speed < 0.5 { "SwimIdle" } else { "Swim" }),
             // Climb on a ladder or a wall, Hang from a ledge and ClimbUp
             // over one; a state machine without it stands still.
@@ -1424,6 +1446,19 @@ impl Humanoids {
         } else {
             wanted
         };
+        if state != Some(State::Freefall) {
+            self.off_edge.remove(&humanoid);
+        }
+        let holding = self
+            .off_edge
+            .get(&humanoid)
+            .filter(|&&(_, stride)| wanted == Some(stride))
+            .map(|&(_, stride)| stride.to_owned());
+        if let Some(live) = pieces.animator.and_then(|id| world.animator_mut(id))
+            && live.stride_hold != holding
+        {
+            live.stride_hold = holding;
+        }
         match settled {
             Some(time) => self.settling.insert(humanoid, time),
             None => self.settling.remove(&humanoid),
@@ -1477,6 +1512,11 @@ impl Humanoids {
                 } else if playing == Some(Some(LAND_ROLL)) {
                     // Up running: the take ends in the jog's stride.
                     Some(ROLL_BLEND)
+                } else if name == "Fall"
+                    && matches!(playing, Some(Some("Walk" | "Run" | "WalkBack")))
+                {
+                    // From the held stride, off an edge.
+                    Some(OFF_EDGE_BLEND)
                 } else if name == PULL_UP {
                     Some(PULL_UP_BLEND)
                 } else if playing == Some(Some(PULL_UP)) {
@@ -1527,6 +1567,11 @@ const SHIMMY_BLEND: f64 = 0.2;
 /// once, from standing.
 const PULL_UP: &str = "PullUp";
 const PULL_UP_BLEND: f64 = 0.12;
+/// How long a character that went off an edge walking or running holds its
+/// stride, a foot out ahead, before it falls, in seconds, and how long the
+/// fall then blends in: about a 1.4 m drop at a run lands within it.
+const OFF_EDGE_TIME: f32 = 0.45;
+const OFF_EDGE_BLEND: f64 = 0.25;
 /// How long up out of a roll blends into the run, in seconds.
 const ROLL_BLEND: f64 = 0.15;
 const VAULT_BLEND: f64 = 0.08;

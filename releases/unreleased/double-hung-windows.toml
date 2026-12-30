@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "New windows are double hung, six over six"
+details = "The Window tool's first preset is now Double Hung: a window taller than wide (1.05 by 1.75 m), its top sash outside the bottom one, each split into six panes, as most houses have. Quick Building's windows are as tall and as high up. Every floor plan window's muntins are thinner, its wood sill slopes down outward to shed the rain, and clear glass is nearly colourless instead of blue, so from the street it shows the sky and the dim room behind it instead of reading as a flat blue sheet. Saved windows keep their size and type, but saved houses get the clearer glass, thinner bars and sloped sills too."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
