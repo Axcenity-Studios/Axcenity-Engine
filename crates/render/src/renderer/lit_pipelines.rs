@@ -478,7 +478,13 @@ fn build_in_background(
                 shader
             }
         };
+        let started = web_time::Instant::now();
         let pipeline = gpu::build_quietly(|| slot.build(device, &shader, &layouts, samples));
+        log::debug!(
+            "lit pipelines: {} {slot:?} built in the background, {:.2} s with its wait",
+            kind.name(),
+            started.elapsed().as_secs_f64()
+        );
         let built = Built::Pipeline {
             kind,
             slot,

@@ -982,7 +982,7 @@ impl GrassPass {
 /// launch's empty shader cache, the terrain tools' timing on the PC,
 /// 2026-12-29). Built quietly (`gpu::build_quietly`), so it doesn't
 /// slow a build the frame is waiting for.
-pub(super) struct Warming(std::sync::mpsc::Receiver<Box<GrassPass>>);
+pub(super) struct Warming(std::sync::mpsc::Receiver<Box<GrassPass>>, web_time::Instant);
 
 impl Warming {
     /// Starts making the pass for a scene pass of `samples` a pixel; `None`
@@ -1010,7 +1010,7 @@ impl Warming {
                     let _ = sender.send(Box::new(pass));
                 })
                 .ok()?;
-            Some(Self(made))
+            Some(Self(made, web_time::Instant::now()))
         }
     }
 
@@ -1018,7 +1018,13 @@ impl Warming {
     /// `None` while it's still being made.
     pub(super) fn take(&self) -> Option<Option<Box<GrassPass>>> {
         match self.0.try_recv() {
-            Ok(pass) => Some(Some(pass)),
+            Ok(pass) => {
+                log::info!(
+                    "grass: its pipelines were made in the background in {:.2} s",
+                    self.1.elapsed().as_secs_f64()
+                );
+                Some(Some(pass))
+            }
             Err(std::sync::mpsc::TryRecvError::Empty) => None,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(None),
         }
