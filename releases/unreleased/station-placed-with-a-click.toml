@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "terrain"
 title = "A new station goes where you click and never on top of another"
-details = "Insert ▸ Station and the Trains and Metro pages' Station button now place the station with a click. Its platforms follow the pointer: on the selected track, or the track under the pointer, as near as it fits and clear of any station already there; away from every track it comes with a short straight track of its own. Where it can't go, the outline turns orange and says why. One undo step."
+details = "Insert ▸ Station and the Trains and Metro pages' Station button now place the station with a click. Its platforms follow the pointer: on the selected track, or the track under the pointer, as near as it fits and clear of any station already there; away from every track it comes with a short straight track of its own. Where it can't go, the outline turns orange and says why. One undo step. In Add stations, clicking a station the line already calls at no longer adds it again."
 features = ["terrain.studio"]
 fixes = []
 introduces_issues = []
