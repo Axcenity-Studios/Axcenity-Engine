@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **Speech over an expression** (`crates/anim/src/face_world.rs`, `speak_over`): while a line is said, speech owns the mouth's opening, rounding and lip shapes, the expression keeps its corners, cheeks, eyes and brows at three quarters, and a rounded vowel ("oo") or closed lips (an M, B or P) draw a smile's or a frown's corners in, while a smile makes the "oo" smaller. An "oo" over Happy had torn the mouth's inside out through both cheeks beside the corners and pulled the lower lip into a deep V. New anim tests: every built-in mouth shape over every expression on both default bodies (`speech_over_every_face_keeps_the_mouth_whole`; 140 pairs failed before), every body preset at rest and saying "oo" and "m" (`no_body_shows_its_mouth_inside_through_its_cheeks`), and the closed-mouth lips check now counts the mouth's inside through the skin as well.
