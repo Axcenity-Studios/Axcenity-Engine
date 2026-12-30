@@ -638,15 +638,18 @@ impl RoadToolInput {
             .last()
             .is_some_and(|&last| too_close(last, at, drawing.limits));
         // Carrying a track on, a click just past its end (nearer than a
-        // leg may be) still extends it: by the shortest leg, towards the
-        // click.
-        if close
-            && !again
+        // leg may be, or caught by the end itself, as a click a few
+        // metres past it is) still extends it: by the shortest leg,
+        // towards the click, or on the way the track went.
+        let mut again = again;
+        if (close || again)
+            && !double
             && let Some((end, way)) = self.carry_on
             && self.points == [end]
         {
             at = past_the_end(end, way, at, drawing.limits);
             close = false;
+            again = false;
         }
         if let Some(why) = self.blocked.filter(|_| !again) {
             return Some(RoadAction::Refused(why));
@@ -1789,6 +1792,16 @@ mod tests {
         assert!(leg.length() >= 18.0 && leg.length() < 18.1, "{leg:?}");
         assert!(leg.x > 17.5, "on towards the click: {leg:?}");
         assert!(input.carry_on.is_none(), "the end is settled");
+        // A click caught by the end itself (it snaps there from a few
+        // metres past) extends it too, along the way the track went.
+        let mut caught = RoadToolInput {
+            carry_on: Some((end, Vec3::X)),
+            ..RoadToolInput::default()
+        };
+        caught.follow_carry_on();
+        assert_eq!(caught.click_line(&world, end, false, &drawing), None);
+        assert_eq!(caught.points.len(), 2);
+        assert!(caught.points[1].x > end.x + 17.9, "{:?}", caught.points);
         // Drawing on, a click as near the last point places nothing and
         // says why.
         let refused = input.click_line(&world, next + Vec3::X * 10.0, false, &drawing);
