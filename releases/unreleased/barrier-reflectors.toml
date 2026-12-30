@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Roadside reflectors shine back at headlights"
+details = "A concrete barrier's top reflectors now face the oncoming traffic instead of across the road, and they, delineator and cable barrier bands, crash cushion noses and guardrail end markers shine back at headlights at night like real reflective sheeting."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

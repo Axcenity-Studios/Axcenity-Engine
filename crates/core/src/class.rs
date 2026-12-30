@@ -4659,6 +4659,10 @@ impl ClassName {
                 // Players open and close a door, or a window that opens,
                 // with a prompt in Play.
                 ("Interactive", Value::Bool(true)),
+                // When an Interactive one opens: "WhenUsed", with its
+                // prompt (E); or "WhenNear", by itself as a player walks
+                // up, closing again a second after the last one leaves.
+                ("Opens", enum_item("DoorOpens", "WhenUsed")),
                 // Swaps its inside and outside: which way a door opens and
                 // which side a window's ledge is on.
                 ("Flip", Value::Bool(false)),
@@ -6167,6 +6171,11 @@ impl ClassName {
                 // On, players open and close it with its Prompt (one is
                 // made in its part when it starts, if Prompt is empty).
                 ("Interactive", Value::Bool(true)),
+                // When an Interactive one opens: "WhenUsed", with its
+                // Prompt (E); or "WhenNear", by itself as a player walks
+                // up (no prompt), closing again a second after the last
+                // one leaves.
+                ("Opens", enum_item("DoorOpens", "WhenUsed")),
                 // The InteractPrompt players use it with. Empty: its own.
                 ("Prompt", Value::Instance(None)),
                 // An item, such as "Cellar Key": a player holding one (an
@@ -6926,8 +6935,9 @@ impl ClassName {
             // struck, the damage and the blow's weight ("Light", "Medium",
             // "Heavy", "Knockdown"); `Blocked` with the Model that blocked
             // and whether its guard broke; `Parried` with the Model that
-            // parried it.
-            ClassName::Fighter => &["AttackStarted", "Hit", "Blocked", "Parried"],
+            // parried it; `KnockedOut` with the Model its blow took to 0
+            // Health.
+            ClassName::Fighter => &["AttackStarted", "Hit", "Blocked", "Parried", "KnockedOut"],
             // `Activated` with the Player who activated it (nil for a
             // Script), `Ended` with whether it was cancelled, and
             // `CooldownChanged` with the seconds left, as a cooldown starts
