@@ -23,7 +23,7 @@ use glam::{DVec2, DVec3};
 use super::steel::{
     self, GALVANIZED_MATERIAL, MM, WEATHERED_MATERIAL, bar, bolt_head, i_section, stripes,
 };
-use super::{BURY, add, piece, point_at, put, right_of};
+use super::{BURY, add, piece, point_at, put, reflective, right_of};
 use crate::roads::{Piece, cut, flat};
 
 /// Tints over the galvanized maps: the rail's, the posts' (a little
@@ -994,13 +994,13 @@ impl Head {
         add(&mut black, marker_black);
         put(
             out,
-            piece(
+            reflective(piece(
                 "GuardrailChevrons",
                 yellow,
                 Material::Plastic,
                 CHEVRON_YELLOW,
                 false,
-            ),
+            )),
         );
         put(
             out,
