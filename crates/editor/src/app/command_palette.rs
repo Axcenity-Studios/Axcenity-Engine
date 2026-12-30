@@ -1610,6 +1610,8 @@ impl EditorApp {
                 match what {
                     Insertable::ParticleEmitter => aliases.push("Particles"),
                     Insertable::ScreenGui => aliases.push("Screen"),
+                    // Its button in Transport ▸ Planes.
+                    Insertable::Airliner => aliases.push("Parked airliner"),
                     // Its button beside Floor Plan, and its class.
                     Insertable::BuildingGenerator => {
                         aliases.extend(["Quick Building", "Building Generator"]);

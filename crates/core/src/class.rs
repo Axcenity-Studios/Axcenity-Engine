@@ -819,6 +819,12 @@ pub enum ClassName {
     /// the water there, between towers, fenders and dolphins. Its parts
     /// are made again whenever it or the water changes and never saved.
     FerrySlip,
+    /// An airliner of our own design (a twin jet with one aisle), parked
+    /// on its wheels on the ground at its `Position`, its nose along its
+    /// front (-Z), with boarding stairs at its front door while `Stairs`
+    /// is on. It can't be flown yet. Its parts are made again whenever it
+    /// changes and never saved.
+    Airliner,
     /// A metro, train or bus line: its name, colour and badge, how often
     /// it runs, and its TransitStops (its children) in the order it calls
     /// at them. Its route is found along the railways or roads joining
@@ -1053,6 +1059,7 @@ impl ClassName {
         ClassName::Station,
         ClassName::Ferry,
         ClassName::FerrySlip,
+        ClassName::Airliner,
         ClassName::TransitLine,
         ClassName::TransitStop,
     ];
@@ -1265,6 +1272,7 @@ impl ClassName {
             ClassName::Station => "Station",
             ClassName::Ferry => "Ferry",
             ClassName::FerrySlip => "FerrySlip",
+            ClassName::Airliner => "Airliner",
             ClassName::TransitLine => "TransitLine",
             ClassName::TransitStop => "TransitStop",
             ClassName::WorkZoneDevice => "WorkZoneDevice",
@@ -5631,6 +5639,15 @@ impl ClassName {
                 ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
             ],
+            ClassName::Airliner => vec![
+                // Where it stands (the ground under its middle, where its
+                // wheels stand) and its turn; its nose faces its front
+                // (-Z).
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Whether boarding stairs stand at its front door.
+                ("Stairs", Value::Bool(true)),
+            ],
             ClassName::TransitLine => vec![
                 // What it's called on its signs and in its announcements.
                 ("LineName", Value::String("Copper Line".to_owned())),
@@ -6787,6 +6804,7 @@ impl ClassName {
             | ClassName::Station
             | ClassName::Ferry
             | ClassName::FerrySlip
+            | ClassName::Airliner
             | ClassName::TransitLine
             | ClassName::TransitStop
             | ClassName::Checkpoint

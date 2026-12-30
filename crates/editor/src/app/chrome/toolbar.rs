@@ -2148,6 +2148,7 @@ impl EditorApp {
             | RibbonGroup::Metro
             | RibbonGroup::Buses
             | RibbonGroup::Ferries
+            | RibbonGroup::Planes
             | RibbonGroup::Vehicles => self.transport_group(ui, group, clicks),
             RibbonGroup::Nature => {
                 ribbon::group_tinted(ui, group.label(), Some(group.hue()), |ui| {
