@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "terrain"
 title = "A line's route marks where its trains cross over to turn back"
-details = "The route line in the Scene View jumps from one track to the other past each station a train turns back at, which looked like a mistake. That stretch is now dashed white with a U-turn mark, and pointing at the mark says \"Trains cross to the other track here to turn back.\" A bus line's Properties no longer list its buses' door controls as if the line had doors; a bus picked by itself still has them."
+details = "The route line in the Scene View jumps from one track to the other past each station a train turns back at, which looked like a mistake. That stretch is now dashed white with a U-turn mark, and pointing at the mark says \"Trains cross to the other track here to turn back.\" A bus line's Properties no longer list its buses' door controls as if the line had doors; a bus picked by itself still has them. The status bar now says what to do in the step you are on, not the drawing tool's words after drawing is done."
 features = ["terrain.studio"]
 fixes = []
 introduces_issues = []

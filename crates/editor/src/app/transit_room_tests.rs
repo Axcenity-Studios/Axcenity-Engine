@@ -227,3 +227,49 @@ fn longer_trains_offered_for_one_station_still_leave_room_for_a_second() {
     app.use_longer_trains(line, cars, &at);
     assert!(!app.no_room_for_next_station(), "station 2 still fits");
 }
+
+/// The status bar shows the Console's newest message, and after Done
+/// adding it still said "Draw Double Track: click where the track
+/// starts…". Each step now says what to do in it.
+#[test]
+fn the_status_message_follows_the_step_youre_on() {
+    let end = 400.0 / 0.35;
+    let project = super::tests::copy_of_example("roads", "status-follows-step");
+    let mut app = EditorApp::new(Some(&project));
+    app.insert_transit_line(transit::Mode::Metro);
+    app.transit.in_properties = true;
+    app.start_drawing_track();
+    app.follow_transit_steps();
+    app.road_action(RoadAction::Finish(vec![
+        Vec3::new(0.0, 0.0, 0.0),
+        Vec3::new(end, 0.0, 0.0),
+    ]));
+    app.follow_transit_steps();
+    assert!(app.transit.adding);
+    let newest = |app: &EditorApp| {
+        app.output
+            .lines()
+            .last()
+            .map(|l| l.text.clone())
+            .unwrap_or_default()
+    };
+    assert!(
+        newest(&app).contains("click on the track where each station goes"),
+        "{}",
+        newest(&app)
+    );
+    app.add_transit_stop(Vec3::new(end * 0.25, 0.0, 0.0))
+        .expect("station 1");
+    app.add_transit_stop(Vec3::new(end * 0.75, 0.0, 0.0))
+        .expect("station 2");
+    app.end_transit_step();
+    app.follow_transit_steps();
+    assert!(
+        newest(&app).contains("is ready: press Play to watch it run"),
+        "{}",
+        newest(&app)
+    );
+    let lines = app.output.lines().len();
+    app.follow_transit_steps();
+    assert_eq!(app.output.lines().len(), lines, "said once");
+}

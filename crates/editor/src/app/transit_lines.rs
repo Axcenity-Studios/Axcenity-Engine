@@ -70,6 +70,10 @@ pub(in crate::app) struct TransitLines {
     pub moving_station: Option<InstanceId>,
     /// The panel's More options are open.
     pub more_options: bool,
+    /// The step the Console (and so the status bar's message) last said,
+    /// for which line: a new step says what to do in it, so the bar never
+    /// keeps the drawing tool's words once drawing is done (2026-12-30).
+    pub said_step: Option<(InstanceId, super::transit_steps::Said)>,
     /// The ferry route the panel is on instead of a line
     /// (`transit_ferry.rs`).
     pub ferry: super::transit_ferry::FerryRoute,
