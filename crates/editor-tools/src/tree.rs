@@ -1197,6 +1197,7 @@ pub fn title_screen(world: &mut World, name: &str) -> InstanceId {
             ("Position", Value::UDim2(UDim2::new(0.5, -450.0, 0.3, 0.0))),
             ("Size", Value::UDim2(UDim2::new(0.0, 900.0, 0.0, 110.0))),
             ("BackgroundTransparency", Value::Number(1.0)),
+            ("Class", Value::String(TITLE_SCREEN_CLASS.to_owned())),
             ("Text", Value::String(name.to_owned())),
             ("TextColor", Value::Color3(white)),
             ("TextSize", Value::Number(72.0)),
@@ -1214,6 +1215,7 @@ pub fn title_screen(world: &mut World, name: &str) -> InstanceId {
             ),
             ("Size", Value::UDim2(UDim2::new(0.0, 900.0, 0.0, 40.0))),
             ("BackgroundTransparency", Value::Number(1.0)),
+            ("Class", Value::String(TITLE_SCREEN_CLASS.to_owned())),
             ("Text", Value::String(String::new())),
             ("TextColor", Value::Color3(Color3::new(0.8, 0.82, 0.88))),
             ("TextSize", Value::Number(28.0)),
@@ -1244,6 +1246,18 @@ pub fn title_screen(world: &mut World, name: &str) -> InstanceId {
     );
     screen
 }
+
+/// The CSS class of the title and subtitle [`title_screen`] makes.
+pub const TITLE_SCREEN_CLASS: &str = "title-screen";
+
+/// The stylesheet Insert > Title Screen adds, as `title-screen.css`, if no
+/// stylesheet has a `.title-screen` rule yet: Labels start their text at
+/// the left, and a title looks best in the middle.
+pub const TITLE_SCREEN_CSS: &str = "/* Insert > Title Screen. The title and subtitle. */
+.title-screen {
+  text-align: center;
+}
+";
 
 /// The CSS class of the bars [`health_bar`] makes.
 pub const HEALTH_BAR_CLASS: &str = "health-bar";

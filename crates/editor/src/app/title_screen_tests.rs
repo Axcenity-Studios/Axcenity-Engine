@@ -46,7 +46,11 @@ fn a_title_screen_comes_in_one_step_named_for_the_game() {
         app.world.get(screen).unwrap().parent(),
         Some(app.world.workspace())
     );
+    let css = folder.join("title-screen.css");
+    let text = std::fs::read_to_string(&css).expect("the title's stylesheet");
+    assert!(text.contains("text-align: center"));
     app.undo();
+    assert!(!css.exists(), "the stylesheet goes with the undo");
     let in_game = |id| {
         app.world
             .get(id)
