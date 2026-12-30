@@ -494,3 +494,53 @@ fn in_a_corner_a_piece_goes_back_to_the_wall_it_turns_least_for() {
         .unwrap();
     assert!(orientation.y.abs() < 0.5, "not turned: {orientation:?}");
 }
+
+/// `size` as a part saved as a prefab and taken out of the world again.
+fn block_prefab(app: &mut EditorApp, name: &str, size: Vec3) -> String {
+    let block = part(app, name, AT, size);
+    app.selection = vec![block];
+    app.save_prefab();
+    let path = app.world.get(block).unwrap().prefab().unwrap().path.clone();
+    app.world.set_parent(block, None).unwrap();
+    app.history.seal();
+    path
+}
+
+#[test]
+fn a_wall_cabinet_hung_beside_another_lines_up_and_butts_up_and_a_picture_only_lines_up() {
+    let mut app = opened("back-to-wall-line-up");
+    let (_, wall) = floor_and_wall(&mut app);
+    // A wall cabinet on the wall's face (x 10), 4 to 6.4 up, z -1 to 1.
+    part(
+        &mut app,
+        "Cabinet",
+        AT + Vec3::new(9.45, 5.2, 0.0),
+        Vec3::new(1.1, 2.4, 2.0),
+    );
+    // Its front is -Z, 1.7 wide: hung with its back to the wall, its width
+    // runs along Z. Let go a little low and 0.15 short of the cabinet.
+    let path = block_prefab(&mut app, "Next", Vec3::new(1.7, 2.4, 1.1));
+    let face = AT + Vec3::new(10.0, 4.9, 2.0);
+    let hung = drop_at(&mut app, &path, face, Vec3::NEG_X, wall);
+    let (min, max) = bounds(&app.world, &[hung]).unwrap();
+    assert!(
+        (max.y - (AT.y + 6.4)).abs() < 0.01,
+        "its top lined up: {max}"
+    );
+    assert!(
+        (min.z - (AT.z + 1.0)).abs() < 0.01,
+        "against the cabinet: {min}"
+    );
+    assert!((max.x - (AT.x + 10.0)).abs() < 0.01, "on the wall: {max}");
+    // A picture beside it lines its bottom up (the nearer), but keeps
+    // its gap.
+    let path = block_prefab(&mut app, "Picture", Vec3::new(1.5, 1.8, 0.1));
+    let face = AT + Vec3::new(10.0, 4.9, -2.0);
+    let picture = drop_at(&mut app, &path, face, Vec3::NEG_X, wall);
+    let (min, max) = bounds(&app.world, &[picture]).unwrap();
+    assert!(
+        (min.y - (AT.y + 4.0)).abs() < 0.01,
+        "its bottom lined up: {min}"
+    );
+    assert!((max.z - (AT.z - 1.25)).abs() < 0.01, "its gap kept: {max}");
+}
