@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "New pieces land beside the spawn pad, and blocks stay put"
+details = "A new SpawnPoint, Damage Zone, Enemy Fighter or block no longer lands on the spawn pad where players start: it goes on the nearest open ground beside where the view is aimed, and the camera slides to show it. Blocks and other parts from the menus are anchored, so they stay where they're put when Play starts. In Play the Scene view's tool bar sits above the game's picture, so it no longer covers the game's own Menu button. Search finds Insert Sound for music, Build Game for share, Spline Follower and Mechanism for a moving platform, Damage Zone for lava, and Label for a title."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
