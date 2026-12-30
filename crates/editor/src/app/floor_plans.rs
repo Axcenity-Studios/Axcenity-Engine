@@ -22,6 +22,10 @@ use axcenity_render::glam::Vec2;
 /// one for the other.
 const MANSARD_SWAP: (f64, f64) = (30.0, 15.0);
 
+/// The pitches a roof that becomes a mansard counts as its default: the
+/// class's and a new roof's.
+const USUAL_PITCHES: [f64; 2] = [MANSARD_SWAP.0, super::roof_coverings::NEW_ROOF_PITCH];
+
 /// What new stairs start with, in units (0.35 m), so they come out at US
 /// residential sizes (`docs/editor/floor-plans.md`): risers no taller than
 /// 0.56 (196 mm, 7¾ in; IRC R318.7.5.1), a 0.08 nosing (28 mm, inside ¾ to
@@ -1089,14 +1093,16 @@ impl EditorApp {
         stair_properties
     }
 
-    /// A gable roof over `plan`'s walls, as one step. It's selected, so the
-    /// panel shows its shapes.
+    /// A gable roof over `plan`'s walls (`new_roof_properties`: 9 in 12,
+    /// shingled), as one step. It's selected, so the panel shows its
+    /// shapes.
     pub(super) fn add_plan_roof(&mut self, plan: InstanceId) {
         if self.playing() {
             return;
         }
         let name = tree::unique_name(&self.world, plan, "Roof");
-        let roof = self.new_plan_item(ClassName::PlanRoof, &name, Vec::new());
+        let properties = self.new_roof_properties();
+        let roof = self.new_plan_item(ClassName::PlanRoof, &name, properties);
         self.place_in_plan(plan, vec![roof], format!("Add {name}"));
         self.select_from_viewport(Some(roof));
     }
@@ -1113,7 +1119,8 @@ impl EditorApp {
             return;
         }
         let name = tree::unique_name(&self.world, plan, "Roof");
-        let roof = self.new_plan_item(ClassName::PlanRoof, &name, Vec::new());
+        let properties = self.new_roof_properties();
+        let roof = self.new_plan_item(ClassName::PlanRoof, &name, properties);
         let index = self.world.get(plan).map_or(0, |p| p.children().len());
         let place = Place {
             parent: plan,
@@ -1201,8 +1208,9 @@ impl EditorApp {
             item: shape.name().to_owned(),
         });
         let mut edits = vec![Edit::Property("Shape", value)];
-        // A mansard's Pitch is its nearly flat top: going to or from one
-        // swaps the default 30° for 15° (a pitch set by hand stays).
+        // A mansard's Pitch is its nearly flat top: going to one swaps the
+        // default 30° (or a new roof's 9 in 12) for 15°, and coming back a
+        // new roof's (a pitch set by hand stays).
         let pitch = match self.world.get(roof).and_then(|i| i.property("Pitch")) {
             Some(Value::Number(pitch)) => *pitch,
             _ => 30.0,
@@ -1215,10 +1223,12 @@ impl EditorApp {
                 |v| matches!(v, Value::EnumItem(item) if item.item == RoofShape::Mansard.name()),
             );
         let to_mansard = shape == RoofShape::Mansard;
-        if to_mansard && !was_mansard && (pitch - MANSARD_SWAP.0).abs() < 1e-6 {
+        let usual = USUAL_PITCHES.iter().any(|to| (pitch - to).abs() < 1e-6);
+        if to_mansard && !was_mansard && usual {
             edits.push(Edit::Property("Pitch", Value::Number(MANSARD_SWAP.1)));
         } else if was_mansard && !to_mansard && (pitch - MANSARD_SWAP.1).abs() < 1e-6 {
-            edits.push(Edit::Property("Pitch", Value::Number(MANSARD_SWAP.0)));
+            let new = super::roof_coverings::NEW_ROOF_PITCH;
+            edits.push(Edit::Property("Pitch", Value::Number(new)));
         }
         self.change_many(
             Field::Property("Shape"),
