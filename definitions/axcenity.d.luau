@@ -2887,7 +2887,7 @@ declare extern type Lighting extends Instance with
 	GeographicLatitude: number
 	--- How the sun is placed. Simple (the default): an equinox day, rising due east at 6 and setting due west at 18, from ClockTime and GeographicLatitude only. Geographic: the real sun for Date, ClockTime on the TimeZone's clock, GeographicLatitude and GeographicLongitude (NOAA's solar calculator), with north NorthOffset degrees from -Z.
 	SunMode: EnumSunMode | "Simple" | "Geographic"
-	--- How bright the night is. Bright (the default, as worlds made before it had): a strong full moon, a twentieth of the sun, so automatic exposure makes a moonlit night look like a dim day. Natural (new projects): a full moon about nine stops under the sun, so night reads as night, dusk falls over about 45 minutes after sunset, and lamps and lit windows win. Moonless: no moon, only a faint starlit sky. The moon is always full and opposite the sun.
+	--- How bright the night is. Bright (the default, as worlds made before it had): a strong full moon, a twentieth of the sun, so automatic exposure makes a moonlit night look like a dim day. Natural (new projects): a full moon about nine stops under the sun, so night reads as night, dusk falls over about 45 minutes after sunset, and lamps and lit windows win. Moonless: no moon, only a faint starlit sky, so it's near black outdoors and a player needs lamps or a flashlight to move about. The moon is always full and opposite the sun.
 	Moonlight: EnumMoonlight | "Bright" | "Natural" | "Moonless"
 	--- How far east of Greenwich the world is, in degrees (negative is west). Used when SunMode is Geographic.
 	GeographicLongitude: number

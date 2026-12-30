@@ -1915,7 +1915,8 @@ impl ClassName {
                 // the sun, so a moonlit night is a dim day to automatic
                 // exposure); Natural, a full moon about nine stops under
                 // the sun, so night reads as night and lamps win, as new
-                // projects have; or Moonless, starlight only.
+                // projects have; or Moonless, starlight only (near black: a player
+                // needs lamps or a flashlight).
                 ("Moonlight", enum_item("Moonlight", "Bright")),
                 // Degrees east of Greenwich (west is negative).
                 ("GeographicLongitude", Value::Number(0.0)),

@@ -56,6 +56,34 @@ pub(crate) fn ambient_share(lighting: &Instance) -> f32 {
     night_sky + (1.0 - night_sky) * smoothstep(-0.2, 0.05, sun_height)
 }
 
+/// How far under the horizon the sun is (the sine of its depth) when the
+/// first stars show (about 6°), and when all of them do (about 17°).
+const STARS_FROM: f32 = 0.1;
+const STARS_WHOLE: f32 = 0.3;
+/// The stars' light under a Natural or Moonless night, as a share of
+/// Bright's: automatic exposure lifts such a night about 3 stops more, and
+/// at full strength most stars drew as big bright blobs.
+const NIGHT_STARS: f32 = 1.0 / 10.0;
+
+/// Automatic exposure's `ExposureDarkKeep` at the sun's height: with
+/// `Moonlight` Natural or Moonless it keeps `TWILIGHT_KEEP` more of the
+/// rest of a dark scene's darkness as the sun goes down to 6° under the
+/// horizon. Without it the exposure followed the fading sunset sky so
+/// closely that a field's grass darkened only 0.4 stops in the first 25
+/// minutes after sunset and 1.7 in the next 20, and read brighter and
+/// cooler at 18:30 than at 18:00; with it each 5 minutes is about as much
+/// darker as the last, and the night ends about a quarter of a stop
+/// darker. Bright keeps it as set, as worlds saved before had.
+pub(crate) fn dark_keep_at(lighting: &Instance, dark_keep: f32) -> f32 {
+    let (_, night_sky) = moonlight(lighting);
+    if night_sky >= 1.0 {
+        return dark_keep;
+    }
+    let sun_height = axcenity_core::sun::lighting_sun(lighting)[1] as f32;
+    dark_keep + (1.0 - dark_keep) * TWILIGHT_KEEP * smoothstep(0.0, 0.1, -sun_height)
+}
+const TWILIGHT_KEEP: f32 = 0.1;
+
 /// Lighting's `Moonlight`: the share of Bright's moon that lights the
 /// world, and of its moonlit night sky.
 fn moonlight(lighting: &Instance) -> (f32, f32) {
@@ -127,7 +155,14 @@ pub(crate) fn sun_and_sky_through(
     // when the stars come out.
     let night = NIGHT_SKY * night_sky;
     sky.daylight = night + (1.0 - night) * smoothstep(-0.2, 0.05, sun.y);
-    sky.stars = 1.0 - smoothstep(-0.15, 0.0, sun.y);
+    // The stars come out as the sky darkens after sunset: none until the
+    // sun is about 6° down (the end of civil twilight), the brightest
+    // first, all of them by about 17° (`STARS_FROM`, `STARS_WHOLE`). Under
+    // a Natural or Moonless night the picture is brightened further, so
+    // they're dimmer by as much (`NIGHT_STARS`), or each would be a bright
+    // blob.
+    let stars = if night_sky < 1.0 { NIGHT_STARS } else { 1.0 };
+    sky.stars = stars * smoothstep(STARS_FROM, STARS_WHOLE, -sun.y);
     let (direction, color, intensity) = if sun.y >= 0.0 {
         (sun, SUN_COLOR, sun_intensity)
     } else {
@@ -403,6 +438,26 @@ mod tests {
         assert_eq!(share("Natural", 12.0), 1.0);
         assert!((share("Natural", 0.0) - NATURAL_MOON).abs() < 1e-6);
         assert!((share("Moonless", 0.0) - MOONLESS_SKY).abs() < 1e-6);
+        // And automatic exposure keeps a little more of the night's dark.
+        let keep = |moonlight: &str, clock: f64| {
+            let mut world = World::new();
+            set_clock(&mut world, clock);
+            let lighting = world.lighting();
+            world
+                .set_property(
+                    lighting,
+                    "Moonlight",
+                    Value::EnumItem(axcenity_core::EnumItem {
+                        enum_name: "Moonlight".to_owned(),
+                        item: moonlight.to_owned(),
+                    }),
+                )
+                .unwrap();
+            dark_keep_at(world.get(world.lighting()).unwrap(), 0.33)
+        };
+        assert_eq!(keep("Bright", 0.0), 0.33);
+        assert_eq!(keep("Natural", 12.0), 0.33);
+        assert!((keep("Natural", 0.0) - (0.33 + 0.67 * TWILIGHT_KEEP)).abs() < 1e-6);
     }
 
     #[test]
