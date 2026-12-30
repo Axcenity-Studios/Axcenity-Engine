@@ -1460,6 +1460,9 @@ fn stats_time_each_pass_the_frame_draws() {
     }))
     .unwrap();
     let mut renderer = TextureRenderer::new(&device, &queue, 64, 32);
+    // Times the cascades each frame: none kept for standing still
+    // (`keep_still_cascades`).
+    renderer.scene.keep_still_cascades = false;
     let draw = |renderer: &mut TextureRenderer, list: &DrawList| {
         for _ in 0..10 {
             renderer.render(list).unwrap();

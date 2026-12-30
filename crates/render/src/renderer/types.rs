@@ -1502,6 +1502,11 @@ pub(super) struct ScenePipeline {
     pub(super) cut_out_cascades: usize,
     /// Each sun cascade as last drawn, while the shadow map still holds it.
     pub(super) cascades_drawn: [Option<DrawnCascade>; SHADOW_CASCADES],
+    /// Whether a sun cascade with nothing in it changed or moving keeps
+    /// its layer (`lamp_shadows::sun_cascade_print`): on unless
+    /// `AXCENITY_NO_SUN_SHADOW_KEEP` asks otherwise. Tests that count what
+    /// the cascades draw frame by frame turn it off.
+    pub(super) keep_still_cascades: bool,
     /// How many shadow casters the last frame planned, whose far cascades
     /// take turns when it's many (see `ScenePipeline::schedule_cascades`).
     pub(super) casters_planned: usize,
@@ -1914,6 +1919,7 @@ pub(super) struct FrameCounts {
     /// were kept from an earlier frame (renderer/lamp_shadows.rs).
     pub(super) lamp_shadow_draws: u32,
     pub(super) lamp_views_kept: u32,
+    pub(super) sun_cascades_kept: u32,
 }
 
 /// Turned UI text: glyphon only draws text upright, so each turned text is

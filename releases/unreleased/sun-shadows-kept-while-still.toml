@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Sun shadows aren't drawn again while nothing moves"
+details = "The sun's shadow maps are kept from the frame before while the camera, the sun and everything casting a shadow stay where they are, with no wind swaying the plants. In the editor with the camera at rest this saves the whole cost of drawing them each frame."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "unknown"
