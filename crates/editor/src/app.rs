@@ -277,6 +277,7 @@ mod vehicles;
 mod wall_finishes;
 pub(crate) use organize::{PUT_BACK_FLAG, put_back_from_command_line};
 pub(crate) use trees::{GROW_FLAG as GROW_TREES_FLAG, grow_trees_from_command_line};
+pub(crate) use terrain::built_in_crown;
 mod ui_graphs;
 mod ui_links;
 mod ui_selection;

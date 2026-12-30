@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Tree Studio: the Birch is a full-size silver birch with fine hanging shoots"
+details = "The Birch now grows to a real silver birch's 17 m, its limbs rising steeply with only their fine outer twigs hanging, in shoots of small toothed leaves at their real size. A new Birch leaf look (and Birch in any colour) gives any tree those shoots. Trees already in a project keep the height they had."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
