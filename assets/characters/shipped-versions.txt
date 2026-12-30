@@ -564,6 +564,7 @@
 29e53ccd5cc350267f5f7437b6c8b50bec1835eb human/wardrobe/CREDITS.md
 2a03d9efd17f34c71460879d8d7a185c05591663 benchmarks/realistic-masculine-face-upper-lid-fold-left-min.character.json
 2a1bafd35479bd55ec4dec63a7e1e7f2e2c9a3b7 humanoid/presets/masculine.preset.json
+2a37215e9e76b148cd8bdc1a4887c4f74e2bd92c shipped-versions.txt
 2a44577aeb0f832da5ac9fac9554c5f4eba1f76f human/HumanParts.glb
 2a4b7b4ede3d6f6eec1de2f2e7db4f8ffcdcc832 benchmarks/stylized-feminine-cast-athletic.character.json
 2a615303853cd814d231a99ab4f875707299c7c7 benchmarks/human-feminine-body-shortest.character.json
@@ -681,6 +682,7 @@
 30d215c8736f01e75697c57d3d4e0a44601d2ca6 human/mouth.py
 30eadcbc27ae4c5f6b8076cb3c403b4b48bf2c75 humanoid/qa/face_checks.py
 30ebc0ecdf6ac14573a625a07dbed23d9dc431bc human/hair/braid01/HairBraid01.png
+30f124911481066454ea339f9256c98cf02ccdcf human/README.md
 31066a706e9f3e18a8cdd35616287c9d1293e0f3 benchmarks/realistic-feminine-face-cheek-fullness-right-max.character.json
 311ea0a3060ef42b1af00cbd7cb07238d32393f7 human/hair/bob_blunt/HairBobBlunt.groom
 31344c1289fb84c1d847ee7d23ae1b3052ebc886 human/Humanoid.glb
@@ -711,6 +713,7 @@
 32ac147ac10c7f906afc74054a281ac707a27d53 human/wardrobe/t-shirt_basic_tucked/TShirtBasicTucked.item.json
 32d7c7a3265526f10323de0d14a941dc531ce821 benchmarks/realistic-feminine-face-jaw-angle-left-max.character.json
 32e87ca63a16e07e07fa0e2e7ac76976e8d59a9b human/manifests.py
+32ea929135b39d292084118029d8a81f7b5b881d human/stance_breath.py
 33270d0183433b333b14f5e8301174d165cfcb5c human/HumanParts.glb
 333247e0c23462d0894563ebcf5213cc42fe3610 benchmarks/realistic-feminine-face-mouth-width-left-min.character.json
 3334e804f62eef24f3cd1196eadeeb567d82d594 benchmarks/realistic-feminine-face-jaw-width-right-max.character.json
@@ -1515,6 +1518,7 @@
 6d46afcce1c9eb6f49de0ac072cba2c8855e0b87 human/face_shapes.py
 6d9920461b54bf9776c55f7401d9244d6bd4be30 humanoid/fit.py
 6da062ca0f8d05105c457172b57188c087d09e95 benchmarks/realistic-masculine-face-cheek-fullness-right-max.character.json
+6da1348617980c781b3a6ee97f913817cefa860d human/HumanoidAnimations.glb
 6da8a6a8d04d3dc35ab71e0ecae5c325a164574e realistic/README.md
 6dcd1eb8bb988fd166b1b779ec118aed8acd1084 benchmarks/realistic-masculine-face-cheekbone-left-max.character.json
 6ddfb9ed3a9c1cf9db0386d11005f3868f20900a human/Humanoid.glb
@@ -1740,6 +1744,7 @@
 7da5612bbe0baf99e0a25eea2c181e8d8da69093 benchmarks/realistic-masculine-face-eye-depth-left-max.character.json
 7dad7c35c3ad005927947295cf86da7a98642748 benchmarks/stylized-masculine-body-slim.character.json
 7ddb6fe205a73c8cd491d656d61fb25082857e4f human/hair/bob_blunt/HairBobBlunt.glb
+7df3a949abf0b293b83aef316a193d73a0879d33 human/HumanoidAnimations.glb
 7df4e18d89d307414d4cd6a59cb77d3d3d0b31cd human/eyes.py
 7e02e34520ff08f5416fd26bd76e9825dd9952ef human/wardrobe/crude_male_shirt/CrudeMaleShirt.cover.png
 7e02e9145f1618c5baf3dde0b1c24334a24d47af benchmarks/human-feminine-cast-bodysuit.character.json
@@ -1876,6 +1881,7 @@
 8848d5fa1f35e22257ff72ecdfc8757291292486 benchmarks/realistic-feminine-face-forehead-slope-min.character.json
 8856d330ff52ba10fc5befbfd8f659033e16b8ff benchmarks/realistic-masculine-face-brow-arch-left-min.character.json
 886a05fb1bd04dba601d9c661b2c28af6ba9141a realistic/manifests.py
+888596b6200ac70d6c9ad9a3cd6e6091c8699ffc shipped-versions.txt
 8887f0a08869ddea55c6389dfff9175142ba3149 benchmarks/stylized-masculine-face-jaw-width-max.character.json
 8889e411fdfe45439db2d3c000fe7a7655f52823 human/hair/bob_inverted/HairBobInverted.groom
 889849aad178ed5f9d3bd0b788aafa66d2a3cdfa realistic/faceparams.py
@@ -2158,6 +2164,7 @@
 9d9ec2337f900d058534f591dac3fa83e13e685c realistic/hair/ShortCrop.glb
 9ddf9de86f6d0911fd6b9f82378ae37a62dd6598 realistic/uvs.py
 9de6448cce6afdd9e944f4c9f9436b6de7ff9094 human/hair/short02/HairShort02.glb
+9e1b48740bc84d7940fca98dfab802be4f7395d8 human/contact_reactions.py
 9e35904001949fd13cfae562d97b47c851a840f6 human/face_shapes.py
 9e585bc11f254348d5fcce5fe78f172aecf65796 human/presets/outfit-female-sportsuit01.preset.json
 9e696a7db423b01b385b1ec1f98e8138eb92db91 benchmarks/realistic-feminine-face-brow-arch-left-max.character.json
@@ -3009,6 +3016,7 @@ dc1dfdaf012dd276e5f83be71dc03e9d8e811660 human/wardrobe/turtleneck_halter/Turtle
 dc3cbe40aa3c23e788ae9dac7f4431d18f2f693d human/HumanParts.glb
 dc6ca01feaea99bccb34440ed16c7ef3d0328c36 human/HumanParts.glb
 dc6ffcea5f1d5ca04d88e7fa48bee4e69c1aed21 benchmarks/realistic-masculine-face-jaw-width-right-max.character.json
+dc79a6308267fb9339a34c65bdb2cd9a18a38e3a human/README.md
 dc84bf3e68ff6478415d83b3e1486e93a3bcaeda human/wardrobe/sagerfrogs-glasses-04/SagerfrogsGlasses04.cover.png
 dc9b23aca60920340e2fe06632c92030eedf10af human/mouth_inside.py
 dcca66f50f4b98aa98d962967ef526d1eb8e6b6d benchmarks/human-feminine-body-slight.character.json
