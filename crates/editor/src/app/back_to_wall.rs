@@ -87,6 +87,13 @@ pub(in crate::app) fn grid_holds(world: &World, support: Option<InstanceId>) -> 
     })
 }
 
+/// Whether `id` is a wall ([`is_wall`]), for a body drag's snaps.
+pub(crate) fn is_a_wall(world: &World, id: InstanceId) -> bool {
+    world
+        .get(id)
+        .is_some_and(|instance| is_wall(world, id, instance))
+}
+
 /// A part's half size along each world axis, however it's turned.
 fn world_reach(pose: &Pose) -> Vec3 {
     let half = pose.size / 2.0;

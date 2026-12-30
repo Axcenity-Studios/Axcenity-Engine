@@ -53,6 +53,9 @@ pub struct PlaceDrag {
     pub reach: f32,
     /// Where it last fit, with Collisions on.
     last_free: Option<Vec3>,
+    /// The `obstacles` that aren't walls, which a snap mustn't nudge it
+    /// into (walls have their own, as drawn); found on the first move.
+    neighbours: Option<Vec<Obstacle>>,
     /// The Attachments it can click to.
     pub sites: Box<Sites>,
     /// How far it has come and what it can click to, for drawing.
@@ -76,6 +79,7 @@ impl PlaceDrag {
             obstacles: Vec::new(),
             reach: 0.0,
             last_free: None,
+            neighbours: None,
             sites: Box::default(),
             report: None,
             group: Vec::new(),
@@ -172,6 +176,24 @@ impl PlaceDrag {
         {
             position = moved;
             link = None;
+        }
+        // Nor did the grid or a line-up nudge it into a neighbour the mouse
+        // had it clear of: it sits flush against it instead.
+        if snap.surfaces && normal.y > 0.5 {
+            let (free_boxes, to_boxes) = (self.boxes_at(free, pose), self.boxes_at(position, pose));
+            let obstacles = &self.obstacles;
+            let neighbours = self.neighbours.get_or_insert_with(|| {
+                obstacles
+                    .iter()
+                    .filter(|other| !back_to_wall::is_a_wall(world, other.id))
+                    .copied()
+                    .collect()
+            });
+            let back = snapping::out_of_neighbours(&free_boxes, &to_boxes, neighbours);
+            if back != Vec3::ZERO {
+                position += back;
+                link = None;
+            }
         }
         if snap.collisions {
             let from = self.boxes_at(self.start, pose);
@@ -378,6 +400,34 @@ mod tests {
             .unwrap();
         let v = Vec3::new(v.x, v.y, v.z);
         assert!(v.abs_diff_eq(expected, 1e-4), "{v} is not {expected}");
+    }
+
+    #[test]
+    fn the_grid_never_nudges_a_dragged_part_into_the_neighbour_it_was_let_go_beside() {
+        let (mut world, block) = scene();
+        // A bed whose side is at x -8.75, well away from the wall.
+        part(
+            &mut world,
+            Vec3::new(-10.75, 1.0, 0.0),
+            Vec3::new(4.0, 2.0, 6.0),
+        );
+        let mut drag = PlaceDrag::start(&world, block, Vec3::new(0.0, 1.0, 0.0)).unwrap();
+        drag.obstacles = snapping::obstacles(&world, &[block]);
+        let snap = Snap {
+            move_on: true,
+            surfaces: true,
+            ..NO_SNAP
+        };
+        // Let go with its side 0.15 off the bed's: the grid's -7 would put
+        // it 0.25 in, so it sits flush instead.
+        let position = drag.update(&world, &no_models(), straight_down(-6.6, 0.0), &snap);
+        assert_at(position, Vec3::new(-6.75, 0.5, 0.0));
+        // Clear of it on the grid, the grid holds.
+        let position = drag.update(&world, &no_models(), straight_down(-5.8, 0.0), &snap);
+        assert_at(position, Vec3::new(-6.0, 0.5, 0.0));
+        // On top of the bed it stands on it, off the grid's nudge too.
+        let position = drag.update(&world, &no_models(), straight_down(-10.6, 0.3), &snap);
+        assert_at(position, Vec3::new(-11.0, 2.5, 0.0));
     }
 
     #[test]
