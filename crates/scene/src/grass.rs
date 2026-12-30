@@ -53,7 +53,7 @@ struct Rules {
 struct Kept {
     rules: Rules,
     /// Each chunk's (heights, paint, water, grass) versions it was made from.
-    versions: Vec<(u64, u64, u64, u64)>,
+    versions: Vec<(u64, u64, u64, u64, u64)>,
     ground: Arc<GrassGround>,
     /// `ground` with nothing growing under parts, and what it was made
     /// from (the parts' and `ground`'s keys, and the blades' height).
@@ -227,7 +227,8 @@ impl GrassCache {
         if size_x < 2 || size_z < 2 {
             return;
         }
-        let materials_rules = MaterialRules::of(world, terrain);
+        let mut materials_rules = MaterialRules::of(world, terrain);
+        materials_rules.measure_water(data, &placement, materials::flood_of(instance));
         let layer_names: Vec<String> = materials::layers(world, terrain)
             .into_iter()
             .map(|id| {
@@ -360,7 +361,7 @@ impl GrassCache {
     ) -> Arc<GrassGround> {
         let (size_x, size_z) = data.size();
         let (chunks_x, chunks_z) = data.chunk_counts();
-        let versions: Vec<(u64, u64, u64, u64)> = (0..chunks_z)
+        let versions: Vec<(u64, u64, u64, u64, u64)> = (0..chunks_z)
             .flat_map(|cz| (0..chunks_x).map(move |cx| (cx, cz)))
             .map(|(cx, cz)| {
                 (
@@ -368,6 +369,12 @@ impl GrassCache {
                     data.chunk_paint_version(cx, cz),
                     data.chunk_water_version(cx, cz),
                     data.chunk_grass_version(cx, cz),
+                    // How far from water, while a layer's rule asks.
+                    if rules.layer.is_some() {
+                        materials_rules.water_key(data, cx, cz)
+                    } else {
+                        0
+                    },
                 )
             })
             .collect();
