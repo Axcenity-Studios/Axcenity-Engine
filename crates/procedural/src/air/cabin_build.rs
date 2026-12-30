@@ -48,10 +48,9 @@ const DARK: Color3 = Color3::new(0.2, 0.21, 0.23);
 const PANEL: Color3 = Color3::new(0.76, 0.76, 0.75);
 const LENS: Color3 = Color3::new(0.9, 0.9, 0.86);
 const LIGHT: Color3 = Color3::new(1.0, 0.95, 0.86);
-const COCKPIT_DOOR: Color3 = Color3::new(0.5, 0.52, 0.55);
 
 /// A box from `a` to `b` (metres).
-fn block(a: DVec3, b: DVec3, bevel: f64) -> Body {
+pub(super) fn block(a: DVec3, b: DVec3, bevel: f64) -> Body {
     shapes::block(a, b, bevel, false)
 }
 
@@ -171,7 +170,7 @@ fn prism(section: &[(f64, f64)], z0: f64, z1: f64) -> Body {
 
 /// `body` (a sheet inside the body) facing in, towards the section's
 /// middle, each triangle wound to match.
-fn facing_in(mut body: Body) -> Body {
+pub(super) fn facing_in(mut body: Body) -> Body {
     for (p, n) in body.positions.iter().zip(body.normals.iter_mut()) {
         let (top, bottom, _) = fuselage_at(f64::from(p[2]));
         let out = DVec3::new(f64::from(p[0]), f64::from(p[1]) - (top + bottom) / 2.0, 0.0);
@@ -184,7 +183,7 @@ fn facing_in(mut body: Body) -> Body {
 
 /// The inside of the skin at `z`, `angle` round, brought in by `LINING`
 /// and `more`.
-fn lining_at(z: f64, angle: f64, more: f64) -> DVec3 {
+pub(super) fn lining_at(z: f64, angle: f64, more: f64) -> DVec3 {
     let (top, bottom, wide) = fuselage_at(z);
     let (x, y) = round_point(
         angle,
@@ -195,7 +194,7 @@ fn lining_at(z: f64, angle: f64, more: f64) -> DVec3 {
 }
 
 /// The angle round at `z` where the lining is `y` high (on the right).
-fn lining_angle(z: f64, y: f64) -> f64 {
+pub(super) fn lining_angle(z: f64, y: f64) -> f64 {
     let (top, bottom, _) = fuselage_at(z);
     let tall = (top - bottom) / 2.0 - LINING;
     let s = ((y - (top + bottom) / 2.0) / tall).clamp(-1.0, 1.0);
@@ -937,27 +936,12 @@ pub(super) fn cabin_parts(parts: &mut Vec<Part>, door_open: bool) {
         Material::SmoothPlastic,
         LINING_WHITE,
     );
-    add(
-        "AirlinerCabinWalls",
-        bulkhead(FRONT_WALL, 1.0),
-        Material::SmoothPlastic,
-        LINING_WHITE,
-    );
+    // The wall to the cockpit and its door: see super::cockpit.
     add(
         "AirlinerCabinWalls",
         bulkhead(BACK_WALL, -1.0),
         Material::SmoothPlastic,
         LINING_WHITE,
-    );
-    add(
-        "AirlinerCockpitDoor",
-        block(
-            DVec3::new(-0.38, FLOOR, FRONT_WALL),
-            DVec3::new(0.38, FLOOR + 1.95, FRONT_WALL + 0.03),
-            0.01,
-        ),
-        Material::SmoothPlastic,
-        COCKPIT_DOOR,
     );
     // Each window's frame, pane and shade, and each overwing exit's
     // panel, handle and sign.

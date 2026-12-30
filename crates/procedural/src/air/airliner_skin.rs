@@ -238,6 +238,56 @@ fn corners(side: f64, c: [(f64, f64); 4]) -> Body {
     })
 }
 
+/// The band the cockpit's windows lie in, over BODY_Y, and how far back
+/// from the nose's tip it runs: holes go through the skin and the
+/// cockpit's lining over it, and what isn't window is filled back in.
+pub(super) const COCKPIT_BAND: (f64, f64) = (0.46, 1.005);
+const COCKPIT_TO: f64 = 3.7;
+
+/// The windscreen's front edge (by the middle post), back from the tip,
+/// at heights up the band, from a table worked out once.
+fn windscreen_front(h: f64) -> f64 {
+    static TABLE: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        (0..=32)
+            .map(|k| beside_middle(1.0, 0.53 + 0.47 * k as f64 / 32.0, 0.035))
+            .collect()
+    });
+    let f = ((h - 0.53) / 0.47 * 32.0).clamp(0.0, 32.0);
+    let k = (f.floor() as usize).min(31);
+    table[k] + (table[k + 1] - table[k]) * (f - k as f64)
+}
+
+/// How far back from the tip the cockpit's band runs.
+pub(super) fn cockpit_span() -> (f64, f64) {
+    let front = (0..=16)
+        .map(|k| windscreen_front(0.53 + 0.47 * k as f64 / 16.0))
+        .fold(f64::INFINITY, f64::min);
+    (front - 0.03, COCKPIT_TO)
+}
+
+/// The side window's and the one behind it's corners: (distance back,
+/// height) at the bottom front, bottom back, top back and top front.
+const SIDE_WINDOWS: [[(f64, f64); 4]; 2] = [
+    [(2.18, 0.55), (3.03, 0.51), (2.95, 1.0), (2.53, 1.0)],
+    [(3.12, 0.5), (3.68, 0.47), (3.61, 0.98), (3.12, 0.99)],
+];
+
+/// Whether (`d` back, `h` over BODY_Y) is in one of the cockpit's windows
+/// (the same on both sides).
+pub(super) fn in_cockpit_window(d: f64, h: f64) -> bool {
+    let windscreen = (0.53..=1.0).contains(&h)
+        && d > windscreen_front(h)
+        && d < 2.11 + (h - 0.54) / 0.46 * 0.36;
+    let in_quad = |c: &[(f64, f64); 4]| {
+        (0..4).all(|k| {
+            let (a, b) = (c[k], c[(k + 1) % 4]);
+            (b.0 - a.0) * (h - a.1) - (b.1 - a.1) * (d - a.0) >= 0.0
+        })
+    };
+    windscreen || SIDE_WINDOWS.iter().any(in_quad)
+}
+
 /// The cockpit's windows on `side`, traced from a side photo: one low
 /// band, its bottom edge nearly level 0.5 m over BODY_Y and its top 1 m,
 /// with thin posts between. The windscreen's pane runs from a post by the
@@ -252,11 +302,8 @@ pub(super) fn cockpit(side: f64) -> Vec<Body> {
     });
     vec![
         windscreen,
-        corners(side, [(2.18, 0.55), (3.03, 0.51), (2.95, 1.0), (2.53, 1.0)]),
-        corners(
-            side,
-            [(3.12, 0.5), (3.68, 0.47), (3.61, 0.98), (3.12, 0.99)],
-        ),
+        corners(side, SIDE_WINDOWS[0]),
+        corners(side, SIDE_WINDOWS[1]),
     ]
 }
 
@@ -269,7 +316,8 @@ pub(super) fn skin(parts: &mut Vec<Part>, door_open: bool) {
     let mut seams = Vec::new();
     let z = |d: f64| NOSE + d;
     for side in [-1.0, 1.0] {
-        windows.extend(cockpit(side));
+        // The cockpit's: glass, holes behind them (see window_holes).
+        glass.extend(cockpit(side));
         // The cabin windows: glass where daylight comes in through a
         // hole behind (see window_holes), dark where a galley or toilet
         // stands behind.

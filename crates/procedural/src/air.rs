@@ -27,6 +27,8 @@ mod cabin_seats;
 #[cfg(test)]
 #[path = "air/cabin_tests.rs"]
 mod cabin_tests;
+#[path = "air/cockpit.rs"]
+mod cockpit;
 #[path = "air/placed.rs"]
 pub mod placed;
 #[cfg(test)]
