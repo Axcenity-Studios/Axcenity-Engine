@@ -90,7 +90,7 @@ FOLDS = [
     # nose's wing diagonally to 7 mm outside the corner, its lower end
     # fading long.
     ("fold", [(0.0209, 1.5936), (0.0259, 1.5871), (0.0316, 1.5795), (0.037, 1.5719), (0.0421, 1.5643),
-              (0.0458, 1.5586)], 0.40, 0.34, 3.4, 2, 0.05, 0.78),
+              (0.0458, 1.5586)], 0.30, 0.10, 5.0, 2, 0.30, 0.78),
     # Crow's feet: a fan of four from a little off the eye's outer corner
     # onto the temple and cheek, uneven.
     ("crow", ray(CORNER_OUT, 16, 0.0050, 0.0120, -6), 0.14, 0.12, 0.8, 1, 0.3, 0.5),
@@ -101,7 +101,8 @@ FOLDS = [
     ("under", [(0.0210, 1.6290), (0.0300, 1.6255), (0.0390, 1.6265), (0.0450, 1.6300)],
      0.18, 0.30, 2.0, -1, 0.3, 0.4),
 ]
-#: Across the forehead (x signed: across the middle), following the brows'
+#: Across the forehead (x signed: across the middle, the left half's drawn
+#: on both halves), following the brows'
 #: arch, broken and uneven in depth along each line, fading at both ends.
 MIDFOLDS = [
     ("forehead", [(-0.05, 1.6731), (-0.0403, 1.6761), (-0.0306, 1.6778), (-0.0209, 1.678), (-0.0112, 1.6773),
@@ -128,10 +129,13 @@ KINDS = ["forehead", "glabella", "nose", "fold", "crow", "under"]
 #: out toward the temples and a surprised face's don't.
 REGIONS = ["forehead", "forehead_between", "forehead_side", "glabella", "nose", "fold", "crow", "under"]
 MIDDLE, SIDE = 0.012, 0.024
+#: How far apart (metres across the face) a forehead line's deeper places
+#: lie.
+FOREHEAD_BEAT = 0.045
 #: How much stronger each kind's slope is than its height says, and how
 #: much of its depth darkens its crease.
 GAIN = {"forehead": 9.0, "glabella": 5.5, "nose": 5.5, "fold": 3.0}
-CREASE = {"glabella": 1.2, "fold": 0.25, "forehead": 0.45, "nose": 0.7}
+CREASE = {"glabella": 1.2, "fold": 0.12, "forehead": 0.45, "nose": 0.7}
 #: Height (mm, below the skin) to the crease's darkness: full from
 #: `CREASE_FULL` deep, blurred `CREASE_BLUR` texels at `WORK`.
 CREASE_FULL, CREASE_BLUR = 2.4, 4
@@ -228,12 +232,15 @@ def heights(rows, place):
     are on the model's left (+X)."""
     left = place[:, 0] > 0
     y = place[:, 1]
-    unsigned, signed = np.c_[np.abs(place[:, 0]), y], np.c_[place[:, 0], y]
+    unsigned = np.c_[np.abs(place[:, 0]), y]
     found = {kind: np.zeros(len(place)) for kind in KINDS}
     # Not the mouth's inside (its own piece, lower on the texture).
     inside = rows < 3600
+    # The forehead's lines are drawn on the left half and mirrored, so both
+    # halves are as deep (the coordinator, 2026-12-30: one half read
+    # stronger in even light).
     for side, mask, folds, at in ((0, left & inside, FOLDS, unsigned), (1, ~left & inside, FOLDS, unsigned),
-                                  (2, inside, MIDFOLDS, signed)):
+                                  (2, inside, MIDFOLDS, unsigned)):
         rng = np.random.default_rng(7 + side)
         for entry in folds:
             kind, line, depth, roll, half, roll_side, start, end = entry[:8]
@@ -250,8 +257,12 @@ def heights(rows, place):
             across = np.c_[-way[:, 1], way[:, 0]]
             across /= np.linalg.norm(across, axis=1, keepdims=True) + 1e-12
             line = line + across * wobble[:, None]
-            depth *= 1 + rng.normal(0, 0.12)
-            roll *= 1 + rng.normal(0, 0.12)
+            # Uneven from fold to fold, but a forehead line is as deep on
+            # both halves (the coordinator, 2026-12-30: one half read
+            # stronger in even light).
+            if side != 2:
+                depth *= 1 + rng.normal(0, 0.12)
+                roll *= 1 + rng.normal(0, 0.12)
             # Each texel's distance from the line (signed by its side) and
             # how far along it its nearest point is.
             q = at[mask]
@@ -274,8 +285,9 @@ def heights(rows, place):
             e1 = np.clip((1 - share) / end, 0, 1) if end > 0 else np.ones_like(share)
             ends = np.minimum(e0 * e0 * (3 - 2 * e0), e1 * e1 * (3 - 2 * e1))
             if kind == "forehead":
-                # Deeper and shallower along the line.
-                ends = ends * (0.3 + 0.7 * np.cos(np.pi * (share * 2.2 + rng.random())) ** 2)
+                # Deeper and shallower along the line, the same on both
+                # halves of the face.
+                ends = ends * (0.3 + 0.7 * np.cos(np.pi * (np.abs(q[:, 0]) / FOREHEAD_BEAT + rng.random())) ** 2)
             s = best * 1000 * sign
             w = half
             profile = -depth * np.exp(-(s / w) ** 2)
