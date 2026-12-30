@@ -121,54 +121,62 @@ pub(super) fn shortest_way(
         .map(|(_, pieces)| pieces)
 }
 
+/// The longest stretch between two of a route's points, in units, over
+/// uneven ground, so the road still follows it on a long, gentle one (as
+/// curved track drawn, `road_draw::CURVE_LONGEST_STRETCH`). Over even
+/// ground (within [`EVEN_WITHIN`] of a straight slope end to end) a bend
+/// gets points from its turn alone.
+const LONGEST_STRETCH: f32 = 150.0;
+const EVEN_WITHIN: f32 = 0.5;
+
+/// One of a route's points (from above): where it is, whether the stretch
+/// on from it is straight, how far that stretch turns (radians), and its
+/// `Smoothing`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct RoutePoint {
+    pub(super) at: Vec2,
+    pub(super) straight: bool,
+    pub(super) turn: f32,
+    pub(super) smoothing: f32,
+}
+
 /// The points along `pieces` from `from` heading `way`, turning round
-/// `radius`, each with whether the stretch on from it is straight. Every
-/// point is about `gap` from the next ([`spacing`]), round a bend and
-/// beside it, so the road's
-/// curve through them (each point's handles from its two neighbours)
-/// keeps to the bend's radius: a far neighbour would give a point long
-/// handles and kink the curve there. So a straight gets a point that far
-/// in from each end. The first point is `from` itself; the last is where
-/// the pieces end.
+/// `radius`: as few as the shape needs (Paul, 2026-12-30: curved track
+/// made "a lot of sections"). A bend gets a point for each [`ARC_STEP`]
+/// it turns, a straight none between its ends, and no stretch is longer
+/// than `longest` ([`LONGEST_STRETCH`] over uneven ground). A straight's stretch is marked straight, so
+/// the curve beside it leaves along it; and each point's `Smoothing`
+/// makes its handles on a bend's side as long as a circle's
+/// ([`smoothing_for`]), as two points round a gentle bend, or a bend's
+/// point beside a long straight, would otherwise get handles from their
+/// far neighbour and kink the curve. The first point is `from` itself;
+/// the last is where the pieces end.
 pub(super) fn points_along(
     from: Vec2,
     way: Vec2,
     pieces: &[Piece],
     radius: f32,
-    gap: f32,
-    gentle: bool,
-) -> Vec<(Vec2, bool)> {
-    // On a `gentle` route (a track's, judged to its bends' radius), every
-    // bend gets three points round it at least and the rest are spaced to
-    // match: two round a gentle bend between straights make the curve
-    // through them a third tighter than the bend.
-    let gap = pieces
-        .iter()
-        .filter(|_| gentle)
-        .filter_map(|piece| match *piece {
-            Piece::Left(angle) | Piece::Right(angle) if angle >= 1e-3 => Some(angle * radius / 3.0),
-            _ => None,
-        })
-        .fold(gap, |gap, third| gap.min(third.max(gap / 3.0)));
+    longest: f32,
+) -> Vec<RoutePoint> {
+    let point = |at: Vec2| RoutePoint {
+        at,
+        straight: false,
+        turn: 0.0,
+        smoothing: 1.0,
+    };
     let mut at = from;
     let mut heading = way.y.atan2(way.x);
-    let mut out = vec![(from, false)];
-    let straight_on = |out: &mut Vec<(Vec2, bool)>, at: &mut Vec2, heading: f32, length: f32| {
+    let mut out = vec![point(from)];
+    let straight_on = |out: &mut Vec<RoutePoint>, at: &mut Vec2, heading: f32, length: f32| {
         let along = Vec2::new(heading.cos(), heading.sin());
-        let stops: Vec<f32> = if length > 2.5 * gap {
-            vec![gap, length - gap, length]
-        } else if length > 1.5 * gap {
-            vec![length / 2.0, length]
-        } else {
-            vec![length]
-        };
+        let count = (length / longest).ceil().max(1.0) as usize;
         let start = *at;
-        for stop in stops {
+        for k in 1..=count {
             if let Some(last) = out.last_mut() {
-                last.1 = true;
+                last.straight = true;
             }
-            *at = start + along * stop;
-            out.push((*at, false));
+            *at = start + along * (length * k as f32 / count as f32);
+            out.push(point(*at));
         }
     };
     // Straights next to each other (round a bend of nothing) are one.
@@ -189,7 +197,10 @@ pub(super) fn points_along(
                 } else {
                     -1.0
                 };
-                let steps = (angle * radius / gap).ceil().max(1.0) as usize;
+                let steps = (angle / ARC_STEP)
+                    .ceil()
+                    .max((angle * radius / longest).ceil())
+                    .max(1.0) as usize;
                 let step = angle / steps as f32;
                 for _ in 0..steps {
                     let next = heading + turn * step;
@@ -199,7 +210,10 @@ pub(super) fn points_along(
                         Vec2::new(heading.sin() - next.sin(), next.cos() - heading.cos())
                     } * radius;
                     heading = next;
-                    out.push((at, false));
+                    if let Some(last) = out.last_mut() {
+                        last.turn = step;
+                    }
+                    out.push(point(at));
                 }
             }
         }
@@ -207,7 +221,46 @@ pub(super) fn points_along(
     if straight >= 0.5 {
         straight_on(&mut out, &mut at, heading, straight);
     }
+    for i in 1..out.len().saturating_sub(1) {
+        out[i].smoothing = smoothing_for(&out, i);
+    }
     out
+}
+
+/// The `Smoothing` that gives `points[i]`'s handles on its bends' sides
+/// the length a circle's arc has (a Bézier handle of 4/3 tan(θ/4) of the
+/// radius): the spline's own handle there is Catmull-Rom's, half the way
+/// from its neighbour before to the one after, at most twice the stretch
+/// on that side (`core::spline`), which a far neighbour makes too long. A
+/// straight side's handles lie along it whatever this is. Averaged over
+/// its bend sides, kept to what `Smoothing` takes (0.25 to 3).
+fn smoothing_for(points: &[RoutePoint], i: usize) -> f32 {
+    let (prev, here, next) = (points[i - 1], points[i], points[i + 1]);
+    let tangent = next.at.distance(prev.at) / 2.0;
+    let side = |chord: f32, turn: f32| -> Option<f32> {
+        if turn < 1e-4 || chord < 1e-4 {
+            return None;
+        }
+        let radius = chord / (2.0 * (turn / 2.0).sin());
+        let wanted = 4.0 * radius * (turn / 4.0).tan();
+        let has = tangent.min(2.0 * chord);
+        Some(wanted / has)
+    };
+    let sides: Vec<f32> = [
+        (!prev.straight)
+            .then(|| side(here.at.distance(prev.at), prev.turn))
+            .flatten(),
+        (!here.straight)
+            .then(|| side(next.at.distance(here.at), here.turn))
+            .flatten(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if sides.is_empty() {
+        return 1.0;
+    }
+    (sides.iter().sum::<f32>() / sides.len() as f32).clamp(0.25, 3.0)
 }
 
 /// How far apart a route's points are round a bend of `radius` between
@@ -239,7 +292,7 @@ pub(super) struct RoutePreview {
     /// A track's route bending tighter than its line's speed takes: the
     /// speed (km/h) trains slow to on it.
     pub(super) slower: Option<f32>,
-    pub(super) points: Vec<(Vec3, bool)>,
+    pub(super) points: Vec<(Vec3, bool, f32)>,
     pub(super) outline: Reshaping,
 }
 
@@ -322,6 +375,10 @@ fn way_length(pieces: &[Piece], radius: f32) -> f32 {
         })
         .sum()
 }
+
+/// Units past the road's side a route's card stands, so it doesn't cover
+/// the route it's about.
+const CARD_CLEAR: f32 = 4.0;
 
 /// A route's curve keeps to its least radius when it's no tighter than
 /// this share of it (the bend measured over a few units wanders a little).
@@ -413,7 +470,11 @@ fn ground_y(world: &World, x: f32, z: f32) -> Option<f32> {
 /// road's points carry it on and its Spline goes (as
 /// [`EditorApp::take_in`], without what stood on it). Returns `path`'s
 /// Spline.
-fn lay_points(world: &mut World, ends: &RouteEnds, points: &[(Vec3, bool)]) -> Option<InstanceId> {
+fn lay_points(
+    world: &mut World,
+    ends: &RouteEnds,
+    points: &[(Vec3, bool, f32)],
+) -> Option<InstanceId> {
     let spline = world.get(ends.path)?.parent()?;
     let kept = crate::splines::points(world, spline);
     let at_start = kept.first() == Some(&ends.point);
@@ -423,7 +484,7 @@ fn lay_points(world: &mut World, ends: &RouteEnds, points: &[(Vec3, bool)]) -> O
     // The stretch on from this road's end (outward).
     let mut from = ends.point;
     let mut from_straight = points.first().is_some_and(|p| p.1);
-    for &(at, on) in &points[1..] {
+    for &(at, on, smoothing) in &points[1..] {
         let id = world.create(ClassName::SplinePoint).ok()?;
         let _ = world.set_property(
             id,
@@ -435,6 +496,9 @@ fn lay_points(world: &mut World, ends: &RouteEnds, points: &[(Vec3, bool)]) -> O
             "Elevation",
             super::point_keys::elevation_value(axcenity_core::spline::Elevation::Automatic),
         );
+        if (smoothing - 1.0).abs() > 1e-3 {
+            let _ = world.set_property(id, "Smoothing", Value::Number(f64::from(smoothing)));
+        }
         if at_start {
             world.set_parent_at(id, spline, 0).ok()?;
             // Drawn backwards: a stretch's flag is on its start, the
@@ -503,6 +567,30 @@ impl EditorApp {
         }
     }
 
+    /// Whether the ground along `pieces` (round `radius`, from `ends.at`)
+    /// lies within [`EVEN_WITHIN`] of a straight slope from its height at
+    /// one end to the other's, read every few units: then the route's
+    /// points needn't follow it.
+    fn even_ground_along(&self, ends: &RouteEnds, pieces: &[Piece], radius: f32) -> bool {
+        let flat = |v: Vec3| Vec2::new(v.x, v.z);
+        let fine = points_along(flat(ends.at), flat(ends.out), pieces, radius, 4.0);
+        let heights: Vec<Option<f32>> = fine
+            .iter()
+            .map(|p| ground_y(&self.world, p.at.x, p.at.y))
+            .collect();
+        let (Some(Some(first)), Some(Some(last))) = (heights.first(), heights.last()) else {
+            return false;
+        };
+        let mut along = vec![0.0];
+        for pair in fine.windows(2) {
+            along.push(along.last().unwrap() + pair[0].at.distance(pair[1].at));
+        }
+        let total = along.last().copied().unwrap_or(0.0).max(1e-3);
+        heights.iter().zip(&along).all(|(height, &at)| {
+            height.is_some_and(|h| (h - (first + (last - first) * at / total)).abs() <= EVEN_WITHIN)
+        })
+    }
+
     /// The shortest route the road's kind allows from `ends.at` to
     /// `ends.theirs`, its bends widened till its shape can be built.
     fn plan_route(&self, ends: RouteEnds) -> Option<RoutePreview> {
@@ -512,22 +600,21 @@ impl EditorApp {
         let mut last = None;
         for widen in [1.0, 1.25, 1.6, 2.0] {
             let radius = least * ROOM * widen;
-            let Some((pieces, lead)) = route_way(&ends, radius) else {
+            let Some((pieces, _)) = route_way(&ends, radius) else {
                 continue;
             };
-            let flat_points = points_along(
-                flat(ends.at),
-                flat(ends.out),
-                &pieces,
-                radius,
-                lead,
-                settings.surface == Surface::Track,
-            );
+            let longest = if self.even_ground_along(&ends, &pieces, radius) {
+                f32::INFINITY
+            } else {
+                LONGEST_STRETCH
+            };
+            let flat_points = points_along(flat(ends.at), flat(ends.out), &pieces, radius, longest);
             let count = flat_points.len();
-            let points: Vec<(Vec3, bool)> = flat_points
+            let points: Vec<(Vec3, bool, f32)> = flat_points
                 .into_iter()
                 .enumerate()
-                .map(|(i, (p, straight))| {
+                .map(|(i, point)| {
+                    let p = point.at;
                     let y = if i == 0 {
                         ends.at.y
                     } else if i + 1 == count {
@@ -538,7 +625,7 @@ impl EditorApp {
                             ends.at.y + (ends.theirs.y - ends.at.y) * t
                         })
                     };
-                    (Vec3::new(p.x, y, p.y), straight)
+                    (Vec3::new(p.x, y, p.y), point.straight, point.smoothing)
                 })
                 .collect();
             let mut world = self.world.clone();
@@ -634,8 +721,21 @@ impl EditorApp {
     /// What the Scene view shows of the offer or the route.
     pub(super) fn route_view(&self) -> Option<crate::viewport::RouteView> {
         if let Some(preview) = &self.route_preview {
+            // The card stands beside the route, not on it: past the
+            // road's side square to the route at its middle.
+            let mid = preview.points.len() / 2;
+            let (before, after) = (
+                preview.points[mid.saturating_sub(1)].0,
+                preview.points[(mid + 1).min(preview.points.len() - 1)].0,
+            );
+            let along = Vec2::new(after.x - before.x, after.z - before.z).normalize_or_zero();
+            let across = Vec3::new(-along.y, 0.0, along.x) * (preview.outline.half + CARD_CLEAR);
             return Some(crate::viewport::RouteView {
                 at: preview.outline.point,
+                aside: [
+                    preview.outline.point + across,
+                    preview.outline.point - across,
+                ],
                 name: String::new(),
                 outline: Some(preview.outline.clone()),
                 slower: preview.slower,
@@ -651,6 +751,7 @@ impl EditorApp {
             .unwrap_or_default();
         Some(crate::viewport::RouteView {
             at: (ends.at + ends.theirs) * 0.5,
+            aside: [(ends.at + ends.theirs) * 0.5; 2],
             name,
             outline: None,
             slower: None,

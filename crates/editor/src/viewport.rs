@@ -462,6 +462,9 @@ pub enum SplineAction {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RouteView {
     pub at: Vec3,
+    /// Either side of the route, past the road's edge, where its card may
+    /// stand: the one lower on the screen is used.
+    pub aside: [Vec3; 2],
     pub name: String,
     pub outline: Option<road::Reshaping>,
     /// A track's route bending tighter than its line's speed takes: the
