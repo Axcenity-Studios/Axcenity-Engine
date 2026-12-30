@@ -1018,10 +1018,29 @@ fn a_tree_lined_street_writes_its_trees_into_the_project_and_stands_them_in_thei
     for name in ["StreetTree", "TreeGrates", "TreeTrunks", "Benches"] {
         assert!(names.iter().any(|n| n == name), "{name}: {names:?}");
     }
-    // The oak's recipe and model are written, for the Tree Studio too.
+    // The oak's recipe and model are written, for the Tree Studio too,
+    // and those of each other look the street uses.
     let trees = folder.join("assets/trees");
     assert!(trees.join("StreetOak.axtree").is_file());
     assert!(trees.join("StreetOak.glb").is_file());
+    let used: Vec<String> = app
+        .world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&id| app.world.get(id).unwrap().property("MeshId"))
+        .filter_map(|mesh| mesh.as_str().map(str::to_owned))
+        .filter(|mesh| StreetTree::of_mesh_id(mesh).is_some())
+        .collect();
+    assert!(
+        used.iter().any(|mesh| mesh != &StreetTree::Oak.mesh_id()),
+        "{used:?}"
+    );
+    for mesh in &used {
+        assert!(folder.join(mesh).is_file(), "{mesh}");
+        assert!(folder.join(mesh.replace(".glb", ".axtree")).is_file());
+    }
     assert!(
         app.assets
             .model_blocking(&StreetTree::Oak.mesh_id())
