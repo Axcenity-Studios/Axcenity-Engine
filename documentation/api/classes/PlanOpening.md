@@ -316,7 +316,7 @@ If true (the default), a window more than 1 unit off the floor has a stool (its 
 PlanOpening.Dressing: any
 ```
 
-What hangs inside a window (`PlanWindowDressing`): None (the default), Curtains (a pair in folds on a rod 12 cm over the hole, reaching 14 cm past each side and down to 18 cm under the sill, each drawn some way over the glass), Blinds (a roller blind in the frame, a quarter to three quarters of the way down) or Mixed (each window curtains, a blind or neither). How far each window's are drawn and its cloth's shade differ a little from window to window, the same each time the house is made. Windows placed with the Floor Plan tools in an outside wall are Mixed.
+What hangs inside a window (`PlanWindowDressing`), 5 to 8 cm behind the glass with a pale lining toward the street: None (the default), Curtains (one each side in soft folds, full height, a quarter to a third of the window each, sometimes nearly closed, on a thin rod), Blinds (a roller blind a quarter to three quarters of the way down) or Mixed (each window curtains, a thin sheer, a blind, curtains and a blind, or nothing). The cloth lets some light through. How far each window's are drawn and its cloth's shade differ a little from window to window, the same each time the house is made; they aren't drawn past 40 m. Windows placed with the Floor Plan tools in an outside wall are Mixed.
 
 #### DressingColor
 

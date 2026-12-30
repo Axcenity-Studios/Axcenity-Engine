@@ -196,56 +196,114 @@ fn named(world: &World, window: InstanceId, names: &[&str]) -> Vec<(String, Vec3
 }
 
 #[test]
-fn curtains_hang_inside_in_folds_and_a_blind_in_the_frame_and_neither_collides() {
+fn curtains_and_a_blind_hang_just_behind_the_glass_lined_toward_the_street() {
     let mut generators = Generators::default();
     let dressing = |item: &str| [("Dressing", enum_item("PlanWindowDressing", item))];
+    // The window is 4 wide at x 8 to 12 with its frame 0.25 each side, in
+    // a wall 1 thick along z 0, the house on +z.
     let (world, window) = house(&mut generators, "DoubleHung", &dressing("Curtains"));
-    let curtains = named(&world, window, &["Curtain", "CurtainRod"]);
-    let folds = curtains
+    let curtains = named(&world, window, &["Curtain", "CurtainLining", "CurtainRod"]);
+    let faces: Vec<_> = curtains
         .iter()
         .filter(|(name, ..)| name == "Curtain")
-        .count();
-    assert!(folds >= 6, "two curtains in folds: {curtains:?}");
-    // Inside the house (+z), clear of the stool, either side of the
-    // window's middle and over its top.
+        .collect();
+    let linings: Vec<_> = curtains
+        .iter()
+        .filter(|(name, ..)| name == "CurtainLining")
+        .collect();
+    assert_eq!((faces.len(), linings.len()), (2, 2), "{curtains:?}");
     for (name, at, collides) in &curtains {
-        assert!(at.z > 0.9, "{name} {at}");
+        // A few centimetres behind the inner sash (0 to 0.15), inside the
+        // frame.
+        assert!(at.z > 0.2 && at.z < 0.4, "{name} {at}");
+        assert!(at.x > 8.0 && at.x < 12.0, "{name} {at}");
         assert!(!collides, "{name}");
     }
-    assert!(curtains.iter().any(|(_, at, _)| at.x < 9.0));
-    assert!(curtains.iter().any(|(_, at, _)| at.x > 11.0));
-    let rod = curtains
-        .iter()
-        .find(|(name, ..)| name == "CurtainRod")
-        .unwrap();
-    assert!(rod.1.y > 3.0 + 4.0, "the rod over the hole: {rod:?}");
-    // Something stays open between them: no fold over the middle.
+    // One each side, the lining on the street side of each face.
     assert!(
-        curtains
-            .iter()
-            .all(|(name, at, _)| name != "Curtain" || (at.x - 10.0).abs() > 0.5),
-        "{curtains:?}"
+        faces.iter().any(|(_, at, _)| at.x < 9.5) && faces.iter().any(|(_, at, _)| at.x > 10.5)
     );
+    for (_, face, _) in &faces {
+        let lining = linings
+            .iter()
+            .min_by(|a, b| (a.1.x - face.x).abs().total_cmp(&(b.1.x - face.x).abs()));
+        assert!(lining.unwrap().1.z < face.z, "{face} {lining:?}");
+    }
 
     let (world, window) = house(&mut generators, "DoubleHung", &dressing("Blinds"));
-    let blind = named(&world, window, &["Blind", "BlindBox", "BlindBar"]);
+    let blind = named(&world, window, &["Blind", "BlindLining", "BlindBar"]);
     assert_eq!(blind.len(), 3, "{blind:?}");
     for (name, at, collides) in &blind {
-        assert!(at.z > 0.0 && at.z < 0.75, "inside the frame: {name} {at}");
+        assert!(at.z > 0.15 && at.z < 0.35, "{name} {at}");
         assert!((at.x - 10.0).abs() < 0.01, "{name} {at}");
-        assert!(at.y > 3.0 && at.y < 7.0, "{name} {at}");
         assert!(!collides, "{name}");
     }
 
     let (world, window) = house(&mut generators, "DoubleHung", &[]);
-    assert!(
-        named(
-            &world,
-            window,
-            &["Curtain", "CurtainRod", "Blind", "BlindBox"]
-        )
-        .is_empty()
-    );
+    assert!(named(&world, window, &crate::floor_plan::DRESSING_PARTS).is_empty());
+}
+
+#[test]
+fn each_dressing_sheet_faces_the_way_its_normals_say_and_is_drawn_near_only() {
+    use crate::building::Look;
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    // On every wall, so each way round.
+    for wall in &walls {
+        let window = opening(&mut world, plan, *wall, "Window");
+        for (name, value) in [
+            ("Offset", Value::Number(10.0)),
+            ("Dressing", enum_item("PlanWindowDressing", "Curtains")),
+        ] {
+            world.set_property(window, name, value).unwrap();
+        }
+    }
+    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    let layout = crate::floor_plan::Layout::of(&read);
+    let blocks: Vec<_> = read
+        .openings
+        .iter()
+        .flat_map(|opening| crate::floor_plan::opening_blocks(&read, &layout, opening))
+        .collect();
+    let mut sheets = 0;
+    for block in &blocks {
+        let Look::Swept(swept) = &block.look else {
+            continue;
+        };
+        if !crate::floor_plan::DRESSING_PARTS.contains(&block.name) {
+            continue;
+        }
+        sheets += 1;
+        let body = &swept.body;
+        for tri in body.indices.chunks(3) {
+            let [a, b, c] = [0, 1, 2].map(|k| Vec3::from(body.positions[tri[k] as usize]));
+            let wound = (b - a).cross(c - a).normalize();
+            let said = Vec3::from(body.normals[tri[0] as usize]);
+            assert!(wound.dot(said) > 0.5, "{}: {wound} {said}", block.name);
+        }
+    }
+    assert!(sheets >= 16, "{sheets}");
+    // Their models aren't drawn past 40 m.
+    let mut generators = Generators::default();
+    let assets = assets();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let mut checked = 0;
+    for id in world.descendants(plan) {
+        let part = world.get(id).unwrap();
+        if part.name() != "Curtain" {
+            continue;
+        }
+        let Some(Value::String(mesh)) = part.property("MeshId") else {
+            panic!("a curtain is a mesh");
+        };
+        assert_eq!(
+            assets.model_blocking(mesh).unwrap().drawn_within,
+            crate::floor_plan::DRESSING_DRAWN
+        );
+        checked += 1;
+    }
+    assert!(checked >= 8, "{checked}");
 }
 
 #[test]

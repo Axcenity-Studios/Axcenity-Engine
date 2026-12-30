@@ -1449,10 +1449,8 @@ fn make_plan_item(
     // The frame and the wall either side do the colliding.
     for &id in &results {
         if world.get(id).is_some_and(|part| {
-            matches!(
-                part.name(),
-                "Relief" | "Casing" | "Curtain" | "CurtainRod" | "Blind" | "BlindBox" | "BlindBar"
-            )
+            matches!(part.name(), "Relief" | "Casing")
+                || floor_plan::DRESSING_PARTS.contains(&part.name())
         }) {
             let _ = world.set_property(id, "CanCollide", Value::Bool(false));
         }
@@ -1530,6 +1528,10 @@ fn swept_models(
                     drawn_near_only(&mut model);
                     model.drawn_within =
                         floor_plan::relief_drawn_within(swept.variant.as_deref());
+                }
+                // A window's curtains and blinds: nothing past 40 m.
+                if floor_plan::DRESSING_PARTS.contains(&block.name) {
+                    model.drawn_within = floor_plan::DRESSING_DRAWN;
                 }
                 let id = format!(
                     ":runtime/swept{}.glb",

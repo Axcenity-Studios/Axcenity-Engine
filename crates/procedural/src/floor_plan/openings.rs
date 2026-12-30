@@ -749,7 +749,6 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                     sill: hole.sill,
                     top: hole.top,
                     face: depth,
-                    ceiling: wall.height,
                     seed: wall.start.x * 0.731
                         + wall.start.y * 1.917
                         + (from + to) * 0.19

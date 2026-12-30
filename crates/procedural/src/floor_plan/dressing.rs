@@ -1,43 +1,81 @@
-//! What hangs inside a window (`Dressing`, `PlanWindowDressing`): a pair
-//! of curtains on a rod over it, or a roller blind in its frame, half
-//! drawn. From the street, glass in front of a dim, empty room reads as a
-//! dark sheet; a curtain's folds or a blind's pale edge behind it make a
-//! window look lived in (the whole-house pass, 2026-12-30). Each window
-//! is a little different: how far its curtains are drawn, how far its
-//! blind is down, its cloth's shade, and with Mixed which of the three
-//! it has, all from where it is, so a house keeps its look each time it's
+//! What hangs inside a window (`Dressing`, `PlanWindowDressing`):
+//! curtains either side, a sheer across it, a roller blind some way down,
+//! or with Mixed each window one or two of those or nothing. From the
+//! street, glass in front of a dim, empty room reads as a dark sheet;
+//! pale cloth just behind the glass, where daylight lands on it, makes a
+//! window look lived in (the whole-house pass, 2026-12-30).
+//!
+//! Each piece hangs a few centimetres behind the glass, inside the frame,
+//! and is two sheets back to back: a pale lining toward the street,
+//! whatever the room side's colour, as real curtains and blinds have,
+//! and `DressingColor` toward the room. The cloth is a material file that
+//! lets light through ([`CURTAIN_CLOTH`]), so from inside by day it glows
+//! a little. Each sheet is one mesh, simplified with distance and not
+//! drawn at all past [`DRESSING_DRAWN`], so a street of houses costs
+//! little: see [`dressing_blocks`].
+//!
+//! Each window is a little different: how far its curtains come in, how
+//! far its blind is down, its cloth's shade, and with Mixed what it has,
+//! all hashed from where it is, so a house keeps its look each time it's
 //! made.
+
+use std::f32::consts::TAU;
+use std::sync::Arc;
+
+use axcenity_mesh_edit::profile::Body;
 
 use super::*;
 
-/// Units a curtain rod stands over the hole's top.
-const ROD_ABOVE: f32 = 0.35;
-/// Units a rod and its curtains reach past each side of the hole, where
-/// the curtains stack when they're open.
-const ROD_PAST: f32 = 0.4;
-/// Units square: the rod.
-const ROD: f32 = 0.07;
-/// Units the curtains hang in front of the frame's inside face: clear of
-/// the stool, which stands 0.25 out.
-const CURTAIN_OUT: f32 = 0.4;
-/// Units under the sill a curtain stops, over the apron.
-const CURTAIN_BELOW_SILL: f32 = 0.5;
-/// Units thick: a curtain's cloth.
-const CLOTH: f32 = 0.02;
-/// About how wide each fold of a curtain is, flat, in units (10 cm).
+/// The material file curtains, sheers and blinds are drawn in: a woven
+/// cloth (the built-in Fabric's photograph) that its colour dyes and that
+/// lets light through. The editor writes it into the project.
+pub const CURTAIN_CLOTH: &str = "assets/materials/finishes/Curtain cloth.material.json";
+
+/// Units from a window's middle that its dressing is drawn within: 40 m.
+/// Past it a window's dressing costs nothing (`Model::drawn_within`); up
+/// to it each sheet is simplified by its size on screen as any model is.
+pub const DRESSING_DRAWN: f32 = 115.0;
+
+/// The parts a window's dressing is made of (none collides: `lib.rs`).
+pub const DRESSING_PARTS: [&str; 7] = [
+    "Curtain",
+    "CurtainLining",
+    "Sheer",
+    "Blind",
+    "BlindLining",
+    "BlindBar",
+    "CurtainRod",
+];
+
+/// Units in from the wall's middle each hangs. A double-hung window's
+/// inner sash is 0.15 deep with its glass in its middle (0.075): a sheer
+/// hangs about 5 cm behind that glass, a blind 6 cm, curtains 8 cm, so
+/// daylight through the glass falls on them. (Hung out at the frame's
+/// inside face, 15 cm and more back, the window's head shaded them and
+/// they read as dark as the room.)
+const SHEER_AT: f32 = 0.22;
+const BLIND_AT: f32 = 0.25;
+const CURTAIN_AT: f32 = 0.31;
+/// Units between a piece's two sheets, its lining and its face.
+const CLOTH: f32 = 0.012;
+/// About how wide one fold of a curtain is (10 cm), and how far its
+/// cloth swings either way of its line (1.4 cm).
 const FOLD: f32 = 0.3;
-/// Radians each fold's face turns from the wall's line: the pleats'
-/// zigzag.
-const FOLD_TURN: f32 = 0.6;
-/// Units: a roller blind's box over it, and its bottom bar.
-const BLIND_BOX: (f32, f32) = (0.14, 0.12);
+const FOLD_DEPTH: f32 = 0.04;
+/// A sheer's folds are wider and shallower.
+const SHEER_FOLD: f32 = 0.45;
+const SHEER_DEPTH: f32 = 0.02;
+/// Points across each fold.
+const FOLD_POINTS: usize = 6;
+/// How see-through a sheer is.
+const SHEER_TRANSPARENCY: f32 = 0.55;
+/// Units: a roller blind's bottom bar, and a curtain rod's thickness.
 const BLIND_BAR: f32 = 0.05;
-/// Units in from the wall's middle a roller blind hangs: just inside a
-/// window's sashes (0.15 deep), close to the glass, so daylight through
-/// it falls on the blind and it reads pale from outside. Hung at the
-/// frame's inside face, the head shaded it and it read as dark as the
-/// room.
-const BLIND_AT: f32 = 0.27;
+const ROD: f32 = 0.05;
+/// The pale lining on a curtain's and a blind's street side.
+const LINING: Color3 = Color3::new(0.92, 0.89, 0.82);
+/// A sheer's white.
+const SHEER: Color3 = Color3::new(0.96, 0.95, 0.92);
 
 /// What a window has inside (`PlanWindowDressing`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -45,12 +83,13 @@ pub enum Dressing {
     /// Nothing: the room behind the glass.
     #[default]
     None,
-    /// A pair of curtains on a rod over it, drawn some way open.
+    /// Curtains either side, some with a sheer between.
     Curtains,
-    /// A roller blind in its frame, some way down.
+    /// A roller blind, some way down.
     Blinds,
-    /// Each window curtains, a blind or nothing, as a lived-in house's
-    /// are: what the Window tool gives a new house's windows.
+    /// Each window curtains, a sheer, a blind, two of those or nothing,
+    /// as a lived-in house's are: what the Window tool gives a new
+    /// house's windows.
     Mixed,
 }
 
@@ -87,7 +126,8 @@ impl Dressing {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct WindowDressing {
     pub kind: Dressing,
-    /// The cloth's colour (`DressingColor`), each window's a shade off it.
+    /// The cloth's room side (`DressingColor`), each window's a shade off
+    /// it.
     pub color: Color3,
 }
 
@@ -100,9 +140,7 @@ impl WindowDressing {
     }
 }
 
-/// `DressingColor`'s default: a white linen, as most curtains and blinds
-/// seen from the street are (behind glass, in a dimmer room, anything
-/// darker read as part of the room).
+/// `DressingColor`'s default: a white linen.
 pub const DRESSING_COLOR: Color3 = Color3::new(0.94, 0.92, 0.87);
 
 /// A number from 0 to 1 that's the same for the same `seed` and `salt`.
@@ -111,9 +149,9 @@ fn hash(seed: f32, salt: f32) -> f32 {
     s - s.floor()
 }
 
-/// The window's span inside: its hole from `from` to `to` along `frame`
-/// (`on_wall`, whose Z is toward the inside), the frame's own width
-/// `edge`, its sill and top, and its frame's inside face `face` (Z).
+/// The window's span: its hole from `from` to `to` along `on_wall`
+/// (whose Z is toward the inside, from the wall's middle), the frame's
+/// own width `edge`, its sill and top, and its frame's inside face.
 pub(super) struct Span {
     pub from: f32,
     pub to: f32,
@@ -121,147 +159,242 @@ pub(super) struct Span {
     pub sill: f32,
     pub top: f32,
     pub face: f32,
-    /// The highest anything may reach: under the ceiling.
-    pub ceiling: f32,
-    /// Where the window is, for each one's own draw and shade.
+    /// Where the window is, for each one's own look.
     pub seed: f32,
 }
 
-/// What `dressing` hangs inside the window over `span`.
+/// What a window ends up with.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Pieces {
+    /// Each curtain's share of the glass's width, from its side.
+    curtains: Option<f32>,
+    sheer: bool,
+    /// How far down the blind is, from the head.
+    blind: Option<f32>,
+}
+
+impl Pieces {
+    fn of(kind: Dressing, seed: f32) -> Pieces {
+        // A quarter to a third of the glass each side; now and then a
+        // pair nearly closed.
+        let share = if hash(seed, 4.0) < 0.12 {
+            0.42 + 0.05 * hash(seed, 5.0)
+        } else {
+            0.25 + 0.08 * hash(seed, 5.0)
+        };
+        let blind = 0.25 + 0.5 * hash(seed, 6.0);
+        let sheer = hash(seed, 7.0) < 0.4;
+        let curtains = Pieces {
+            curtains: Some(share),
+            sheer,
+            blind: None,
+        };
+        let blinds = Pieces {
+            blind: Some(blind),
+            ..Pieces::default()
+        };
+        match kind {
+            Dressing::None => Pieces::default(),
+            Dressing::Curtains => curtains,
+            Dressing::Blinds => blinds,
+            Dressing::Mixed => match hash(seed, 1.0) {
+                r if r < 0.2 => Pieces::default(),
+                r if r < 0.55 => curtains,
+                r if r < 0.7 => Pieces {
+                    sheer: true,
+                    ..Pieces::default()
+                },
+                r if r < 0.85 => blinds,
+                _ => Pieces {
+                    curtains: Some(share),
+                    sheer: false,
+                    blind: Some(blind),
+                },
+            },
+        }
+    }
+}
+
+/// What `dressing` hangs inside the window over `span`. Its triangles:
+/// a curtain is two sheets of `FOLD_POINTS` points a fold, 2 × 3 × 6 × 2
+/// = 72 triangles for a third of a 1 m window; a pair, a sheer and a
+/// blind together under 400, a house of twenty windows under 5,000 up
+/// close, fewer as the simplified copies take over, none past
+/// [`DRESSING_DRAWN`].
 pub(super) fn dressing_blocks(
     out: &mut Vec<Block>,
     on_wall: &Frame,
     dressing: WindowDressing,
     span: &Span,
 ) {
-    let kind = match dressing.kind {
-        Dressing::Mixed => match hash(span.seed, 1.0) {
-            r if r < 0.25 => Dressing::None,
-            r if r < 0.65 => Dressing::Curtains,
-            _ => Dressing::Blinds,
-        },
-        kind => kind,
-    };
-    // Each a shade lighter or darker, warmer or cooler.
+    let pieces = Pieces::of(dressing.kind, span.seed);
+    if pieces == Pieces::default() {
+        return;
+    }
+    let x = (span.from + span.edge, span.to - span.edge);
+    let y = (span.sill + span.edge, span.top - span.edge);
+    if x.1 - x.0 < 0.5 || y.1 - y.0 < 0.5 {
+        return;
+    }
+    // Inside the frame, short of its inside face.
+    let at = |z: f32| z.min(span.face - 0.05);
+    // Each window's cloth a shade lighter or darker, warmer or cooler.
     let shade = 0.93 + 0.12 * hash(span.seed, 2.0);
     let warm = 0.03 * (hash(span.seed, 3.0) - 0.5);
     let c = dressing.color;
-    let cloth = part(
-        Material::Fabric,
-        Color3::new(
-            (c.r * shade * (1.0 + warm)).min(1.0),
-            (c.g * shade).min(1.0),
-            (c.b * shade * (1.0 - warm)).min(1.0),
-        ),
-        0.0,
+    let face = Color3::new(
+        (c.r * shade * (1.0 + warm)).min(1.0),
+        (c.g * shade).min(1.0),
+        (c.b * shade * (1.0 - warm)).min(1.0),
     );
-    match kind {
-        Dressing::None | Dressing::Mixed => {}
-        Dressing::Curtains => curtains(out, on_wall, span, &cloth),
-        Dressing::Blinds => blind(out, on_wall, span, &cloth),
-    }
-}
-
-/// Two curtains on a rod over the hole, each drawn in from its side some
-/// way over the glass, in folds.
-fn curtains(out: &mut Vec<Block>, on_wall: &Frame, span: &Span, cloth: &Look) {
-    let rod_y = (span.top + ROD_ABOVE).min(span.ceiling - ROD);
-    if rod_y <= span.top {
-        return;
-    }
-    let z = span.face + CURTAIN_OUT;
-    let rod = part(Material::Metal, Color3::new(0.12, 0.1, 0.08), 0.0);
-    let (left, right) = (span.from - ROD_PAST, span.to + ROD_PAST);
-    out.extend(on_wall.block(
-        "CurtainRod",
-        (left - 0.08, right + 0.08),
-        (rod_y - ROD / 2.0, rod_y + ROD / 2.0),
-        (z - ROD / 2.0, z + ROD / 2.0),
-        &rod,
-    ));
-    let bottom = (span.sill - CURTAIN_BELOW_SILL).max(0.1);
-    let top = rod_y - ROD / 2.0;
-    // Each side drawn over its half of the glass by a fifth of it to
-    // two thirds, mostly the less.
-    let half = (span.to - span.from) / 2.0 - span.edge;
-    for (side, salt) in [(-1.0, 4.0), (1.0, 5.0)] {
-        let drawn = 0.2 + 0.45 * hash(span.seed, salt).powf(1.4);
-        let (outer, inner) = if side < 0.0 {
-            (left, span.from + span.edge + half * drawn)
-        } else {
-            (right, span.to - span.edge - half * drawn)
+    let lining = Color3::new(
+        (LINING.r * shade).min(1.0),
+        (LINING.g * shade).min(1.0),
+        (LINING.b * shade).min(1.0),
+    );
+    let cloth =
+        |color: Color3| part(Material::Fabric, color, 0.0).with_variant(Some(CURTAIN_CLOTH));
+    let wide = x.1 - x.0;
+    if pieces.sheer {
+        let sheet = Sheet {
+            x,
+            y,
+            z: at(SHEER_AT),
+            fold: SHEER_FOLD,
+            depth: SHEER_DEPTH,
         };
-        let (a, b) = (outer.min(inner), outer.max(inner));
-        folds(out, on_wall, (a, b), (bottom, top), z, cloth);
+        for inward in [false, true] {
+            if let Some(mut block) = sheet.block(on_wall, inward, "Sheer", &cloth(SHEER)) {
+                if let Look::Swept(swept) = &mut block.look {
+                    Arc::make_mut(swept).transparency = SHEER_TRANSPARENCY;
+                }
+                out.push(block);
+            }
+        }
+    }
+    if let Some(down) = pieces.blind {
+        let z = at(BLIND_AT);
+        let low = y.1 - (y.1 - y.0) * down;
+        let sheet = Sheet {
+            x: (x.0 + 0.02, x.1 - 0.02),
+            y: (low, y.1),
+            z,
+            fold: 0.0,
+            depth: 0.0,
+        };
+        out.extend(sheet.block(on_wall, false, "BlindLining", &cloth(lining)));
+        out.extend(sheet.block(on_wall, true, "Blind", &cloth(face)));
+        out.extend(on_wall.block(
+            "BlindBar",
+            (x.0 + 0.01, x.1 - 0.01),
+            (low - BLIND_BAR, low),
+            (z - BLIND_BAR / 2.0, z + BLIND_BAR / 2.0),
+            &part(Material::SmoothPlastic, lining, 0.0),
+        ));
+    }
+    if let Some(share) = pieces.curtains {
+        let z = at(CURTAIN_AT);
+        let rod = part(Material::Metal, Color3::new(0.12, 0.1, 0.08), 0.0);
+        out.extend(on_wall.block(
+            "CurtainRod",
+            x,
+            (y.1 - ROD, y.1),
+            (z - ROD / 2.0, z + ROD / 2.0),
+            &rod,
+        ));
+        for (side, inner) in [(x.0, x.0 + wide * share), (x.1, x.1 - wide * share)] {
+            let sheet = Sheet {
+                x: (side.min(inner), side.max(inner)),
+                y: (y.0, y.1 - ROD),
+                z,
+                fold: FOLD,
+                depth: FOLD_DEPTH,
+            };
+            out.extend(sheet.block(on_wall, false, "CurtainLining", &cloth(lining)));
+            out.extend(sheet.block(on_wall, true, "Curtain", &cloth(face)));
+        }
     }
 }
 
-/// A curtain from `x.0` to `x.1` along, `y` up, hung at `z`: flat strips
-/// turned one way and the other in a zigzag, as pleats fall.
-fn folds(
-    out: &mut Vec<Block>,
-    on_wall: &Frame,
+/// A hanging sheet of cloth from `x.0` to `x.1` along and `y` up, its
+/// line `z` in from the wall's middle, in folds about `fold` wide
+/// swinging `depth` either way of it (flat with no folds).
+struct Sheet {
     x: (f32, f32),
     y: (f32, f32),
     z: f32,
-    cloth: &Look,
-) {
-    let wide = x.1 - x.0;
-    let count = ((wide / FOLD).round() as usize).max(2);
-    let step = wide / count as f32;
-    // Each strip is as long as the slant across its step.
-    let long = step / FOLD_TURN.cos();
-    for i in 0..count {
-        let middle = x.0 + step * (i as f32 + 0.5);
-        let Some(block) = on_wall.block(
-            "Curtain",
-            (middle - long / 2.0, middle + long / 2.0),
-            y,
-            (z - CLOTH / 2.0, z + CLOTH / 2.0),
-            cloth,
-        ) else {
-            continue;
-        };
-        let turn = if i % 2 == 0 { FOLD_TURN } else { -FOLD_TURN };
-        out.push(Block {
-            rotation: Quat::from_rotation_y(turn) * block.rotation,
-            ..block
-        });
-    }
+    fold: f32,
+    depth: f32,
 }
 
-/// A roller blind in the frame: its box at the head, the cloth down some
-/// way over the glass and a bar along its foot.
-fn blind(out: &mut Vec<Block>, on_wall: &Frame, span: &Span, cloth: &Look) {
-    let x = (span.from + span.edge, span.to - span.edge);
-    let head = span.top - span.edge;
-    let foot = span.sill + span.edge;
-    if head - foot < BLIND_BOX.1 * 3.0 {
-        return;
+impl Sheet {
+    /// One side of it as a mesh block named `name` in `look`: the side
+    /// facing into the room if `inward` (its sheet `CLOTH` / 2 further
+    /// in), else the side facing the glass.
+    fn block(
+        &self,
+        on_wall: &Frame,
+        inward: bool,
+        name: &'static str,
+        look: &Look,
+    ) -> Option<Block> {
+        let wide = self.x.1 - self.x.0;
+        if wide < 0.05 || self.y.1 - self.y.0 < 0.05 {
+            return None;
+        }
+        let folds = if self.fold > 0.0 {
+            (wide / self.fold).round().max(1.0) as usize
+        } else {
+            0
+        };
+        let columns = (folds * FOLD_POINTS).max(1) + 1;
+        let z = self.z + if inward { CLOTH / 2.0 } else { -CLOTH / 2.0 };
+        // The side it shows: into the room (+Z) or toward the glass.
+        let toward = if inward { 1.0 } else { -1.0 };
+        let mut body = Body {
+            positions: Vec::new(),
+            normals: Vec::new(),
+            uvs: Vec::new(),
+            indices: Vec::new(),
+            pieces: Vec::new(),
+        };
+        let mut run = 0.0;
+        let mut last: Option<Vec2> = None;
+        for i in 0..columns {
+            let t = i as f32 / (columns - 1) as f32;
+            let along = self.x.0 + wide * t;
+            let phase = t * folds as f32 * TAU;
+            let swing = self.depth * phase.sin();
+            // How fast it swings across as it runs along, for the normal.
+            let slope = if folds > 0 {
+                self.depth * phase.cos() * folds as f32 * TAU / wide
+            } else {
+                0.0
+            };
+            let p = on_wall.origin + on_wall.x * along + on_wall.z * (z + swing);
+            let n = (on_wall.z - on_wall.x * slope).normalize_or_zero() * toward;
+            if let Some(q) = last {
+                run += p.distance(q);
+            }
+            last = Some(p);
+            for up in [self.y.0, self.y.1] {
+                body.positions.push([p.x, up, p.y]);
+                body.normals.push([n.x, 0.0, n.y]);
+                body.uvs.push([run / 4.0, up / 4.0]);
+            }
+        }
+        // Each column's bottom `2i` and top `2i + 1`: two triangles to the
+        // next, wound anticlockwise seen from the side it shows. Seen from
+        // +Z with Y up, X runs right when the frame is right-handed.
+        let right = on_wall.x.perp_dot(on_wall.z) > 0.0;
+        for i in 0..columns as u32 - 1 {
+            let (a, b, c, d) = (2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 3);
+            if right == inward {
+                body.indices.extend([a, c, d, a, d, b]);
+            } else {
+                body.indices.extend([a, d, c, a, b, d]);
+            }
+        }
+        sweeps::block_of(name, body, &[], false, look)
     }
-    let z = BLIND_AT.min(span.face - BLIND_BOX.0 / 2.0);
-    out.extend(on_wall.block(
-        "BlindBox",
-        x,
-        (head - BLIND_BOX.1, head),
-        (z - BLIND_BOX.0 / 2.0, z + BLIND_BOX.0 / 2.0),
-        cloth,
-    ));
-    // A quarter to three quarters of the way down.
-    let down = 0.25 + 0.5 * hash(span.seed, 6.0);
-    let low = head - BLIND_BOX.1 - (head - BLIND_BOX.1 - foot) * down;
-    out.extend(on_wall.block(
-        "Blind",
-        (x.0 + 0.03, x.1 - 0.03),
-        (low, head - BLIND_BOX.1),
-        (z - CLOTH / 2.0, z + CLOTH / 2.0),
-        cloth,
-    ));
-    out.extend(on_wall.block(
-        "BlindBar",
-        (x.0 + 0.02, x.1 - 0.02),
-        (low - BLIND_BAR, low),
-        (z - BLIND_BAR / 2.0, z + BLIND_BAR / 2.0),
-        cloth,
-    ));
 }

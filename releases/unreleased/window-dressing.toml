@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "editor"
 title = "Curtains and blinds in floor plan windows"
-details = "A floor plan window's new Curtains or blind setting hangs a pair of curtains in folds on a rod over it, a roller blind in its frame, or with Mixed gives each window curtains, a blind or neither, so a house looks lived in from the street. Each window's are drawn a little differently and its cloth is a shade off the Curtain color, the same every time the house is made. Windows you place in an outside wall and Quick Building's windows get Mixed; saved windows have none."
+details = "A floor plan window's new Curtains or blind setting hangs curtains either side in soft folds, a roller blind part way down, or with Mixed gives each window curtains, a thin sheer, a blind, a mix or nothing, so a house looks lived in from the street. They hang just behind the glass with a pale lining toward the street, and the cloth lets light through, so from inside by day they glow a little. Each window's are drawn a little differently, the same every time the house is made, and they aren't drawn past 40 m. Windows you place in an outside wall and Quick Building's windows get Mixed; saved windows have none."
 features = ["editor.floor-plans"]
 fixes = []
 introduces_issues = []

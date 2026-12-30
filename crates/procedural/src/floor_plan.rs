@@ -92,7 +92,9 @@ pub use drawn_roofs::{
     DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, Reach as RoofReach, can_be_end, drawn_outline,
     drawn_preview, gable_points, gable_points_text, outline_text, roof_ends, roof_reach,
 };
-pub use dressing::{DRESSING_COLOR, Dressing, WindowDressing};
+pub use dressing::{
+    CURTAIN_CLOTH, DRESSING_COLOR, DRESSING_DRAWN, DRESSING_PARTS, Dressing, WindowDressing,
+};
 pub use fences::{
     Fence, FenceLook, Gate as FenceGate, Opening as FenceOpening, Slope as FenceSlope,
     Style as FenceStyle, fence_along, fence_blocks, gate_between,
