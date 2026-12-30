@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "No speck of skin by the belt loop of a tucked shirt"
+details = "Over the light jeans a small speck of skin showed by the middle belt loop of the tucked T-shirt, walking, running and crouching. The hidden part of a tucked shirt now stops at the skin's surface instead of a little inside it, which also leaves less skin showing at the front of the navy shirt."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

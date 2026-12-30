@@ -162,6 +162,9 @@ const SKIN_CELL: f32 = 0.03;
 /// find the one nearest a point of a garment's file.
 pub(crate) struct SkinNear {
     corners: Vec<(Vec3, [f32; 2])>,
+    /// Each corner's normal in the file's space, or zero where the body
+    /// has none.
+    normals: Vec<Vec3>,
     grid: HashMap<[i32; 3], Vec<u32>>,
 }
 
@@ -169,21 +172,35 @@ impl SkinNear {
     /// Those of `body`, or None without a skeleton (its file's space is
     /// known from its fit).
     pub(crate) fn of(body: &Model) -> Option<Self> {
-        let from_body = body.rig.as_ref()?.fit.inverse();
+        let fit = body.rig.as_ref()?.fit;
+        let from_body = fit.inverse();
+        // A normal goes back to the file's space by the fit's transpose.
+        let turn = Mat3::from_mat4(fit).transpose();
         let mut corners: Vec<(Vec3, [f32; 2])> = Vec::new();
+        let mut normals: Vec<Vec3> = Vec::new();
         for primitive in &body.primitives {
             if primitive.uvs.len() != primitive.positions.len() {
                 continue;
             }
-            for (p, uv) in primitive.positions.iter().zip(&primitive.uvs) {
+            let has_normals = primitive.normals.len() == primitive.positions.len();
+            for (k, (p, uv)) in primitive.positions.iter().zip(&primitive.uvs).enumerate() {
                 corners.push((from_body.transform_point3(Vec3::from(*p)), *uv));
+                normals.push(if has_normals {
+                    (turn * Vec3::from(primitive.normals[k])).normalize_or_zero()
+                } else {
+                    Vec3::ZERO
+                });
             }
         }
         let mut grid: HashMap<[i32; 3], Vec<u32>> = HashMap::new();
         for (index, (p, _)) in corners.iter().enumerate() {
             grid.entry(Self::cell(*p)).or_default().push(index as u32);
         }
-        Some(Self { corners, grid })
+        Some(Self {
+            corners,
+            normals,
+            grid,
+        })
     }
 
     fn cell(p: Vec3) -> [i32; 3] {
@@ -193,9 +210,31 @@ impl SkinNear {
     /// The body's corner nearest `p` (in the files' metres) within
     /// [`SKIN_REACH`]: how far it is, and its texture coordinates.
     pub(crate) fn nearest(&self, p: Vec3) -> Option<(f32, [f32; 2])> {
+        self.nearest_corner(p)
+            .map(|index| (self.corners[index].0.distance(p), self.corners[index].1))
+    }
+
+    /// How far `p` stands off the body (in the files' metres): off the
+    /// plane of the nearest corner, along its normal, which is nearer the
+    /// skin's own surface than the corner is (a point 4 mm off the skin
+    /// can be 6 mm from every corner). Without a normal, the corner's
+    /// distance; None past [`SKIN_REACH`].
+    pub(crate) fn standoff(&self, p: Vec3) -> Option<f32> {
+        self.nearest_corner(p).map(|index| {
+            let (at, _) = self.corners[index];
+            let normal = self.normals[index];
+            if normal == Vec3::ZERO {
+                at.distance(p)
+            } else {
+                (p - at).dot(normal)
+            }
+        })
+    }
+
+    fn nearest_corner(&self, p: Vec3) -> Option<usize> {
         let rings = (SKIN_REACH / SKIN_CELL).ceil() as i32;
         let [x, y, z] = Self::cell(p);
-        let mut best: Option<(f32, [f32; 2])> = None;
+        let mut best: Option<(f32, usize)> = None;
         for dx in -rings..=rings {
             for dy in -rings..=rings {
                 for dz in -rings..=rings {
@@ -203,16 +242,16 @@ impl SkinNear {
                         continue;
                     };
                     for &index in list {
-                        let (at, uv) = self.corners[index as usize];
+                        let (at, _) = self.corners[index as usize];
                         let far = at.distance_squared(p);
                         if far < SKIN_REACH * SKIN_REACH && best.is_none_or(|(b, _)| far < b) {
-                            best = Some((far, uv));
+                            best = Some((far, index as usize));
                         }
                     }
                 }
             }
         }
-        best.map(|(far, uv)| (far.sqrt(), uv))
+        best.map(|(_, index)| index)
     }
 }
 
@@ -514,14 +553,19 @@ mod tests {
         let (off, _) = near.nearest(corner + Vec3::Z * 0.004).unwrap();
         assert!((off - 0.004).abs() < 1e-6);
         assert!(near.nearest(corner + Vec3::Z).is_none());
+        // Off the skin's plane: 4 mm out and 6 mm along it is 4 mm off,
+        // though 7.2 mm from the corner.
+        let beside = corner + Vec3::Z * 0.004 + Vec3::Y * 0.006;
+        let flat = near.standoff(beside).unwrap();
+        assert!((flat - 0.004).abs() < 1e-5, "{flat}");
 
         let mut garment = rigged(strip(vec![[0.1, 0.5], [0.9, 0.5], [0.8, 0.5], [0.7, 0.5]]));
         for p in &mut garment.primitives[0].positions {
             p[2] += 0.004;
         }
         let sink = |at: Vec3, _: [f32; 2]| {
-            near.nearest(at)
-                .map_or(0.015, |(off, _)| (off - 0.002).clamp(0.0, 0.015))
+            near.standoff(at)
+                .map_or(0.015, |off| (off - 0.002).clamp(0.0, 0.015))
         };
         let left = garment.without_covered(&|uv| uv[0] > 0.5, &sink, &[]);
         // Corners 1 and 2 are covered and in the triangle that stays.
