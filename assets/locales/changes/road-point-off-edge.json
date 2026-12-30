@@ -1,46 +1,46 @@
 {
   "de": {
-    "Nothing under it: past the edge of the ground": "Nichts darunter: hinter dem Rand des Bodens",
-    "The next point can't go there: {why}": "Der nächste Punkt kann nicht dorthin: {why}"
+    "The next point can't go there. {why}": "Der nächste Punkt kann nicht dorthin. {why}",
+    "There's no ground under it": "Darunter ist kein Boden"
   },
   "es": {
-    "Nothing under it: past the edge of the ground": "No hay nada debajo: más allá del borde del terreno",
-    "The next point can't go there: {why}": "El siguiente punto no puede ir ahí: {why}"
+    "The next point can't go there. {why}": "El siguiente punto no puede ir ahí. {why}",
+    "There's no ground under it": "No hay terreno debajo"
   },
   "fr": {
-    "Nothing under it: past the edge of the ground": "Rien en dessous : au-delà du bord du sol",
-    "The next point can't go there: {why}": "Le point suivant ne peut pas aller là : {why}"
+    "The next point can't go there. {why}": "Le point suivant ne peut pas aller là. {why}",
+    "There's no ground under it": "Il n'y a pas de sol en dessous"
   },
   "it": {
-    "Nothing under it: past the edge of the ground": "Niente sotto: oltre il bordo del terreno",
-    "The next point can't go there: {why}": "Il punto successivo non può andare lì: {why}"
+    "The next point can't go there. {why}": "Il punto successivo non può andare lì. {why}",
+    "There's no ground under it": "Non c'è terreno sotto"
   },
   "ja": {
-    "Nothing under it: past the edge of the ground": "下に何もありません: 地面の端の外です",
-    "The next point can't go there: {why}": "次の点はそこに置けません: {why}"
+    "The next point can't go there. {why}": "次の点はそこに置けません。{why}",
+    "There's no ground under it": "下に地面がありません"
   },
   "ko": {
-    "Nothing under it: past the edge of the ground": "아래에 아무것도 없음: 지면 가장자리 밖입니다",
-    "The next point can't go there: {why}": "다음 점을 그곳에 둘 수 없습니다: {why}"
+    "The next point can't go there. {why}": "다음 점을 그곳에 둘 수 없습니다. {why}",
+    "There's no ground under it": "아래에 지면이 없습니다"
   },
   "pl": {
-    "Nothing under it: past the edge of the ground": "Nic pod spodem: poza krawędzią terenu",
-    "The next point can't go there: {why}": "Następny punkt nie może się tam znaleźć: {why}"
+    "The next point can't go there. {why}": "Następny punkt nie może się tam znaleźć. {why}",
+    "There's no ground under it": "Nie ma pod nim terenu"
   },
   "pt-BR": {
-    "Nothing under it: past the edge of the ground": "Nada embaixo: além da borda do terreno",
-    "The next point can't go there: {why}": "O próximo ponto não pode ir ali: {why}"
+    "The next point can't go there. {why}": "O próximo ponto não pode ir ali. {why}",
+    "There's no ground under it": "Não há terreno embaixo"
   },
   "ru": {
-    "Nothing under it: past the edge of the ground": "Под ней ничего нет: за краем земли",
-    "The next point can't go there: {why}": "Следующую точку нельзя поставить туда: {why}"
+    "The next point can't go there. {why}": "Следующую точку нельзя поставить туда. {why}",
+    "There's no ground under it": "Под ней нет земли"
   },
   "tr": {
-    "Nothing under it: past the edge of the ground": "Altında hiçbir şey yok: zeminin kenarının ötesinde",
-    "The next point can't go there: {why}": "Sonraki nokta oraya konamaz: {why}"
+    "The next point can't go there. {why}": "Sonraki nokta oraya konamaz. {why}",
+    "There's no ground under it": "Altında zemin yok"
   },
   "zh-Hans": {
-    "Nothing under it: past the edge of the ground": "下方没有东西：超出了地面的边缘",
-    "The next point can't go there: {why}": "下一个点不能放在那里：{why}"
+    "The next point can't go there. {why}": "下一个点不能放在那里。{why}",
+    "There's no ground under it": "下面没有地面"
   }
 }

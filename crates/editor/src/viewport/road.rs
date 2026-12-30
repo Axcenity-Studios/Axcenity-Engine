@@ -168,7 +168,7 @@ impl Blocked {
                 ],
             ),
             Blocked::NothingUnder => {
-                axcenity_locale::tr("Nothing under it: past the edge of the ground").to_owned()
+                axcenity_locale::tr("There's no ground under it").to_owned()
             }
         }
     }
@@ -1124,9 +1124,12 @@ pub fn paint(
     {
         // Joining a road: its height, so only what it joins. Beside one:
         // that, then the height.
+        // Past the ground's edge there's no height over it to tell.
+        let nothing_under = matches!(input.blocked, Some(Blocked::NothingUnder));
         let mut text = match input.snapped {
             Some(kind) if kind.joins() => drawing.snap_words(kind, input.hover).to_owned(),
             Some(kind) => format!("{}\n{}", kind.label(), raise_text(f64::from(raise))),
+            None if nothing_under => Blocked::NothingUnder.text(),
             None => raise_text(f64::from(raise)),
         };
         if input.points.is_empty() && !input.snapped.is_some_and(Snapped::joins) {
@@ -1867,7 +1870,7 @@ mod tests {
         assert!(has_ground(&world));
         assert_eq!(
             Blocked::NothingUnder.text(),
-            "Nothing under it: past the edge of the ground"
+            "There's no ground under it"
         );
     }
 

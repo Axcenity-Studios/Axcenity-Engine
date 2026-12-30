@@ -1139,7 +1139,7 @@ impl EditorApp {
             }
             RoadAction::Pick(at) => self.pick_road_kind(at),
             RoadAction::Refused(why) => self.toasts.warning(axcenity_locale::tr_args(
-                "The next point can't go there: {why}",
+                "The next point can't go there. {why}",
                 &[("why", &why.text())],
             )),
             RoadAction::Lay(points) => {
