@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Lakes and rivers have a smooth waterline"
+details = "The edge of a lake or river now follows a smooth curve instead of the short straight pieces of the terrain's triangles, and a nearly flat shore gets a thin line of surf instead of a wide white rim."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -28,6 +28,7 @@ fn stop(road: usize, along: f64) -> StopOn {
         left: false,
         right: false,
         island: false,
+        half: 0.0,
     }
 }
 

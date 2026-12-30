@@ -10070,6 +10070,35 @@ declare extern type PlanBay extends Instance with
 	[string]: any
 end
 
+--- Inside a FloorPlan: a balcony standing out from the outside of its Wall at the plan's floor, Offset along it: Width along the wall and Depth out. A cantilevered concrete slab with a drip groove under its edge, a deck hung on steel brackets, or a Juliet rail across the wall with no floor (Kind), railed round its open sides in one of the railing kit's styles (RailingStyle). Put a door in the wall behind it. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanBalcony extends Instance with
+	--- The PlanWall it stands out from, on the outside (on the side away from the room the wall closes; Flip: the other side).
+	Wall: Instance?
+	--- What it is (`PlanBalconyKind`): Slab (the default: a concrete slab out from the floor, 21 cm thick, its top a step below the floor inside, with a drip groove under its edge), Brackets (a deck hung off the wall on steel brackets under it) or Juliet (no floor: a rail across the wall a little out from it, for a door or a tall window).
+	Kind: any
+	--- Units along its wall from the wall's Start to its middle (kept on the wall).
+	Offset: number
+	--- Units along the wall (8 by default), at most the wall's length less its ends.
+	Width: number
+	--- Units out from the wall's face (4 by default, 1.4 m); a Juliet rail stands 0.4 out whatever it is.
+	Depth: number
+	--- Its railing's style (`PlanRailingStyle`, Metal by default): any of the railing kit's, Porch, Turned and Modern in its Material.
+	RailingStyle: any
+	--- Its railing's top over its floor (3 by default, 1.05 m).
+	RailingHeight: number
+	--- Its slab's or deck's material (Concrete by default), and a wood railing's.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file drawn instead of Material, or "" for none.
+	MaterialVariant: string
+	--- Its slab's or deck's colour, and a wood railing's.
+	Color: Color
+	--- Its metal railing's and brackets' paint (near black by default).
+	MetalColor: Color
+	--- Stands out on the wall's other side.
+	Flip: boolean
+	[string]: any
+end
+
 --- Inside a FloorPlan: a 2D drawing, such as a DXF floor plan from a CAD program, laid faintly on the plan's ground to trace walls over. File names it in the project; Offset, Rotation and Scale place it on the plan; Opacity and HiddenLayers say what shows. Only the editor draws it (never a game), and wall corners snap to its lines while Snap is on. Floor Plan panel > Underlay imports one.
 declare extern type PlanUnderlay extends Instance with
 	--- The drawing to trace over, a project file such as "assets/drawings/ground-floor.dxf" (a DXF floor plan). Empty for none.
@@ -10867,6 +10896,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanDownspout") -> PlanDownspout)
 		& ((className: "PlanPorch") -> PlanPorch)
 		& ((className: "PlanBay") -> PlanBay)
+		& ((className: "PlanBalcony") -> PlanBalcony)
 		& ((className: "PlanUnderlay") -> PlanUnderlay)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)

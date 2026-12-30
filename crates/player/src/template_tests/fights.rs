@@ -369,7 +369,7 @@ fn tracks_of(world: &World, name: &str) -> Vec<Shown> {
         .filter(|shown| {
             !matches!(
                 shown.clip.rsplit('/').next(),
-                Some("FightStance.anim.json" | "Guard.anim.json")
+                Some("FightStance.anim.json" | "FightStanceEasy.anim.json" | "Guard.anim.json")
             )
         })
         .collect()

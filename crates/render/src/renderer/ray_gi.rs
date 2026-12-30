@@ -253,6 +253,8 @@ pub(super) struct RayGlobalIllumination {
     /// Probes traced and relit so far, for tests.
     pub(super) probes_traced: u64,
     pub(super) probes_relit: u64,
+    /// The last batch's probes traced and relit, for `--bench`.
+    last_batch: (u32, u32),
     /// The pass's GPU timing and what its batches cost
     /// (`ray_gi_budget.rs`): `None` until the first batch, then `None`
     /// inside on a device without timestamps.
@@ -454,6 +456,7 @@ impl RayGlobalIllumination {
             updates: 0,
             probes_traced: 0,
             probes_relit: 0,
+            last_batch: (0, 0),
             timing: None,
             #[cfg(test)]
             budget_ms: None,
@@ -461,8 +464,7 @@ impl RayGlobalIllumination {
     }
 
     /// The scale the last batch was given to fit its time budget (1:
-    /// whole), for tests.
-    #[cfg(test)]
+    /// whole), for tests and [`crate::GiStats`].
     pub(super) fn last_scale(&self) -> f32 {
         self.timing
             .as_ref()
@@ -783,7 +785,23 @@ impl RayGlobalIllumination {
         }
         self.probes_traced += u64::from(traced);
         self.probes_relit += u64::from(relit);
+        self.last_batch = (traced, relit);
         true
+    }
+
+    /// The last batch and what the pass last measured, for
+    /// [`crate::GiStats`]; the software scene's part is left as it is.
+    pub(super) fn stats(&self, stats: &mut crate::GiStats) {
+        let timing = self.timing.as_ref().and_then(Option::as_ref);
+        let time = |ms: f32| {
+            (ms.is_finite() && ms >= 0.0).then(|| std::time::Duration::from_secs_f32(ms / 1000.0))
+        };
+        (stats.traced, stats.relit) = self.last_batch;
+        stats.scale = self.last_scale();
+        if let Some((trace, relight)) = timing.and_then(|timing| timing.last_ms) {
+            stats.trace_time = time(trace);
+            stats.relight_time = time(relight);
+        }
     }
 
     /// Bytes of its buffers.

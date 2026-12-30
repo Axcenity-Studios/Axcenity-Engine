@@ -2427,6 +2427,7 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Fixture,
             crate::viewport::floor_plan::PlanTool::CeilingLight,
             crate::viewport::floor_plan::PlanTool::Bay,
+            crate::viewport::floor_plan::PlanTool::Balcony,
             crate::viewport::floor_plan::PlanTool::Stairs,
             crate::viewport::floor_plan::PlanTool::Ramp,
             crate::viewport::floor_plan::PlanTool::Railing,
