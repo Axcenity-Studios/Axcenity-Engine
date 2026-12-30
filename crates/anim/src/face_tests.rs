@@ -387,8 +387,14 @@ fn a_profile_that_doesnt_fit_says_what_is_wrong() {
 
 const FRAME: f64 = 1.0 / 60.0;
 
+/// A FaceControls on `part` with `set` changed, held still unless `set`
+/// says otherwise (Liveliness 0: its own small movements would move what
+/// the tests measure).
 fn face_controls(world: &mut World, part: InstanceId, set: &[(&str, f64)]) -> InstanceId {
     let face = world.create(ClassName::FaceControls).unwrap();
+    world
+        .set_property(face, "Liveliness", Value::Number(0.0))
+        .unwrap();
     for (name, value) in set {
         world
             .set_property(face, name, Value::Number(*value))
@@ -1978,6 +1984,25 @@ fn a_smile_talks_with_its_cheeks_up_and_draws_its_corners_in_for_an_oo() {
     assert!((oo.value[index("Mouth_Smile_Left")] - corners).abs() < 1e-5);
     assert!(oo.value[index("Mouth_Smile_Left")] < said.value[index("Mouth_Smile_Left")]);
     assert!((oo.value[index("Cheek_Raise_Left")] - 0.8 * 0.75).abs() < 1e-5);
+    // The smile's upper lip stays lifted under an open vowel (the larger
+    // of the two raises) and comes down for an M.
+    let lifted = |dialogue: &[(&str, f32)]| {
+        let mut expression = LayerValues::empty();
+        expression.value[index("Upper_Lip_Raise")] = 0.5;
+        expression.cover[index("Upper_Lip_Raise")] = 1.0;
+        let mut speech = LayerValues::empty();
+        for name in ["Mouth_Open", "Mouth_Press", "Upper_Lip_Raise"] {
+            speech.cover[index(name)] = 1.0;
+        }
+        for &(name, value) in dialogue {
+            speech.value[index(name)] = value;
+        }
+        crate::face_world::speak_over(&mut speech, &mut expression);
+        speech.value[index("Upper_Lip_Raise")]
+    };
+    assert!((lifted(&[("Mouth_Open", 0.45)]) - 0.5 * 0.75).abs() < 1e-5);
+    assert!((lifted(&[("Mouth_Open", 0.6), ("Upper_Lip_Raise", 0.6)]) - 0.6).abs() < 1e-5);
+    assert_eq!(lifted(&[("Mouth_Press", 1.0)]), 0.0);
     // Silent, the face is all the expression's.
     let mut expression = LayerValues::empty();
     expression.value[index("Mouth_Smile_Left")] = 0.9;
