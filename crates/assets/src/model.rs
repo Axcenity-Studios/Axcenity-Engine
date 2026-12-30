@@ -249,6 +249,28 @@ impl Model {
         fit_with(primitives, pieces, simplify, false)
     }
 
+    /// A model made while the game or the editor runs from objects named
+    /// as a file's are (`Hedge`, `Hedge_LOD1`, `Hedge_LOD2`): each `_LODn`
+    /// object is the simpler copies of the one of its name, as a loaded
+    /// file's are ([`lod`]), for a maker that makes its own. A full
+    /// primitive with no copies of its own gets simplified ones, as from
+    /// [`Model::from_primitives_with_copies`]. No clusters, nothing on disk.
+    pub fn from_objects(objects: Vec<(String, Vec<Primitive>)>) -> Result<Model, ModelError> {
+        let primitives = objects
+            .into_iter()
+            .flat_map(|(name, primitives)| {
+                let level = lod::level_of(&name);
+                let object = lod::object_path(&name);
+                primitives.into_iter().map(move |mut primitive| {
+                    primitive.level = level;
+                    primitive.object = object.clone();
+                    primitive
+                })
+            })
+            .collect();
+        fit_with(primitives, Vec::new(), Some(None), false)
+    }
+
     /// A new model of the same triangles with each primitive drawn by
     /// `material(index)` (or its own material, for `None`): the Model
     /// Studio's paint shown as it's painted. The primitives keep their

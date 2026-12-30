@@ -261,6 +261,14 @@ impl Viewport {
                     })
                     .map(|hit| ray.at(hit.distance))
                 });
+                // Near another road's end it can join, it snaps onto it.
+                let hit = match pointer.filter(|_| moved) {
+                    Some(pointer) if !drag.add => {
+                        super::road::join_end_near(screen, &self.road_join_ends, pointer)
+                            .or(hit)
+                    }
+                    _ => hit,
+                };
                 if let Some(at) = hit {
                     drag.at = Some(at);
                     if !drag.add {

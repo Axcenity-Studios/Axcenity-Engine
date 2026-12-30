@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Rooms take out some of their light's colour, as eyes and phone cameras do"
+details = "New projects turn on Lighting's Auto White Balance: while the camera is in a room, half of the light's warmth or coolness is taken out of the picture, so a white tile under a warm 2,700 K lamp reads warm white instead of orange, and a bathroom lit by a blue sky through its window reads near white instead of blue. Only warm against cool is taken out, never green against magenta, so a room painted green stays green, and outdoors nothing changes. Older projects keep their look; the Auto White Balance switch in Lighting's post-processing turns it on, with White Balance Strength for how much."
+features = ["renderer.post"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

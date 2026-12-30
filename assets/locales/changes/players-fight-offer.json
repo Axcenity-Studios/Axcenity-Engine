@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Let players fight too": "Spieler auch kämpfen lassen",
+    "Players fight hand to hand: left click punches, F guards. Player Setup's Characters section turns it off.": "Spieler kämpfen jetzt mit bloßen Händen: Linksklick schlägt, F hält die Deckung. Im Bereich „Charaktere“ der Spieler-Einrichtung lässt es sich ausschalten.",
+    "The enemy fights, but players can't fight back yet. Let every player punch with left click and guard with F?": "Der Gegner kämpft, aber die Spieler können sich noch nicht wehren. Sollen alle Spieler mit Linksklick schlagen und mit F die Deckung halten können?",
+    "{names} have no ground under them, so they fall as Play starts. Move them over the ground (End drops them onto what's below).": "{names} haben keinen Boden unter sich und fallen, sobald Spielen startet. Schiebe sie über den Boden (Ende setzt sie auf das, was darunter liegt).",
+    "{name} has no ground under it, so it falls as Play starts. Move it over the ground (End drops it onto what's below).": "{name} hat keinen Boden unter sich und fällt, sobald Spielen startet. Schiebe es über den Boden (Ende setzt es auf das, was darunter liegt)."
+  },
+  "es": {
+    "Let players fight too": "Dejar que los jugadores también peleen",
+    "Players fight hand to hand: left click punches, F guards. Player Setup's Characters section turns it off.": "Los jugadores pelean cuerpo a cuerpo: clic izquierdo golpea, F cubre. Se desactiva en la sección Personajes de Configuración del jugador.",
+    "The enemy fights, but players can't fight back yet. Let every player punch with left click and guard with F?": "El enemigo pelea, pero los jugadores aún no pueden defenderse. ¿Dejar que cada jugador golpee con clic izquierdo y se cubra con F?",
+    "{names} have no ground under them, so they fall as Play starts. Move them over the ground (End drops them onto what's below).": "{names} no tienen suelo debajo, así que caen al empezar Jugar. Muévelos sobre el suelo (Fin los deja sobre lo que haya debajo).",
+    "{name} has no ground under it, so it falls as Play starts. Move it over the ground (End drops it onto what's below).": "{name} no tiene suelo debajo, así que cae al empezar Jugar. Muévelo sobre el suelo (Fin lo deja sobre lo que haya debajo)."
+  },
+  "fr": {
+    "Let players fight too": "Laisser les joueurs se battre aussi",
+    "Players fight hand to hand: left click punches, F guards. Player Setup's Characters section turns it off.": "Les joueurs se battent à mains nues : clic gauche pour frapper, F pour se protéger. La section Personnages des Réglages du joueur permet de le désactiver.",
+    "The enemy fights, but players can't fight back yet. Let every player punch with left click and guard with F?": "L'ennemi se bat, mais les joueurs ne peuvent pas encore riposter. Permettre à chaque joueur de frapper avec le clic gauche et de se protéger avec F ?",
+    "{names} have no ground under them, so they fall as Play starts. Move them over the ground (End drops them onto what's below).": "{names} n'ont pas de sol sous eux et tombent dès que Jouer démarre. Placez-les au-dessus du sol (Fin les pose sur ce qui est dessous).",
+    "{name} has no ground under it, so it falls as Play starts. Move it over the ground (End drops it onto what's below).": "{name} n'a pas de sol sous lui et tombe dès que Jouer démarre. Placez-le au-dessus du sol (Fin le pose sur ce qui est dessous)."
+  },
+  "it": {
+    "Let players fight too": "Fai combattere anche i giocatori",
+    "Players fight hand to hand: left click punches, F guards. Player Setup's Characters section turns it off.": "I giocatori combattono a mani nude: clic sinistro per colpire, F per parare. Si disattiva nella sezione Personaggi di Impostazioni giocatore.",
+    "The enemy fights, but players can't fight back yet. Let every player punch with left click and guard with F?": "Il nemico combatte, ma i giocatori non possono ancora reagire. Permettere a ogni giocatore di colpire con il clic sinistro e di parare con F?",
+    "{names} have no ground under them, so they fall as Play starts. Move them over the ground (End drops them onto what's below).": "{names} non hanno terreno sotto, quindi cadono all'avvio di Gioca. Spostali sopra il terreno (Fine li appoggia su ciò che c'è sotto).",
+    "{name} has no ground under it, so it falls as Play starts. Move it over the ground (End drops it onto what's below).": "{name} non ha terreno sotto, quindi cade all'avvio di Gioca. Spostalo sopra il terreno (Fine lo appoggia su ciò che c'è sotto)."
+  },
+  "ja": {
+    "Let players fight too": "プレイヤーも戦えるようにする",
+    "Players fight hand to hand: left click punches, F guards. Player Setup's Characters section turns it off.": "プレイヤーが素手で戦えるようになりました: 左クリックでパンチ、F でガード。プレイヤー設定の「キャラクター」でオフにできます。",
+    "The enemy fights, but players can't fight back yet. Let every player punch with left click and guard with F?": "敵は戦いますが、プレイヤーはまだ反撃できません。すべてのプレイヤーが左クリックでパンチし、F でガードできるようにしますか?",
+    "{names} have no ground under them, so they fall as Play starts. Move them over the ground (End drops them onto what's below).": "{names} の下に地面がないため、プレイ開始時に落下します。地面の上に移動してください（End キーで下にあるものの上に落とせます）。",
+    "{name} has no ground under it, so it falls as Play starts. Move it over the ground (End drops it onto what's below).": "{name} の下に地面がないため、プレイ開始時に落下します。地面の上に移動してください（End キーで下にあるものの上に落とせます）。"
+  },
+  "ko": {
+    "Let players fight too": "플레이어도 싸우게 하기",
+    "Players fight hand to hand: left click punches, F guards. Player Setup's Characters section turns it off.": "플레이어가 맨손으로 싸웁니다: 왼쪽 클릭은 주먹, F는 막기. 플레이어 설정의 캐릭터 항목에서 끌 수 있습니다.",
+    "The enemy fights, but players can't fight back yet. Let every player punch with left click and guard with F?": "적은 싸우지만 플레이어는 아직 맞서 싸울 수 없습니다. 모든 플레이어가 왼쪽 클릭으로 주먹을 날리고 F로 막을 수 있게 할까요?",
+    "{names} have no ground under them, so they fall as Play starts. Move them over the ground (End drops them onto what's below).": "{names} 아래에 땅이 없어서 플레이를 시작하면 떨어집니다. 땅 위로 옮기세요(End 키를 누르면 아래에 있는 것 위로 내려놓습니다).",
+    "{name} has no ground under it, so it falls as Play starts. Move it over the ground (End drops it onto what's below).": "{name} 아래에 땅이 없어서 플레이를 시작하면 떨어집니다. 땅 위로 옮기세요(End 키를 누르면 아래에 있는 것 위로 내려놓습니다)."
+  },
+  "pl": {
+    "Let players fight too": "Pozwól graczom też walczyć",
+    "Players fight hand to hand: left click punches, F guards. Player Setup's Characters section turns it off.": "Gracze walczą wręcz: lewy przycisk uderza, F zasłania. Można to wyłączyć w sekcji Postacie w Ustawieniach gracza.",
+    "The enemy fights, but players can't fight back yet. Let every player punch with left click and guard with F?": "Przeciwnik walczy, ale gracze nie mogą jeszcze się bronić. Pozwolić każdemu graczowi uderzać lewym przyciskiem myszy i zasłaniać się klawiszem F?",
+    "{names} have no ground under them, so they fall as Play starts. Move them over the ground (End drops them onto what's below).": "{names} nie mają pod sobą podłoża, więc spadają po uruchomieniu Graj. Przesuń je nad podłoże (End opuszcza je na to, co jest pod spodem).",
+    "{name} has no ground under it, so it falls as Play starts. Move it over the ground (End drops it onto what's below).": "{name} nie ma pod sobą podłoża, więc spada po uruchomieniu Graj. Przesuń go nad podłoże (End opuszcza go na to, co jest pod spodem)."
+  },
+  "pt-BR": {
+    "Let players fight too": "Deixar os jogadores lutarem também",
+    "Players fight hand to hand: left click punches, F guards. Player Setup's Characters section turns it off.": "Os jogadores lutam corpo a corpo: clique esquerdo soca, F defende. A seção Personagens da Configuração do jogador desativa isso.",
+    "The enemy fights, but players can't fight back yet. Let every player punch with left click and guard with F?": "O inimigo luta, mas os jogadores ainda não podem revidar. Deixar cada jogador socar com o clique esquerdo e se defender com F?",
+    "{names} have no ground under them, so they fall as Play starts. Move them over the ground (End drops them onto what's below).": "{names} não têm chão embaixo, então caem quando Jogar começa. Mova-os para cima do chão (End os apoia no que estiver embaixo).",
+    "{name} has no ground under it, so it falls as Play starts. Move it over the ground (End drops it onto what's below).": "{name} não tem chão embaixo, então cai quando Jogar começa. Mova-o para cima do chão (End o apoia no que estiver embaixo)."
+  },
+  "ru": {
+    "Let players fight too": "Пусть игроки тоже дерутся",
+    "Players fight hand to hand: left click punches, F guards. Player Setup's Characters section turns it off.": "Игроки дерутся врукопашную: левая кнопка — удар, F — защита. Отключается в разделе «Персонажи» настроек игрока.",
+    "The enemy fights, but players can't fight back yet. Let every player punch with left click and guard with F?": "Противник дерётся, но игроки пока не могут дать сдачи. Разрешить каждому игроку бить левой кнопкой мыши и защищаться клавишей F?",
+    "{names} have no ground under them, so they fall as Play starts. Move them over the ground (End drops them onto what's below).": "Под {names} нет земли, поэтому при запуске игры они падают. Переместите их на землю (End опускает их на то, что под ними).",
+    "{name} has no ground under it, so it falls as Play starts. Move it over the ground (End drops it onto what's below).": "Под {name} нет земли, поэтому при запуске игры он падает. Переместите его на землю (End опускает его на то, что под ним)."
+  },
+  "tr": {
+    "Let players fight too": "Oyuncular da dövüşsün",
+    "Players fight hand to hand: left click punches, F guards. Player Setup's Characters section turns it off.": "Oyuncular yumruk yumruğa dövüşüyor: sol tık yumruk atar, F korur. Oyuncu Ayarları'nın Karakterler bölümünden kapatılır.",
+    "The enemy fights, but players can't fight back yet. Let every player punch with left click and guard with F?": "Düşman dövüşüyor ama oyuncular henüz karşılık veremiyor. Her oyuncu sol tıkla yumruk atsın ve F ile korunsun mu?",
+    "{names} have no ground under them, so they fall as Play starts. Move them over the ground (End drops them onto what's below).": "{names} altında zemin yok, bu yüzden Oyna başlayınca düşerler. Onları zeminin üstüne taşı (End altındakinin üzerine bırakır).",
+    "{name} has no ground under it, so it falls as Play starts. Move it over the ground (End drops it onto what's below).": "{name} altında zemin yok, bu yüzden Oyna başlayınca düşer. Onu zeminin üstüne taşı (End altındakinin üzerine bırakır)."
+  },
+  "zh-Hans": {
+    "Let players fight too": "让玩家也能战斗",
+    "Players fight hand to hand: left click punches, F guards. Player Setup's Characters section turns it off.": "玩家可以徒手格斗了：左键出拳，F 格挡。可在玩家设置的“角色”部分关闭。",
+    "The enemy fights, but players can't fight back yet. Let every player punch with left click and guard with F?": "敌人会战斗，但玩家还无法还手。要让每位玩家用左键出拳、用 F 格挡吗？",
+    "{names} have no ground under them, so they fall as Play starts. Move them over the ground (End drops them onto what's below).": "{names} 下方没有地面，开始游玩时会掉落。请把它们移到地面上方（按 End 可把它们放到下方的物体上）。",
+    "{name} has no ground under it, so it falls as Play starts. Move it over the ground (End drops it onto what's below).": "{name} 下方没有地面，开始游玩时会掉落。请把它移到地面上方（按 End 可把它放到下方的物体上）。"
+  }
+}

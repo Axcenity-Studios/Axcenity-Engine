@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "New floor plan chimneys are a plain colonial stack"
+details = "A chimney added with the Chimney tool or by Quick Building is now about 1.0 by 0.8 m with a plain crown on the brick and its flue showing, no corbel courses or clay pots, so it reads right over a two-storey house. Saved chimneys keep theirs, and Corbel and Pots are still there to turn on."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

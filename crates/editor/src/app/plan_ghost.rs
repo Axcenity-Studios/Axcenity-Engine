@@ -240,6 +240,7 @@ fn plan_ghost(
         lines,
         anchor: None,
         warning,
+        nearer: false,
     };
     Some((ghost, scratch))
 }

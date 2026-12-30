@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "No skin through the sweater, polo, tucked T-shirt and wool trousers"
+details = "These four garments left the whole body drawn under them, so the skin showed through in specks at the elbows, the chest, under the arms and with the arms raised. They now hide the skin well inside them, with a margin at every opening so nothing opens up when a character bends or raises an arm."
+features = []
+fixes = []
+introduces_issues = []
+prs = [2147]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

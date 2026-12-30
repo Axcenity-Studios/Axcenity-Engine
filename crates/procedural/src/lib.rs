@@ -29,6 +29,12 @@ pub mod bare_paths;
 #[cfg(test)]
 mod bare_paths_tests;
 mod bend;
+pub mod hill_steps;
+pub mod path_edging;
+#[cfg(test)]
+mod path_edging_tests;
+#[cfg(test)]
+mod hill_steps_tests;
 mod breakable;
 pub mod cliff_face;
 pub mod cliff_stone;
@@ -48,6 +54,7 @@ mod fittings;
 mod flatten;
 pub mod ferry;
 pub mod floor_plan;
+pub mod hedge;
 #[cfg(test)]
 mod floor_plan_belly_band_tests;
 #[cfg(test)]
@@ -148,6 +155,9 @@ mod floor_plan_wear_tests;
 mod floor_plan_window_tests;
 mod footprint;
 pub mod crossings;
+pub mod rail_crossings;
+#[cfg(test)]
+mod rail_crossings_tests;
 pub mod intersections;
 #[cfg(test)]
 mod intersections_tests;
@@ -173,6 +183,7 @@ pub mod paint_frame;
 pub mod paths;
 pub mod ground_back;
 mod ground_near;
+mod hedges;
 mod road_jobs;
 #[cfg(test)]
 mod paths_tests;
@@ -319,7 +330,18 @@ pub struct Generators {
     /// Each SplineScatter's pieces with how they were placed
     /// (`scatter::Placed`), as last made.
     scatter_spots: HashMap<InstanceId, Vec<(InstanceId, scatter::Placed)>>,
+    /// What generators made before they made it again, or before they
+    /// went, newest last ([`EARLIER_KEPT`] at most): an undo or a redo
+    /// brings back pieces drawn with these models, so they're kept in
+    /// `Assets` (let go, they drew as plain grey boxes till made again,
+    /// Paul 2026-12-30), and a generator whose inputs and pieces are
+    /// again as one of them left them takes it back, not made again.
+    earlier: std::collections::VecDeque<(InstanceId, Made)>,
 }
+
+/// How many [`Generators::earlier`] results are kept: a few undo steps
+/// in a town, each of which makes half a dozen roads again.
+const EARLIER_KEPT: usize = 48;
 
 struct Made {
     /// Of the spline and settings it was made from.
@@ -382,7 +404,7 @@ impl Generators {
             .collect();
         for id in gone {
             if let Some(made) = self.made.remove(&id) {
-                forget(assets, &made.models);
+                self.let_go(assets, id, made);
             }
             self.doors.forget(id);
             self.signals.forget(id);
@@ -488,6 +510,10 @@ impl Generators {
             if matches!(class, ClassName::Ferry | ClassName::FerrySlip) {
                 ferry::placed::inputs(world, id, &mut hasher);
             }
+            // A hedge stands on the ground under its spline.
+            if class == ClassName::Hedge {
+                terrains.hash(&mut hasher);
+            }
             if class == ClassName::SplineScatter {
                 terrains.hash(&mut hasher);
                 self.meshes_made.hash(&mut hasher);
@@ -570,12 +596,31 @@ impl Generators {
                 self.road_jobs.forget(id);
                 continue;
             }
+            // Back as it was a step or two ago (an undo, a redo): what it
+            // made then, with its pieces, is taken back.
+            if takes_back(class)
+                && let Some(k) = self.earlier.iter().rposition(|(was, made)| {
+                    *was == id
+                        && made.signature == signature
+                        && children.as_ref() == Some(&made.results)
+                })
+                && let Some((_, back)) = self.earlier.remove(k)
+            {
+                if let Some(now) = self.made.insert(id, back) {
+                    self.let_go(assets, id, now);
+                }
+                self.road_jobs.forget(id);
+                if class == ClassName::TerrainPath {
+                    strung = None;
+                }
+                continue;
+            }
             // A road made on its own thread: its old pieces stay till then.
             if class == ClassName::TerrainPath && self.road_jobs.on {
                 match self.road_jobs.poll(world, id, signature, self.waiting) {
                     road_jobs::Poll::Laid(done, results) => {
                         if let Some(made) = self.made.remove(&id) {
-                            forget(assets, &made.models);
+                            self.let_go(assets, id, made);
                         }
                         problems.extend(done.problem);
                         strung = None;
@@ -612,7 +657,7 @@ impl Generators {
                 let _ = world.destroy(child);
             }
             if let Some(made) = self.made.remove(&id) {
-                forget(assets, &made.models);
+                self.let_go(assets, id, made);
             }
             let entry = plan.map(|plan| plan_entry(&mut plans, world, &grounds, plan));
             let (results, models, problem) =
@@ -657,6 +702,7 @@ impl Generators {
                 make_pieces(world, assets, id)
             }
             ClassName::BuildingGenerator => make_building(world, assets, id),
+            ClassName::Hedge => hedges::make_hedge(world, assets, id),
             ClassName::TerrainPath => roads::make_road(world, assets, id),
             ClassName::RoadSign => signs::make_sign(world, assets, id),
             ClassName::TrafficSignal => signals::make_signal(world, assets, id, &mut self.signals),
@@ -847,8 +893,42 @@ impl Drop for Generators {
             for made in self.made.values() {
                 forget(assets, &made.models);
             }
+            for (_, made) in &self.earlier {
+                forget(assets, &made.models);
+            }
         }
     }
+}
+
+impl Generators {
+    /// `made`, what `id` made before it was made again or went, kept in
+    /// [`Self::earlier`]; the oldest kept past [`EARLIER_KEPT`] is let go.
+    fn let_go(&mut self, assets: &Assets, id: InstanceId, made: Made) {
+        self.earlier.push_back((id, made));
+        while self.earlier.len() > EARLIER_KEPT {
+            if let Some((_, oldest)) = self.earlier.pop_front() {
+                forget(assets, &oldest.models);
+            }
+        }
+    }
+}
+
+/// Whether a generator of `class` can take back what it made before
+/// (`Generators::earlier`): all it keeps is its pieces and their models.
+/// Lamps that change, moving trains, buses and ferries, and signs that
+/// count down keep more of their own, so they're made again.
+fn takes_back(class: ClassName) -> bool {
+    !matches!(
+        class,
+        ClassName::Train
+            | ClassName::TransitLine
+            | ClassName::TrafficSignal
+            | ClassName::PedestrianSignal
+            | ClassName::WorkZoneDevice
+            | ClassName::Ferry
+            | ClassName::PlanFixture
+            | ClassName::PlanCeilingLight
+    )
 }
 
 fn forget(assets: &Assets, models: &[String]) {
@@ -1449,10 +1529,10 @@ fn make_plan_item(
     // so a door's casing filled its doorway and nobody could walk through.
     // The frame and the wall either side do the colliding.
     for &id in &results {
-        if world
-            .get(id)
-            .is_some_and(|part| matches!(part.name(), "Relief" | "Casing"))
-        {
+        if world.get(id).is_some_and(|part| {
+            matches!(part.name(), "Relief" | "Casing")
+                || floor_plan::DRESSING_PARTS.contains(&part.name())
+        }) {
             let _ = world.set_property(id, "CanCollide", Value::Bool(false));
         }
     }
@@ -1523,12 +1603,19 @@ fn swept_models(
         // A finish's relief is drawn near only: simplifying it first would
         // be thrown away.
         let relief = block.name == "Relief";
-        match swept_model(&swept, !relief) {
+        let dressing = floor_plan::DRESSING_PARTS.contains(&block.name);
+        match swept_model(&swept, !relief && !dressing) {
             Ok(mut model) => {
                 if relief {
                     drawn_near_only(&mut model);
                     model.drawn_within =
                         floor_plan::relief_drawn_within(swept.variant.as_deref());
+                }
+                // A window's curtains and blinds: in folds near, one flat
+                // piece from about 25 m, nothing past 120 m.
+                if dressing {
+                    dress_far(&mut model, &swept.body);
+                    model.drawn_within = floor_plan::DRESSING_DRAWN;
                 }
                 let id = format!(
                     ":runtime/swept{}.glb",
@@ -1955,10 +2042,23 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
     Ok(model)
 }
 
+/// A window dressing sheet's simpler copies: itself while it's more than
+/// a twentieth of the screen high, then [`floor_plan::flat_sheet`].
+fn dress_far(model: &mut axcenity_assets::Model, body: &axcenity_mesh_edit::profile::Body) {
+    let Some(flat) = floor_plan::flat_sheet(body) else {
+        return;
+    };
+    let (center, size) = (model.center, model.size);
+    let full = &mut model.primitives[0];
+    let near = || fitted_copy(body, &center, &size, &full.material);
+    let far = fitted_copy(&flat, &center, &size, &full.material);
+    full.lods = vec![near(), near(), far];
+}
+
 /// One triangle with no area in `primitive`'s material: nothing drawn,
 /// though every mesh path still has a mesh. A small primitive (a haze's
 /// sheet) keeps its corners, so it's sized as the sheet is.
-fn nothing(primitive: &axcenity_assets::Primitive) -> axcenity_assets::Primitive {
+pub(crate) fn nothing(primitive: &axcenity_assets::Primitive) -> axcenity_assets::Primitive {
     let (positions, normals, uvs) = if (3..=8).contains(&primitive.positions.len()) {
         (
             primitive.positions.clone(),
@@ -2049,7 +2149,7 @@ fn terrain_signature(world: &World) -> Vec<(u64, u64)> {
 }
 
 /// The curve of the Spline `generator` is in.
-fn curve_of(world: &World, generator: InstanceId) -> Option<SplineCurve> {
+pub(crate) fn curve_of(world: &World, generator: InstanceId) -> Option<SplineCurve> {
     SplineCurve::of(world, world.get(generator)?.parent()?)
 }
 

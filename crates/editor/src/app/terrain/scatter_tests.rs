@@ -136,7 +136,9 @@ fn rules_save_without_what_they_place_and_bake_keeps_it_as_paint() {
         "Add Forest Trees".into(),
     ));
     let trees = placed(&app, terrain);
-    assert!(trees > 15, "{trees} placed");
+    // (spaced by their crowns, which are their real size since
+    // 2026-12-29: about a dozen fit on this terrain)
+    assert!(trees > 6, "{trees} placed");
 
     // Saved and opened again: the rule comes back and places the same,
     // but the files hold none of it.
@@ -165,6 +167,62 @@ fn rules_save_without_what_they_place_and_bake_keeps_it_as_paint() {
     app.generate_frame();
     let data = app.world.terrain(terrain).unwrap();
     assert_eq!((data.foliage().len(), data.generated_count()), (0, trees));
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn an_old_forest_keeps_its_spacing_and_trees_when_opened_and_edited() {
+    // Trees spaced by their real crowns (2026-12-29) change only new
+    // scatters: a rule keeps the Spacing it was made with, so a forest
+    // saved before then, 16 units apart, opens with the same trees, and a
+    // setting that doesn't place them (CanCollide) moves none (the
+    // coordinator's question on PR 1961).
+    let (mut app, folder, terrain) = app_with_terrain("old-forest");
+    app.terrain_action(TerrainAction::AddScatterRules(
+        vec![crate::terrain_studio::scatter::FOREST_TREES],
+        None,
+        "Add Forest Trees".into(),
+    ));
+    let rule = scatter_rules(&app.world, terrain)[0];
+    // As a forest made before then has it.
+    app.world
+        .set_property(rule, "Spacing", Value::Number(16.0))
+        .unwrap();
+    app.generate_frame();
+    let spots = |app: &EditorApp, terrain: InstanceId| -> Vec<(f32, f32, f32)> {
+        app.world
+            .terrain(terrain)
+            .unwrap()
+            .generated_foliage()
+            .map(|tree| (tree.x, tree.z, tree.scale))
+            .collect()
+    };
+    let spacing = |app: &EditorApp, rule: InstanceId| {
+        app.world
+            .get(rule)
+            .unwrap()
+            .property("Spacing")
+            .and_then(Value::as_number)
+    };
+    let before = spots(&app, terrain);
+    assert!(before.len() > 15, "{} placed", before.len());
+    assert!(app.save());
+    let project = app.project.as_ref().unwrap().folder.clone();
+
+    let mut reopened = EditorApp::new(Some(&project));
+    let id = crate::terrain_studio::terrains(&reopened.world)[0];
+    reopened.generate_frame();
+    let rule = scatter_rules(&reopened.world, id)[0];
+    assert_eq!(spacing(&reopened, rule), Some(16.0));
+    assert_eq!(spots(&reopened, id), before);
+
+    reopened
+        .world
+        .set_property(rule, "CanCollide", Value::Bool(false))
+        .unwrap();
+    reopened.generate_frame();
+    assert_eq!(spacing(&reopened, rule), Some(16.0));
+    assert_eq!(spots(&reopened, id), before);
     std::fs::remove_dir_all(folder).unwrap();
 }
 

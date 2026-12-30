@@ -62,6 +62,9 @@ impl EditorApp {
         if let Some(kind) = self.road_tool {
             self.toggle_road_tool(kind);
         }
+        if self.hedge_tool.take().is_some() {
+            self.viewport.road_tool.stop();
+        }
         self.utility_line = Some(road_sides(&self.world));
     }
 

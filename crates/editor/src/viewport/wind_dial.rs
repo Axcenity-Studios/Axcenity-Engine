@@ -48,9 +48,10 @@ const SPEED_PER_NOTCH: f32 = 1.0;
 /// One mouse wheel notch, in egui's scroll points (as in the viewport).
 const POINTS_PER_NOTCH: f32 = 40.0;
 /// Where the dial's top is, below the viewport's top, with the view cube
-/// above it and without.
-const TOP_UNDER_CUBE: f32 = 142.0;
-const TOP_ALONE: f32 = 12.0;
+/// above it, with the cube folded into its button, and alone.
+pub(super) const TOP_UNDER_CUBE: f32 = 142.0;
+pub(super) const TOP_UNDER_TAB: f32 = 44.0;
+pub(super) const TOP_ALONE: f32 = 12.0;
 /// How far its middle is in from the viewport's right edge: the view
 /// cube's (`view_cube::INSET`), so they stand in one column.
 const INSET: f32 = 74.0;
@@ -212,20 +213,16 @@ pub(super) fn readout(wind: Vector3) -> String {
 }
 
 /// Draws the dial in `rect`'s right column for a camera looking along
-/// `forward`, below the view cube when `under_cube`, showing `wind`, and
-/// returns what was changed on it.
+/// `forward`, its top `top` points down (one of the `TOP_` consts),
+/// showing `wind`, and returns what was changed on it. Its fold button sits
+/// beside its top right (`scene_folds`).
 pub(super) fn show(
     ui: &egui::Ui,
     rect: egui::Rect,
     forward: Vec3,
     wind: Vector3,
-    under_cube: bool,
+    top: f32,
 ) -> Option<WindDialAction> {
-    let top = if under_cube {
-        TOP_UNDER_CUBE
-    } else {
-        TOP_ALONE
-    };
     let width = 2.0 * (RADIUS + RIM_ROOM);
     let height = width + READOUT_HEIGHT;
     // Too short a viewport has no room for it under the cube.
@@ -233,6 +230,15 @@ pub(super) fn show(
         return None;
     }
     let mut action = None;
+    crate::scene_folds::fold_corner(
+        ui.ctx(),
+        crate::scene_folds::WIND_DIAL,
+        egui::pos2(rect.right() - 4.0, rect.top() + top),
+        egui::Align2::RIGHT_TOP,
+        rect,
+        ui.layer_id().order,
+        tr("Fold the wind dial away"),
+    );
     egui::Area::new(egui::Id::new("wind dial"))
         .order(ui.layer_id().order)
         .pivot(egui::Align2::CENTER_TOP)
@@ -731,12 +737,12 @@ mod tests {
         let forward = Vec3::new(-0.4, -0.5, -0.8).normalize();
         let mut draw = |ui: &mut egui::Ui| {
             let wind = Vector3::new(14.0, 0.0, -9.0);
-            assert_eq!(show(ui, ui.max_rect(), forward, wind, false), None);
+            assert_eq!(show(ui, ui.max_rect(), forward, wind, TOP_ALONE), None);
         };
         let ctx = theme::test_context();
         let _ = theme::run(&ctx, Default::default(), |ui| {
             let calm = Vector3::new(0.0, 0.0, 0.0);
-            assert_eq!(show(ui, ui.max_rect(), forward, calm, true), None);
+            assert_eq!(show(ui, ui.max_rect(), forward, calm, TOP_UNDER_CUBE), None);
         });
         match std::env::var_os("AXCENITY_SNAPSHOTS").map(std::path::PathBuf::from) {
             Some(folder) => crate::snapshot::snapshot(
@@ -773,7 +779,7 @@ mod tests {
         let frame = |events: Vec<egui::Event>| {
             let mut action = None;
             let _ = theme::run(&ctx, input(events), |ui| {
-                action = show(ui, screen, forward, still, false);
+                action = show(ui, screen, forward, still, TOP_ALONE);
             });
             action
         };
