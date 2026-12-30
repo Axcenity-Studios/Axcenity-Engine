@@ -9,7 +9,9 @@ use std::path::Path;
 
 use axcenity_mesh_edit::MaterialMaps;
 use axcenity_procedural::hedge::{self, HedgeLook, HedgeRecipe};
-use axcenity_render::glam::Vec3;
+use axcenity_render::glam::{Vec2, Vec3};
+
+use crate::viewport::road::RoadAction;
 
 use axcenity_locale::{tr, tr_key};
 
@@ -27,33 +29,7 @@ pub(crate) const HEDGE_EXTENSION: &str = "axhedge";
 /// The smallest block that makes a hedge, in units (about 20 cm).
 const SMALLEST: f32 = 0.6;
 
-macro_rules! maps {
-    ($($name:literal),* $(,)?) => {
-        [$(($name, include_bytes!(concat!("../../../../assets/hedges/textures/", $name)) as &[u8])),*]
-    };
-}
-
-/// The hedges' leaf and inside maps (`assets/hedges/textures/`), embedded.
-pub(crate) const TEXTURES: [(&str, &[u8]); 18] = maps![
-    "hedge_privet.png",
-    "hedge_privet_normal.jpg",
-    "hedge_privet_orm.jpg",
-    "hedge_privet_inside.jpg",
-    "hedge_privet_inside_normal.jpg",
-    "hedge_privet_inside_orm.jpg",
-    "hedge_boxwood.png",
-    "hedge_boxwood_normal.jpg",
-    "hedge_boxwood_orm.jpg",
-    "hedge_boxwood_inside.jpg",
-    "hedge_boxwood_inside_normal.jpg",
-    "hedge_boxwood_inside_orm.jpg",
-    "hedge_yew.png",
-    "hedge_yew_normal.jpg",
-    "hedge_yew_orm.jpg",
-    "hedge_yew_inside.jpg",
-    "hedge_yew_inside_normal.jpg",
-    "hedge_yew_inside_orm.jpg",
-];
+pub(crate) use axcenity_procedural::hedge::TEXTURES;
 
 /// The kinds of hedge the menu makes.
 pub(crate) fn look_name(look: HedgeLook) -> &'static str {
@@ -66,9 +42,7 @@ pub(crate) fn look_name(look: HedgeLook) -> &'static str {
 
 pub(crate) fn look_description(look: HedgeLook) -> &'static str {
     match look {
-        HedgeLook::Privet => tr_key(
-            "A garden hedge of small glossy oval leaves, clipped to the selected block's shape.",
-        ),
+        HedgeLook::Privet => tr_key("A garden hedge of small glossy oval leaves."),
         HedgeLook::Boxwood => {
             tr_key("A low, tight hedge of tiny round leaves, for bed edges and knot gardens.")
         }
@@ -78,37 +52,31 @@ pub(crate) fn look_description(look: HedgeLook) -> &'static str {
     }
 }
 
-/// Insert ▸ Nature's Hedge items; the one picked. `can_make` is false when
-/// no block is selected (each item then says why it's off).
-pub(in crate::app) fn hedge_menu(ui: &mut egui::Ui, can_make: bool) -> Option<HedgeLook> {
+/// Insert ▸ Nature's Hedge items; the one picked. `from_blocks` when
+/// blocks are selected, which each become a hedge (else it's drawn).
+pub(in crate::app) fn hedge_menu(ui: &mut egui::Ui, from_blocks: bool) -> Option<HedgeLook> {
     let mut choice = None;
-    crate::widgets::menu_button(
-        ui,
-        Some(icons::PLANT),
-        tr("Hedge from the selection"),
-        |ui| {
-            for look in HedgeLook::ALL {
-                let button = ui.add_enabled(
-                    can_make,
-                    egui::Button::new(theme::menu_item(
-                        ui.ctx(),
-                        icons::PLANT,
-                        tr(look_name(look)),
-                    )),
-                );
-                if button
-                    .tip(tr(look_description(look)))
-                    .on_disabled_hover_text(tr(
-                        "Select blocks shaped like the hedges you want first: each becomes one.",
-                    ))
-                    .clicked()
-                {
-                    choice = Some(look);
-                    ui.close();
-                }
+    let how = if from_blocks {
+        tr("Each selected block becomes a hedge of its size.")
+    } else {
+        tr("Click points along the ground to draw it; Enter finishes it.")
+    };
+    crate::widgets::menu_button(ui, Some(icons::PLANT), tr("Hedge"), |ui| {
+        for look in HedgeLook::ALL {
+            let button = ui.add(egui::Button::new(theme::menu_item(
+                ui.ctx(),
+                icons::PLANT,
+                tr(look_name(look)),
+            )));
+            if button
+                .tip(format!("{} {how}", tr(look_description(look))))
+                .clicked()
+            {
+                choice = Some(look);
+                ui.close();
             }
-        },
-    );
+        }
+    });
     choice
 }
 
@@ -183,6 +151,28 @@ pub(crate) fn make_into_project(
         ),
         (
             look.inside_material(),
+            MaterialMaps {
+                base_color: at(&inside),
+                normal: at(&inside_normal),
+                metal_rough: at(&inside_orm),
+                occlusion: at(&inside_orm),
+                ..MaterialMaps::default()
+            },
+        ),
+        // The sides and the hollows: the inside's maps under a darker
+        // colour.
+        (
+            look.side_material(),
+            MaterialMaps {
+                base_color: at(&inside),
+                normal: at(&inside_normal),
+                metal_rough: at(&inside_orm),
+                occlusion: at(&inside_orm),
+                ..MaterialMaps::default()
+            },
+        ),
+        (
+            look.deep_material(),
             MaterialMaps {
                 base_color: at(&inside),
                 normal: at(&inside_normal),
@@ -353,3 +343,161 @@ impl EditorApp {
 #[cfg(test)]
 #[path = "hedge_tests.rs"]
 mod tests;
+
+/// How wide the Draw Hedge tool's strip is drawn, in units: a new Hedge's
+/// Width.
+const DRAWN_WIDTH: f32 = 2.5;
+
+/// Points this near the first (units, from above) close the hedge round.
+const CLOSES_WITHIN: f32 = 0.5;
+
+/// How the Draw Hedge tool draws: one stretch at a time, as wide as a
+/// new hedge, on the ground, steep or tight as it likes.
+pub(in crate::app) fn hedge_drawing() -> crate::viewport::road::RoadDrawing<'static> {
+    use crate::viewport::road::{RoadDrawing, RoadLimits};
+    use crate::viewport::road_draw::{DrawMode, RoadSnaps};
+    RoadDrawing {
+        limits: RoadLimits {
+            width: DRAWN_WIDTH,
+            steepest: f32::MAX,
+            tightest: 0.0,
+        },
+        mode: DrawMode::Line,
+        snaps: RoadSnaps {
+            roads: false,
+            ends: false,
+            points: false,
+            angles: true,
+            parallel: false,
+        },
+        block: 0.0,
+        roads: &[],
+        lay_as_you_go: false,
+        raise: None,
+        carry_on_ends: &[],
+        carry_on_words: "",
+    }
+}
+
+impl EditorApp {
+    /// Insert ▸ Nature ▸ Hedge ▸ `look`: with blocks selected, each becomes
+    /// a hedge of its size; else the Draw Hedge tool, to click it along the
+    /// ground.
+    pub(in crate::app) fn start_hedge(&mut self, look: HedgeLook) {
+        if self.hedge_hosts().is_empty() {
+            self.toggle_hedge_tool(look);
+        } else {
+            self.make_hedges(look);
+        }
+    }
+
+    /// The Draw Hedge tool on (drawing `look`), or off if it already was.
+    /// It draws as the Draw Road tool does (`viewport/road.rs`), without
+    /// roads to snap to.
+    pub(in crate::app) fn toggle_hedge_tool(&mut self, look: HedgeLook) {
+        self.viewport.road_tool.stop();
+        if self.hedge_tool == Some(look) {
+            self.hedge_tool = None;
+            return;
+        }
+        self.put_left_button_tools_away();
+        self.utility_line = None;
+        self.hedge_tool = Some(look);
+        self.output.info(tr(
+            "Draw Hedge: click points along the ground; the hedge follows them, full at its \
+             corners. Double-click or Enter finishes it, Esc puts the tool away. Turns snap to \
+             whole angles (Shift draws freely); type a length for an exact stretch. Backspace \
+             takes a point back. Its height, width and look are in Properties afterwards.",
+        ));
+    }
+
+    /// What the Draw Hedge tool did in the viewport.
+    pub(in crate::app) fn hedge_action(&mut self, look: HedgeLook, action: RoadAction) {
+        match action {
+            RoadAction::Stop => {
+                self.hedge_tool = None;
+                self.viewport.road_tool.stop();
+            }
+            RoadAction::Finish(points) => {
+                self.draw_hedge(look, &points);
+                self.viewport.road_tool.stop();
+            }
+            RoadAction::Refused(why) => self.toasts.warning(axcenity_locale::tr_args(
+                "The next point can't go there. {why}",
+                &[("why", &why.text())],
+            )),
+            _ => {}
+        }
+    }
+
+    /// A `look` hedge through `points` on the ground (round to the first
+    /// again when the last is back at it): a Spline with straight stretches
+    /// between its points and a Hedge in it, as one undo step. Selects the
+    /// hedge.
+    pub(in crate::app) fn draw_hedge(
+        &mut self,
+        look: HedgeLook,
+        points: &[Vec3],
+    ) -> Option<InstanceId> {
+        if self.playing() || points.len() < 2 {
+            return None;
+        }
+        let mut points = points.to_vec();
+        let closes = points.len() > 3
+            && points
+                .first()
+                .zip(points.last())
+                .is_some_and(|(a, b)| Vec2::new(a.x - b.x, a.z - b.z).length() < CLOSES_WITHIN);
+        if closes {
+            points.pop();
+        }
+        let before = self.world.clone();
+        let workspace = self.world.workspace();
+        let spline = self.world.create(ClassName::Spline).ok()?;
+        let name = tree::unique_name(&self.world, workspace, "Hedge");
+        let _ = self.world.set_name(spline, name.clone());
+        if closes {
+            let _ = self.world.set_property(spline, "Closed", Value::Bool(true));
+        }
+        let linear = Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "SplineTangentMode".to_owned(),
+            item: "Linear".to_owned(),
+        });
+        for at in &points {
+            let point =
+                super::splines::new_point(&mut self.world, spline, Vector3::new(at.x, at.y, at.z));
+            let _ = self
+                .world
+                .set_property(point, "TangentMode", linear.clone());
+            let _ = self.world.set_parent(point, Some(spline));
+        }
+        let hedge = self.world.create(ClassName::Hedge).ok()?;
+        let _ = self.world.set_name(hedge, "Hedge");
+        let _ = self.world.set_property(
+            hedge,
+            "Look",
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: "HedgeLook".to_owned(),
+                item: look.item().to_owned(),
+            }),
+        );
+        let _ = self
+            .world
+            .set_property(hedge, "Width", Value::Number(f64::from(DRAWN_WIDTH)));
+        let _ = self.world.set_parent(hedge, Some(spline));
+        let _ = self.world.set_parent(spline, Some(workspace));
+        self.history.record_world(
+            &mut self.world,
+            format!("Draw {} Hedge", look.name()),
+            before,
+        );
+        self.generate_frame();
+        self.select_from_viewport(Some(hedge));
+        self.output.info(axcenity_locale::tr_args(
+            "Drew {name}. Drag its points to move it; its height, width and look are in \
+             Properties.",
+            &[("name", &name)],
+        ));
+        Some(hedge)
+    }
+}

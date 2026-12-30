@@ -337,6 +337,10 @@ pub enum ClassName {
     /// Places models along the Spline it's in, or inside a closed one
     /// (Phase 74), from a seed. Made from the spline, never saved.
     SplineScatter,
+    /// A clipped hedge grown along the Spline it's in, its foot on the
+    /// ground under it, full at its corners. Made from the spline, never
+    /// saved (`docs/editor/hedges.md`).
+    Hedge,
     /// Inside a part: a picture on one of its faces (`Face`), tinted by
     /// `Color3`, stretched across the face or repeated every
     /// `StudsPerTileU` by `StudsPerTileV` units (Phase 75).
@@ -945,6 +949,7 @@ impl ClassName {
         ClassName::SplineFollower,
         ClassName::SplineMesh,
         ClassName::SplineScatter,
+        ClassName::Hedge,
         ClassName::Decal,
         ClassName::ProjectedDecal,
         ClassName::Terrain,
@@ -1165,6 +1170,7 @@ impl ClassName {
             ClassName::ProjectedDecal => "ProjectedDecal",
             ClassName::SplineMesh => "SplineMesh",
             ClassName::SplineScatter => "SplineScatter",
+            ClassName::Hedge => "Hedge",
             ClassName::Terrain => "Terrain",
             ClassName::TerrainLayer => "TerrainLayer",
             ClassName::SurfacePaint => "SurfacePaint",
@@ -3286,6 +3292,24 @@ impl ClassName {
                 // (`procedural::scatter`).
                 ("RemovedSpots", Value::String(String::new())),
                 ("MovedSpots", Value::String(String::new())),
+            ],
+            ClassName::Hedge => vec![
+                // Privet (glossy oval leaves), Boxwood (tiny round ones) or
+                // Yew (dark needles).
+                ("Look", enum_item("HedgeLook", "Privet")),
+                // How tall and how wide it's clipped, in units.
+                ("Height", Value::Number(5.0)),
+                ("Width", Value::Number(2.5)),
+                // The same seed grows the same leaves.
+                ("Seed", Value::Number(1.0)),
+                // How long since it was clipped: 0 just now (flat, tight)
+                // to 1 a season's growth (lumpy, with shoots standing out).
+                ("Growth", Value::Number(0.3)),
+                // How round the top's long edges are: 0 sharp to 1 a half
+                // round top.
+                ("Round", Value::Number(0.12)),
+                ("CanCollide", Value::Bool(true)),
+                ("CastShadow", Value::Bool(true)),
             ],
             ClassName::Sound => vec![
                 ("SoundId", Value::String(String::new())),
@@ -6829,6 +6853,7 @@ impl ClassName {
             | ClassName::SplinePoint
             | ClassName::SplineMesh
             | ClassName::SplineScatter
+            | ClassName::Hedge
             | ClassName::Decal
             | ClassName::ProjectedDecal
             | ClassName::Camera

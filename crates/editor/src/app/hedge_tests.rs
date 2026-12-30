@@ -84,3 +84,56 @@ fn a_selected_block_becomes_a_hedge_in_one_undo_step() {
         assert!(app.world.get(block).is_some());
     });
 }
+
+#[test]
+fn a_hedge_drawn_along_the_ground_is_a_spline_and_a_hedge_in_one_undo_step() {
+    with_big_stack(|| {
+        let folder = copy_of_example("touched", "draw-hedge");
+        let mut app = EditorApp::new(Some(&folder));
+        app.history.seal();
+        // Nothing selected: Insert ▸ Nature ▸ Hedge picks up the tool.
+        app.start_hedge(HedgeLook::Boxwood);
+        assert_eq!(app.hedge_tool, Some(HedgeLook::Boxwood));
+        let workspace = app.world.workspace();
+        let splines = |app: &EditorApp| app.world.all_below(workspace, |c| c == ClassName::Spline);
+        let before = splines(&app).len();
+        // An L, finished with Enter.
+        let points = vec![
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(10.0, 0.0, 0.0),
+            Vec3::new(10.0, 0.0, 6.0),
+        ];
+        app.road_action(RoadAction::Finish(points));
+        assert_eq!(splines(&app).len(), before + 1, "one new spline");
+        let hedge = app.selected.expect("the hedge is selected");
+        let instance = app.world.get(hedge).unwrap();
+        assert_eq!(instance.class(), ClassName::Hedge);
+        let spline = instance.parent().unwrap();
+        let points = app.world.get(spline).unwrap().children().len();
+        assert_eq!(points, 4, "three points and the hedge");
+        // Its pieces are made, along the whole of it.
+        let pieces = app.world.get(hedge).unwrap().children().to_vec();
+        assert!(pieces.len() >= 2, "{}", pieces.len());
+        // Still on, for the next hedge; one undo takes it all away.
+        assert_eq!(app.hedge_tool, Some(HedgeLook::Boxwood));
+        app.undo();
+        assert_eq!(splines(&app).len(), before);
+        // Esc with nothing drawn puts the tool away.
+        app.road_action(RoadAction::Stop);
+        assert_eq!(app.hedge_tool, None);
+    });
+}
+
+#[test]
+fn the_road_tool_and_the_hedge_tool_put_each_other_away() {
+    with_big_stack(|| {
+        let folder = copy_of_example("touched", "hedge-road");
+        let mut app = EditorApp::new(Some(&folder));
+        app.toggle_hedge_tool(HedgeLook::Yew);
+        app.toggle_road_tool(axcenity_procedural::PathPreset::Street);
+        assert_eq!(app.hedge_tool, None);
+        app.toggle_hedge_tool(HedgeLook::Yew);
+        assert_eq!(app.road_tool, None);
+        assert_eq!(app.hedge_tool, Some(HedgeLook::Yew));
+    });
+}

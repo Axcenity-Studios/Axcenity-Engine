@@ -162,14 +162,14 @@ def srgb(c):
 LOOKS = {
     # Privet (Ligustrum ovalifolium): opposite oval leaves 3-5 cm long,
     # glossy mid green, on a sprig about 15 cm long.
-    'privet': dict(young=(86, 122, 46), old=(52, 86, 32), twig=(78, 66, 48),
+    'privet': dict(young=(62, 100, 56), old=(28, 57, 36), twig=(78, 66, 48),
                    leaf=(118, 50), shape=0.85, pairs=6, spread=(0.7, 1.0),
                    rough=0.45, inside=(20, 34, 12)),
     # Box (Buxus sempervirens): small rounded opposite leaves 1.5-2.5 cm,
     # yellow-green at the tips, darker deeper in.
     'boxwood': dict(young=(112, 138, 46), old=(70, 100, 34), twig=(110, 104, 64),
                     leaf=(64, 36), shape=0.7, pairs=9, spread=(0.6, 0.9),
-                    rough=0.55, inside=(22, 36, 12)),
+                    rough=0.55, inside=(22, 36, 12), sprig_tone=0.84),
     # Yew (Taxus baccata): flat needles 2-3 cm in two rows along the
     # shoot, very dark green above, the new tips brighter.
     'yew': dict(young=(66, 100, 40), old=(34, 60, 26), twig=(96, 80, 42),
@@ -182,6 +182,7 @@ def sprig(canvas, look, rng, ox, oy, scale, lean=0.0, age=1.0):
     """A twig's tip from its foot at (ox, oy), bending a little, leaves in
     pairs along it, alternately facing and turned edge on (seen from
     above, decussate pairs)."""
+    age *= look.get('sprig_tone', 1.0)
     young, old = np.array(srgb(look['young'])) * age, np.array(srgb(look['old'])) * age
     length = CELL * 0.82 * scale
     bend = (rng.random() - 0.5) * 0.5

@@ -144,6 +144,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "SplineFollowMode",
         items: &["Loop", "PingPong", "Once"],
     },
+    // Which clipped hedge a Hedge grows.
+    PropertyEnum {
+        name: "HedgeLook",
+        items: &["Privet", "Boxwood", "Yew"],
+    },
     // What a TerrainPath lays on the ground, and the paint down its middle.
     PropertyEnum {
         name: "TerrainPathSurface",

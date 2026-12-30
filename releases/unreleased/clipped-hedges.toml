@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "editor"
-title = "Clipped hedges from blocks"
-details = "Insert a block the size of the hedge you want, select it and pick Insert ▸ Nature ▸ Hedge from the selection: a privet, box or yew hedge takes its place, with rounded top edges, soft bulges where it grew back since its clip and small leaves over a shaded inside. It goes in as one model in one undo step, with simpler copies for distance."
+title = "Clipped hedges you draw along the ground"
+details = "Pick Insert ▸ Nature ▸ Hedge and click points along the ground, as you draw a road: a privet, box or yew hedge grows along them, full at its corners and following the slope, and Enter finishes it. It is a Hedge in a Spline, so you move its points afterwards and set its height, width and look in Properties. With blocks selected, the same menu turns each into a hedge of its size instead. Rounded top edges, soft bulges where it grew back since its clip, dark hollows between the leaves and darker sides, with simpler copies for distance."
 features = ["editor.building-tools"]
 fixes = []
 introduces_issues = []

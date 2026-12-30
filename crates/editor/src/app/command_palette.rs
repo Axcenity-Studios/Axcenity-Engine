@@ -2177,10 +2177,7 @@ impl EditorApp {
             let name = super::hedge::look_name(look);
             add(
                 Command::MakeHedge(look),
-                &tr_args(
-                    "Make a hedge from the selection: {what}",
-                    &[("what", &tr(name))],
-                ),
+                &tr_args("Draw a hedge: {what}", &[("what", &tr(name))]),
                 &ribbon(tr_key("Nature")),
                 &[
                     name,
@@ -2820,7 +2817,7 @@ impl EditorApp {
             }
             Command::GrowIvy(style) if !playing => self.grow_ivy(style),
             Command::GrowEdgeWeeds(amount) if !playing => self.grow_edge_weeds(amount),
-            Command::MakeHedge(look) if !playing => self.make_hedges(look),
+            Command::MakeHedge(look) if !playing => self.start_hedge(look),
             Command::InsertStreetPiece(piece) if !playing => {
                 let near = self.selected;
                 self.insert_street_piece(piece, near);

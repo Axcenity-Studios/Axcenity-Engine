@@ -10007,6 +10007,46 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "For a MeshPart or union that was negated: its model, which the negated part is drawn and cut as in place of its Shape. Empty for a negated Part.",
     ),
     (
+        ClassName::Hedge,
+        "Look",
+        "Which clipped hedge it grows: Privet (the default: small glossy oval leaves), Boxwood (tiny round leaves, for low bed edges) or Yew (flat dark needles, for tall formal hedges).",
+    ),
+    (
+        ClassName::Hedge,
+        "Height",
+        "How tall it's clipped, in units, up from the ground under its spline. 5 (about 1.75 m) by default.",
+    ),
+    (
+        ClassName::Hedge,
+        "Width",
+        "How wide it's clipped, in units, across its spline. 2.5 (about 0.9 m) by default.",
+    ),
+    (
+        ClassName::Hedge,
+        "Seed",
+        "The same seed grows the same leaves; another seed, other leaves on the same shape.",
+    ),
+    (
+        ClassName::Hedge,
+        "Growth",
+        "How long since it was clipped, from 0 (just now: flat and tight) to 1 (a season's growth: lumpy, with shoots standing out). 0.3 by default.",
+    ),
+    (
+        ClassName::Hedge,
+        "Round",
+        "How round the top's long edges are, from 0 (sharp) to 1 (a half-round top). 0.12 by default: a few centimetres.",
+    ),
+    (
+        ClassName::Hedge,
+        "CanCollide",
+        "If true (the default), its pieces block characters and loose parts.",
+    ),
+    (
+        ClassName::Hedge,
+        "CastShadow",
+        "If true (the default), its pieces cast shadows.",
+    ),
+    (
         ClassName::SplineMesh,
         "MeshId",
         "The model bent along the Spline it's in, such as \"assets/models/road.glb\": a straight piece whose length runs along its Z. Empty makes nothing.",
@@ -12657,6 +12697,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::SplineMesh => {
             "Inside a Spline: bends the model MeshId names along the curve, repeated to fill it with no gaps, for roads, pipes, fences and rails. Its pieces are anchored MeshParts that collide as their bent shapes, made again whenever the spline or its settings change and when the game starts; they're its children, but never saved (Bake in the editor keeps them)."
+        }
+        ClassName::Hedge => {
+            "Inside a Spline: a clipped hedge grown along the curve, Height tall and Width wide, its foot on the ground under it so it climbs a slope, full and closed at the spline's sharp corners and capped at its ends. Its pieces are anchored MeshParts about 10 units long with simpler copies for distance, made again whenever the spline, its settings or the ground change and when the game starts; they're its children, but never saved."
         }
         ClassName::SplineScatter => {
             "Inside a Spline: places the models Models names along the curve every Spacing units, or inside a Closed spline at Density, each turned, scaled and moved at random from Seed and stood on the surface below (none where it's steeper than MaxSlope). What it places is made again whenever the spline or its settings change and when the game starts; it's its children, but never saved (Bake in the editor keeps it)."

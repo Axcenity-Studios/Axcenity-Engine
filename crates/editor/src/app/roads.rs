@@ -1129,6 +1129,11 @@ impl EditorApp {
 
     /// What the Draw Road tool did in the viewport.
     pub(super) fn road_action(&mut self, action: RoadAction) {
+        // The Draw Hedge tool draws with the road tool's drawing.
+        if let Some(look) = self.hedge_tool {
+            self.hedge_action(look, action);
+            return;
+        }
         match action {
             RoadAction::Raise(steps) => self.road_draw.raise_by(steps),
             RoadAction::RaiseTo(units) => self.road_draw.raise_to(units),

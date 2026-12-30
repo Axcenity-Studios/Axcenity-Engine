@@ -11,9 +11,6 @@ use super::shell::Form;
 use super::{HedgeMesh, HedgeRecipe};
 use crate::rng::Rng;
 
-/// How far off the surface a sprig rises, from its normal (radians): they
-/// lie along the face (a clipped face is flat), turned every way.
-const LIE: (f32, f32) = (1.15, 1.45);
 /// A grown-out shoot's angle off the surface's normal, and how much longer
 /// it is.
 const SHOOT: (f32, f32, f32) = (0.25, 0.7, 1.6);
@@ -63,6 +60,11 @@ pub(crate) fn place(
                     continue;
                 }
                 let (p, n) = form.point(&face, a, b);
+                // Hollows stay bare, dark between the clumps.
+                let q = face.origin + face.along * a + face.up * b;
+                if form.hollow(form.rounded(q, face.out).0) > 0.5 && rng.unit() < 0.9 {
+                    continue;
+                }
                 // Fewer down at the foot, where a hedge is barest.
                 let foot = (p.y / (0.18 * form.size.y).max(0.3)).clamp(0.0, 1.0);
                 if rng.unit() > 0.35 + 0.65 * foot {
@@ -92,7 +94,7 @@ fn sprig(
         length *= SHOOT.2;
         rng.range(SHOOT.0, SHOOT.1)
     } else {
-        rng.range(LIE.0, LIE.1)
+        rng.range(form.shape.lie.0, form.shape.lie.1)
     };
     // Which way along the surface it points: any way (all one way reads
     // as combed fur).
@@ -116,7 +118,8 @@ fn sprig(
     let young = rng.unit() < if upper { YOUNG_ON_TOP } else { YOUNG };
     let cell = if young { 0 } else { 1 + rng.below(3) };
     let (cu, cv) = ((cell % 2) as f32 * 0.5, (cell / 2) as f32 * 0.5);
-    let open = form.openness(p.y);
+    // The sides a little darker than the top, which sees the whole sky.
+    let open = form.openness(p.y) * (0.72 + 0.28 * n.y.max(0.0));
     let shade = rng.unit();
     let foot = [open * 0.75, 0.0, 0.0, shade];
     let tip = [open, 0.02, 0.5, shade];

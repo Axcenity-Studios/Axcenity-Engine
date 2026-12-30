@@ -28,7 +28,8 @@ fn a_hedge_fills_its_box_and_stands_on_the_ground() {
     for look in HedgeLook::ALL {
         let hedge = generate(&HedgeRecipe { look, ..privet() }, GARDEN);
         let (low, high) = hedge.bounds().unwrap();
-        let margin = look.shape().sprig * 1.3 + 0.2;
+        // A grown-out shoot stands out 1.6 sprigs, over a bulge.
+        let margin = look.shape().sprig * 2.1 + 0.2;
         for axis in 0..3 {
             let (lo, hi) = if axis == 1 {
                 (0.0, GARDEN.y)
@@ -103,4 +104,109 @@ fn a_recipe_keeps_its_settings_through_its_file() {
     assert_eq!(back, recipe);
     let newer = recipe.to_json().replace("\"format\": 1", "\"format\": 99");
     assert!(HedgeRecipe::from_json(&newer).is_err());
+}
+
+/// A curve through `points`, straight between them (sharp corners).
+fn straight_line(points: &[[f32; 3]], closed: bool) -> axcenity_core::spline::SplineCurve {
+    let points: Vec<_> = points
+        .iter()
+        .map(|&[x, y, z]| axcenity_core::spline::ControlPoint {
+            mode: axcenity_core::spline::TangentMode::Linear,
+            ..axcenity_core::spline::ControlPoint::at(axcenity_core::Vector3::new(x, y, z))
+        })
+        .collect();
+    axcenity_core::spline::SplineCurve::new(&points, closed).unwrap()
+}
+
+/// Every corner of every piece's full copy, in the world.
+fn corners(pieces: &[PlacedPiece]) -> Vec<Vec3> {
+    pieces
+        .iter()
+        .flat_map(|placed| {
+            let (inside, leaves) = &placed.piece.levels[0];
+            inside
+                .positions
+                .iter()
+                .chain(&leaves.positions)
+                .map(move |&p| Vec3::from(p) + placed.origin)
+        })
+        .collect()
+}
+
+#[test]
+fn a_hedge_along_a_corner_fills_the_corner_and_ends_square() {
+    // An L: 12 units along X, then 8 along Z, 2.5 wide.
+    let curve = straight_line(
+        &[[0.0, 0.0, 0.0], [12.0, 0.0, 0.0], [12.0, 0.0, 8.0]],
+        false,
+    );
+    let pieces = along(&curve, &privet(), 4.0, 2.5, &|_| Some(0.0));
+    assert!(
+        pieces.len() >= 3,
+        "the two runs in pieces: {}",
+        pieces.len()
+    );
+    let corners = corners(&pieces);
+    // Something near the outer corner's point (12 + 1.25, -1.25), at
+    // half height: the corner is full, not cut off.
+    let outer = Vec3::new(13.25, 2.0, -1.25);
+    let nearest = corners
+        .iter()
+        .map(|p| p.distance(outer))
+        .fold(f32::INFINITY, f32::min);
+    assert!(
+        nearest < 0.5,
+        "the outer corner is filled: nearest {nearest}"
+    );
+    // Nothing reaches past the ends, but for its sprigs.
+    let margin = privet().look.shape().sprig * 2.1 + 0.2;
+    for p in &corners {
+        assert!(p.x > -margin && p.x < 13.25 + margin, "{p}");
+        assert!(p.z > -1.25 - margin && p.z < 8.0 + margin, "{p}");
+        assert!(p.y > -0.4 && p.y < 4.0 + margin, "{p}");
+    }
+}
+
+#[test]
+fn a_hedge_follows_the_ground_up_a_slope() {
+    let curve = straight_line(&[[0.0, 0.0, 0.0], [20.0, 0.0, 0.0]], false);
+    // The ground climbs 1 in 4 along X; the curve stays level.
+    let pieces = along(&curve, &privet(), 4.0, 2.5, &|p: Vec3| Some(p.x / 4.0));
+    let corners = corners(&pieces);
+    for x in [2.0, 10.0, 18.0] {
+        let low = corners
+            .iter()
+            .filter(|p| (p.x - x).abs() < 0.5)
+            .map(|p| p.y)
+            .fold(f32::INFINITY, f32::min);
+        let ground = x / 4.0;
+        assert!(
+            (low - ground).abs() < 0.5,
+            "its foot at x {x} is {low}, the ground {ground}"
+        );
+    }
+}
+
+#[test]
+fn a_closed_hedge_round_a_square_has_no_gap() {
+    let curve = straight_line(
+        &[
+            [0.0, 0.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [10.0, 0.0, 10.0],
+            [0.0, 0.0, 10.0],
+        ],
+        true,
+    );
+    let pieces = along(&curve, &privet(), 3.0, 2.0, &|_| Some(0.0));
+    let corners = corners(&pieces);
+    // Every outer corner is full.
+    for outer in [[-1.0, -1.0], [11.0, -1.0], [11.0, 11.0], [-1.0, 11.0]] {
+        let at = Vec3::new(outer[0], 1.5, outer[1]);
+        let nearest = corners
+            .iter()
+            .map(|p| p.distance(at))
+            .fold(f32::INFINITY, f32::min);
+        assert!(nearest < 0.5, "corner {outer:?}: nearest {nearest}");
+    }
 }

@@ -713,6 +713,9 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The Draw Hedge tool, while it's on, and the hedge it draws
+    /// (`app/hedge.rs`): drawn with the Draw Road tool's drawing.
+    hedge_tool: Option<axcenity_procedural::hedge::HedgeLook>,
     /// The last road kind and the last railway kind drawn, which the
     /// Transport tabs' Road and Railway buttons start with (the kinds are
     /// picked in the tool's options since 2026-12-29).
@@ -1741,6 +1744,7 @@ impl EditorApp {
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            hedge_tool: None,
             last_path_kinds: [
                 axcenity_procedural::PathPreset::Street,
                 axcenity_procedural::PathPreset::Railway,

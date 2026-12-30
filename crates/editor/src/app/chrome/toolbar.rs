@@ -287,7 +287,7 @@ impl EditorApp {
             self.grow_edge_weeds(amount);
         }
         if let Some(look) = hedge {
-            self.make_hedges(look);
+            self.start_hedge(look);
         }
     }
 

@@ -125,6 +125,8 @@ pub enum Insertable {
     /// A SplineScatter in the selected Spline (or a new one), placing
     /// models along it (Phase 74).
     SplineScatter,
+    /// A clipped Hedge grown along the selected Spline (or a new one).
+    Hedge,
     /// A TerrainPath in the selected Spline (or a new one): a road on the
     /// terrain (procedural worlds PW4).
     TerrainPath,
@@ -427,11 +429,12 @@ impl Insertable {
     /// Splines, the mover that carries a part along one (Phase 73), what
     /// bends models along one or scatters them (Phase 74), roads (PW4) and
     /// buildings (PW6, and floor plans).
-    pub const SPLINES: [Insertable; 19] = [
+    pub const SPLINES: [Insertable; 20] = [
         Insertable::Spline,
         Insertable::SplineFollower,
         Insertable::SplineMesh,
         Insertable::SplineScatter,
+        Insertable::Hedge,
         Insertable::TerrainPath,
         Insertable::BuildingGenerator,
         Insertable::RoadSign,
@@ -563,6 +566,7 @@ impl Insertable {
             Insertable::SplineFollower => "Spline Follower",
             Insertable::SplineMesh => "Spline Mesh",
             Insertable::SplineScatter => "Spline Scatter",
+            Insertable::Hedge => "Hedge",
             Insertable::TerrainPath => "Terrain Path",
             Insertable::BuildingGenerator => "Building",
             Insertable::RoadSign => "Road Sign",
@@ -685,6 +689,7 @@ impl Insertable {
             Insertable::SplineFollower => ClassName::SplineFollower,
             Insertable::SplineMesh => ClassName::SplineMesh,
             Insertable::SplineScatter => ClassName::SplineScatter,
+            Insertable::Hedge => ClassName::Hedge,
             Insertable::TerrainPath => ClassName::TerrainPath,
             Insertable::BuildingGenerator => ClassName::BuildingGenerator,
             Insertable::RoadSign => ClassName::RoadSign,
@@ -1361,6 +1366,7 @@ pub fn insert_parent(world: &World, near: Option<InstanceId>, what: Insertable) 
                 what,
                 Insertable::SplineMesh
                     | Insertable::SplineScatter
+                    | Insertable::Hedge
                     | Insertable::TerrainPath
                     | Insertable::BuildingGenerator
             )

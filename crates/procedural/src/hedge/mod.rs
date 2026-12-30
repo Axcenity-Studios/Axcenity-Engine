@@ -14,13 +14,17 @@
 //! Deterministic: the same recipe on the same box gives the same hedge
 //! ([`HEDGE_GENERATOR_VERSION`] changes when the output does).
 
+mod along;
+mod maps;
 mod shell;
 mod sprigs;
 #[cfg(test)]
 mod tests;
 
+pub use along::{PlacedPiece, along};
 use axcenity_assets::{AlphaMode, ModelMaterial, Primitive};
 use glam::Vec3;
+pub use maps::{TEXTURES, Textured, textured};
 use serde::{Deserialize, Serialize};
 
 /// Bump when the same recipe on the same box would give a different hedge.
@@ -61,6 +65,16 @@ pub(crate) struct LookShape {
     pub bulge_size: f32,
     /// The inside's tile, in units across.
     pub tile: f32,
+    /// The share of the face that is hollows (near-black shade between
+    /// clumps of leaves, as in a clipped privet), and how wide they are.
+    pub hollows: f32,
+    pub hollow_size: f32,
+    /// How far off the surface a sprig rises, from its normal (radians):
+    /// they lie along the face (a clipped face is flat), turned every way;
+    /// box's stand up a little more, so its tiny leaves read as texture.
+    pub lie: (f32, f32),
+    /// How bright its sides are against its top (see [`side_material`]).
+    pub side: f32,
 }
 
 impl HedgeLook {
@@ -72,6 +86,20 @@ impl HedgeLook {
             HedgeLook::Boxwood => "Box",
             HedgeLook::Yew => "Yew",
         }
+    }
+
+    /// Its item of the `HedgeLook` enum (a Hedge's `Look`).
+    pub fn item(self) -> &'static str {
+        match self {
+            HedgeLook::Privet => "Privet",
+            HedgeLook::Boxwood => "Boxwood",
+            HedgeLook::Yew => "Yew",
+        }
+    }
+
+    /// The look an item of the `HedgeLook` enum names.
+    pub fn from_item(item: &str) -> Option<HedgeLook> {
+        HedgeLook::ALL.into_iter().find(|look| look.item() == item)
     }
 
     /// The file name stem of its maps in `assets/hedges/textures/`.
@@ -91,6 +119,16 @@ impl HedgeLook {
     /// Its inside's material's name.
     pub fn inside_material(self) -> String {
         format!("{}HedgeInside", self.name())
+    }
+
+    /// The inside's hollows: the same maps, darker.
+    pub fn deep_material(self) -> String {
+        format!("{}HedgeDeep", self.name())
+    }
+
+    /// The inside's sides: the same maps, in the top's shade.
+    pub fn side_material(self) -> String {
+        format!("{}HedgeSide", self.name())
     }
 
     /// Its sprigs' maps (colour with cut-out alpha, normal, ORM) and its
@@ -123,14 +161,22 @@ impl HedgeLook {
                 bulge: 0.07,
                 bulge_size: 1.4,
                 tile: 0.42,
+                hollows: 0.36,
+                hollow_size: 0.36,
+                lie: (1.15, 1.45),
+                side: 0.8,
             },
-            // A box sprig about 6 cm; box is clipped tight and fine.
+            // A box sprig about 4 cm; box is clipped tight, fine and even.
             HedgeLook::Boxwood => LookShape {
-                sprig: 0.18,
-                density: 70.0,
-                bulge: 0.05,
-                bulge_size: 0.9,
-                tile: 0.25,
+                sprig: 0.15,
+                density: 120.0,
+                bulge: 0.06,
+                bulge_size: 0.7,
+                tile: 0.2,
+                hollows: 0.0,
+                hollow_size: 0.3,
+                lie: (0.85, 1.25),
+                side: 0.72,
             },
             // A yew shoot about 10 cm.
             HedgeLook::Yew => LookShape {
@@ -139,6 +185,10 @@ impl HedgeLook {
                 bulge: 0.06,
                 bulge_size: 1.6,
                 tile: 0.4,
+                hollows: 0.12,
+                hollow_size: 0.4,
+                lie: (1.15, 1.45),
+                side: 0.92,
             },
         }
     }
@@ -165,7 +215,7 @@ impl Default for HedgeRecipe {
             look: HedgeLook::Privet,
             seed: 1,
             growth: 0.3,
-            round: 0.25,
+            round: 0.12,
         }
     }
 }
@@ -201,11 +251,16 @@ pub struct HedgeMesh {
     pub uvs: Vec<[f32; 2]>,
     pub colors: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
+    /// The shell's triangles in a hollow, drawn darker
+    /// ([`deep_material`]); a sprig mesh has none.
+    pub deep: Vec<u32>,
+    /// The shell's sides, under the top's light ([`side_material`]).
+    pub sides: Vec<u32>,
 }
 
 impl HedgeMesh {
     pub fn triangles(&self) -> usize {
-        self.indices.len() / 3
+        (self.indices.len() + self.deep.len() + self.sides.len()) / 3
     }
 
     pub(crate) fn push(&mut self, p: Vec3, n: Vec3, uv: [f32; 2], color: [f32; 4]) -> u32 {
@@ -234,7 +289,7 @@ pub struct Hedge {
 
 /// The copies' detail: the shell's grid step (units), the share of the
 /// full copy's sprigs, and how much bigger each is.
-const LEVELS: [(f32, f32, f32); 3] = [(0.3, 1.0, 1.0), (0.6, 0.3, 1.7), (1.2, 0.08, 3.2)];
+const LEVELS: [(f32, f32, f32); 3] = [(0.2, 1.0, 1.0), (0.5, 0.3, 1.7), (1.1, 0.08, 3.2)];
 
 /// Makes `recipe` filling a box `size` (its foot's middle at the origin),
 /// cut into pieces [`PIECE_SIZE`] long.
@@ -299,45 +354,78 @@ impl HedgePiece {
     /// The piece's model objects (`Hedge`, `Hedge_LOD1`, `Hedge_LOD2`),
     /// each with its inside and its sprigs, moved by `offset`.
     pub fn objects(&self, look: HedgeLook, offset: Vec3) -> Vec<(String, Vec<Primitive>)> {
-        let inside = inside_material(look);
-        let leaves = leaf_material(look);
-        let primitive = |mesh: &HedgeMesh, material: &ModelMaterial| {
-            let mut primitive = Primitive::new(
-                mesh.positions
-                    .iter()
-                    .map(|&p| (Vec3::from(p) + offset).to_array())
-                    .collect(),
-                mesh.normals.clone(),
-                mesh.uvs.clone(),
-                mesh.indices.clone(),
-                material.clone(),
-            );
-            // Only a plant's packed data rides in the colours: the inside,
-            // lit as a plain surface, would take them as its colour.
-            if material.foliage_data {
-                primitive.colors = mesh.colors.clone();
-            }
-            primitive
+        let materials = Textured {
+            inside: inside_material(look),
+            side: side_material(look),
+            deep: deep_material(look),
+            leaves: leaf_material(look),
         };
+        self.objects_with(&materials, offset)
+    }
+
+    /// [`HedgePiece::objects`] drawn with `materials` (such as
+    /// [`textured`]'s).
+    pub fn objects_with(
+        &self,
+        materials: &Textured,
+        offset: Vec3,
+    ) -> Vec<(String, Vec<Primitive>)> {
         self.levels
             .iter()
             .enumerate()
-            .map(|(index, (inside_mesh, leaf_mesh))| {
+            .map(|(index, level)| {
                 let name = match index {
                     0 => "Hedge".to_owned(),
                     _ => format!("Hedge_LOD{index}"),
                 };
-                let mut primitives = Vec::new();
-                if !inside_mesh.indices.is_empty() {
-                    primitives.push(primitive(inside_mesh, &inside));
-                }
-                if !leaf_mesh.indices.is_empty() {
-                    primitives.push(primitive(leaf_mesh, &leaves));
-                }
-                (name, primitives)
+                (name, level_primitives(level, materials, offset))
             })
             .collect()
     }
+}
+
+/// One copy's inside, hollows and sprigs as primitives, moved by `offset`.
+fn level_primitives(
+    (inside_mesh, leaf_mesh): &(HedgeMesh, HedgeMesh),
+    materials: &Textured,
+    offset: Vec3,
+) -> Vec<Primitive> {
+    let primitive = |mesh: &HedgeMesh, indices: &[u32], material: &ModelMaterial| {
+        let mut primitive = Primitive::new(
+            mesh.positions
+                .iter()
+                .map(|&p| (Vec3::from(p) + offset).to_array())
+                .collect(),
+            mesh.normals.clone(),
+            mesh.uvs.clone(),
+            indices.to_vec(),
+            material.clone(),
+        );
+        // Only a plant's packed data rides in the colours: the inside,
+        // lit as a plain surface, would take them as its colour.
+        if material.foliage_data {
+            primitive.colors = mesh.colors.clone();
+        }
+        primitive
+    };
+    let mut primitives = Vec::new();
+    if !inside_mesh.indices.is_empty() {
+        primitives.push(primitive(
+            inside_mesh,
+            &inside_mesh.indices,
+            &materials.inside,
+        ));
+    }
+    if !inside_mesh.sides.is_empty() {
+        primitives.push(primitive(inside_mesh, &inside_mesh.sides, &materials.side));
+    }
+    if !inside_mesh.deep.is_empty() {
+        primitives.push(primitive(inside_mesh, &inside_mesh.deep, &materials.deep));
+    }
+    if !leaf_mesh.indices.is_empty() {
+        primitives.push(primitive(leaf_mesh, &leaf_mesh.indices, &materials.leaves));
+    }
+    primitives
 }
 
 impl Hedge {
@@ -365,6 +453,29 @@ pub fn inside_material(look: HedgeLook) -> ModelMaterial {
         roughness: 1.0,
         metalness: 0.0,
         ..ModelMaterial::default()
+    }
+}
+
+/// How dark the hollows are against the rest of the inside.
+const DEEP: f32 = 0.16;
+
+/// The inside's hollows: the inside's maps, near black.
+pub fn deep_material(look: HedgeLook) -> ModelMaterial {
+    ModelMaterial {
+        name: look.deep_material(),
+        base_color: [DEEP, DEEP, DEEP, 1.0],
+        ..inside_material(look)
+    }
+}
+
+/// The inside's sides: the inside's maps, a little darker (the look's
+/// `side`): less sky reaches them than the top.
+pub fn side_material(look: HedgeLook) -> ModelMaterial {
+    let side = look.shape().side;
+    ModelMaterial {
+        name: look.side_material(),
+        base_color: [side, side, side, 1.0],
+        ..inside_material(look)
     }
 }
 
