@@ -1,14 +1,14 @@
 //! What a car's shell carries: its windows in black frames, its doors,
 //! the amber line, the cab's raised gangway surround, windscreens and
-//! lamps, the skirt under the cab, the bellows at the gangway end and the
-//! roof vents. Panels lie on the shell, following its lean.
+//! lamps, the skirt under the cab and the bellows at the gangway end.
+//! Panels lie on the shell, following its lean.
 
 use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
 use glam::DVec3;
 
 use super::{
-    BODY_LENGTH, CAB_WRAP, HEIGHT, SOLE, WAIST, WINDOW_BOTTOM, WINDOW_TOP, face_at, face_normal,
+    BODY_LENGTH, CAB_WRAP, SOLE, WAIST, WINDOW_BOTTOM, WINDOW_TOP, face_at, face_normal,
 };
 use crate::street_kit::{Part, m, shapes};
 
@@ -20,7 +20,6 @@ const DOOR_INSIDES: Color3 = Color3::new(0.76, 0.76, 0.74);
 const LINE: Color3 = Color3::new(0.9, 0.45, 0.08);
 const SKIRT: Color3 = Color3::new(0.22, 0.22, 0.23);
 const RUBBER: Color3 = Color3::new(0.06, 0.06, 0.06);
-const VENTS: Color3 = Color3::new(0.45, 0.46, 0.47);
 const HEADLIGHT: Color3 = Color3::new(0.92, 0.92, 0.88);
 const TAIL_LIGHT: Color3 = Color3::new(0.55, 0.04, 0.03);
 const HEADLIGHT_LIT: Color3 = Color3::new(1.0, 0.97, 0.88);
@@ -410,19 +409,6 @@ pub fn dress(cab: bool) -> Vec<Part> {
             ),
         );
     }
-    // Low hooded vents along the roof's crown.
-    let mut vents = Body::default();
-    for x in [-5.5, 0.5, 6.0] {
-        shapes::add(
-            &mut vents,
-            shapes::mbox(
-                [x - 0.45, HEIGHT - 0.06, -0.25],
-                [x + 0.45, HEIGHT + 0.07, 0.25],
-                0.04,
-                false,
-            ),
-        );
-    }
     parts.extend([
         Part::new("CarWindows", glass, Material::Glass, GLASS),
         Part::new("CarDarkGlass", dark, Material::SmoothPlastic, DARK_GLASS),
@@ -432,7 +418,6 @@ pub fn dress(cab: bool) -> Vec<Part> {
         Part::new("CarLines", line, Material::SmoothPlastic, LINE),
         Part::new("CarTrim", trim, Material::Plastic, TRIM),
         Part::new("CarBellows", bellows, Material::Rubber, RUBBER),
-        Part::new("CarRoofVents", vents, Material::Plastic, VENTS),
     ]);
     parts
 }

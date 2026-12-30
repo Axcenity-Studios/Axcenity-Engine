@@ -96,6 +96,11 @@ pub fn radius_of(name: &str) -> f32 {
         "UtilityLines" => LINE_RADIUS,
         "UtilityCables" => TELECOM_RADIUS,
         "UtilityGuys" => GUY_RADIUS,
+        // A train's thin lines: fan guards, sheet seams, pipes and cables.
+        "CarFanGuards" => m(0.008),
+        "CarRoofSeams" | "CarKitSeams" => m(0.006),
+        "CarPipes" | "CarUnderPipes" => m(0.02),
+        "CarHandles" => m(0.01),
         _ => 0.0,
     }) as f32
 }
