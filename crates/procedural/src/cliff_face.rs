@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use axcenity_assets::{ModelMaterial, Primitive};
-use axcenity_terrain::coast_rocks::{BARE, CoastRock, RockPlace, STONES};
+use axcenity_terrain::coast_rocks::{BARE, CoastRock, RockPlace, TOP_STONE, WET_STONE};
 use glam::{EulerRot, Quat, Vec3};
 
 /// The side of the squares (world X and Z, units) whose rocks are one
@@ -18,10 +18,9 @@ pub const CHUNK: f32 = 96.0;
 /// Units the stone's texture repeats every, on every face.
 pub const TILE: f32 = 7.0;
 
-/// The name of the material for stone `index` of [`STONES`].
-pub fn stone_material(index: usize) -> String {
-    format!("CliffStone{index}")
-}
+/// How far up a face looks to be weathered as a top ([`TOP_STONE`]):
+/// about 45 degrees.
+const LOOKS_UP: f32 = 0.7;
 
 /// One model of the face: its objects (`CliffFace`, then a `CliffFace_COL…`
 /// piece a rock) in units about `middle` (world), its box's middle.
@@ -44,12 +43,47 @@ fn rotation(rock: &CoastRock) -> Quat {
     )
 }
 
+mod fracture;
+pub mod relief;
+
 /// `rock`'s solid: its faces, each a convex polygon counter-clockwise seen
-/// from outside, in world space.
+/// from outside, in world space. Its collision, and its drawing far away.
 pub fn solid(rock: &CoastRock) -> Vec<Vec<Vec3>> {
-    let h = rock.size * 0.5;
+    to_world(rock, local_solid(rock))
+}
+
+/// `rock`'s face as drawn up close: its solid broken up
+/// ([`fracture`]), inside it everywhere.
+pub fn drawn(rock: &CoastRock) -> Vec<Vec<Vec3>> {
+    to_world(rock, fracture::local_blocks(rock))
+}
+
+/// `faces` in `rock`'s own frame moved into the world.
+fn to_world(rock: &CoastRock, faces: Vec<Vec<Vec3>>) -> Vec<Vec<Vec3>> {
+    let turn = rotation(rock);
+    faces
+        .into_iter()
+        .map(|face| face.into_iter().map(|p| rock.middle + turn * p).collect())
+        .collect()
+}
+
+/// [`solid`] in `rock`'s own frame (about its middle, unturned).
+fn local_solid(rock: &CoastRock) -> Vec<Vec<Vec3>> {
+    let mut faces = box_faces(rock.size * 0.5);
+    for cut in &rock.cuts {
+        let clipped = clip(&faces, cut.normal, cut.offset);
+        // A cut that would leave too little of it is passed over.
+        if clipped.len() >= 4 {
+            faces = clipped;
+        }
+    }
+    faces
+}
+
+/// The faces of a box `h` from its middle each way (outward wound).
+fn box_faces(h: Vec3) -> Vec<Vec<Vec3>> {
     let corner = |x: f32, y: f32, z: f32| Vec3::new(x * h.x, y * h.y, z * h.z);
-    let mut faces = vec![
+    vec![
         // +X, -X, +Y, -Y, +Z, -Z.
         vec![
             corner(1., -1., -1.),
@@ -87,19 +121,7 @@ pub fn solid(rock: &CoastRock) -> Vec<Vec<Vec3>> {
             corner(1., 1., -1.),
             corner(1., -1., -1.),
         ],
-    ];
-    for cut in &rock.cuts {
-        let clipped = clip(&faces, cut.normal, cut.offset);
-        // A cut that would leave too little of it is passed over.
-        if clipped.len() >= 4 {
-            faces = clipped;
-        }
-    }
-    let turn = rotation(rock);
-    faces
-        .into_iter()
-        .map(|face| face.into_iter().map(|p| rock.middle + turn * p).collect())
-        .collect()
+    ]
 }
 
 /// `faces` (a convex solid's) with what lies past the plane `normal · p =
@@ -221,16 +243,10 @@ impl Gathered {
     }
 }
 
-/// Stone `index`'s material: its colour over the texture, rough, not metal.
+/// Stone `index`'s material: its colour over the plain rock picture, as
+/// the surface's ([`relief`]).
 fn material(index: usize) -> ModelMaterial {
-    let [r, g, b] = STONES[index.min(STONES.len() - 1)];
-    ModelMaterial {
-        name: stone_material(index),
-        base_color: [r, g, b, 1.0],
-        roughness: 1.0,
-        metalness: 0.0,
-        ..ModelMaterial::default()
-    }
+    relief::rock_material(index)
 }
 
 /// The face's models: `rocks` in [`CHUNK`] squares by where they stand,
@@ -243,7 +259,7 @@ fn material(index: usize) -> ModelMaterial {
 pub fn face_models(rocks: &[CoastRock]) -> Vec<FaceModel> {
     let mut squares: BTreeMap<(i32, i32, usize), Vec<&CoastRock>> = BTreeMap::new();
     let (mut run, mut run_soil) = (0, f32::MIN);
-    for rock in rocks {
+    for rock in rocks.iter().filter(|r| r.place != RockPlace::Scree) {
         let mut square = (
             (rock.middle.x / CHUNK).floor() as i32,
             (rock.middle.z / CHUNK).floor() as i32,
@@ -269,6 +285,7 @@ pub fn face_models(rocks: &[CoastRock]) -> Vec<FaceModel> {
         .into_values()
         .filter_map(|rocks| {
             let solids: Vec<Vec<Vec<Vec3>>> = rocks.iter().map(|rock| solid(rock)).collect();
+            let drawings: Vec<Vec<Vec<Vec3>>> = rocks.iter().map(|rock| drawn(rock)).collect();
             let (mut low, mut high) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
             for p in solids.iter().flatten().flatten() {
                 low = low.min(*p);
@@ -279,14 +296,40 @@ pub fn face_models(rocks: &[CoastRock]) -> Vec<FaceModel> {
             }
             let middle = (low + high) * 0.5;
             let mut by_stone: BTreeMap<usize, Gathered> = BTreeMap::new();
+            let mut far: BTreeMap<usize, Gathered> = BTreeMap::new();
             let mut pieces = Vec::new();
-            for (n, (rock, faces)) in rocks.iter().zip(&solids).enumerate() {
+            for (n, ((rock, faces), drawing)) in
+                rocks.iter().zip(&solids).zip(&drawings).enumerate()
+            {
                 let seed = rock.middle.x * 0.731 + rock.middle.y * 1.37 + rock.middle.z * 0.913;
                 let shift = [hash(seed), hash(seed + 7.0)];
-                by_stone
-                    .entry(rock.stone)
-                    .or_default()
-                    .add(faces, middle, shift);
+                // What looks up weathered darker (not a loose stone's).
+                let weathers = !matches!(rock.place, RockPlace::Rubble | RockPlace::Talus)
+                    && rock.stone != WET_STONE;
+                for (gathered, faces) in [(&mut by_stone, drawing), (&mut far, faces)] {
+                    let (up, rest): (Vec<Vec<Vec3>>, Vec<Vec<Vec3>>) = faces
+                        .iter()
+                        .cloned()
+                        .partition(|f| weathers && newell(f).normalize_or(Vec3::Y).y > LOOKS_UP);
+                    // (The colour the surface has there: the rubble at
+                    // its foot is of the same stone.)
+                    let stone = if rock.stone == WET_STONE {
+                        WET_STONE
+                    } else {
+                        relief::patch_stone(rock.middle)
+                    };
+                    gathered.entry(stone).or_default().add(&rest, middle, shift);
+                    if !up.is_empty() {
+                        gathered
+                            .entry(TOP_STONE)
+                            .or_default()
+                            .add(&up, middle, shift);
+                    }
+                }
+                // (A scree stone isn't collided with: the slope under it is.)
+                if rock.place == RockPlace::Talus {
+                    continue;
+                }
                 let mut piece = Gathered::default();
                 piece.add(faces, middle, shift);
                 pieces.push((
@@ -299,10 +342,97 @@ pub fn face_models(rocks: &[CoastRock]) -> Vec<FaceModel> {
                 .map(|(stone, gathered)| gathered.primitive(material(stone)))
                 .collect();
             let triangles = primitives.iter().map(|p| p.indices.len() / 3).sum();
-            let mut objects = vec![("CliffFace".to_owned(), primitives)];
+            // Far away, the plain solids (the engine draws a `_LOD1` copy,
+            // matched by material, when the model is small on screen).
+            let far: Vec<Primitive> = far
+                .into_iter()
+                .map(|(stone, gathered)| gathered.primitive(material(stone)))
+                .collect();
+            let mut objects = vec![
+                ("CliffFace".to_owned(), primitives),
+                ("CliffFace_LOD1".to_owned(), far),
+            ];
             objects.extend(pieces);
             Some(FaceModel {
                 objects,
+                middle,
+                size: high - low,
+                triangles,
+            })
+        })
+        .collect()
+}
+
+/// The turf material's name, and the soil's under it.
+pub const TURF_MATERIAL: &str = "CliffTurf";
+pub const SOIL_MATERIAL: &str = "CliffSoil";
+/// The turf's and its soil's colours over the ground's own grass and dirt
+/// textures (the editor gives the materials those maps): the grass the
+/// Grass layer's tint a little darker (the blades shade the ground beside
+/// it), so the lip is the ground beside it. Plain colours, it read as
+/// lime-green slabs in the engine (2026-12-29); as the tint itself, as a
+/// yellow rug laid along the edge (2026-12-30).
+pub const TURF_TINT: [f32; 3] = [0.56, 0.64, 0.46];
+pub const SOIL_TINT: [f32; 3] = [0.6, 0.5, 0.42];
+
+/// A plain material of colour `rgb`: rough, not metal, both sides drawn
+/// (a root is a thin card).
+fn plain(name: &str, rgb: [f32; 3]) -> ModelMaterial {
+    ModelMaterial {
+        name: name.to_owned(),
+        base_color: [rgb[0], rgb[1], rgb[2], 1.0],
+        roughness: 1.0,
+        metalness: 0.0,
+        ..ModelMaterial::default()
+    }
+}
+
+/// The turf over the cliff's lip (`terrain::coast_turf`) as models, one a
+/// [`CHUNK`] square (an object `CliffTurf` with a grass and a soil
+/// primitive): drawn, not collided with, so grass still grows on the
+/// soil under its box.
+pub fn turf_models(rocks: &[CoastRock]) -> Vec<FaceModel> {
+    let lip = axcenity_terrain::coast_turf::turf_lip(rocks);
+    // A square's turf and soil faces.
+    type Faces = Vec<Vec<Vec3>>;
+    let mut squares: BTreeMap<(i32, i32), (Faces, Faces)> = BTreeMap::new();
+    let square = |poly: &[Vec3]| {
+        let p = poly[0];
+        ((p.x / CHUNK).floor() as i32, (p.z / CHUNK).floor() as i32)
+    };
+    for poly in lip.turf {
+        squares.entry(square(&poly)).or_default().0.push(poly);
+    }
+    for poly in lip.soil {
+        squares.entry(square(&poly)).or_default().1.push(poly);
+    }
+    squares
+        .into_values()
+        .filter_map(|(turf, soil)| {
+            let (mut low, mut high) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+            for p in turf.iter().chain(&soil).flatten() {
+                low = low.min(*p);
+                high = high.max(*p);
+            }
+            if low.x > high.x {
+                return None;
+            }
+            let middle = (low + high) * 0.5;
+            let mut primitives = Vec::new();
+            for (faces, material) in [
+                (turf, plain(TURF_MATERIAL, TURF_TINT)),
+                (soil, plain(SOIL_MATERIAL, SOIL_TINT)),
+            ] {
+                if faces.is_empty() {
+                    continue;
+                }
+                let mut gathered = Gathered::default();
+                gathered.add(&faces, middle, [0.0, 0.0]);
+                primitives.push(gathered.primitive(material));
+            }
+            let triangles = primitives.iter().map(|p| p.indices.len() / 3).sum();
+            Some(FaceModel {
+                objects: vec![("CliffTurf".to_owned(), primitives)],
                 middle,
                 size: high - low,
                 triangles,
@@ -327,24 +457,73 @@ pub struct Streak {
     pub transparency: f32,
 }
 
-/// The streak pictures: two of dark weathering, then two of rust.
-pub const STREAK_PICTURES: usize = 4;
+/// The streak pictures: two of dark weathering, two of rust, then a broad
+/// damp wash ([`DAMP_PICTURE`]).
+pub const STREAK_PICTURES: usize = 5;
+/// The damp wash's picture: wide soft bands darker where water runs down
+/// the face from its top.
+pub const DAMP_PICTURE: usize = 4;
+/// The share of the fins that also get a damp wash down from their top.
+pub const DAMP_SHARE: f32 = 0.35;
+/// The share of the face's blocks with a stain: each decal is a draw of
+/// its own, so a few wide ones, not many narrow.
+pub const STREAK_SHARE: f32 = 0.28;
 
-/// The stains down the face of `rocks`: under the crack over about half
-/// the blocks (none on the wet band or the rubble), a third of them rust.
+/// The stains down the face of `rocks`: under the crack over
+/// [`STREAK_SHARE`] of the blocks (none on the wet band or the rubble), a
+/// third of them rust, and a damp wash down from the top of
+/// [`DAMP_SHARE`] of the tall ones.
 pub fn streaks(rocks: &[CoastRock]) -> Vec<Streak> {
+    let mut all = stains(rocks);
+    all.extend(damp(rocks));
+    all
+}
+
+/// The damp washes: wide, from a tall top's edge most of the way down.
+fn damp(rocks: &[CoastRock]) -> Vec<Streak> {
+    rocks
+        .iter()
+        .filter(|rock| rock.place == RockPlace::Top && rock.size.y > 8.0)
+        .filter_map(|rock| {
+            let seed = rock.middle.x * 0.731 + rock.middle.y * 0.413 + rock.middle.z * 1.171;
+            let r = |salt: f32| hash(seed + salt * 2.9);
+            if r(0.0) > DAMP_SHARE {
+                return None;
+            }
+            let facing = Vec3::new(rock.facing.x, 0.0, rock.facing.y);
+            let across = Vec3::new(-rock.facing.y, 0.0, rock.facing.x);
+            let wide = rock.size.x * (0.6 + 0.35 * r(1.0));
+            let high = rock.size.y * (0.5 + 0.45 * r(2.0));
+            let deep = 4.0 + rock.size.y * 0.25;
+            let front = rock.middle
+                + facing * (rock.size.z * 0.5)
+                + across * (r(3.0) - 0.5) * (rock.size.x - wide);
+            let yaw = (-rock.facing.x).atan2(-rock.facing.y).to_degrees();
+            Some(Streak {
+                middle: Vec3::new(front.x, rock.top() - high * 0.5, front.z),
+                orientation: Vec3::new(0.0, yaw, 0.0),
+                size: Vec3::new(wide, high, deep),
+                picture: DAMP_PICTURE,
+                transparency: 0.1 + 0.25 * r(4.0),
+            })
+        })
+        .collect()
+}
+
+/// The thin stains from the cracks.
+fn stains(rocks: &[CoastRock]) -> Vec<Streak> {
     rocks
         .iter()
         .filter(|rock| matches!(rock.place, RockPlace::Top | RockPlace::Lower) && rock.size.y > 2.0)
         .filter_map(|rock| {
             let seed = rock.middle.x * 0.517 + rock.middle.y * 1.913 + rock.middle.z * 0.271;
             let r = |salt: f32| hash(seed + salt * 3.7);
-            if r(0.0) > 0.55 {
+            if r(0.0) > STREAK_SHARE {
                 return None;
             }
             let facing = Vec3::new(rock.facing.x, 0.0, rock.facing.y);
             let across = Vec3::new(-rock.facing.y, 0.0, rock.facing.x);
-            let wide = rock.size.x * (0.3 + 0.45 * r(1.0));
+            let wide = rock.size.x * (0.5 + 0.45 * r(1.0));
             let high = rock.size.y * (0.55 + 0.6 * r(2.0));
             let deep = 4.0 + rock.size.y * 0.25;
             let front = rock.middle
@@ -368,6 +547,9 @@ pub fn streaks(rocks: &[CoastRock]) -> Vec<Streak> {
 /// running down from its top edge and fading out, darkest along the top.
 pub fn streak_picture(index: usize) -> (u32, u32, Vec<[u8; 4]>) {
     let (w, h) = (128u32, 256u32);
+    if index == DAMP_PICTURE {
+        return damp_picture(w, h);
+    }
     let rust = index >= 2;
     let colour = if rust {
         [118u8, 62, 28]
@@ -405,6 +587,47 @@ pub fn streak_picture(index: usize) -> (u32, u32, Vec<[u8; 4]>) {
             }
             // Darkest along the crack it runs from.
             alpha = alpha.max(0.8 * (1.0 - down / 0.06).max(0.0));
+            pixels[(y * w + x) as usize][3] = (alpha.clamp(0.0, 1.0) * 255.0) as u8;
+        }
+    }
+    (w, h, pixels)
+}
+
+/// The damp wash ([`DAMP_PICTURE`]): three to five wide soft bands of
+/// dark from the top edge, each fading out at its own length, wandering a
+/// little, with soft edges and no hard lines.
+fn damp_picture(w: u32, h: u32) -> (u32, u32, Vec<[u8; 4]>) {
+    let colour = [30u8, 29, 27];
+    let bands: Vec<(f32, f32, f32, f32)> = (0..5)
+        .map(|i| {
+            let r = |salt: f32| hash(91.7 + i as f32 * 7.3 + salt);
+            // Across (0 to 1), half width (share of the width), length
+            // (share of the height) and strength.
+            (
+                0.1 + 0.8 * r(0.1),
+                0.08 + 0.14 * r(0.2),
+                0.45 + 0.55 * r(0.3),
+                0.5 + 0.35 * r(0.4),
+            )
+        })
+        .collect();
+    let mut pixels = vec![[colour[0], colour[1], colour[2], 0u8]; (w * h) as usize];
+    for y in 0..h {
+        let down = y as f32 / h as f32;
+        for x in 0..w {
+            let at = x as f32 / w as f32;
+            let mut alpha = 0.0f32;
+            for &(middle, half, length, strength) in &bands {
+                let middle = middle + 0.03 * (down * 7.0 + middle * 13.0).sin();
+                let across = ((at - middle) / (half * (1.0 + 0.5 * down))).abs();
+                if across < 1.0 && down < length {
+                    let fade = (1.0 - down / length).powf(1.2);
+                    let edge = 1.0 - across * across;
+                    alpha = alpha.max(strength * fade * edge * edge);
+                }
+            }
+            // Fading in over the top few pixels: no hard edge along the top.
+            alpha *= (down / 0.03).min(1.0);
             pixels[(y * w + x) as usize][3] = (alpha.clamp(0.0, 1.0) * 255.0) as u8;
         }
     }

@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "terrain"
+title = "Coast tool: a coast shaped beside a cliff leaves its rocks standing on their land"
+details = "Shaping a coast beside the end of an earlier cliff with rocks no longer digs the land out from under that cliff's end blocks, which were left standing over it like a wall. The land the earlier cliff's blocks stand on stays as it is, and the new coast eases into it."
+features = ["terrain.studio"]
+prs = [1902]

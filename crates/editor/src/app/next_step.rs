@@ -77,9 +77,21 @@ pub(crate) enum Situation {
         drawing: bool,
     },
     /// A road selected with the Select tool, or one of its points
-    /// (`point`): how its points and the buttons along it edit it.
+    /// (`point`): how its points and the buttons along it edit it. A
+    /// railway (`track`) says track.
     RoadEditing {
         point: bool,
+        track: bool,
+    },
+    /// A Station picked, or being moved (its card's Move, or a drag of
+    /// its platforms): it goes along a track, not wherever it's dragged.
+    Station {
+        moving: bool,
+    },
+    /// A line's train or bus picked: the line makes it, so its card
+    /// changes it, not a drag.
+    LineVehicle {
+        bus: bool,
     },
     /// One of the toolbar's tools, with how much is selected.
     Tool {
@@ -184,11 +196,41 @@ pub(crate) fn sentence(situation: &Situation, keys: &Keys) -> String {
         } => tr(
             "Click a corner, then click again to set the angle, or type degrees and press Enter.",
         ),
-        S::RoadEditing { point: false } => tr(
+        S::Station { moving: true } => tr(
+            "Click or let go on a track where the station goes. Esc keeps it where it is.",
+        ),
+        S::Station { moving: false } => tr(
+            "Drag its platforms along a track to move it, or use Move on its card. Its lines still stop there.",
+        ),
+        S::LineVehicle { bus: false } => tr(
+            "Its line makes it: change its cars and speed on its card, for every train of the line.",
+        ),
+        S::LineVehicle { bus: true } => {
+            tr("Its line makes it: change its speed on its card, for every bus of the line.")
+        }
+        S::RoadEditing {
+            point: false,
+            track: false,
+        } => tr(
             "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.",
         ),
-        S::RoadEditing { point: true } => tr(
+        S::RoadEditing {
+            point: true,
+            track: false,
+        } => tr(
             "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.",
+        ),
+        S::RoadEditing {
+            point: false,
+            track: true,
+        } => tr(
+            "Drag a point to reshape the track. Use the buttons beside it to add a point, curve it or cut it.",
+        ),
+        S::RoadEditing {
+            point: true,
+            track: true,
+        } => tr(
+            "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the track to add a point, curve it or cut it.",
         ),
         S::Road {
             started: false,
@@ -478,16 +520,34 @@ impl EditorApp {
                 drawing: self.viewport.plan.drawing(),
             });
         }
+        if self.transit.moving_station.is_some() {
+            return Some(S::Station { moving: true });
+        }
+        if self.tool == Tool::Select {
+            if self.picked_station().is_some() {
+                return Some(S::Station { moving: false });
+            }
+            if let Some((line, _, _)) = self
+                .selected
+                .filter(|_| self.selection.len() == 1)
+                .and_then(|id| self.line_train_of(id))
+            {
+                let bus = axcenity_procedural::transit::LineSettings::of(&self.world, line)
+                    .is_some_and(|s| s.mode == axcenity_procedural::transit::Mode::Bus);
+                return Some(S::LineVehicle { bus });
+            }
+        }
         if self.tool == Tool::Select
-            && self
+            && let Some(spline) = self
                 .spline_editing()
-                .is_some_and(|spline| crate::splines::is_road(&self.world, spline))
+                .filter(|&spline| crate::splines::is_road(&self.world, spline))
         {
             let point = self
                 .selected
                 .and_then(|id| self.world.get(id))
                 .is_some_and(|i| i.class() == axcenity_core::ClassName::SplinePoint);
-            return Some(S::RoadEditing { point });
+            let track = super::roads::railway_of(&self.world, spline).is_some();
+            return Some(S::RoadEditing { point, track });
         }
         Some(S::Tool {
             tool: self.tool,

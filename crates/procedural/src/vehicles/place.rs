@@ -12,6 +12,7 @@ use axcenity_core::{ClassName, Color3, InstanceId, Value, Vector3, World};
 use axcenity_mesh_edit::MaterialMaps;
 use glam::{DQuat, DVec3};
 
+use super::panel_line::{COLOR_FILE, NORMAL_FILE};
 use super::{LIVERY, Look, Mesh, PAINT, UPHOLSTERY, Vehicle, units};
 use crate::street_kit::m;
 
@@ -142,6 +143,11 @@ fn objects(mesh: &Mesh, name: &str, textured: bool) -> Vec<(String, Vec<Primitiv
     for (look, body) in &mesh.bodies {
         let mut material = look.material(PAINT_BASE, UPHOLSTERY);
         let mut uvs = body.uvs.clone();
+        // The paint is drawn with the panel line's map: all of it at the
+        // map's plain edge, but the strips along its panels' edges.
+        if matches!(look, Look::Paint | Look::Livery) {
+            uvs = vec![[0.0, 0.0]; uvs.len()];
+        }
         if let Some((_, per_metre)) = maps_of(*look).filter(|_| textured) {
             // Mapped in metres along the way each face faces, so a map's
             // threads and grain are their real size everywhere.
@@ -186,10 +192,20 @@ fn objects(mesh: &Mesh, name: &str, textured: bool) -> Vec<(String, Vec<Primitiv
     objects
 }
 
+/// Puts the panel line's maps into `assets` for a vehicle whose files are
+/// kept in memory under `folder` ([`plain_files`]), where they can't be
+/// read from a folder: its paint's SurfaceAppearances name them there.
+pub fn put_line_maps(assets: &axcenity_assets::Assets, folder: &str) {
+    for (name, image) in super::panel_line::images() {
+        assets.put_texture(&format!("{folder}/{TEXTURES_FOLDER}/{name}"), image);
+    }
+}
+
 /// The vehicle's model files, by name ([`BODY_FILE`], [`WHEEL_FILE`],
 /// [`STEERING_FILE`]): `.glb` bytes, each centred on its middle (the
 /// wheel on its axle). The cabin's maps are read from
-/// [`TEXTURES_FOLDER`] beside them ([`texture_files`]).
+/// [`TEXTURES_FOLDER`] beside them ([`texture_files`]); the panel line's
+/// maps, which are made, are among the files, in that folder.
 pub fn files(vehicle: &Vehicle) -> Vec<(String, Vec<u8>)> {
     files_with(vehicle, true)
 }
@@ -225,6 +241,9 @@ fn files_with(vehicle: &Vehicle, textured: bool) -> Vec<(String, Vec<u8>)> {
             glb(&moved(&steering, -steering_middle), "SteeringWheel"),
         ),
     ];
+    for (name, bytes) in super::panel_line::files() {
+        files.push((format!("{TEXTURES_FOLDER}/{name}"), bytes));
+    }
     for sign in &vehicle.signs {
         let mut plate = Mesh::default();
         plate.add(
@@ -319,6 +338,7 @@ pub fn build(world: &mut World, vehicle: &Vehicle, folder: &str, at: Vector3) ->
     let model = world.create(ClassName::Model).expect("not a service");
     world.set_name(model, vehicle.name).expect("just made");
     let file = |name: &str| Value::String(format!("{folder}/{name}"));
+    let line_map = |name: &str| Value::String(format!("{folder}/{TEXTURES_FOLDER}/{name}"));
     let (body_middle, body_size) = bounds(&vehicle.body);
     let body = make(
         world,
@@ -345,6 +365,8 @@ pub fn build(world: &mut World, vehicle: &Vehicle, folder: &str, at: Vector3) ->
                 "ClearCoatRoughness",
                 Value::Number(super::PAINT_COAT_ROUGHNESS),
             ),
+            ("ColorMap", line_map(COLOR_FILE)),
+            ("NormalMap", line_map(NORMAL_FILE)),
         ],
     );
     // A livery band, where the body has one: its own colour to set.
@@ -370,6 +392,8 @@ pub fn build(world: &mut World, vehicle: &Vehicle, folder: &str, at: Vector3) ->
                     "ClearCoatRoughness",
                     Value::Number(super::PAINT_COAT_ROUGHNESS),
                 ),
+                ("ColorMap", line_map(COLOR_FILE)),
+                ("NormalMap", line_map(NORMAL_FILE)),
             ],
         );
     }

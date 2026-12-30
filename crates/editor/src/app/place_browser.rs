@@ -37,6 +37,8 @@ pub(in crate::app) enum Category {
     Lights,
     /// The built-in drivable vehicles (`place_vehicles.rs`).
     Vehicles,
+    /// The project's own prefabs and models (`place_furniture.rs`).
+    Furniture,
     /// Boulders to pebbles, sticks to stumps (`place_debris.rs`).
     Debris,
     /// Trees, shrubs and palms, each species Insert ▸ Nature grows
@@ -52,11 +54,12 @@ pub(in crate::app) enum Category {
 }
 
 impl Category {
-    pub(in crate::app) const ALL: [Category; 9] = [
+    pub(in crate::app) const ALL: [Category; 10] = [
         Category::Building,
         Category::Parts,
         Category::Lights,
         Category::Vehicles,
+        Category::Furniture,
         Category::Debris,
         Category::Plants,
         Category::Roads,
@@ -70,6 +73,7 @@ impl Category {
             Category::Parts => tr("Parts"),
             Category::Lights => tr("Lights"),
             Category::Vehicles => tr("Vehicles"),
+            Category::Furniture => tr("Furniture"),
             Category::Debris => tr("Rocks and wood"),
             Category::Plants => tr("Plants"),
             Category::Roads => tr("Roads"),
@@ -360,9 +364,39 @@ pub(in crate::app) struct PlaceBrowser {
     /// the editor's saved memory.
     pub recent: Vec<String>,
     recent_read: bool,
+    /// The project's own prefabs and models (`place_furniture.rs`).
+    pub(in crate::app) furniture: Vec<Item>,
+    /// The Assets panel's list it was made from.
+    pub(in crate::app) furniture_generation: Option<u64>,
 }
 
 impl PlaceBrowser {
+    /// The piece named `piece`, if the panel lists it: built in, or one of
+    /// the project's Furniture.
+    pub(in crate::app) fn item(&self, piece: &str) -> Option<Item> {
+        item(piece).or_else(|| {
+            self.furniture
+                .iter()
+                .copied()
+                .find(|item| item.piece == piece)
+        })
+    }
+
+    /// Every piece once, by group: [`each_once`] with the Furniture in
+    /// its place.
+    fn every(&self) -> impl Iterator<Item = Item> + '_ {
+        Category::ALL.into_iter().flat_map(move |category| {
+            let listed: Vec<Item> = if category == Category::Furniture {
+                self.furniture.clone()
+            } else {
+                each_once()
+                    .filter(|item| item.category == category)
+                    .collect()
+            };
+            listed
+        })
+    }
+
     /// `piece` was just placed: first in Recent.
     pub(in crate::app) fn used(&mut self, ctx: &egui::Context, piece: &str) {
         self.read_recent(ctx);
@@ -387,18 +421,19 @@ impl PlaceBrowser {
     pub(in crate::app) fn shown(&self) -> Vec<(String, Vec<Item>)> {
         let search = self.search.trim();
         if !search.is_empty() {
-            return by_section(each_once().filter(|item| matches(*item, search)));
+            return by_section(self.every().filter(|item| matches(*item, search)));
         }
         match self.shelf {
             Shelf::Recent => {
-                let recent: Vec<Item> = self.recent.iter().filter_map(|p| item(p)).collect();
+                let recent: Vec<Item> = self.recent.iter().filter_map(|p| self.item(p)).collect();
                 if recent.is_empty() {
                     Vec::new()
                 } else {
                     vec![(tr("Recent").to_owned(), recent)]
                 }
             }
-            Shelf::All => by_section(each_once()),
+            Shelf::All => by_section(self.every()),
+            Shelf::Category(Category::Furniture) => by_section(self.furniture.iter().copied()),
             Shelf::Category(category) => {
                 by_section(items().filter(|item| item.category == category))
             }
@@ -444,10 +479,15 @@ pub(in crate::app) struct Placing {
     /// Its look at its own origin, made once (its models stay in the
     /// assets while it's kept).
     pub(in crate::app) look: Option<Look>,
+    /// A Furniture piece's own space, made with its look.
+    pub(in crate::app) standing: Option<super::place_furniture::Standing>,
+    /// A Furniture piece's pose, and the mouse and turn it was worked out
+    /// for.
+    settled: Option<(String, Option<Pose>)>,
 }
 
 /// An armed piece's look at its own origin ([`piece_look`]).
-type Look = (Vec<DrawItem>, Scratch, f32);
+pub(in crate::app) type Look = (Vec<DrawItem>, Scratch, f32);
 
 /// Where an armed piece would stand, how it's turned and what a click
 /// there does.
@@ -469,6 +509,8 @@ impl Placing {
             turn: 0.0,
             at: None,
             look: None,
+            standing: None,
+            settled: None,
         }
     }
 }
@@ -522,7 +564,7 @@ impl EditorApp {
         self.output.info(tr_args(
             "Place {name}: click in the Scene view to place one; the tool stays on for the \
              next. , and . turn it. Esc stops.",
-            &[("name", &item(piece).map_or(piece, Item::name))],
+            &[("name", &self.place.item(piece).map_or(piece, Item::name))],
         ));
     }
 
@@ -641,8 +683,40 @@ impl EditorApp {
             return;
         };
         let (piece, turn) = (placing.piece, placing.turn);
-        let pose = self.place_pose(piece, turn);
-        if self.placing.as_ref().is_some_and(|p| p.look.is_none()) {
+        if let Some(path) = super::place_furniture::path_of(piece)
+            && placing.look.is_none()
+        {
+            // One that can't be made (the Output says why) is put down.
+            let Some((look, standing)) = self.furniture_look(path) else {
+                self.put_piece_down();
+                return;
+            };
+            if let Some(placing) = self.placing.as_mut() {
+                placing.look = Some(look);
+                placing.standing = Some(standing);
+            }
+        }
+        let pose = match self.placing.as_ref().and_then(|p| p.standing.as_ref()) {
+            // Worked out again only when the mouse or the turn changes: it
+            // casts rays round the piece for walls.
+            Some(standing) => {
+                let key = format!("{:?} {turn}", self.viewport.pointer_ray);
+                match self.placing.as_ref().and_then(|p| p.settled.as_ref()) {
+                    Some((was, pose)) if *was == key => pose.clone(),
+                    _ => {
+                        let pose = self.furniture_pose(standing, turn);
+                        if let Some(placing) = self.placing.as_mut() {
+                            placing.settled = Some((key, pose.clone()));
+                        }
+                        pose
+                    }
+                }
+            }
+            None => self.place_pose(piece, turn),
+        };
+        if self.placing.as_ref().is_some_and(|p| p.look.is_none())
+            && super::place_furniture::path_of(piece).is_none()
+        {
             let camera = self.viewport.render_camera();
             let look = match (
                 super::place_parts::shape_of(piece),
@@ -678,7 +752,7 @@ impl EditorApp {
         format!("{piece}{pose:?}").hash(&mut hasher);
         let key = hasher.finish();
         let world = &self.world;
-        let name = item(piece).map_or(piece, Item::name);
+        let name = self.place.item(piece).map_or(piece, Item::name);
         self.viewport.ghost.update(key, || {
             Some((ghost_at(items, *height, world, &pose, name), None))
         });
@@ -706,6 +780,9 @@ impl EditorApp {
             super::place_parts::shape_of(piece),
             super::place_vehicles::vehicle_of(piece),
         ) {
+            _ if let Some(path) = super::place_furniture::path_of(piece) => {
+                self.put_furniture(path, &pose)
+            }
             (Some(shape), _) => self.put_part(shape, pose.foot, pose.yaw),
             (_, Some(kind)) => self.put_vehicle(kind, pose.foot, pose.yaw),
             _ if let Some(kind) = super::place_debris::kind_of(piece) => {
@@ -727,6 +804,11 @@ impl EditorApp {
     /// `piece` dropped from the Place panel at `point` in the Scene view.
     pub(in crate::app) fn drop_piece(&mut self, ctx: &egui::Context, piece: &str, point: Vec3) {
         if self.playing() {
+            return;
+        }
+        if let Some(path) = super::place_furniture::path_of(piece) {
+            self.drop_furniture(path, point);
+            self.place.used(ctx, piece);
             return;
         }
         let foot = point.as_dvec3();
@@ -755,6 +837,7 @@ impl EditorApp {
     pub(in crate::app) fn place_pane(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.place.read_recent(&ctx);
+        self.refresh_furniture();
         self.asset_browser.poll_pictures(&ctx);
         // The Plants tiles' pictures: the Tree Studio gallery's, drawn
         // (each tree grown once, then cached) only once they're asked for.
@@ -964,11 +1047,17 @@ impl EditorApp {
                 .gallery
                 .picture(&crate::tree_studio::Subject::Species(species))
                 .cloned(),
-            None => (visible && rendered)
-                .then(|| self.asset_browser.piece_picture(ui.ctx(), item.piece))
-                .flatten(),
+            None => match super::place_furniture::path_of(item.piece) {
+                Some(path) => visible
+                    .then(|| self.asset_browser.model_picture(ui.ctx(), path))
+                    .flatten(),
+                None => (visible && rendered)
+                    .then(|| self.asset_browser.piece_picture(ui.ctx(), item.piece))
+                    .flatten(),
+            },
         };
-        let failed = rendered
+        let furniture = super::place_furniture::path_of(item.piece);
+        let failed = (rendered && furniture.is_none())
             .then(|| self.asset_browser.piece_picture_failed(item.piece))
             .flatten()
             .map(str::to_owned);
@@ -1144,6 +1233,12 @@ impl EditorApp {
                     egui::Sense::hover(),
                 );
                 super::ribbon_pictures::draw_part(ui.painter(), rect, shape);
+            } else if let Some(path) = furniture {
+                if !browser.asset_hover_view(ui, path)
+                    && let Some(texture) = &picture
+                {
+                    ui.add(egui::Image::new(texture).max_size(egui::Vec2::splat(HOVER_PICTURE)));
+                }
             } else if !browser.piece_hover_view(ui, item.piece, name)
                 && let Some(texture) = &picture
             {
