@@ -115,6 +115,8 @@ impl EditorApp {
         }
         self.scatter.seed = self.scatter.seed.wrapping_add(1);
         self.record_stroke(ActiveStroke {
+            also: None,
+            added: None,
             terrain,
             operation: Operation::Scatter(scatter),
             stroke: axcenity_terrain::brush::Stroke::new(),
@@ -162,6 +164,8 @@ impl EditorApp {
             ));
         }
         self.record_stroke(ActiveStroke {
+            also: None,
+            added: None,
             terrain,
             operation: Operation::Scatter(scatter),
             stroke: axcenity_terrain::brush::Stroke::new(),

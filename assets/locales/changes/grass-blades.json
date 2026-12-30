@@ -1,0 +1,57 @@
+{
+  "de": {
+    "Grass blades": "Grashalme",
+    "Grow grass blades where you paint": "Grashalme wachsen lassen, wo du malst",
+    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "Wo du diese Ebene malst, wächst Wildwiesengras, als gemalte Grasart, die du im Schritt Pflanzen ändern kannst. Abwählen, um nur die Farbe des Bodens zu malen."
+  },
+  "es": {
+    "Grass blades": "Briznas de hierba",
+    "Grow grass blades where you paint": "Hacer crecer briznas de hierba donde pintas",
+    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "Donde pintas esta capa crece hierba de prado silvestre, como un tipo de hierba pintada que puedes cambiar en el paso Plantas. Desmárcalo para pintar solo el color del suelo."
+  },
+  "fr": {
+    "Grass blades": "Brins d'herbe",
+    "Grow grass blades where you paint": "Faire pousser des brins d'herbe là où vous peignez",
+    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "De l'herbe de prairie sauvage pousse là où vous peignez ce calque, comme un type d'herbe peint que vous pouvez modifier à l'étape Plantes. Décochez pour ne peindre que la couleur du sol."
+  },
+  "it": {
+    "Grass blades": "Fili d'erba",
+    "Grow grass blades where you paint": "Fai crescere fili d'erba dove dipingi",
+    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "Dove dipingi questo strato cresce erba da prato selvatico, come tipo d'erba dipinto che puoi cambiare nel passo Piante. Togli la spunta per dipingere solo il colore del suolo."
+  },
+  "ja": {
+    "Grass blades": "草の葉",
+    "Grow grass blades where you paint": "塗った場所に草を生やす",
+    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "このレイヤーを塗った場所に野原の草が生えます。塗った草の種類として「植物」ステップで変更できます。地面の色だけを塗るにはチェックを外します。"
+  },
+  "ko": {
+    "Grass blades": "풀잎",
+    "Grow grass blades where you paint": "칠한 곳에 풀잎 자라게 하기",
+    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "이 레이어를 칠한 곳에 들판 풀이 자랍니다. 칠한 풀 종류로, 식물 단계에서 바꿀 수 있습니다. 땅의 색만 칠하려면 체크를 해제하세요."
+  },
+  "pl": {
+    "Grass blades": "Źdźbła trawy",
+    "Grow grass blades where you paint": "Wyhoduj źdźbła trawy tam, gdzie malujesz",
+    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "Tam, gdzie malujesz tę warstwę, rośnie trawa dzikiej łąki, jako malowany rodzaj trawy, który możesz zmienić w kroku Rośliny. Odznacz, aby malować tylko kolor podłoża."
+  },
+  "pt-BR": {
+    "Grass blades": "Folhas de grama",
+    "Grow grass blades where you paint": "Fazer crescer folhas de grama onde você pinta",
+    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "Onde você pinta esta camada cresce grama de campo silvestre, como um tipo de grama pintada que você pode mudar na etapa Plantas. Desmarque para pintar só a cor do chão."
+  },
+  "ru": {
+    "Grass blades": "Травинки",
+    "Grow grass blades where you paint": "Выращивать травинки там, где рисуете",
+    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "Там, где вы рисуете этот слой, растёт трава дикого луга — как нарисованный тип травы, который можно изменить на шаге «Растения». Снимите флажок, чтобы рисовать только цвет земли."
+  },
+  "tr": {
+    "Grass blades": "Çim yaprakları",
+    "Grow grass blades where you paint": "Boyadığın yerde çim yaprakları büyüt",
+    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "Bu katmanı boyadığın yerde yabani çayır otu büyür; Bitkiler adımında değiştirebileceğin boyanmış bir çim türü olarak. Yalnızca zeminin rengini boyamak için işareti kaldır."
+  },
+  "zh-Hans": {
+    "Grass blades": "草叶",
+    "Grow grass blades where you paint": "在涂抹处长出草叶",
+    "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.": "涂抹此图层的地方会长出野草地的草，作为一种涂抹的草类型，可在“植物”步骤中更改。取消勾选则只涂地面的颜色。"
+  }
+}

@@ -316,6 +316,16 @@ fn type_button(
     ui.add(egui::Button::selectable(picked, job))
 }
 
+/// Whether the terrain layer `name` is a grass layer, which grows grass
+/// blades where it's painted (`app/terrain/grass_blades.rs`): named for
+/// grass, a meadow or a lawn.
+pub fn is_grass_layer(name: &str) -> bool {
+    let name = name.to_lowercase();
+    ["grass", "meadow", "lawn"]
+        .iter()
+        .any(|word| name.contains(word))
+}
+
 /// The terrain's GrassLayers, in order.
 pub fn grass_layers(world: &World, terrain: InstanceId) -> Vec<InstanceId> {
     world

@@ -322,13 +322,19 @@ impl TerrainStudio {
         self.noise_seed = seed;
     }
 
-    pub(super) fn paint_settings(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn paint_settings(&mut self, ui: &mut egui::Ui, world: &World, terrain: InstanceId) {
         let mut mode = self.paint_mode;
-        let start = TerrainStudio::default().paint_mode;
+        let mut blades = self.grow_blades;
+        let start = TerrainStudio::default();
+        // Only while a grass layer is picked: it's what grows blades.
+        let grassy = axcenity_terrain::materials::layers(world, terrain)
+            .get(self.paint_layer)
+            .and_then(|&id| world.get(id))
+            .is_some_and(|layer| super::grass::is_grass_layer(layer.name()));
         self.brush_settings(
             ui,
             Some(&mut |ui: &mut egui::Ui| {
-                field_reset(ui, tr("Mode"), &mut mode, start);
+                field_reset(ui, tr("Mode"), &mut mode, start.paint_mode);
                 widgets::segmented(
                     ui,
                     &mut mode,
@@ -338,9 +344,20 @@ impl TerrainStudio {
                     ],
                 );
                 ui.end_row();
+                if grassy {
+                    field_reset(ui, tr("Grass blades"), &mut blades, start.grow_blades);
+                    to_edge(ui, |ui| {
+                        ui.checkbox(&mut blades, tr("Grow grass blades where you paint"))
+                            .on_hover_text(tr(
+                                "Wild Meadow grass grows where you paint this layer, as a painted grass type you can change in the Plants step. Untick to paint only the ground's colour.",
+                            ))
+                    });
+                    ui.end_row();
+                }
             }),
         );
         self.paint_mode = mode;
+        self.grow_blades = blades;
     }
 
     pub(super) fn mask_settings(&mut self, ui: &mut egui::Ui) {

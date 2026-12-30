@@ -303,6 +303,12 @@ pub struct ActiveStroke {
     pub label: String,
     /// Stamps happen once per click.
     pub once: bool,
+    /// What else each stamp does, under the same brush: a Paint stroke of
+    /// a grass layer also paints grass blades (`app/terrain/grass_blades.rs`).
+    pub also: Option<axcenity_terrain::brush::Operation>,
+    /// The GrassLayer the stroke added for `also`, put into the tree as
+    /// part of the stroke's undo step.
+    pub added: Option<InstanceId>,
 }
 
 /// The size of a new terrain.
@@ -407,6 +413,9 @@ pub struct TerrainStudio {
     /// every water's edge (`BANK_SET`, added as scatter rules once,
     /// `app/terrain/water_edge.rs`).
     pub plant_banks: bool,
+    /// Whether painting a grass layer also grows grass blades where it's
+    /// painted (`app/terrain/grass_blades.rs`).
+    pub grow_blades: bool,
     /// Layers painting doesn't take from.
     pub locked: [bool; MAX_TERRAIN_LAYERS],
     /// The painted GrassLayer the Grass brush paints (the terrain's first
@@ -534,6 +543,7 @@ impl Default for TerrainStudio {
             water_depth: 3.0,
             water_level: 0.0,
             plant_banks: true,
+            grow_blades: true,
             locked: [false; MAX_TERRAIN_LAYERS],
             grass_type: None,
             grass_erase_all: true,
@@ -856,7 +866,7 @@ impl TerrainStudio {
             TerrainTool::Stamp => self.stamp_settings(ui, actions),
             TerrainTool::Noise => self.noise_settings(ui),
             TerrainTool::Holes => self.brush_settings(ui, None),
-            TerrainTool::Paint => self.paint_settings(ui),
+            TerrainTool::Paint => self.paint_settings(ui, cx.world, terrain),
             TerrainTool::Grass => self.grass_brush_settings(ui, cx, terrain, actions),
             TerrainTool::Water => self.water_brush_settings(ui, cx.world, terrain),
             TerrainTool::Auto => self.auto_settings(ui, cx.world, terrain, actions),

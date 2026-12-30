@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Painting grass with the Paint brush grows real grass blades"
+details = "Painting a grass layer on a terrain with the Paint brush now also grows Wild Meadow grass blades where you paint, instead of only colouring the ground, which looked like a flat photo up close. The first stroke adds the grass type, in the same undo step, and you can change it in the Plants step like any painted grass. Untick Grow grass blades where you paint in the brush's options to paint only the ground's colour. Existing scenes don't change until you paint grass."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
