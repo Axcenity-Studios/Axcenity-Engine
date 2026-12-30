@@ -178,6 +178,7 @@ impl Rule {
                 strength: 1.0,
                 noise: 0.0,
                 noise_scale: 1.0,
+                ..LayerRule::default()
             },
             layer,
             layer_threshold: number("LayerThreshold", 0.5).clamp(0.0, 1.0),

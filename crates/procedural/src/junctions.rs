@@ -387,9 +387,11 @@ pub fn paved_beside(world: &World, id: InstanceId) -> PavedBeside {
             let curbed = me.settings.curbs && other.settings.curbs;
             for (_, corner) in &mouth.corners {
                 let radius = corner.radius as f32;
+                // (Its ground kept low under the curb and as much of the
+                // sidewalk as a ramp slopes over, as along a road.)
                 let behind = match (curbed, radius > CURB_WIDTH + walk && walk > 0.0) {
                     (false, _) => 0.0,
-                    (true, true) => CURB_WIDTH + walk,
+                    (true, true) => CURB_WIDTH + crate::paths::ramp_reach(walk),
                     (true, false) => CURB_WIDTH,
                 };
                 let corner = PavedCorner {
@@ -780,6 +782,10 @@ pub struct Core {
 pub struct Laid {
     pub corners: Vec<LaidCorner>,
     pub stops: Vec<ArmStop>,
+    /// How far past each of its corners' tangent points on it (where the
+    /// corner's arc leaves it) the corner lays its curb on along the
+    /// road ([`corner_run`]), by that point.
+    pub runs: Vec<(DVec2, f64)>,
     /// Each crossing's core, filled a little under the roads.
     pub cores: Vec<Core>,
     /// Why a crossing can't be laid as it should.
@@ -801,6 +807,49 @@ pub struct LaidCorner {
     /// the corner crosses that road's line, and the way out there (its
     /// end may land on this corner's arc, beside the road's own mouth).
     pub other_crosswalk: Option<(DVec2, DVec2)>,
+    /// How far the corner lays its curb on straight past each end of its
+    /// arc, along the road's own edge (from `minor_tangent`), then the
+    /// other road's (from `major_tangent`), their curbs cut back that
+    /// far ([`corner_run`]).
+    pub runs: [f64; 2],
+    /// Those runs: the points of each road's edge past the arc's end
+    /// (from `minor_tangent`, then from `major_tangent`), about a unit
+    /// apart, following the road's line as it bends, so they meet its
+    /// own curb where it was cut back.
+    pub straights: [Vec<DVec2>; 2],
+    /// Each road's edge the other way, from the arc's end back towards
+    /// where the two edges meet and a little past (`minor_tangent`'s,
+    /// then `major_tangent`'s), about a unit apart: what the corner's
+    /// surface meets. Where a road bends, its edge curves away from the straight
+    /// line between, and a corner laid to the straight line left an open
+    /// seam along it (2026-12-30).
+    pub backs: [Vec<DVec2>; 2],
+}
+
+/// The points of `road`'s edge through `tangent` (`tangent_along` along
+/// it) for `run` units on past it along `arm`'s way out (back in, below
+/// 0), about a unit apart, not counting `tangent` itself.
+fn edge_run(
+    road: &Paved,
+    arm: &crate::crossings::Arm,
+    tangent: DVec2,
+    tangent_along: f64,
+    run: f64,
+) -> Vec<DVec2> {
+    let Some((at, way)) = crate::crossings::point_along(road, tangent_along) else {
+        return Vec::new();
+    };
+    let right = |w: DVec2| DVec2::new(-w.y, w.x);
+    let off = tangent - at;
+    let (side, away) = (off.dot(right(way)), off.dot(way));
+    let count = run.abs().ceil() as usize;
+    (1..=count)
+        .filter_map(|i| {
+            let along = tangent_along + arm.sign() * run * i as f64 / count as f64;
+            let (p, w) = crate::crossings::point_along(road, along)?;
+            Some(p + right(w) * side + w * away)
+        })
+        .collect()
 }
 
 /// What a road paints where one of its arms comes into a crossing.
@@ -1142,24 +1191,62 @@ fn lay_crossing(
     // side's corner meets the others' edge ([`Mouth::clear`]), so neither
     // reaches back into them.
     let stop_base = |arm: &crate::crossings::Arm, gives: bool| {
-        if !gives {
-            return arm.mouth;
-        }
-        let Some((at, way)) = crate::crossings::point_along(road, arm.leave) else {
-            return arm.leave;
-        };
-        let out = way * arm.sign();
         let k = crossing
             .arms
             .iter()
             .position(|a| a.id == arm.id && a.forward == arm.forward);
-        let clear = crossing
+        let mine =
+            |cc: &&crate::crossings::CrossCorner| Some(cc.arms.0) == k || Some(cc.arms.1) == k;
+        let base = if !gives {
+            arm.mouth
+        } else if let Some((at, way)) = crate::crossings::point_along(road, arm.leave) {
+            let out = way * arm.sign();
+            let clear = crossing
+                .corners
+                .iter()
+                .filter(mine)
+                .map(|cc| (cc.corner.point - at).dot(out))
+                .fold(0.0, f64::max);
+            arm.leave + arm.sign() * clear
+        } else {
+            arm.leave
+        };
+        if !settings.crosswalks || ring || !settings.curbs {
+            return base;
+        }
+        // Its crosswalk far enough out to end at each curbed corner's curb
+        // (within `CROSSWALK_CURB` of it, where the arc leaves the road's
+        // edge), not on the corner's paving between it and the other
+        // road: at an acute corner the arc swings far out from where the
+        // two edges meet, and a crosswalk just past that point ended in
+        // the middle of the corner.
+        let middle = CROSSWALK_GAP + CROSSWALK_LENGTH / 2.0;
+        crossing
             .corners
             .iter()
-            .filter(|cc| Some(cc.arms.0) == k || Some(cc.arms.1) == k)
-            .map(|cc| (cc.corner.point - at).dot(out))
-            .fold(0.0, f64::max);
-        arm.leave + arm.sign() * clear
+            .filter(mine)
+            .filter_map(|cc| {
+                let (tangent, theirs) = if Some(cc.arms.0) == k {
+                    (cc.corner.minor_along, cc.arms.1)
+                } else {
+                    (cc.corner.major_along, cc.arms.0)
+                };
+                let curbed = crossing
+                    .arms
+                    .get(theirs)
+                    .and_then(|a| by_id(a.id))
+                    .is_some_and(|other| other.settings.curbs);
+                let r = cc.corner.radius;
+                let inside = (2.0 * r * CROSSWALK_CURB).min(r * r).sqrt();
+                curbed.then_some(tangent - arm.sign() * (inside + middle))
+            })
+            .fold(base, |base, least| {
+                if (least - base) * arm.sign() > 0.0 {
+                    least
+                } else {
+                    base
+                }
+            })
     };
     let reach = |arm: &crate::crossings::Arm| {
         let (kind, gives) = stops_here(arm);
@@ -1194,13 +1281,65 @@ fn lay_crossing(
             hi_plain.max(lo_plain),
         );
     }
-    // Its edges, side by side: to each corner, or to its end.
+    // How far past a corner's tangent point (`tangent` along the road)
+    // on `arm` the corner lays the curb on, so the ramp at that arm's
+    // crosswalk end fits there whole, as [`corner_run`] has it: 0 without
+    // a crosswalk there.
+    let usable = f64::from(settings.width) / 2.0
+        - if settings.curbs {
+            f64::from(crate::paths::GUTTER)
+        } else {
+            0.0
+        };
+    let run_past = |arm: &crate::crossings::Arm, tangent: f64| -> f64 {
+        let (kind, gives) = stops_here(arm);
+        let crosswalk = (settings.surface != crate::paths::Surface::None
+            && usable > CROSSWALK_STRIPE)
+            .then(|| crosswalk_reach(&settings, kind == StopKind::GiveWay))
+            .flatten();
+        let Some((near, far)) = crosswalk else {
+            return 0.0;
+        };
+        let middle = stop_base(arm, gives) + arm.sign() * (near + far) / 2.0;
+        corner_run((middle - tangent) * arm.sign())
+    };
+    // Its edges, side by side: to each corner (its curbs, as far again as
+    // the corner lays them on past its arc), or to its end.
     for (_, arm) in &mine {
+        let k_arm = crossing
+            .arms
+            .iter()
+            .position(|a| a.id == arm.id && a.forward == arm.forward);
         for (k, &side) in SIDES.iter().enumerate() {
             if let Some(to) = arm.edge_to[k] {
                 let own = arm.own_side(side);
+                // The corner whose arc leaves this edge there, and its
+                // tangent point on it.
+                let corner = crossing.corners.iter().find_map(|cc| {
+                    let (mine, theirs, point) = if k == 0 {
+                        (cc.arms.0, cc.arms.1, cc.corner.minor_tangent)
+                    } else {
+                        (cc.arms.1, cc.arms.0, cc.corner.major_tangent)
+                    };
+                    (Some(mine) == k_arm).then_some((theirs, point, cc.corner))
+                });
+                let run = corner.map_or(0.0, |(theirs, point, c)| {
+                    let other = crossing.arms.get(theirs).and_then(|a| by_id(a.id));
+                    let run = other
+                        .filter(|other| corner_ramps(&settings, &other.settings, &c))
+                        .map_or(0.0, |_| run_past(arm, to));
+                    cuts.laid.runs.push((point, run));
+                    run
+                });
+                let past = to + arm.sign() * run;
+                let past = if road.closed {
+                    past
+                } else {
+                    past.clamp(0.0, length)
+                };
+                let (from, kerb_to) = if arm.forward { (at, past) } else { (past, at) };
+                wrap(&mut cuts.kerb[own], from.min(kerb_to), from.max(kerb_to));
                 let (from, to) = if arm.forward { (at, to) } else { (to, at) };
-                wrap(&mut cuts.kerb[own], from.min(to), from.max(to));
                 wrap(&mut cuts.edge[own], from.min(to), from.max(to));
             }
         }
@@ -1251,32 +1390,78 @@ fn lay_crossing(
         let corner = &cc.corner;
         // The other arm's crosswalk, from where that road stops there
         // (laid as it would lay it, but for what it stops at).
-        let other_crosswalk = |arm: &crate::crossings::Arm, other: &Paved| {
+        // (And how far the corner lays its curb on along that road, as
+        // that road cuts its own curb back for it.)
+        let other_crosswalk = |arm: &crate::crossings::Arm, other: &Paved, tangent: DVec2| {
             if !others {
-                return None;
+                return (None, 0.0);
             }
             let mut theirs = Cuts::default();
             lay_crossing(other, all, crossing, &mut theirs, &mut [], false);
-            let stop = theirs
+            let run = theirs
                 .laid
-                .stops
+                .runs
                 .iter()
-                .find(|stop| stop.forward == arm.forward)?;
-            let settings = stop.settings(&other.settings);
-            let (near, far) = crosswalk_reach(&settings, stop.paint == StopKind::GiveWay)?;
-            let sign = if stop.forward { 1.0 } else { -1.0 };
-            crate::crossings::point_along(other, stop.along + sign * (near + far) / 2.0)
-                .map(|(point, way)| (point, way * sign))
+                .find(|(point, _)| point.distance(tangent) < 1e-6)
+                .map_or(0.0, |&(_, run)| run);
+            let crosswalk = (|| {
+                let stop = theirs
+                    .laid
+                    .stops
+                    .iter()
+                    .find(|stop| stop.forward == arm.forward)?;
+                let settings = stop.settings(&other.settings);
+                let (near, far) = crosswalk_reach(&settings, stop.paint == StopKind::GiveWay)?;
+                let sign = if stop.forward { 1.0 } else { -1.0 };
+                crate::crossings::point_along(other, stop.along + sign * (near + far) / 2.0)
+                    .map(|(point, way)| (point, way * sign))
+            })();
+            (crosswalk, run)
         };
+        let own_run = |tangent: DVec2| {
+            cuts.laid
+                .runs
+                .iter()
+                .find(|(point, _)| point.distance(tangent) < 1e-6)
+                .map_or(0.0, |&(_, run)| run)
+        };
+        // Back from an arc's end to where the edges meet, and on a little
+        // past it, as a bend moves where they really meet.
+        let back = |tangent: DVec2| tangent.distance(corner.point) * 1.25 + 2.0;
         let laid = if a.id == road.id && (layer == ra.id) {
+            let (other_crosswalk, run) = other_crosswalk(b, rb, corner.major_tangent);
+            let runs = [own_run(corner.minor_tangent), run];
             LaidCorner {
                 corner: *corner,
                 out: a.out,
                 side: 1.0,
                 other: rb.settings.clone(),
-                other_crosswalk: other_crosswalk(b, rb),
+                other_crosswalk,
+                runs,
+                straights: [
+                    edge_run(ra, a, corner.minor_tangent, corner.minor_along, runs[0]),
+                    edge_run(rb, b, corner.major_tangent, corner.major_along, runs[1]),
+                ],
+                backs: [
+                    edge_run(
+                        ra,
+                        a,
+                        corner.minor_tangent,
+                        corner.minor_along,
+                        -back(corner.minor_tangent),
+                    ),
+                    edge_run(
+                        rb,
+                        b,
+                        corner.major_tangent,
+                        corner.major_along,
+                        -back(corner.major_tangent),
+                    ),
+                ],
             }
         } else {
+            let (other_crosswalk, run) = other_crosswalk(a, ra, corner.minor_tangent);
+            let runs = [own_run(corner.major_tangent), run];
             LaidCorner {
                 corner: Corner {
                     minor_tangent: corner.major_tangent,
@@ -1288,7 +1473,28 @@ fn lay_crossing(
                 out: b.out,
                 side: -1.0,
                 other: ra.settings.clone(),
-                other_crosswalk: other_crosswalk(a, ra),
+                other_crosswalk,
+                runs,
+                straights: [
+                    edge_run(rb, b, corner.major_tangent, corner.major_along, runs[0]),
+                    edge_run(ra, a, corner.minor_tangent, corner.minor_along, runs[1]),
+                ],
+                backs: [
+                    edge_run(
+                        rb,
+                        b,
+                        corner.major_tangent,
+                        corner.major_along,
+                        -back(corner.major_tangent),
+                    ),
+                    edge_run(
+                        ra,
+                        a,
+                        corner.minor_tangent,
+                        corner.minor_along,
+                        -back(corner.minor_tangent),
+                    ),
+                ],
             }
         };
         cuts.laid.corners.push(laid);
@@ -1505,6 +1711,67 @@ pub fn crosswalk_reach(path: &PathSettings, roundabout: bool) -> Option<(f64, f6
         CROSSWALK_GAP
     };
     Some((near, near + CROSSWALK_LENGTH))
+}
+
+/// Units at most between the end of a crosswalk (the road's edge) and a
+/// corner's curb in front of it: the arc's way back from the edge there.
+const CROSSWALK_CURB: f64 = 1.0;
+
+/// Units across a crosswalk bar ([`crosswalk_reach`]): a road needs more
+/// than one of them each side of its line to paint one.
+const CROSSWALK_STRIPE: f64 = 0.6 / 0.35;
+
+/// Whether the corner `corner` between roads `a` and `b` gets curb ramps
+/// (as `roads.rs` lays its pieces): both curbed, with curb ramps, and a
+/// sidewalk round it.
+pub fn corner_ramps(a: &PathSettings, b: &PathSettings, corner: &Corner) -> bool {
+    let walk = f64::from(a.walk_width().max(b.walk_width()));
+    a.curbs
+        && b.curbs
+        && a.curb_ramps
+        && b.curb_ramps
+        && walk > 0.0
+        && corner.radius > f64::from(crate::paths::CURB_WIDTH) + walk
+}
+
+/// How far past the end of a corner's arc it lays the curb on along a
+/// road, so the curb ramp at the end of the crosswalk across that road
+/// fits whole on the corner: the crosswalk's middle `past` units past the
+/// arc's end along the road (less than 0 where its middle line meets the
+/// arc). The ramp's middle stands where the curb is squarest to the
+/// crosswalk within [`CROSSWALK_REACH`] of its middle ([`ramp_middle`]);
+/// the curb is laid on for its foot, a flare and a unit of curb past
+/// that. 0 where the road's own straight curb has room for the ramp
+/// near enough the crosswalk's middle (`roads.rs` `straight_ramps`), or
+/// none is needed.
+///
+/// A corner's ramps once had only its arc: on a 4 m corner a ramp's
+/// 1.5 m flares didn't fit beside a crosswalk's end, so it slid to the
+/// arc's middle and pointed between the two crosswalks, and a crosswalk
+/// ending just past the arc had none (2026-12-29).
+pub fn corner_run(past: f64) -> f64 {
+    let ramp = crate::streetscape::ramp_half() + 1.0;
+    if past >= ramp - CROSSWALK_REACH + 0.25 {
+        0.0
+    } else {
+        (ramp_middle(past) + ramp).max(0.0)
+    }
+}
+
+/// Most units a curb ramp's middle stands from the middle of the
+/// crosswalk it's at, so its level foot stays inside the crosswalk.
+pub const CROSSWALK_REACH: f64 = CROSSWALK_LENGTH / 2.0 - crate::streetscape::RAMP_WIDTH / 2.0;
+
+/// Where a corner puts the middle of the ramp at a crosswalk whose middle
+/// is `past` units past its arc's end (as [`corner_run`]): there on the
+/// straight, else on the arc as near its end as stays inside the
+/// crosswalk, where the curb is squarest to it.
+pub fn ramp_middle(past: f64) -> f64 {
+    if past >= 0.0 {
+        past
+    } else {
+        (past + CROSSWALK_REACH).min(0.0)
+    }
 }
 
 /// Units past the bigger road's edge a smaller road's own paint (its

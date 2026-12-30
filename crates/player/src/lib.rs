@@ -2408,6 +2408,7 @@ impl App {
                 ("cascade 2 casters", u64::from(stats.cascade_casters[1])),
                 ("cascade 3 casters", u64::from(stats.cascade_casters[2])),
                 ("cascade 4 casters", u64::from(stats.cascade_casters[3])),
+                ("sun cascades kept", u64::from(stats.sun_cascades_kept)),
                 ("traced instances", u64::from(stats.ray_tracing.instances)),
                 (
                     "TLAS instances",
@@ -2455,6 +2456,36 @@ impl App {
                 (
                     "ray alpha layers",
                     u64::from(stats.ray_tracing.alpha_layers),
+                ),
+                // Ray traced GI's batch, and its scene traced in software
+                // (docs/rendering/ray-tracing.md).
+                ("GI probes traced", u64::from(stats.gi.traced)),
+                ("GI probes relit", u64::from(stats.gi.relit)),
+                ("GI batch %", (stats.gi.scale * 100.0).round() as u64),
+                (
+                    "GI trace µs",
+                    stats.gi.trace_time.map_or(0, |time| time.as_micros() as u64),
+                ),
+                (
+                    "GI relight µs",
+                    stats.gi.relight_time.map_or(0, |time| time.as_micros() as u64),
+                ),
+                ("software GI items", u64::from(stats.gi.items)),
+                ("software GI meshes", u64::from(stats.gi.meshes)),
+                ("software GI triangles", stats.gi.triangles),
+                (
+                    "software GI meshes waiting",
+                    u64::from(stats.gi.meshes_waiting),
+                ),
+                ("software GI terrain items", u64::from(stats.gi.terrain_items)),
+                ("software GI terrain triangles", stats.gi.terrain_triangles),
+                (
+                    "software GI scattered items",
+                    u64::from(stats.gi.scattered_items),
+                ),
+                (
+                    "software GI scattered triangles",
+                    stats.gi.scattered_triangles,
                 ),
                 ("command buffers", u64::from(stats.command_buffers)),
                 ("triangles", stats.triangles),
@@ -2620,6 +2651,8 @@ mod lighting_walk_tests;
 #[cfg(test)]
 mod volume_tests;
 #[cfg(test)]
+mod room_bounce_tests;
+#[cfg(test)]
 mod wall_marks_tests;
 #[cfg(test)]
 mod weather_tests;
@@ -2699,6 +2732,8 @@ mod ragdoll_tests;
 mod road_tests;
 #[cfg(test)]
 mod seat_tests;
+#[cfg(test)]
+mod airliner_tests;
 #[cfg(test)]
 mod ferry_tests;
 #[cfg(test)]

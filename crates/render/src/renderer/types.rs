@@ -296,6 +296,12 @@ pub(super) struct FrameUniform {
     /// without `Sky::world_ground` or the maps; lighting.wgsl's
     /// `sky_diffuse`), then unused.
     pub(super) ground_bounce: [f32; 4],
+    /// The light bounced round the rooms round the camera
+    /// (`DrawList::room_light`), kept in the weather field's buffer after
+    /// the shelter from the wind: its first entry (0 while there is none),
+    /// its side in cells, and world X and Z of its cell (0, 0)
+    /// (lighting.wgsl's `room_bounce`).
+    pub(super) room_light: [f32; 4],
 }
 
 /// One weather box. Must match `WeatherBox` in lighting.wgsl.
@@ -1476,8 +1482,8 @@ pub(super) struct ScenePipeline {
     /// The lit pipelines for parts and models, each kind's built when it's
     /// first drawn with (renderer/lit_pipelines.rs).
     pub(super) lit_pipelines: super::lit_pipelines::LitPipelines,
-    /// Builds lit pipelines as a shown view does on a real GPU, in the
-    /// background, whatever the GPU (tests on a software one).
+    /// Builds lit pipelines and the grass's as a shown view does on a real
+    /// GPU, in the background, whatever the GPU (tests on a software one).
     #[cfg(test)]
     pub(super) lit_pipelines_as_shown: bool,
     pub(super) prefill_pipelines: PrefillPipelines,
@@ -1502,6 +1508,11 @@ pub(super) struct ScenePipeline {
     pub(super) cut_out_cascades: usize,
     /// Each sun cascade as last drawn, while the shadow map still holds it.
     pub(super) cascades_drawn: [Option<DrawnCascade>; SHADOW_CASCADES],
+    /// Whether a sun cascade with nothing in it changed or moving keeps
+    /// its layer (`lamp_shadows::sun_cascade_print`): on unless
+    /// `AXCENITY_NO_SUN_SHADOW_KEEP` asks otherwise. Tests that count what
+    /// the cascades draw frame by frame turn it off.
+    pub(super) keep_still_cascades: bool,
     /// How many shadow casters the last frame planned, whose far cascades
     /// take turns when it's many (see `ScenePipeline::schedule_cascades`).
     pub(super) casters_planned: usize,
@@ -1590,9 +1601,13 @@ pub(super) struct ScenePipeline {
     /// The list's GPU particle emitters, while it has some and the device
     /// runs compute shaders; `None` otherwise.
     pub(super) gpu_particles: Option<Box<gpu_particles::GpuParticles>>,
-    /// Grass layers, placed and drawn on the GPU while the list has one
-    /// (renderer/grass.rs).
+    /// Grass layers, placed and drawn on the GPU (renderer/grass.rs): made
+    /// once the list has a terrain or grass, then kept with its pipelines
+    /// (its fields go once they're no longer drawn).
     pub(super) grass: Option<Box<grass::GrassPass>>,
+    /// The grass pass being made in the background, from the first frame
+    /// with a terrain in it.
+    pub(super) grass_warming: Option<grass::Warming>,
     pub(super) water: water::WaterPass,
     /// The frame bindings with water's copy of the scene in ambient
     /// occlusion's place, while there's a copy.
@@ -1826,6 +1841,9 @@ pub(super) struct ScenePipeline {
     /// Which shelter from the wind (key and version) is in the weather
     /// field buffer, and from which entry.
     pub(super) wind_shelter_uploaded: Option<(u64, u64, usize)>,
+    /// Which room light (`RoomLight::key`, `version`) is in the weather
+    /// field's buffer, and from which entry.
+    pub(super) room_light_uploaded: Option<(u64, u64, usize)>,
     /// How many bytes of print map have been written to `weather_field`
     /// since the renderer was made (tests read it).
     pub(super) weather_print_bytes: u64,
@@ -1914,6 +1932,7 @@ pub(super) struct FrameCounts {
     /// were kept from an earlier frame (renderer/lamp_shadows.rs).
     pub(super) lamp_shadow_draws: u32,
     pub(super) lamp_views_kept: u32,
+    pub(super) sun_cascades_kept: u32,
 }
 
 /// Turned UI text: glyphon only draws text upright, so each turned text is

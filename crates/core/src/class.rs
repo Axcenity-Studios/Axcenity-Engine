@@ -715,6 +715,11 @@ pub enum ClassName {
     /// a seat inside, and a hip or flat roof of its own. Made again
     /// whenever the plan changes and never saved.
     PlanBay,
+    /// Inside a FloorPlan: a balcony out from its `Wall` `Offset` along
+    /// it, at the plan's floor: a cantilevered slab, a deck on brackets or
+    /// a Juliet rail across the wall, railed in the railing kit's styles.
+    /// Made again whenever the plan changes and never saved.
+    PlanBalcony,
     /// Inside a FloorPlan: a 2D drawing (a DXF floor plan) laid faintly on
     /// the plan's ground to trace walls over, `File` in the project, placed
     /// by `Offset`, `Rotation` and `Scale` (units per drawing unit). Only
@@ -814,6 +819,12 @@ pub enum ClassName {
     /// the water there, between towers, fenders and dolphins. Its parts
     /// are made again whenever it or the water changes and never saved.
     FerrySlip,
+    /// An airliner of our own design (a twin jet with one aisle), parked
+    /// on its wheels on the ground at its `Position`, its nose along its
+    /// front (-Z), with boarding stairs at its front door while `Stairs`
+    /// is on. It can't be flown yet. Its parts are made again whenever it
+    /// changes and never saved.
+    Airliner,
     /// A metro, train or bus line: its name, colour and badge, how often
     /// it runs, and its TransitStops (its children) in the order it calls
     /// at them. Its route is found along the railways or roads joining
@@ -1028,6 +1039,7 @@ impl ClassName {
         ClassName::PlanDownspout,
         ClassName::PlanPorch,
         ClassName::PlanBay,
+        ClassName::PlanBalcony,
         ClassName::PlanUnderlay,
         ClassName::Sketch,
         ClassName::SketchProfile,
@@ -1047,6 +1059,7 @@ impl ClassName {
         ClassName::Station,
         ClassName::Ferry,
         ClassName::FerrySlip,
+        ClassName::Airliner,
         ClassName::TransitLine,
         ClassName::TransitStop,
     ];
@@ -1240,6 +1253,7 @@ impl ClassName {
             ClassName::PlanDownspout => "PlanDownspout",
             ClassName::PlanPorch => "PlanPorch",
             ClassName::PlanBay => "PlanBay",
+            ClassName::PlanBalcony => "PlanBalcony",
             ClassName::PlanUnderlay => "PlanUnderlay",
             ClassName::Sketch => "Sketch",
             ClassName::SketchProfile => "SketchProfile",
@@ -1258,6 +1272,7 @@ impl ClassName {
             ClassName::Station => "Station",
             ClassName::Ferry => "Ferry",
             ClassName::FerrySlip => "FerrySlip",
+            ClassName::Airliner => "Airliner",
             ClassName::TransitLine => "TransitLine",
             ClassName::TransitStop => "TransitStop",
             ClassName::WorkZoneDevice => "WorkZoneDevice",
@@ -1833,6 +1848,9 @@ impl ClassName {
                 // round the camera (what's drawn there), not GroundColor.
                 // Off for worlds made before it; new projects turn it on.
                 ("GroundFromWorld", Value::Bool(false)),
+                // Daylight through a room's openings and its lamps' light
+                // bounce round it (where ray traced GI doesn't light it).
+                ("RoomBounce", Value::Bool(true)),
                 ("EnvironmentIntensity", Value::Number(0.6)),
                 // Under a roof, the sky's light (and the flat ambient light)
                 // is dimmed, so rooms aren't lit as if they stood in the open.
@@ -3065,6 +3083,9 @@ impl ClassName {
                 // On, the curve runs straight from here to the next point,
                 // and bends away along that line at both ends.
                 ("Straight", Value::Bool(false)),
+                // How far the curve rounds out either side of an Auto
+                // point: its handles, times this (0.25 to 3).
+                ("Smoothing", Value::Number(1.0)),
             ],
             ClassName::Decal => vec![
                 // The picture, such as "assets/textures/logo.png". Its
@@ -3888,6 +3909,14 @@ impl ClassName {
                 ("MinSlope", Value::Number(0.0)),
                 ("MaxSlope", Value::Number(90.0)),
                 ("SlopeFade", Value::Number(5.0)),
+                // Units from the terrain's water across the ground (its
+                // flood and painted water; 0 in it), fading over
+                // WaterDistanceFade: a Max keeps it to the water (mud along
+                // a lake's bank), a Min keeps it back (rock off the shore).
+                // 0 and 10000 cover anywhere.
+                ("MinWaterDistance", Value::Number(0.0)),
+                ("MaxWaterDistance", Value::Number(10000.0)),
+                ("WaterDistanceFade", Value::Number(2.0)),
                 // 0 to 1: how fully it covers where the rule holds.
                 ("RuleStrength", Value::Number(1.0)),
                 // 0 to 1: breaks the rule's edges up with noise NoiseScale units across.
@@ -4989,6 +5018,35 @@ impl ClassName {
                 ("Brightness", Value::Number(1.0)),
                 ("Temperature", Value::Number(LAMP_KELVIN)),
             ],
+            ClassName::PlanBalcony => vec![
+                // The PlanWall it stands out from, on the outside (Flip:
+                // the other side).
+                ("Wall", Value::Instance(None)),
+                // Slab (a concrete slab out from the floor), Brackets (a
+                // deck hung on steel brackets) or Juliet (no floor: a rail
+                // across the wall a little out from it).
+                ("Kind", enum_item("PlanBalconyKind", "Slab")),
+                // A bracketed deck's brackets: Welded (triangles of square
+                // tube) or Scroll (wrought iron scrolls).
+                ("Brackets", enum_item("PlanBalconyBrackets", "Welded")),
+                // Units along its wall from the wall's Start to its middle.
+                ("Offset", Value::Number(8.0)),
+                // Units along the wall, and out from its face.
+                ("Width", Value::Number(8.0)),
+                ("Depth", Value::Number(4.0)),
+                // Its railing: a style of the railing kit, and its top
+                // over the floor (3 units, 1.05 m).
+                ("RailingStyle", enum_item("PlanRailingStyle", "Metal")),
+                ("RailingHeight", Value::Number(3.0)),
+                // Its slab's or deck's look (and a wood railing's).
+                ("Material", Value::Material(Material::Concrete)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.78, 0.77, 0.74))),
+                // Its metal railing's and brackets' paint.
+                ("MetalColor", Value::Color3(Color3::new(0.1, 0.1, 0.11))),
+                ("Flip", Value::Bool(false)),
+            ],
             ClassName::PlanBay => vec![
                 // The PlanWall it pushes out of, on the outside (Flip: the
                 // other side).
@@ -5597,6 +5655,15 @@ impl ClassName {
                 // the water.
                 ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+            ],
+            ClassName::Airliner => vec![
+                // Where it stands (the ground under its middle, where its
+                // wheels stand) and its turn; its nose faces its front
+                // (-Z).
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Whether boarding stairs stand at its front door.
+                ("Stairs", Value::Bool(true)),
             ],
             ClassName::TransitLine => vec![
                 // What it's called on its signs and in its announcements.
@@ -6734,6 +6801,7 @@ impl ClassName {
             | ClassName::PlanDownspout
             | ClassName::PlanPorch
             | ClassName::PlanBay
+            | ClassName::PlanBalcony
             | ClassName::PlanUnderlay
             | ClassName::Sketch
             | ClassName::SketchProfile
@@ -6753,6 +6821,7 @@ impl ClassName {
             | ClassName::Station
             | ClassName::Ferry
             | ClassName::FerrySlip
+            | ClassName::Airliner
             | ClassName::TransitLine
             | ClassName::TransitStop
             | ClassName::Checkpoint

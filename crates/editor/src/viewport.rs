@@ -110,7 +110,9 @@ pub use box_select::{BoxMode, BoxSelected};
 pub use headset::HeadsetScene;
 pub use grass_menu::GrassPick;
 pub use light_handles::{LightAim, LightEdit};
-pub use light_place::{LightDrop, placement as light_placement};
+pub use light_place::{LightDrop, placement_under as light_placement_under};
+#[cfg(test)]
+pub(crate) use light_place::reach_on_surface;
 pub use plants::{PlantDrag, same_plant};
 pub(crate) use scatter_pieces::scatter_of;
 pub use scatter_pieces::PieceDrag;
@@ -341,6 +343,9 @@ pub struct ViewportOutput {
     pub light_aim: Option<LightAim>,
     /// Remove or Thin grass here was picked from a right click on grass.
     pub grass: Option<GrassPick>,
+    /// A plain left click landed on grass, which isn't picked blade by
+    /// blade: the bottom bar says how to thin it.
+    pub clicked_grass: bool,
     /// What drawing the scene took, for the Profiler.
     pub render: Option<RenderCost>,
     /// Materials whose surface shaders didn't compile, each once, for the
@@ -430,6 +435,18 @@ pub enum SplineAction {
     Straighten(bool),
     /// The segment bar's Break segment: the selected stretches are taken
     /// out, a road splitting into two there.
+    Break,
+    /// A stretch's own button along the road: `act` on the stretches
+    /// picked, when `start`'s is one of them, else on `start`'s alone.
+    OnStretch { start: InstanceId, act: StretchAct },
+}
+
+/// What a button along the road does to its stretch.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum StretchAct {
+    /// Straight (true) or curved (false).
+    Straight(bool),
+    /// Taken out: Break here, or Remove at an open Spline's end.
     Break,
 }
 
@@ -876,6 +893,16 @@ const FREE_POSE_SIZE: f32 = 1.0;
 /// for anything else, or one sitting on its part (it moves with its part).
 pub fn free_pose(world: &World, id: InstanceId) -> Option<Pose> {
     let instance = world.get(id)?;
+    // A Spline's point has only a place: the handles move it, and turn or
+    // spread several of them round their middle.
+    if instance.class() == ClassName::SplinePoint {
+        let at = instance.property("Position")?.as_vector3()?;
+        return Some(Pose {
+            position: Vec3::new(at.x, at.y, at.z),
+            rotation: Quat::IDENTITY,
+            size: Vec3::splat(FREE_POSE_SIZE),
+        });
+    }
     if !instance.class().can_stand_free() {
         return None;
     }
@@ -942,7 +969,8 @@ pub fn drop_free_sizes(world: &World, parts: &mut PartValues) {
         if free_pose(world, *id).is_none() {
             return true;
         }
-        values.retain(|(name, _)| *name != "Size");
+        let point = world.get(*id).map(|i| i.class()) == Some(ClassName::SplinePoint);
+        values.retain(|(name, _)| *name != "Size" && !(point && *name == "Orientation"));
         !values.is_empty()
     });
 }
@@ -970,6 +998,9 @@ fn gather(
             parts.push((id, pose));
             continue;
         }
+        // A road (TerrainPath) moves by its Spline's points, as the Spline
+        // does: its handles move, turn and spread the whole road.
+        let id = crate::splines::spline_of_road(world, id).unwrap_or(id);
         let inside = std::iter::once(id).chain(world.descendants(id));
         for part in inside {
             // What a generator made follows the generator (a building's
@@ -1214,6 +1245,8 @@ pub struct Viewport {
     light_aim_at: Option<LightAim>,
     /// The terrain and spot a right click on grass opened its menu at.
     grass_menu_at: Option<(InstanceId, Vec3)>,
+    /// Where the grass menu's spot was on the screen when it opened.
+    grass_menu_seen: Option<egui::Pos2>,
     /// The Floor Plan tools: the tool picked, its grid, what's being drawn.
     pub plan: floor_plan::PlanInput,
     /// What a click with the tool in use would make, see-through, as the
@@ -1226,9 +1259,22 @@ pub struct Viewport {
     /// The ray under the mouse while it's over the Scene view (last
     /// frame), for inserting where the mouse is (`spawn_spot_under_mouse`).
     pub pointer_ray: Option<axcenity_scene::Ray>,
+    /// The floor a house is opened to while placing inside it
+    /// (`app/inside_cutaway.rs`), said by the pointer.
+    pub inside_floor: Option<String>,
+    /// A light has been placed since the Lighting tool was picked up: its
+    /// "Click to place" label is no longer shown.
+    pub light_placed: bool,
     /// Drawings laid under floor plans to trace over, as the app last
     /// worked them out (`app/floor_plan_underlay.rs`).
     pub underlays: underlay::Shown,
+    /// Last frame's buttons along the Spline being edited, by the point
+    /// each stretch starts at, and the Move, Resize or Turn handles
+    /// shown: what a test presses.
+    pub(crate) stretch_buttons: Vec<(InstanceId, egui::Pos2)>,
+    /// Each of those buttons as drawn: its stretch, its icon and where.
+    pub(crate) stretch_button_rects: Vec<(InstanceId, &'static str, egui::Rect)>,
+    pub(crate) handle_shapes: Vec<gizmo::Shape>,
     /// The Sketch tools: the tool picked, its grid, what's being drawn.
     pub sketch: sketch::SketchInput,
     /// The Pull tool: the face under the mouse or being pulled, a typed
@@ -1447,11 +1493,17 @@ impl Viewport {
             light_handle_typing: None,
             light_aim_at: None,
             grass_menu_at: None,
+            grass_menu_seen: None,
             plan: floor_plan::PlanInput::default(),
             ghost: ghost::GhostCache::default(),
             road_ghost: ghost::GhostCache::default(),
             pointer_ray: None,
+            inside_floor: None,
+            light_placed: false,
             underlays: underlay::Shown::default(),
+            stretch_buttons: Vec::new(),
+            stretch_button_rects: Vec::new(),
+            handle_shapes: Vec::new(),
             sketch: sketch::SketchInput::default(),
             pull: pull::PullInput::default(),
             face_tool: face_tool::FaceToolInput::default(),
@@ -2472,10 +2524,12 @@ impl Viewport {
                     && !handle_taken
                     && !box_taken =>
             {
+                // The road's points, and the selection's Move, Resize or
+                // Turn handles (as drawn last frame), come before its lines.
                 let road_handle = |pointer| {
                     view.spline.is_some_and(|spline| {
                         crate::splines::hit_point(&screen, world, spline, pointer).is_some()
-                    })
+                    }) || gizmo::hovered(&self.handle_shapes, pointer).is_some()
                 };
                 self.lane_lines
                     .input(ui, &response, &screen, view, road_handle, SELECTION_COLOR)
@@ -2711,7 +2765,8 @@ impl Viewport {
         self.particles.draw(&mut draw_list, world, assets);
         self.particles.add_weather(&mut draw_list);
         if !game_playing && let Some(cut) = self.section {
-            section::cut_open(&mut draw_list, cut, &mut self.section_boxes);
+            let whole = section::whole_items(world);
+            section::cut_open(&mut draw_list, cut, &mut self.section_boxes, &whole);
         }
         if !game_playing {
             self.phase_marks.tint(&mut draw_list, self.phase_view);
@@ -2920,6 +2975,8 @@ impl Viewport {
                 spline_editing,
                 selection,
                 adding,
+                ui.input(|input| input.pointer.hover_pos())
+                    .filter(|at| rect.contains(*at)),
             );
             crate::splines::paint_segments(
                 &ui.painter_at(rect),
@@ -3204,10 +3261,35 @@ impl Viewport {
                 wind_dial::show(ui, rect, self.camera.forward(), now, cube)
             })
             .flatten();
-        // The selected stretches' bar: Curve, Straight, Break segment.
-        let segment_bar = (editing && spline_editing.is_some())
-            .then(|| segment_bar::show(ui, rect, &screen, world, &self.spline_segments))
-            .flatten();
+        // The buttons along the Spline being edited: each stretch's menu
+        // (add a point, Curve, Straight, Break), clear of its points, the
+        // height knob and the transform handles.
+        self.stretch_buttons.clear();
+        self.stretch_button_rects.clear();
+        self.handle_shapes.clone_from(&drag.shapes);
+        let segment_bar = spline_editing.filter(|_| editing).and_then(|spline| {
+            let knob: Vec<egui::Pos2> = self
+                .lift_handle
+                .iter()
+                .filter_map(|handle| road::lift_knob_at(&screen, handle.at))
+                .collect();
+            self.stretch_buttons =
+                segment_bar::buttons(rect, &screen, world, spline, &knob, &drag.shapes)
+                    .into_iter()
+                    .map(|button| (button.start, button.at))
+                    .collect();
+            segment_bar::show(
+                ui,
+                rect,
+                &screen,
+                world,
+                spline,
+                &self.spline_segments,
+                &knob,
+                &drag.shapes,
+                &mut self.stretch_button_rects,
+            )
+        });
         if let Some(area) = self.box_being_dragged(ui) {
             if let Some(preview) = &self.box_preview {
                 box_select::paint_preview(ui, rect, &screen, &occluders, eye, preview, selection);
@@ -3347,11 +3429,11 @@ impl Viewport {
             self.light_aim_at = None;
             None
         };
-        let grass = if editing {
-            self.grass_menu(&response, &screen, world)
+        let (grass, clicked_grass) = if editing {
+            self.grass_menu(&response, &screen, world, assets, clicked.as_ref())
         } else {
             self.grass_menu_at = None;
-            None
+            (None, false)
         };
         ViewportOutput {
             clicked,
@@ -3391,6 +3473,7 @@ impl Viewport {
             piece_drop,
             light_aim,
             grass,
+            clicked_grass,
             render: Some(render),
             shader_errors,
             wind,

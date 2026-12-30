@@ -170,6 +170,9 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "MinSlope",
             "MaxSlope",
             "SlopeFade",
+            "MinWaterDistance",
+            "MaxWaterDistance",
+            "WaterDistanceFade",
             "RuleStrength",
             "RuleNoise",
             "NoiseScale",
@@ -312,6 +315,7 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "SkyHorizonColor",
             "GroundColor",
             "GroundFromWorld",
+            "RoomBounce",
             "EnvironmentIntensity",
             "SkyOcclusion",
             "SkyImage",
@@ -1609,6 +1613,8 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         // A tree line's trees taken away or moved by hand are the Scene
         // View's to keep; its Plant section puts them back.
         (ClassName::SplineScatter, "RemovedSpots" | "MovedSpots") => true,
+        // Density is how full a filled inside is.
+        (ClassName::SplineScatter, "Density") => off("FillInside"),
         // Simple sun mode is an equinox day at the latitude: the date, the
         // place's longitude, its time zone and north do nothing.
         (ClassName::Lighting, "Date" | "TimeZone" | "GeographicLongitude" | "NorthOffset") => {

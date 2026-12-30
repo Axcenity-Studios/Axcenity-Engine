@@ -3,7 +3,7 @@
 
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
-use glam::{DVec2, DVec3, Vec3};
+use glam::{DVec2, DVec3, Vec2, Vec3};
 
 use crate::Generators;
 use crate::junctions::{self, Paved, mouths};
@@ -641,6 +641,46 @@ fn applying_curbed_roads_that_meet_keeps_their_corners_and_each_others_asphalt_a
     assert!(under < road + SURFACE_RISE, "under the sidewalk at {under}");
     let block = ground(60.0, avenue.level_span() + 1.0);
     assert!(block > road + 0.3, "block at {block}");
+    // The ground comes up to the sidewalk's back edge, low only as far as
+    // a curb ramp may slope down: it was low under the whole sidewalk and
+    // sloped back up behind it, leaving the slab's back standing out of
+    // the grass.
+    let back = avenue.width / 2.0 + crate::paths::CURB_WIDTH + avenue.sidewalk;
+    let at_back = ground(60.0, back);
+    assert!(
+        at_back > road + 0.4,
+        "the sidewalk's back edge at {at_back}"
+    );
+}
+
+#[test]
+fn a_side_road_all_but_at_the_bigger_roads_height_just_past_its_edge_isnt_lifted_off_it() {
+    use crate::paths::{Bigger, PavedBeside};
+    use crate::plan_index::LineBlocks;
+
+    // A street along X at 5, 11 either side, a side street's height
+    // blending back to its own over 29 units.
+    let line: Vec<Vec3> = (0..=12)
+        .map(|i| Vec3::new(-60.0 + i as f32 * 10.0, 5.0, 0.0))
+        .collect();
+    let beside = PavedBeside {
+        bigger: vec![Bigger {
+            half: 11.0,
+            span: 16.0,
+            reach: 29.0,
+            blocks: LineBlocks::new(&line),
+            line,
+        }],
+        ..PavedBeside::default()
+    };
+    // The side street's line just past the street's edge has been brought
+    // all but all the way to its height (weight 0.9999995), and stands a
+    // float's rounding over it. A point a unit further out once took that
+    // rounding back to "its height before" by dividing by what's left
+    // (5e-7), and stood 1.8 units up: a green hump through the asphalt in
+    // the middle of a T.
+    let raise = beside.grade(Vec2::new(0.0, 12.0), Vec2::new(3.2, 11.007), 5.000093);
+    assert!(raise.abs() < 0.01, "raised {raise}");
 }
 
 #[test]

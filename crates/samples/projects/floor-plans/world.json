@@ -634,6 +634,14 @@
     }
   },
   "lighting": {
+    "properties": {
+      "ToneMapping": "Neutral",
+      "AutoExposure": true,
+      "ExposureDarkKeep": 0.5,
+      "ExposureBrightenSpeed": 0.5,
+      "MaxExposure": 4,
+      "GroundFromWorld": true
+    },
     "children": [
       {
         "class": "Atmosphere",

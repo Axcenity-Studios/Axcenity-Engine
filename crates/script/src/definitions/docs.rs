@@ -2306,6 +2306,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Lighting,
+        "RoomBounce",
+        "If true (the default), the daylight that comes into a room through its windows and doors, and the light of the lamps in it, bounces round the room off its walls, floor and ceiling, as bright and as coloured as they're drawn, so a room with a window isn't black inside with ray traced GI off. It's worked out on SkyOcclusion's grid round the camera; ray traced GI and light probe volumes light a room in its place where they're on. Turn it off for the older, darker rooms.",
+    ),
+    (
+        ClassName::Lighting,
         "SkyOcclusion",
         "If true (the default), the sky's light is dimmed under roofs and floors, so rooms are darker than the open street instead of lit as if they had no ceiling. Lit rooms still get their light from lamps, light probe volumes and ray traced GI. Turn it off for the older look.",
     ),
@@ -4265,6 +4270,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainLayer,
+        "MinWaterDistance",
+        "The rule's nearest to the terrain's water (its flood and painted water), in units across the ground: above 0 keeps the layer back from the shore. 0 by default.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "MaxWaterDistance",
+        "The rule's furthest from the terrain's water, in units across the ground (0 in it): mud along a lake's bank, wet sand by a river. 10000, the default, covers anywhere, with or without water.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "WaterDistanceFade",
+        "Units over which the rule fades at MinWaterDistance and MaxWaterDistance. 2 by default.",
+    ),
+    (
+        ClassName::TerrainLayer,
         "RuleStrength",
         "0 to 1: how fully the layer covers where its rule holds.",
     ),
@@ -5739,6 +5759,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Its turn in degrees: its ramp reaches out along its front (-Z), over the water; its approach runs back behind it.",
     ),
     (
+        ClassName::Airliner,
+        "Position",
+        "Where it stands, in units: the ground under its middle, where its wheels stand.",
+    ),
+    (
+        ClassName::Airliner,
+        "Orientation",
+        "Its turn in degrees: its nose faces its front (-Z), and its doors are on its left.",
+    ),
+    (
+        ClassName::Airliner,
+        "Stairs",
+        "Whether a set of boarding stairs stands at its front door on the left, its platform level with the door's sill. On by default.",
+    ),
+    (
         ClassName::TransitLine,
         "LineName",
         "The name its signs show and its announcements read, such as \"Copper Line\". Copper Line by default.",
@@ -6863,6 +6898,71 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanBay,
         "Flip",
         "Out from the wall's other side (off by default).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Wall",
+        "The PlanWall it stands out from, on the outside (on the side away from the room the wall closes; Flip: the other side).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Kind",
+        "What it is (`PlanBalconyKind`): Slab (the default: a thin concrete slab out from the floor, 12 cm thick, its top a step below the floor inside, with a drip groove under its edge), Brackets (a deck of boards on a steel frame hung off the wall on brackets under it, see Brackets) or Juliet (no floor: a rail fixed into the reveal of the door behind it, or a little out from the wall where there's no opening).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Brackets",
+        "A Brackets balcony's brackets (`PlanBalconyBrackets`): Welded (the default: triangles of square steel tube, an arm, a leg on a wall plate and a strut) or Scroll (wrought iron: an arm and a leg joined by a curved brace from the leg's foot out under the arm, curled up into it near the tip, and a little volute inside). Painted MetalColor.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Offset",
+        "Units along its wall from the wall's Start to its middle (kept on the wall).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Width",
+        "Units along the wall (8 by default), at most the wall's length less its ends.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Depth",
+        "Units out from the wall's face (4 by default, 1.4 m); a Juliet rail stands 0.4 out whatever it is.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "RailingStyle",
+        "Its railing's style (`PlanRailingStyle`, Metal by default): any of the railing kit's, Porch, Turned and Modern in its Material.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "RailingHeight",
+        "Its railing's top over its floor (3 by default, 1.05 m).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Material",
+        "Its slab's or deck's material (Concrete by default), and a wood railing's.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "MaterialVariant",
+        "A material file drawn instead of Material, or \"\" for none.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Color",
+        "Its slab's or deck's colour, and a wood railing's.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "MetalColor",
+        "Its metal railing's and brackets' paint (near black by default).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Flip",
+        "Stands out on the wall's other side.",
     ),
     (
         ClassName::PlanGutter,
@@ -9757,6 +9857,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "When true, the curve runs in a straight line from this point to the next, and the stretches either side leave that line along it, so a road's straight and its curves meet smoothly. False (the default) bends through the point as its TangentMode says.",
     ),
     (
+        ClassName::SplinePoint,
+        "Smoothing",
+        "With TangentMode Auto: how far the curve rounds out on both sides of the point, its handles this many times as long as usual, from 0.25 to 3. 1 (the default) is the usual smooth curve. Dragging a road's point in the editor raises it where the bend would otherwise be too tight for the road.",
+    ),
+    (
         ClassName::Ability,
         "Cooldown",
         "Seconds after it activates before it can activate again.",
@@ -12131,6 +12236,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::FerrySlip => {
             "A ferry slip on a quay (transit ferries): a 22 m steel ramp hinged at its Position on the quay's top, reaching out along its front (-Z), its tip hung between two lifting towers level with a ferry's car deck on the water there (never steeper than 1 in 8), with a hinged apron, a walkway, timber wingwalls with fenders, dolphins, bollards and a paved approach. With no water under its ramp, the quay stands 1.4 m over the water. People and vehicles go down its approach, ramp and apron onto a Ferry docked at it. They are made again whenever it or the water changes and are never saved."
         }
+        ClassName::Airliner => {
+            "An airliner of our own design (transit planes), a twin jet with one aisle at its real size, 38 m long with a 35.8 m wingspan: parked on its wheels at its Position, its nose along its front (-Z), with boarding stairs at its front door on the left while Stairs is on. People walk round it and under its wings but not through it. An Attachment named FrontDoor marks where that door opens, for a stair or a jet bridge to meet. It's parked: it can't be flown yet. Its parts are made again whenever it changes and are never saved."
+        }
         ClassName::TransitLine => {
             "A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. It puts up its stations' signs: a pylon naming each station and the lines calling there, and an arrival board over each platform (lines sharing a station share one set). In the editor, the Lines panel makes one: click its stations in the Scene view in order."
         }
@@ -12187,6 +12295,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PlanBay => {
             "Inside a FloorPlan: a bay window standing out from the outside of its Wall, Offset along it: Width across and Depth out, angled, square or bowed (Shape), with a window in each face. It stands on the ground or hangs off the wall on brackets (Base), under a hipped, bell-cast or flat roof of its own or up to the house's soffit (Roof). The wall is opened behind it, so the room runs into it, its floor and ceiling carried in; its walls take the house's cladding, finish and trim, and by default its windows and roofing match the house's. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanBalcony => {
+            "Inside a FloorPlan: a balcony standing out from the outside of its Wall at the plan's floor, Offset along it: Width along the wall and Depth out. A cantilevered concrete slab with a drip groove under its edge, a deck hung on steel brackets, or a Juliet rail across the wall with no floor (Kind), railed round its open sides in one of the railing kit's styles (RailingStyle). Put a door in the wall behind it. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanGutter => {
             "Inside a FloorPlan: a gutter placed by hand on the stretch of eaves nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Gutter tool places them). It makes nothing itself: the roof hangs the gutter, with its downspouts from PlanDownspouts."

@@ -2266,6 +2266,12 @@ pub fn insert_hint(what: Insertable) -> String {
              water there, between lifting towers, fenders and dolphins. People walk and cars \
              drive down its ramp onto a Ferry docked at it."
         }
+        Insertable::Airliner => {
+            "Insert an Airliner parked where the camera looks, its doors toward you: a twin \
+             jet of our own design at its real size (38 m long), on its wheels, with boarding \
+             stairs at its front door. People walk round it and under its wings. It's parked: \
+             it can't be flown yet."
+        }
         Insertable::TransitLine => {
             "Insert a metro line and open the Lines panel: click its stations in the Scene \
              view in the order it calls at them, and its route draws along the railways \

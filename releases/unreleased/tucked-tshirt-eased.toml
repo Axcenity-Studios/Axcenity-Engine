@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "The tucked T-shirt no longer shows skin through its shoulders"
+details = "The tucked T-shirt sat on the skin above the chest, and the skin showed through it in specks on the shoulders, at the front of the armholes and over the bust. It now stands a few millimetres off the skin all over, with its sleeves eased less so they don't press into the chest when the arms swing."
+features = []
+fixes = []
+introduces_issues = []
+prs = [2018]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -155,6 +155,44 @@ pub const LAYOUTS: &[Layout] = &[
         ],
         advanced: &[],
     },
+    // A tree line or scatter along a spline: what people change most
+    // first (the plant walk, 2026-12-29: Spacing was under Other, below the
+    // bottom of a 1080p Properties panel).
+    Layout {
+        class: ClassName::SplineScatter,
+        sections: &[
+            (
+                tr_key("Tree line"),
+                &[
+                    ("Spacing", tr_key("Spacing")),
+                    ("Models", tr_key("Models")),
+                    ("ScaleRange", tr_key("Size range")),
+                    ("Offset", tr_key("Spread to the sides")),
+                    ("RotationRange", tr_key("Turn range")),
+                    ("Seed", tr_key("Seed")),
+                ],
+            ),
+            (
+                tr_key("Fill inside"),
+                &[
+                    ("FillInside", tr_key("Fill inside")),
+                    ("Density", tr_key("Per 100 square units")),
+                ],
+            ),
+            (
+                tr_key("Ground"),
+                &[
+                    ("AlignToSurface", tr_key("Stand up from the ground")),
+                    ("MaxSlope", tr_key("Steepest slope")),
+                    ("CanCollide", tr_key("Can collide")),
+                ],
+            ),
+        ],
+        advanced: &[
+            ("RemovedSpots", tr_key("Trees taken away")),
+            ("MovedSpots", tr_key("Trees moved")),
+        ],
+    },
     // A simulated rope (AP6) and its own model along it (custom mesh ropes).
     Layout {
         class: ClassName::Rope,
@@ -675,6 +713,41 @@ pub const LAYOUTS: &[Layout] = &[
                     ("RoofPitch", tr_key("Roof pitch")),
                     ("MatchHouseRoof", tr_key("Roofing like the house's")),
                     ("RoofCovering", tr_key("Roofing")),
+                ],
+            ),
+        ],
+        advanced: &[
+            ("Wall", tr_key("On the wall")),
+            ("Offset", tr_key("Along the wall")),
+            ("Flip", tr_key("On the other side")),
+        ],
+    },
+    Layout {
+        class: ClassName::PlanBalcony,
+        sections: &[
+            (
+                tr_key("Balcony"),
+                &[
+                    ("Kind", tr_key("Kind")),
+                    ("Brackets", tr_key("Brackets")),
+                    ("Width", tr_key("Width along the wall")),
+                    ("Depth", tr_key("Out from the wall")),
+                ],
+            ),
+            (
+                tr_key("Railing"),
+                &[
+                    ("RailingStyle", tr_key("Railing style")),
+                    ("RailingHeight", tr_key("Railing height")),
+                    ("MetalColor", tr_key("Metal color")),
+                ],
+            ),
+            (
+                tr_key("Look"),
+                &[
+                    ("Material", tr_key("Material")),
+                    ("MaterialVariant", tr_key("Material file")),
+                    ("Color", tr_key("Color")),
                 ],
             ),
         ],
@@ -1263,6 +1336,15 @@ pub const LAYOUTS: &[Layout] = &[
     Layout {
         class: ClassName::FerrySlip,
         sections: &[(PLACEMENT, &[POSITION, ORIENTATION])],
+        advanced: &[],
+    },
+    // A parked airliner: its stairs, and where it stands.
+    Layout {
+        class: ClassName::Airliner,
+        sections: &[
+            (tr_key("Airliner"), &[("Stairs", tr_key("Boarding stairs"))]),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
         advanced: &[],
     },
     // A work zone device: which one, its lights, its stripes.

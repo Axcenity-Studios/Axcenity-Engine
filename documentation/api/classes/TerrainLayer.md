@@ -310,6 +310,30 @@ TerrainLayer.SlopeFade: number
 
 Degrees over which the rule fades at its slopes.
 
+#### MinWaterDistance
+
+```luau
+TerrainLayer.MinWaterDistance: number
+```
+
+The rule's nearest to the terrain's water (its flood and painted water), in units across the ground: above 0 keeps the layer back from the shore. 0 by default.
+
+#### MaxWaterDistance
+
+```luau
+TerrainLayer.MaxWaterDistance: number
+```
+
+The rule's furthest from the terrain's water, in units across the ground (0 in it): mud along a lake's bank, wet sand by a river. 10000, the default, covers anywhere, with or without water.
+
+#### WaterDistanceFade
+
+```luau
+TerrainLayer.WaterDistanceFade: number
+```
+
+Units over which the rule fades at MinWaterDistance and MaxWaterDistance. 2 by default.
+
 #### RuleStrength
 
 ```luau

@@ -30,6 +30,7 @@ use crate::building::{
 use crate::rotation_from_orientation;
 use crate::v3;
 
+mod balconies;
 mod bays;
 mod brackets;
 mod canopies;
@@ -74,6 +75,11 @@ mod vents;
 mod wall_caps;
 mod wall_fixtures;
 mod wall_sides;
+mod wear;
+pub use balconies::{
+    Balcony, BalconyBrackets, BalconyKind, BalconyMisfit, balcony_blocks, balcony_misfit,
+    place_balcony,
+};
 pub use bays::{Bay, BayBase, BayMisfit, BayPanels, BayRoof, BayShape, bay_blocks, bay_misfit};
 pub use brackets::Brackets;
 pub use canopies::{AWNING_CANVAS, Canopy, CanopyStyle, Valance};
@@ -141,6 +147,10 @@ pub use wall_sides::{
 };
 #[cfg(test)]
 pub(crate) use wall_sides::Units as WallUnits;
+pub use wear::{
+    PICTURES as STAIN_PICTURES, Shares as WearShares, Stain, StainKind, stain_picture,
+    stain_texture, wear_stains,
+};
 
 /// Wall ends (and an end on another wall) closer than this, in units,
 /// are one corner.
@@ -575,6 +585,8 @@ pub struct Plan {
     pub porches: Vec<Porch>,
     /// Its PlanBays: bay and bow windows out of its walls.
     pub bays: Vec<Bay>,
+    /// Its PlanBalconies, out from its walls at its floor.
+    pub balconies: Vec<Balcony>,
     /// A bay's own plan, whose lights it lays out itself: openings keep
     /// the width and place they're given however near a corner, and
     /// windows have slim frames, mulled into the bay's corner posts.
@@ -829,6 +841,7 @@ impl Plan {
         let dusk = crate::after_dusk(world);
         let mut porches = Vec::new();
         let mut bays = Vec::new();
+        let mut balconies = Vec::new();
         let mut by_hand = roof_edges::ByHand::default();
         for &child in instance.children() {
             let Some(item) = world.get(child) else {
@@ -1057,6 +1070,25 @@ impl Plan {
                     match_windows: flag(item, "MatchHouseWindows", true),
                     flip: flag(item, "Flip", false),
                 }),
+                ClassName::PlanBalcony => balconies.push(Balcony {
+                    id: child,
+                    wall: match item.property("Wall") {
+                        Some(Value::Instance(wall)) => *wall,
+                        _ => None,
+                    },
+                    kind: BalconyKind::of(item.property("Kind")),
+                    brackets: BalconyBrackets::of(item.property("Brackets")),
+                    offset: number(item, "Offset", 8.0),
+                    width: number(item, "Width", 8.0).clamp(1.0, 100.0),
+                    depth: number(item, "Depth", 4.0).clamp(0.5, 50.0),
+                    railing: railings::Style::of(item.property("RailingStyle")),
+                    railing_height: number(item, "RailingHeight", 3.0).clamp(0.5, 20.0),
+                    material: material(item, "Material", Material::Concrete),
+                    variant: path(item, "MaterialVariant"),
+                    color: color(item, "Color", Color3::new(0.78, 0.77, 0.74)),
+                    metal_color: color(item, "MetalColor", Color3::new(0.1, 0.1, 0.11)),
+                    flip: flag(item, "Flip", false),
+                }),
                 ClassName::PlanPorch => porches.push(Porch {
                     id: child,
                     start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
@@ -1207,6 +1239,7 @@ impl Plan {
             ceiling_lights,
             porches,
             bays,
+            balconies,
             bay_lights: false,
             roof_above: None,
             wells_below: Vec::new(),

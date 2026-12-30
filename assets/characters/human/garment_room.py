@@ -46,9 +46,11 @@ through more garments: the fisherman sweater's sides and sleeves, the
 harem trousers' and the women's casual jeans' waistbands, the women's
 sports top, and the sports set's lower band and legs; and the overalls
 and the bodice top lay on the sports set. Each now has the same 4 mm.
-(The tucked T-shirt, eased so all over, showed a new speck at its
-sleeve's edge in the stride with the cloth running; once lengthened
-by `hem_length.py` it is eased only below its chest, `BELOWS`.) The sports set is pressed to the skin
+(The tucked T-shirt, once lengthened by `hem_length.py`, was eased
+only below its chest at first: eased all over, it showed a new speck
+at its sleeve's edge in the stride with the cloth running, which the
+cloth's skin floor has since stopped. It is now eased all over, its
+sleeves less, `SLEEVE_OUTSIDES`.) The sports set is pressed to the skin
 under anything worn over it (`Shrink_Under`, 1 mm off it): its shape
 takes back all but `PRESSED_ROOMS` of the easing, so pressed it lies
 1 to 2 mm farther off the skin than before (pressed 1 mm off, the skin
@@ -103,11 +105,22 @@ EDGE, EDGE_FADE = 0.005, 0.015
 #: A garment's own, where not `EDGE` and `EDGE_FADE`.
 EDGES = {"FemaleCasualsuit01Jeans.glb": (0.002, 0.006)}
 #: A garment eased only below a height (metres, the file at rest), eased
-#: in over `BELOW_FADE` under it: the tucked T-shirt's lengthened lower
-#: part (`hem_length.py`). Eased all over, its shoulders showed a new
-#: speck behind them in the stride with the cloth running.
-BELOWS = {"TShirtBasicTucked.glb": 1.2}
+#: in over `BELOW_FADE` under it. None now: the tucked T-shirt was, until
+#: the cloth's skin floor stopped the speck its eased shoulders showed in
+#: the stride.
+BELOWS = {}
 BELOW_FADE = 0.04
+#: Garments whose sleeves are eased less, and only on their outside: eased on the
+#: side facing the body, a sleeve swung forward in the stride pressed
+#: into the chest by the front of the armpit (the tucked T-shirt, the
+#: fit gate's muscular man, 7 mm).
+SLEEVE_OUTSIDES = {"TShirtBasicTucked.glb", "MaleCasualsuit01Shirt.glb"}
+#: The bones a sleeve hangs from, and the share of them (of a corner's
+#: weights) at which a sleeve is eased none: at 0.3 the fit gate still
+#: saw the skin through the shirt 39 mm in the stride (27 at 0.7); at
+#: 0.85 the sleeve pressed 4.4 mm into the chest.
+ARM_BONES = ("UpperArm", "UpperArmTwist", "LowerArm", "LowerArmTwist")
+ARM_FULL = 0.7
 #: The builds the room is kept in, besides the base: the frame the
 #: garment is cut for, alone and with each build, and the arm, shoulder,
 #: chest and back sliders.
@@ -144,6 +157,7 @@ ITEMS = {
                                                                      (FRAME, BUILDS + LEGS)),
     "wardrobe/bodice_style_top/BodiceStyleTop.glb": ((None, MASCULINE + UPPER), (FRAME, BUILDS)),
     "wardrobe/t-shirt_basic_tucked/TShirtBasicTucked.glb": ((None, MASCULINE + UPPER + LEGS), (FRAME, BUILDS + LEGS)),
+    "wardrobe/male-casualsuit01-shirt/MaleCasualsuit01Shirt.glb": ((None, MASCULINE + UPPER + LEGS),),
     "items/sports-bra/SportsBra.glb": ((FRAME, BUILDS),),
     "items/sports-briefs/SportsBriefs.glb": ((FRAME, FEMININE + LEGS),),
 }
@@ -248,6 +262,24 @@ def edge_share(points, faces, place_of, edge=EDGE, fade=EDGE_FADE):
     return x * x * (3 - 2 * x)
 
 
+def sleeve_inside(model, attributes, points):
+    """How much of the easing each corner goes without (0 to 1): the
+    more it hangs from the arm's bones, and all of it on a sleeve's side
+    facing the body (its normal toward the body's middle or down)."""
+    joints = model.json["skins"][0]["joints"]
+    names = [model.json["nodes"][n]["name"] for n in joints]
+    arm = np.array([any(name.endswith(b) for b in ARM_BONES) for name in names])
+    bones = model.read(attributes["JOINTS_0"]).astype(np.int64)
+    weights = model.read(attributes["WEIGHTS_0"]).astype(float)
+    if weights.max() > 1.5:  # stored as normalised integers
+        weights = weights / weights.max()
+    on_arm = (weights * arm[bones]).sum(axis=1) / np.maximum(weights.sum(axis=1), 1e-9)
+    normals = model.read(attributes["NORMAL"]).astype(float)
+    inward = np.stack([-np.sign(points[:, 0]), -np.ones(len(points)), np.zeros(len(points))], axis=1) / np.sqrt(2.0)
+    facing = np.clip((normals * inward).sum(axis=1) / 0.3, 0.0, 1.0)
+    return np.maximum(np.clip(on_arm / ARM_FULL, 0.0, 1.0), np.clip((on_arm - 0.3) / 0.4, 0.0, 1.0) * facing)
+
+
 def room_file(skin, path, frames, room=ROOM, most=MOST, check=False):
     """Does it to one garment file: (corners moved, the most, mm), or None
     if it was done."""
@@ -287,6 +319,8 @@ def room_file(skin, path, frames, room=ROOM, most=MOST, check=False):
                 want = np.maximum(want, needs(body, placed, faces, room, most))
             moves, place_of = spread(want, points, faces)
             moves = moves * edge_share(points, faces, place_of, *EDGES.get(os.path.basename(path), (EDGE, EDGE_FADE)))
+            if os.path.basename(path) in SLEEVE_OUTSIDES:
+                moves = moves * (1.0 - sleeve_inside(model, attributes, points))
             if os.path.basename(path) in BELOWS:
                 x = np.clip((BELOWS[os.path.basename(path)] - points[:, 1]) / BELOW_FADE, 0.0, 1.0)
                 moves = moves * x * x * (3 - 2 * x)

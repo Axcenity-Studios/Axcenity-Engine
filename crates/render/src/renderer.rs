@@ -309,6 +309,9 @@ pub struct RenderStats {
     /// they're drawn from changed.
     pub lamp_shadow_draws: u32,
     pub lamp_views_kept: u32,
+    /// Sun cascades due to be drawn this frame that kept their layer
+    /// instead, because nothing they're drawn from changed or moved.
+    pub sun_cascades_kept: u32,
     /// The GPU's time for each pass of the frame `gpu_time` measured, in
     /// [`FramePass::ALL`]'s order: `None` for a pass that frame didn't draw
     /// (see [`RenderStats::pass_time`]).
@@ -420,9 +423,44 @@ pub struct RenderStats {
     /// Hardware ray tracing's acceleration structures this frame: all zero
     /// while nothing traces rays.
     pub ray_tracing: RayTracingStats,
+    /// Ray traced GI's batch this frame and, traced in software, the scene
+    /// its rays walk: all zero while it's off.
+    pub gi: GiStats,
     /// Skinned and morphed items posed once this frame by the posing pass
     /// (CO8), which every pass then reads.
     pub posing: PosingStats,
+}
+
+/// Ray traced GI's batch of light probes this frame, what the pass last
+/// measured them at (its time budget's own timestamps,
+/// `ray_gi_budget.rs`), and, while its rays are traced in software, what
+/// their scene holds (`ray_soft.rs`), for `--bench`
+/// (`docs/rendering/ray-tracing.md`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GiStats {
+    /// Probes traced with rays, and relit from what their rays last found.
+    pub traced: u32,
+    pub relit: u32,
+    /// The share of the setting's batch drawn, to fit the time budget (1:
+    /// all of it).
+    pub scale: f32,
+    /// The trace's and the relight's GPU time for the last batch measured
+    /// (a frame or two behind), `None` before one is, or with no timestamps.
+    pub trace_time: Option<Duration>,
+    pub relight_time: Option<Duration>,
+    /// The software scene's items, the meshes they share (with a BVH
+    /// each) and those meshes' triangles; meshes still being built.
+    pub items: u32,
+    pub meshes: u32,
+    pub triangles: u64,
+    pub meshes_waiting: u32,
+    /// Of `items`: terrain chunks and items scattered over it, each with
+    /// the triangles of its own mesh (an item at a time, so a mesh shared
+    /// by many counts many times).
+    pub terrain_items: u32,
+    pub terrain_triangles: u64,
+    pub scattered_items: u32,
+    pub scattered_triangles: u64,
 }
 
 /// The bytes of a renderer's own targets by what they're for

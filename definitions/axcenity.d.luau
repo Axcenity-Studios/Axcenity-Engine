@@ -2826,6 +2826,8 @@ declare extern type Lighting extends Instance with
 	GroundColor: Color
 	--- If true, the light bounced up off the ground comes from the ground round the camera, what's really drawn there (grass, a road, sand), instead of GroundColor, so a wall in the shade over a lawn is lit as brightly and warmly as the lawn makes it. It changes over a couple of seconds as the camera moves from one ground to another. It needs SkyOcclusion's grid round the camera; without it, or until enough of the ground is known, GroundColor is used. Off for worlds made before it; new projects turn it on.
 	GroundFromWorld: boolean
+	--- If true (the default), the daylight that comes into a room through its windows and doors, and the light of the lamps in it, bounces round the room off its walls, floor and ceiling, as bright and as coloured as they're drawn, so a room with a window isn't black inside with ray traced GI off. It's worked out on SkyOcclusion's grid round the camera; ray traced GI and light probe volumes light a room in its place where they're on. Turn it off for the older, darker rooms.
+	RoomBounce: boolean
 	--- How strongly the sky lights and is reflected by parts. 0 turns it off.
 	EnvironmentIntensity: number
 	--- If true (the default), the sky's light is dimmed under roofs and floors, so rooms are darker than the open street instead of lit as if they had no ceiling. Lit rooms still get their light from lamps, light probe volumes and ray traced GI. Turn it off for the older look.
@@ -6528,6 +6530,8 @@ declare extern type SplinePoint extends Instance with
 	Elevation: any
 	--- When true, the curve runs in a straight line from this point to the next, and the stretches either side leave that line along it, so a road's straight and its curves meet smoothly. False (the default) bends through the point as its TangentMode says.
 	Straight: boolean
+	--- With TangentMode Auto: how far the curve rounds out on both sides of the point, its handles this many times as long as usual, from 0.25 to 3. 1 (the default) is the usual smooth curve. Dragging a road's point in the editor raises it where the bend would otherwise be too tight for the road.
+	Smoothing: number
 	[string]: any
 end
 
@@ -6839,6 +6843,12 @@ declare extern type TerrainLayer extends Instance with
 	MaxSlope: number
 	--- Degrees over which the rule fades at its slopes.
 	SlopeFade: number
+	--- The rule's nearest to the terrain's water (its flood and painted water), in units across the ground: above 0 keeps the layer back from the shore. 0 by default.
+	MinWaterDistance: number
+	--- The rule's furthest from the terrain's water, in units across the ground (0 in it): mud along a lake's bank, wet sand by a river. 10000, the default, covers anywhere, with or without water.
+	MaxWaterDistance: number
+	--- Units over which the rule fades at MinWaterDistance and MaxWaterDistance. 2 by default.
+	WaterDistanceFade: number
 	--- 0 to 1: how fully the layer covers where its rule holds.
 	RuleStrength: number
 	--- 0 to 1: breaks the rule's edges up with noise.
@@ -10070,6 +10080,37 @@ declare extern type PlanBay extends Instance with
 	[string]: any
 end
 
+--- Inside a FloorPlan: a balcony standing out from the outside of its Wall at the plan's floor, Offset along it: Width along the wall and Depth out. A cantilevered concrete slab with a drip groove under its edge, a deck hung on steel brackets, or a Juliet rail across the wall with no floor (Kind), railed round its open sides in one of the railing kit's styles (RailingStyle). Put a door in the wall behind it. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanBalcony extends Instance with
+	--- The PlanWall it stands out from, on the outside (on the side away from the room the wall closes; Flip: the other side).
+	Wall: Instance?
+	--- What it is (`PlanBalconyKind`): Slab (the default: a thin concrete slab out from the floor, 12 cm thick, its top a step below the floor inside, with a drip groove under its edge), Brackets (a deck of boards on a steel frame hung off the wall on brackets under it, see Brackets) or Juliet (no floor: a rail fixed into the reveal of the door behind it, or a little out from the wall where there's no opening).
+	Kind: any
+	--- A Brackets balcony's brackets (`PlanBalconyBrackets`): Welded (the default: triangles of square steel tube, an arm, a leg on a wall plate and a strut) or Scroll (wrought iron: an arm and a leg joined by a curved brace from the leg's foot out under the arm, curled up into it near the tip, and a little volute inside). Painted MetalColor.
+	Brackets: any
+	--- Units along its wall from the wall's Start to its middle (kept on the wall).
+	Offset: number
+	--- Units along the wall (8 by default), at most the wall's length less its ends.
+	Width: number
+	--- Units out from the wall's face (4 by default, 1.4 m); a Juliet rail stands 0.4 out whatever it is.
+	Depth: number
+	--- Its railing's style (`PlanRailingStyle`, Metal by default): any of the railing kit's, Porch, Turned and Modern in its Material.
+	RailingStyle: any
+	--- Its railing's top over its floor (3 by default, 1.05 m).
+	RailingHeight: number
+	--- Its slab's or deck's material (Concrete by default), and a wood railing's.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file drawn instead of Material, or "" for none.
+	MaterialVariant: string
+	--- Its slab's or deck's colour, and a wood railing's.
+	Color: Color
+	--- Its metal railing's and brackets' paint (near black by default).
+	MetalColor: Color
+	--- Stands out on the wall's other side.
+	Flip: boolean
+	[string]: any
+end
+
 --- Inside a FloorPlan: a 2D drawing, such as a DXF floor plan from a CAD program, laid faintly on the plan's ground to trace walls over. File names it in the project; Offset, Rotation and Scale place it on the plan; Opacity and HiddenLayers say what shows. Only the editor draws it (never a game), and wall corners snap to its lines while Snap is on. Floor Plan panel > Underlay imports one.
 declare extern type PlanUnderlay extends Instance with
 	--- The drawing to trace over, a project file such as "assets/drawings/ground-floor.dxf" (a DXF floor plan). Empty for none.
@@ -10619,6 +10660,17 @@ declare extern type FerrySlip extends Instance with
 	[string]: any
 end
 
+--- An airliner of our own design (transit planes), a twin jet with one aisle at its real size, 38 m long with a 35.8 m wingspan: parked on its wheels at its Position, its nose along its front (-Z), with boarding stairs at its front door on the left while Stairs is on. People walk round it and under its wings but not through it. An Attachment named FrontDoor marks where that door opens, for a stair or a jet bridge to meet. It's parked: it can't be flown yet. Its parts are made again whenever it changes and are never saved.
+declare extern type Airliner extends Instance with
+	--- Where it stands, in units: the ground under its middle, where its wheels stand.
+	Position: Vector3
+	--- Its turn in degrees: its nose faces its front (-Z), and its doors are on its left.
+	Orientation: Vector3
+	--- Whether a set of boarding stairs stands at its front door on the left, its platform level with the door's sill. On by default.
+	Stairs: boolean
+	[string]: any
+end
+
 --- A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. It puts up its stations' signs: a pylon naming each station and the lines calling there, and an arrival board over each platform (lines sharing a station share one set). In the editor, the Lines panel makes one: click its stations in the Scene view in order.
 declare extern type TransitLine extends Instance with
 	--- The name its signs show and its announcements read, such as "Copper Line". Copper Line by default.
@@ -10856,6 +10908,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanDownspout") -> PlanDownspout)
 		& ((className: "PlanPorch") -> PlanPorch)
 		& ((className: "PlanBay") -> PlanBay)
+		& ((className: "PlanBalcony") -> PlanBalcony)
 		& ((className: "PlanUnderlay") -> PlanUnderlay)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
@@ -10875,6 +10928,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Station") -> Station)
 		& ((className: "Ferry") -> Ferry)
 		& ((className: "FerrySlip") -> FerrySlip)
+		& ((className: "Airliner") -> Airliner)
 		& ((className: "TransitLine") -> TransitLine)
 		& ((className: "TransitStop") -> TransitStop)
 		& ((className: "CFrameValue") -> TransformValue)
