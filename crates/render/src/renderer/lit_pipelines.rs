@@ -245,6 +245,23 @@ const QUIET: [LitSlot; 4] = [
     LitSlot::Opaque,
 ];
 
+/// The order a shown view builds the quiet slots in: the standard kind's
+/// first (its section pipeline, then its `QUIET` slots), so every kind has
+/// a stand-in for them, then each other kind's. Until 2026-12-29 the
+/// standard kind's double-sided slots weren't among them, so the first
+/// Play, whose character is the first double-sided thing drawn, built
+/// three pipelines in its click's frame (standard `Whole(true)`, then the
+/// skin's and the hair's, for want of that stand-in): about 3 s on the
+/// reference PC's first launch, the terrain tools' timing.
+fn quiet_order() -> impl Iterator<Item = (ShadingKind, LitSlot)> {
+    let standard_section = (ShadingKind::Standard, LitSlot::Capped);
+    std::iter::once(standard_section).chain(
+        ShadingKind::ALL
+            .into_iter()
+            .flat_map(|kind| QUIET.map(|slot| (kind, slot))),
+    )
+}
+
 /// Each kind's lit pipelines that have been built, and those asked for
 /// that haven't.
 ///
@@ -461,7 +478,13 @@ fn build_in_background(
                 shader
             }
         };
+        let started = web_time::Instant::now();
         let pipeline = gpu::build_quietly(|| slot.build(device, &shader, &layouts, samples));
+        log::debug!(
+            "lit pipelines: {} {slot:?} built in the background, {:.2} s with its wait",
+            kind.name(),
+            started.elapsed().as_secs_f64()
+        );
         let built = Built::Pipeline {
             kind,
             slot,
@@ -702,11 +725,7 @@ impl LitPipelines {
             && !gpu::is_software(device)
         {
             self.quiet_queued = true;
-            let standard_section = (ShadingKind::Standard, LitSlot::Capped);
-            let others = ShadingKind::ALL[1..]
-                .iter()
-                .flat_map(|&kind| QUIET.map(|slot| (kind, slot)));
-            for (kind, slot) in std::iter::once(standard_section).chain(others) {
+            for (kind, slot) in quiet_order() {
                 if self.built[kind as usize][slot.index()].is_none() {
                     background.queue(kind, slot, false);
                 }
@@ -859,6 +878,27 @@ mod tests {
                 (ShadingKind::Foliage, LitSlot::Capped),
             ]
         );
+    }
+
+    #[test]
+    fn the_standard_kinds_quiet_slots_come_before_any_other_kinds() {
+        let order: Vec<_> = quiet_order().collect();
+        let standard_last = order
+            .iter()
+            .rposition(|&(kind, _)| kind == ShadingKind::Standard)
+            .unwrap();
+        let other_first = order
+            .iter()
+            .position(|&(kind, _)| kind != ShadingKind::Standard)
+            .unwrap();
+        assert!(standard_last < other_first, "{order:?}");
+        // The slots a character's double-sided clothes, skin and hair are
+        // lit in at the first Play.
+        for slot in [LitSlot::Whole(true), LitSlot::Prefilled(true)] {
+            assert!(order.contains(&(ShadingKind::Standard, slot)), "{slot:?}");
+            assert!(order.contains(&(ShadingKind::Skin, slot)), "{slot:?}");
+            assert!(order.contains(&(ShadingKind::Hair, slot)), "{slot:?}");
+        }
     }
 
     /// The expressions `function` comes to once every function it calls
