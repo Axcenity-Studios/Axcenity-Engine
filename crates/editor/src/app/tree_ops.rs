@@ -630,9 +630,23 @@ impl EditorApp {
             self.insert_named(what, gui, what.class().as_str(), Vec::new());
             return;
         }
-        // Parts from the menus start as blueprints to build with.
+        // Parts from the menus start as blueprints to build with, and stay
+        // where they're put when Play starts (a beginner's platform bobbed
+        // and sank unanchored, the game jobs walk 2026-12-30). One put in a
+        // Model (a character, a car) is left to move with it. A script's
+        // `Instance.new("Part")` still falls, as the class's default says.
         let look = match what {
-            Insertable::Part(_) => vec![("BlueprintTexture", Value::Bool(true))],
+            Insertable::Part(_) => {
+                let parent = tree::insert_parent(&self.world, near, what);
+                let loose = self.world.get(parent).is_some_and(|parent| {
+                    matches!(parent.class(), ClassName::Workspace | ClassName::Folder)
+                });
+                let mut look = vec![("BlueprintTexture", Value::Bool(true))];
+                if loose {
+                    look.push(("Anchored", Value::Bool(true)));
+                }
+                look
+            }
             // A probe in a part fades in over a distance that suits the
             // part's box.
             Insertable::ReflectionProbe | Insertable::LightProbeVolume => {
@@ -782,12 +796,41 @@ impl EditorApp {
         let tidy = |value: f32| (self.snap.units(value) * 1000.0).round() / 1000.0 + 0.0;
         let size = axcenity_render::glam::Vec3::new(size.x, size.y, size.z);
         let at = crate::spawning::center(spot, size, tidy);
+        // A piece of play (a SpawnPoint, a Damage Zone) goes on open
+        // ground, and nothing lands on a spawn pad, where players start:
+        // each steps aside onto the nearest open ground (the game jobs
+        // walk, 2026-12-30: all three landed on the new project's pad).
+        let class = instance.class();
+        let on_its_own = matches!(class, ClassName::SpawnLocation | ClassName::DamageZone);
+        let beside = (!spot.floating
+            && (on_its_own || crate::spawning::on_a_spawn_pad(&self.world, at, size)))
+        .then(|| {
+            // Room to step off the pad before a Damage Zone hurts.
+            let room = if class == ClassName::DamageZone {
+                crate::spawning::BESIDE_ROOM
+            } else {
+                0.0
+            };
+            crate::spawning::open_ground_beside(&self.world, spot.point, size, room)
+        })
+        .flatten();
+        let at = match beside {
+            Some(ground) => axcenity_render::glam::Vec3::new(
+                tidy(ground.x),
+                ground.y + size.y.abs() / 2.0,
+                tidy(ground.z),
+            ),
+            None => at,
+        };
         let _ = self.world.set_property(
             id,
             "Position",
             Value::Vector3(Vector3::new(at.x, at.y, at.z)),
         );
-        if !spot.floating {
+        if beside.is_some() {
+            // Off where the view is aimed: the camera slides to show it.
+            self.viewport.keep_in_view(at, size.y.abs());
+        } else if !spot.floating {
             crate::spawning::lift_clear(&mut self.world, id, spot.normal);
         }
     }

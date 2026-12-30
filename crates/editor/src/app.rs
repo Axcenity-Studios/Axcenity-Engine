@@ -3731,6 +3731,8 @@ mod surface_paint_tests;
 #[cfg(test)]
 mod template_tests;
 #[cfg(test)]
+mod landing_tests;
+#[cfg(test)]
 mod terrain_object_tests;
 #[cfg(test)]
 mod terrain_path_tests;
