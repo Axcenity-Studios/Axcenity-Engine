@@ -289,8 +289,9 @@ pub const BANK_SHORE: WetShore = WetShore {
 /// Bank Mud's tint over the dirt texture: little blue, so under the sky's
 /// blue light it reads a dull brown. Warmer tints with more blue (0.86,
 /// 0.8, 0.72, then 0.95, 0.78, 0.58) read mauve or purple-grey from above,
-/// and a wetter band (0.6 up) darker and greyer still (2026-12-30 review).
-pub const BANK_TINT: [f32; 3] = [0.9, 0.83, 0.5];
+/// and a wetter band (0.6 up) darker and greyer still (2026-12-30 review);
+/// 0.9 red read a touch too red from standing height.
+pub const BANK_TINT: [f32; 3] = [0.84, 0.82, 0.52];
 pub const BANK_MUD: LayerPreset = LayerPreset {
     name: "Bank Mud",
     color: [0.36, 0.28, 0.2],
