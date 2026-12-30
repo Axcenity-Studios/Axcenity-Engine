@@ -339,6 +339,8 @@ pub(crate) struct Run {
     step_now: [bool; 2],
     /// How fast the box went along the ground last frame (units a second).
     box_speed: Option<f32>,
+    /// The knees giving on landing.
+    give: crate::landing_give::Give,
 }
 
 impl Run {
@@ -395,6 +397,7 @@ pub(crate) fn plant(
     pose: &mut Pose,
     run: &mut Run,
     on: bool,
+    frame: Option<axcenity_core::locomotion::MoveFrame>,
     dt: f64,
 ) {
     if !on && !run.busy() {
@@ -496,6 +499,18 @@ pub(crate) fn plant(
             .box_speed
             .is_some_and(|was| box_speed < was - STEP_WAIT_SLOWING * seconds);
     run.box_speed = box_speed.is_finite().then_some(box_speed);
+    // The knees give landing, by the clip's hips over the box.
+    let give = match (on, middle) {
+        (true, Some(now)) => {
+            let clip = in_world(joints[legs.hips]).y - now.y;
+            run.give
+                .update(frame, now.y, clip, box_speed, reach, seconds)
+        }
+        _ => {
+            run.give = Default::default();
+            0.0
+        }
+    };
     // Put somewhere new (moved farther than half a leg in one frame): nothing
     // held is kept where it was.
     if let (Some(now), Some((was, _))) = (middle, run.stood)
@@ -628,7 +643,7 @@ pub(crate) fn plant(
         let ball = toes[side].unwrap_or(target);
         // Where the hip will be, and how long this leg is.
         let leg = legs.legs[side];
-        let hip = in_world(joints[leg.thigh]) + Vec3::Y * run.hips;
+        let hip = in_world(joints[leg.thigh]) + Vec3::Y * (run.hips + give);
         let knee = in_world(joints[leg.calf]);
         let length = hip.distance(knee) + knee.distance(ankles[side]);
         let most = length * HELD_REACH_SHARE;
@@ -877,7 +892,7 @@ pub(crate) fn plant(
 
     let dip = (run.dip + short).clamp(0.0, reach * MOST_DIP_SHARE);
     run.dip += (dip - run.dip) * (1.0 - (-seconds / DIP_TIME).exp());
-    let drop = run.hips;
+    let drop = run.hips + give;
     let before = rig.world(pose);
     if drop != 0.0 {
         let in_file = place_inv.transform_vector3(Vec3::Y * drop);

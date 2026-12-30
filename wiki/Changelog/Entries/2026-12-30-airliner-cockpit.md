@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **The airliner has a cockpit you can walk into** (`crates/procedural/src/air/cockpit.rs`, `cockpit_frame.rs`, `cockpit_desk.rs`, `cockpit_looks.rs`), laid out and detailed beside photos of real cockpits of the type. Its windows are cut through the skin and lining with glass, framed inside so the posts between the panes and the thick middle post stand solid. The main panel reaches wall to wall and wraps toward the side windows, with six lit screens in dark bezels (our own drawings), the glareshield's controls, the pedestal with thrust levers, side consoles with side sticks, two seats with sheepskin covers and the overhead panel's rows of switches, which are one small texture on repeated plates. Its furniture is a model of its own, 10 draws and about 2,000 triangles; it and the cabin's seats are drawn only within 45 m (`placed::INSIDE_DRAWN_WITHIN`). `air/solid.rs` makes the cockpit hollow and opens its doorway while the door is open.

@@ -771,6 +771,46 @@ fn a_train_lines_own_lamps_show_their_icons_only_when_the_line_is_selected() {
     assert!(light_icon_shown(&world, &[], own));
 }
 
+/// A selected train seen from afar: its lamps' icons crowd into a row
+/// that hides it, so one stands for them all, until the camera comes
+/// close enough for them to stand apart, or one of them is picked.
+#[test]
+fn a_far_trains_lamps_show_one_icon_until_they_stand_apart() {
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let line = world.create(ClassName::TransitLine).unwrap();
+    world.set_parent(line, Some(workspace)).unwrap();
+    let train = world.create(ClassName::Model).unwrap();
+    world.set_parent(train, Some(line)).unwrap();
+    let lamps: Vec<InstanceId> = (0..5)
+        .map(|_| {
+            let lamp = world.create(ClassName::PointLight).unwrap();
+            world.set_parent(lamp, Some(train)).unwrap();
+            lamp
+        })
+        .collect();
+    let own = world.create(ClassName::PointLight).unwrap();
+    world.set_parent(own, Some(workspace)).unwrap();
+    let row = |spacing: f32| -> Vec<(InstanceId, InstanceId, egui::Pos2)> {
+        lamps
+            .iter()
+            .enumerate()
+            .map(|(k, &lamp)| (lamp, lamp, egui::pos2(100.0 + k as f32 * spacing, 50.0)))
+            .chain([(own, own, egui::pos2(110.0, 50.0))])
+            .collect()
+    };
+    let far = one_icon_per_far_train(&world, &[train], row(8.0));
+    assert_eq!(
+        far,
+        vec![lamps[2], own],
+        "the middle lamp, and a light of its own"
+    );
+    let near = one_icon_per_far_train(&world, &[train], row(60.0));
+    assert_eq!(near.len(), 6, "close up, each lamp");
+    let picked = one_icon_per_far_train(&world, &[lamps[0]], row(8.0));
+    assert_eq!(picked.len(), 6, "a lamp picked shows them all");
+}
+
 /// One frame of the viewport's camera and box selection over a 1280×720
 /// view, given `events`: what a box let go this frame picked, if anything.
 fn box_frame(

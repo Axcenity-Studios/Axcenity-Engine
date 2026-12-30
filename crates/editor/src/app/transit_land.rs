@@ -283,7 +283,16 @@ impl EditorApp {
         cars: usize,
         speed: Option<f64>,
     ) -> Option<Vec<(InstanceId, Vec<Edit>)>> {
-        let line = self.edited_line()?;
+        self.trains_edits_for(self.edited_line()?, cars, speed)
+    }
+
+    /// [`Self::trains_edits`] for the line `line`.
+    pub(in crate::app) fn trains_edits_for(
+        &self,
+        line: InstanceId,
+        cars: usize,
+        speed: Option<f64>,
+    ) -> Option<Vec<(InstanceId, Vec<Edit>)>> {
         let long = platform_for(cars);
         let mut line_edits = vec![
             Edit::Property("Cars", Value::Number(cars as f64)),

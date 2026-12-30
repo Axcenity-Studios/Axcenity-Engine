@@ -2269,7 +2269,8 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     let line: Vec<DVec3> = line.into_iter().map(Vec3::as_dvec3).collect();
     let under = holds.then(|| structures::ground_reader(world, &line));
     if let (Some(props), Some(ground)) = (&mut props, &under) {
-        (props.wall_gaps, props.light_gaps) = structures::prop_gaps(&line, &held, ground);
+        (props.wall_gaps, props.light_gaps) =
+            structures::prop_gaps(&line, &held, ground, crate::elevation::Clearance::of(&path));
     }
     let (cuts, meetings) = layout_of(world, id);
     let mut copied = Vec::new();

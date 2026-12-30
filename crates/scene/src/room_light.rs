@@ -71,6 +71,15 @@ const EDGE_FADE: f32 = 4.0;
 const STRENGTH: f32 = 0.5;
 /// How many times the light through openings between rooms is passed on.
 const ROOM_TO_ROOM: usize = 3;
+/// A room whose walls are less than this share of its sides, the rest
+/// gaps, is the same air as the room it opens into most, and joined to
+/// it: a window's own cells between its sill and its lintel, whose floor
+/// (the sill) is a unit or more over the room's, or the top of what
+/// stands in a room (a desk, a bath, a bed). Until 2026-12-30 such strips
+/// were rooms of their own, and the light through a window over a desk
+/// was passed on to the room only after bouncing round the desk's top:
+/// half of it (player test `a_window_over_a_desk_lights_the_room`).
+const JOINS_AT: f32 = 0.5;
 /// A lamp's light that bounces is taken as coming from points this far
 /// round it (units), its range fading it.
 const LAMP_REACH_SAMPLES: usize = 16;
@@ -333,6 +342,7 @@ impl RoomBounce {
             }
             rooms.push(room);
         }
+        join_open_rooms(cells, &mut room_of, &mut rooms);
         // What each room is made of, and the light that comes in.
         for room in &mut rooms {
             let room_cells = std::mem::take(&mut room.cells);
@@ -351,6 +361,10 @@ impl RoomBounce {
                     room.walls_area += area;
                 }
                 for &(to, opening) in &cell.into {
+                    if room_of.get(to) == room_of.get(index) {
+                        // A gap inside the room, once joined.
+                        continue;
+                    }
                     room.area += opening.area;
                     room.sides += opening.area;
                     room.into.push((index, to, opening));
@@ -527,6 +541,100 @@ impl RoomBounce {
         }
         light
     }
+}
+
+/// Joins each room that is mostly gaps (its walls under [`JOINS_AT`] of
+/// its sides: a window's strip between sill and lintel, the top of a desk
+/// or a bath) to the room it opens into most, when the two together are
+/// still a closed room (a porch's strips stay apart), and numbers the
+/// rooms again.
+fn join_open_rooms(cells: &[RoomCell], room_of: &mut [usize], rooms: &mut Vec<Room>) {
+    fn root(parent: &mut [usize], mut r: usize) -> usize {
+        while parent[r] != r {
+            parent[r] = parent[parent[r]];
+            r = parent[r];
+        }
+        r
+    }
+    let count = rooms.len();
+    let (mut sides, mut out, mut walls) = (
+        vec![0.0f32; count],
+        vec![0.0f32; count],
+        vec![0.0f32; count],
+    );
+    // The area of the gaps from one room into another.
+    let mut shared: FxHashMap<(usize, usize), f32> = FxHashMap::default();
+    for (index, cell) in cells.iter().enumerate() {
+        let r = room_of[index];
+        if r == usize::MAX {
+            continue;
+        }
+        let wall_area = cell.walls.iter().map(|wall| wall.1).sum::<f32>();
+        sides[r] += wall_area;
+        walls[r] += wall_area;
+        for opening in &cell.out {
+            sides[r] += opening.area;
+            out[r] += opening.area;
+        }
+        for &(to, opening) in &cell.into {
+            // A gap between two of its own cells isn't one of its sides.
+            let s = room_of.get(to).copied().unwrap_or(usize::MAX);
+            if s == r {
+                continue;
+            }
+            sides[r] += opening.area;
+            if s != usize::MAX {
+                *shared.entry((r, s)).or_default() += opening.area;
+            }
+        }
+    }
+    let mut most: Vec<Option<(usize, f32)>> = vec![None; count];
+    for (&(r, s), &area) in &shared {
+        if most[r].is_none_or(|(_, kept)| area > kept) {
+            most[r] = Some((s, area));
+        }
+    }
+    let mut parent: Vec<usize> = (0..count).collect();
+    let mut joined = false;
+    for r in 0..count {
+        let Some((s, area)) = most[r] else {
+            continue;
+        };
+        if walls[r] >= JOINS_AT * sides[r] {
+            continue;
+        }
+        let (a, b) = (root(&mut parent, r), root(&mut parent, s));
+        if a == b {
+            continue;
+        }
+        let back = shared.get(&(s, r)).copied().unwrap_or(0.0);
+        let together = (sides[a] + sides[b] - area - back).max(1.0e-3);
+        let open = out[a] + out[b];
+        if open / together >= OPEN_SIDES[0] {
+            continue;
+        }
+        parent[a] = b;
+        sides[b] = together;
+        out[b] = open;
+        joined = true;
+    }
+    if !joined {
+        return;
+    }
+    let mut renumber = vec![usize::MAX; count];
+    let mut merged: Vec<Room> = Vec::new();
+    for (r, room) in rooms.iter_mut().enumerate() {
+        let top = root(&mut parent, r);
+        if renumber[top] == usize::MAX {
+            renumber[top] = merged.len();
+            merged.push(Room::default());
+        }
+        merged[renumber[top]].cells.append(&mut room.cells);
+    }
+    for r in room_of.iter_mut().filter(|r| **r != usize::MAX) {
+        *r = renumber[root(&mut parent, *r)];
+    }
+    *rooms = merged;
 }
 
 /// How far over a room's ceiling a lamp may stand and still light it: a
