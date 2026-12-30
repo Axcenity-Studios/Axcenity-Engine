@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "The regional train gets its roof gear, underfloor and wheel frames"
+details = "The regional train's cars now carry low air-conditioning units with guarded fans on the roof, an exhaust stack, vents and aerials, and under the floor a packed row of engine, cooler, tanks and equipment boxes down to axle height. Their wheel frames are deep grey-brown beams with fat air springs, brake discs and sandpipes, and each cab has a yellow plow with the coupler showing through it. A train far away now draws a small share of its triangles: the seats inside and the finest pieces outside are drawn only up close."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

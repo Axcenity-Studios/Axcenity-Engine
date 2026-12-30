@@ -1984,7 +1984,7 @@ fn dress_far(model: &mut axcenity_assets::Model, body: &axcenity_mesh_edit::prof
 /// One triangle with no area in `primitive`'s material: nothing drawn,
 /// though every mesh path still has a mesh. A small primitive (a haze's
 /// sheet) keeps its corners, so it's sized as the sheet is.
-fn nothing(primitive: &axcenity_assets::Primitive) -> axcenity_assets::Primitive {
+pub(crate) fn nothing(primitive: &axcenity_assets::Primitive) -> axcenity_assets::Primitive {
     let (positions, normals, uvs) = if (3..=8).contains(&primitive.positions.len()) {
         (
             primitive.positions.clone(),
