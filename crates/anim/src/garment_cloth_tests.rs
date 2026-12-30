@@ -1275,9 +1275,16 @@ fn folds_never_take_cloth_into_the_skin() {
 
 const SWEATER: &str = "assets/characters/human/wardrobe/sweater_fisherman/SweaterFisherman.glb";
 
+/// How near a drawn triangle of the skin a point must be to be measured
+/// against it (metres).
+const SKIN_REACH: f32 = 0.01;
+
 /// How many of `points` lie inside the posed body of `worn`, or less than
 /// `within` (metres) off its skin: each against the nearest of the body's
-/// triangles, inside where it is behind that triangle's face.
+/// triangles, inside where it is behind that triangle's face. Only points
+/// within [`SKIN_REACH`] of a drawn triangle count: farther, the skin
+/// under them is hidden and nothing of it can show, and measured against
+/// a far triangle a point read as inside it.
 fn on_or_in_the_skin(worn: &crate::garment_cloth::Worn, points: &[Vec3], within: f32) -> usize {
     let skin = worn.skin.as_ref().expect("the skin");
     const CELL: f32 = 0.03;
@@ -1328,7 +1335,7 @@ fn on_or_in_the_skin(worn: &crate::garment_cloth::Worn, points: &[Vec3], within:
                     }
                 }
             }
-            nearest.0.is_finite() && (nearest.1 < 0.0 || nearest.0 < within)
+            nearest.0 < SKIN_REACH && (nearest.1 < 0.0 || nearest.0 < within)
         })
         .count()
 }
@@ -1376,14 +1383,17 @@ fn a_sleeve_bent_at_the_elbow_stays_off_the_forearm() {
                 })
                 .collect()
         };
-        // Its cover map hides none of the skin under it.
+        // Its cover map hides the skin well inside the sleeve (since PR
+        // 2147), so what is measured is the cloth near the drawn skin: by
+        // the cuff and inside the elbow.
         let worn = on_drawn_body(&assets, SWEATER, &|rig| take_pose("Run", time, rig));
         let mut sim = crate::garment_cloth::Sim::new(&worn).expect("simulated");
         sim.tie(&worn);
         skinned += on_or_in_the_skin(&worn, &on_forearms(sim.skinned(&worn)), 0.002);
         placed += on_or_in_the_skin(&worn, &on_forearms(sim.targets(&worn)), 0.002);
     }
-    // Smoothed in, 345 corners (104 as skinned); kept off, 93.
+    // Smoothed in, 345 corners (104 as skinned); kept off, 93. With the
+    // skin inside the sleeve hidden (2026-12-30), 86 (106 as skinned).
     assert!(
         placed <= skinned,
         "{placed} corners in or within 2 mm of the skin, {skinned} as skinned"
