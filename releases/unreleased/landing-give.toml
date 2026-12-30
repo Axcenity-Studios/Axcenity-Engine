@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "gameplay"
+title = "Knees give on landing"
+details = "With FootPlacement on, a character that comes down from a fall or a jump bends its knees after its feet touch and comes back up, more the faster it came down: about 10 cm from a 1.4 m drop, where the body used to stop dead, and barely anything from a hop. Running, it gives less and the feet step on through it. A hard landing no longer pauses at the touch while its clip blends in. Control and speed are unchanged."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
