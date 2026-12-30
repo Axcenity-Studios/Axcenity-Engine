@@ -1181,16 +1181,17 @@ fn udim2(x: f32, x_offset: f32, y: f32, y_offset: f32) -> Value {
 
 /// A game screen's backdrop over the whole view (`Panel`) and the card in
 /// its middle, `width` by `height` (`Card`), in [`GAME_SCREENS_CSS`]'s look.
-/// `cover` hides the game behind (a title screen) instead of dimming it.
+/// `light` dims the game behind less (a title screen, so the player sees
+/// what they're about to play).
 fn backdrop_and_card(
     world: &mut World,
     screen: InstanceId,
-    cover: bool,
+    light: bool,
     width: f32,
     height: f32,
 ) -> InstanceId {
-    let backdrop = if cover {
-        "game-backdrop game-cover"
+    let backdrop = if light {
+        "game-backdrop game-backdrop-light"
     } else {
         "game-backdrop"
     };
@@ -1206,7 +1207,7 @@ fn backdrop_and_card(
             ("BackgroundColor", dark.clone()),
             (
                 "BackgroundTransparency",
-                Value::Number(if cover { 0.0 } else { 0.28 }),
+                Value::Number(if light { 0.55 } else { 0.28 }),
             ),
             classed(backdrop),
         ],
@@ -1302,8 +1303,8 @@ pub fn title_screen(world: &mut World, name: &str) -> InstanceId {
     world
         .set_property(screen, "DisplayOrder", Value::Number(10.0))
         .expect("a Screen has it");
-    // Solid: a see-through dark panel lets the world's bright spots show
-    // through (blending is linear).
+    // The game world shows, dimmed, round the card: it's what the player
+    // is about to play.
     let card = backdrop_and_card(world, screen, true, 680.0, 340.0);
     heading(world, card, "Title", name, 36.0);
     screen_element(
@@ -1387,12 +1388,13 @@ pub const GAME_SCREENS_CSS: &str =
    counter. One look, the game menu's, so a colour changed here changes
    every screen. */
 
-/* Behind a screen: the game, dimmed (or hidden, behind a title). */
+/* Behind a screen: the game, dimmed (less behind a title, so the player
+   sees what they're about to play). */
 .game-backdrop {
   background-color: rgba(6, 6, 8, 0.72);
 }
-.game-cover {
-  background-color: #060608;
+.game-backdrop-light {
+  background-color: rgba(6, 6, 8, 0.45);
 }
 
 /* The card in the middle of a screen. Solid: the UI blends in linear

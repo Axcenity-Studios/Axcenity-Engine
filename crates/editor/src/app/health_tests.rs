@@ -275,8 +275,10 @@ fn the_first_damage_zone_brings_the_players_health_bar() {
     assert!(folder.join("health-bar.css").exists());
     let bar = child(&app.world, hud, "HealthBar");
 
-    // In Play it follows the player's character into the zone.
+    // In Play it follows the player's character into the zone, and the
+    // offer about it leaves the game's view.
     app.play();
+    assert!(app.toasts.offer.is_none(), "no toast over the game");
     for _ in 0..30 {
         app.play_frame(FRAME, &[], None, None);
     }
