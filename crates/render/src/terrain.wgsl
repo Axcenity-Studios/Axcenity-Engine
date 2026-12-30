@@ -899,7 +899,14 @@ const SHORE_SCALE: f32 = 4.0;
 // stay wet longer, its bumps dry first). Under water it takes its colour
 // under water over `SHORE_DEPTH` units. Past `SHORE_FAR` of the field's
 // reach across the ground it dries out to nothing at the reach.
-const SHORE_SOAKED: vec2<f32> = vec2<f32>(0.4, 0.22);
+// Soaked by 0.8 of W and gathered from half of it, so the wet strip along
+// the water has a clear top edge and is clearly darker than the ground
+// above it: from 0.4 and 0.22, a lake's wet bank faded into its dry mud
+// and didn't read from across the water (2026-12-30).
+const SHORE_SOAKED: vec2<f32> = vec2<f32>(0.8, 0.5);
+// Below `SHORE_FILM` of W a film of water lies over the grains (see
+// `terrain_shore`).
+const SHORE_FILM: f32 = 0.12;
 const SHORE_RAGGED: f32 = 0.55;
 const SHORE_HOLLOWS: f32 = 0.5;
 // On ground gentler than `SHORE_EVEN_SLOPE` (rise over run) the noise's
@@ -994,6 +1001,7 @@ fn terrain_shore(
     let reached = 1.0 - smoothstep(SHORE_FAR, 1.0, away);
     let damp = (1.0 - smoothstep(SHORE_SOAKED.x * width, width, level)) * reached;
     let wet = (1.0 - smoothstep(0.0, SHORE_SOAKED.y * width, level)) * reached;
+    let filmed = (1.0 - smoothstep(0.0, SHORE_FILM * width, level)) * reached;
     if damp <= 0.0 {
         return out;
     }
@@ -1021,7 +1029,7 @@ fn terrain_shore(
     // the damp one above it: damp soil is darker but still matte, and a
     // film over the whole band mirrored the sky at standing height, so a
     // wider wet bank read paler instead of darker (2026-12-30).
-    out.roughness = mix(roughness, ground_film(roughness, 0.0), wet * aired);
+    out.roughness = mix(roughness, ground_film(roughness, 0.0), filmed * aired);
     shore_soaked = soaked;
     return out;
 }
