@@ -951,9 +951,11 @@ pub fn create(world: &mut World, what: Insertable, position: Vector3) -> Instanc
 
 /// The car Insert > Vehicle makes, with no parent yet: a Model named Car
 /// whose 6×1×10 Chassis is two units above `position` (where its wheels
-/// stand), facing -Z, with a VehicleSeat welded on its left-hand side, so a
-/// character walking into that side sits on it, and four VehicleWheels
-/// (the front two steer), each moving an anchored, uncolliding cylinder.
+/// stand), facing -Z, with a VehicleSeat welded on its left-hand side (a
+/// Drive prompt in it, so a character beside the car on either side gets
+/// in with Interact, and one walking into that side sits on it), and four
+/// VehicleWheels (the front two steer), each moving an anchored,
+/// uncolliding cylinder.
 pub fn vehicle(world: &mut World, position: Vector3) -> InstanceId {
     let at = |x: f32, y: f32, z: f32| {
         Value::Vector3(Vector3::new(position.x + x, position.y + y, position.z + z))
@@ -999,6 +1001,27 @@ pub fn vehicle(world: &mut World, position: Vector3) -> InstanceId {
             ("Part0", Value::Instance(Some(chassis))),
             ("Part1", Value::Instance(Some(seat))),
         ],
+    );
+    // Got into from beside it with Interact (E), as the built-in vehicles
+    // are: walking into the seat works too, but from the ground the
+    // chassis stops a character before it touches the seat on top.
+    make(
+        ClassName::ProximityPrompt,
+        "DrivePrompt",
+        seat,
+        vec![
+            ("ActionText", Value::String("Drive".to_owned())),
+            ("ObjectText", Value::String("Car".to_owned())),
+            ("RequiresLineOfSight", Value::Bool(false)),
+            ("MaxActivationDistance", Value::Number(9.0)),
+        ],
+    );
+    // Out on the ground beside the driver's side, clear of the wheels.
+    make(
+        ClassName::Attachment,
+        "Exit",
+        seat,
+        vec![("Position", Value::Vector3(Vector3::new(-4.5, -2.9, 0.0)))],
     );
     for (name, x, z) in [
         ("FrontLeft", -3.5, -3.5),
