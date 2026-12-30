@@ -1,7 +1,9 @@
 //! Floor plan pieces swept along a path with the sketch modelling's
 //! profile kernel (`mesh_edit::profile::sweep`): handrails, and later the
 //! mouldings and roof edge trims. One profile carried along a whole run
-//! makes one solid, mitred where the run turns, so its joints don't show.
+//! makes one solid, mitred where the run turns, so its joints don't show;
+//! a rail is cut into pieces straight on the plan ([`straight_pieces`]),
+//! mitred where they meet, so each collides as the rail it is.
 
 use std::sync::Arc;
 
@@ -205,4 +207,79 @@ pub(super) fn runs(lines: &[(Vec3, Vec3)]) -> Vec<(Vec<Vec3>, bool)> {
         out.push((run, closed));
     }
     out
+}
+
+/// How far, on the plan, a piece of a swept rail may stray from the
+/// straight line between its ends. A swept piece collides as its model's
+/// hull, so a rail swept round a corner in one piece collided as a box
+/// over everything inside the corner (people stood on a porch's bottom
+/// rail); kept this straight, its hull is the rail.
+pub(super) const STRAY: f32 = 0.1;
+
+/// `path` (round to its start if `closed`) cut where it turns into
+/// pieces each nearly straight on the plan (no point more than [`STRAY`]
+/// off the line between its ends; a bend only up or down doesn't count),
+/// each with its sweep: `how`, open, its ends cut on the mitre planes
+/// where it meets its neighbours, so the pieces meet as the whole run's
+/// sweep would, and square at the path's own ends.
+pub(super) fn straight_pieces(path: &[Vec3], closed: bool, how: &Sweep) -> Vec<(Vec<Vec3>, Sweep)> {
+    let mut points = path.to_vec();
+    if closed && let Some(&first) = path.first() {
+        points.push(first);
+    }
+    let n = points.len();
+    if n < 3 {
+        return vec![(
+            points,
+            Sweep {
+                closed: false,
+                ..*how
+            },
+        )];
+    }
+    let flat = |p: Vec3| Vec2::new(p.x, p.z);
+    let straight = |from: usize, to: usize| {
+        let (a, b) = (flat(points[from]), flat(points[to]));
+        let along = (b - a).normalize_or_zero();
+        points[from..=to].iter().all(|&p| {
+            let off = flat(p) - a;
+            (off - along * off.dot(along)).length() <= STRAY
+        })
+    };
+    let mut cuts = vec![0];
+    let mut from = 0;
+    while from < n - 1 {
+        let mut to = from + 1;
+        while to + 1 < n && straight(from, to + 1) {
+            to += 1;
+        }
+        cuts.push(to);
+        from = to;
+    }
+    if cuts.len() == 2 && !closed {
+        return vec![(points, *how)];
+    }
+    let direction = |k: usize| (points[k + 1] - points[k]).as_dvec3().normalize_or_zero();
+    // The mitre plane at point `k` of `points`, square to the way the run
+    // goes on through it; or, at an open path's end, square to its stretch.
+    let plane = |k: usize| -> DVec3 {
+        match k {
+            0 if closed => direction(n - 2) + direction(0),
+            0 => direction(0),
+            k if k == n - 1 && closed => direction(n - 2) + direction(0),
+            k if k == n - 1 => direction(n - 2),
+            k => direction(k - 1) + direction(k),
+        }
+    };
+    cuts.windows(2)
+        .map(|w| {
+            let piece = points[w[0]..=w[1]].to_vec();
+            let sweep = Sweep {
+                closed: false,
+                ends: Some([plane(w[0]), plane(w[1])]),
+                ..*how
+            };
+            (piece, sweep)
+        })
+        .collect()
 }

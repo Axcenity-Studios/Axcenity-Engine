@@ -1610,6 +1610,8 @@ impl EditorApp {
                 match what {
                     Insertable::ParticleEmitter => aliases.push("Particles"),
                     Insertable::ScreenGui => aliases.push("Screen"),
+                    // Its button in Transport ▸ Planes.
+                    Insertable::Airliner => aliases.push("Parked airliner"),
                     // Its button beside Floor Plan, and its class.
                     Insertable::BuildingGenerator => {
                         aliases.extend(["Quick Building", "Building Generator"]);
@@ -2425,6 +2427,7 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Fixture,
             crate::viewport::floor_plan::PlanTool::CeilingLight,
             crate::viewport::floor_plan::PlanTool::Bay,
+            crate::viewport::floor_plan::PlanTool::Balcony,
             crate::viewport::floor_plan::PlanTool::Stairs,
             crate::viewport::floor_plan::PlanTool::Ramp,
             crate::viewport::floor_plan::PlanTool::Railing,

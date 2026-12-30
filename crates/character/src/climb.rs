@@ -818,6 +818,7 @@ pub fn clings(
     let params = axcenity_physics::QueryParams {
         filter: vec![character],
         respect_can_collide: true,
+        characters: true,
         ..Default::default()
     };
     let reach = half_width.max(0.25) + REACH + 0.5;

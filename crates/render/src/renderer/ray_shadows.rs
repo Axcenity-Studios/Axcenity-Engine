@@ -45,6 +45,45 @@ pub(super) struct RayShadowUniform {
     /// deciduous tree's leaves fallen (`DrawList::season`), which their
     /// cut-outs leave out of their shadow (`casts_on_this_ray`).
     lamp: [f32; 4],
+    /// The fog's air (`cs_air`): 1 to leave out rays behind the surfaces
+    /// the camera sees, and how far away a cell must start to trace one
+    /// of its points a frame, in turn (0: none do). See [`AirRays`].
+    air: [f32; 4],
+}
+
+/// How `cs_air` spends its rays, as a renderer starts: rays behind the
+/// surfaces the camera sees are left out unless
+/// `AXCENITY_FOG_AIR_HIDDEN=0`, and cells starting farther than
+/// `AXCENITY_FOG_AIR_TURNS_FROM` units (none unless it's set) trace one of
+/// their points a frame, in turn, rather than all of them, for the fog's
+/// history to average. Switches to measure what each saves and shows
+/// (`docs/rendering/ray-tracing.md`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct AirRays {
+    pub(super) skip_hidden: bool,
+    pub(super) turns_from: f32,
+}
+
+impl AirRays {
+    fn asked() -> Self {
+        static ASKED: std::sync::OnceLock<AirRays> = std::sync::OnceLock::new();
+        *ASKED.get_or_init(|| {
+            Self::from_env(
+                std::env::var("AXCENITY_FOG_AIR_HIDDEN").ok().as_deref(),
+                std::env::var("AXCENITY_FOG_AIR_TURNS_FROM").ok().as_deref(),
+            )
+        })
+    }
+
+    fn from_env(hidden: Option<&str>, turns_from: Option<&str>) -> Self {
+        Self {
+            skip_hidden: hidden.is_none_or(|value| value.trim() != "0"),
+            turns_from: turns_from
+                .and_then(|value| value.trim().parse::<f32>().ok())
+                .filter(|units| units.is_finite() && *units > 0.0)
+                .unwrap_or(0.0),
+        }
+    }
 }
 
 /// How wide a lamp's bulb is taken to be, in units, at the world's
@@ -750,6 +789,15 @@ pub(super) fn ray_shadow_uniform(
             air_turn as f32,
             list.season.uniform(list.weather.snow)[1],
         ],
+        air: {
+            let air = AirRays::asked();
+            [
+                f32::from(u8::from(air.skip_hidden)),
+                air.turns_from,
+                0.0,
+                0.0,
+            ]
+        },
     }
 }
 
@@ -776,6 +824,28 @@ pub(super) fn stand_in(device: &wgpu::Device) -> wgpu::Buffer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_fogs_air_skips_hidden_rays_and_takes_turns_only_as_asked() {
+        let default = AirRays::from_env(None, None);
+        assert_eq!(
+            default,
+            AirRays {
+                skip_hidden: true,
+                turns_from: 0.0
+            }
+        );
+        assert!(!AirRays::from_env(Some(" 0"), None).skip_hidden);
+        assert!(AirRays::from_env(Some("1"), None).skip_hidden);
+        assert_eq!(AirRays::from_env(None, Some("25")).turns_from, 25.0);
+        for wrong in ["", "far", "-3", "0", "inf"] {
+            assert_eq!(
+                AirRays::from_env(None, Some(wrong)).turns_from,
+                0.0,
+                "{wrong}"
+            );
+        }
+    }
 
     fn binds_the_scene(entries: &[wgpu::BindGroupLayoutEntry]) -> bool {
         entries

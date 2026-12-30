@@ -17,6 +17,14 @@ pub const DEFAULT_GROUP: &str = "Default";
 /// gives each group one bit of a 32-bit mask.
 pub const MAX_COLLISION_GROUPS: usize = 32;
 
+/// The attribute that makes a part with `CanCollide` off still stop
+/// characters walking (`true`): an unseen wall only people bump into, such
+/// as the guard under a railing's handrail. Bullets, scripts' raycasts,
+/// the camera, thrown parts and sound pass through it as they would any
+/// part with `CanCollide` off; only a character's own movement probes, and
+/// the server's check of them, see it.
+pub const STOPS_CHARACTERS: &str = "StopsCharacters";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CollisionGroups {
     /// The groups in the order they were registered, [`DEFAULT_GROUP`] first.

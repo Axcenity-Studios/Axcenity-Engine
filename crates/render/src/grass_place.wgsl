@@ -39,6 +39,13 @@ struct DrawArgs {
 const TOP_LEVEL: u32 = 3u;
 // The share of its height grass keeps where the ground hardly grows any.
 const GRASS_THIN_HEIGHT: f32 = 0.35;
+// Up to a part, a field's tufts (see `place_one`): none whose root is
+// nearer than `GRASS_EDGE_FOOT_OUT` units; of those within half a sample,
+// as many as this share of how far in they are left out (so at the edge
+// about three in ten grow), each down to `GRASS_EDGE_LOW` of its height.
+const GRASS_EDGE_FOOT_OUT: f32 = 0.03;
+const GRASS_EDGE_THIN: f32 = 0.7;
+const GRASS_EDGE_LOW: f32 = 0.45;
 // The share of what the clumps leave out that grows between them anyway,
 // and how tall it stands there against the clumps' own.
 const GRASS_BETWEEN: f32 = 0.5;
@@ -191,11 +198,18 @@ fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quart
     }
     let cut = mown_at(place);
     let lawned = grass_lawn(cut);
-    // Not under a part, nor by one: a lawn's tufts up to its very edge
-    // (`vs_grass` takes off any blade whose foot would be under it), a
-    // field's, which spread and lean wider, half a sample short of it.
+    // Not under a part: a lawn's tufts up to its very edge (`vs_grass`
+    // takes off any blade whose foot would be under it). A field's, which
+    // spread and lean wider, come in over the last half sample before it
+    // fewer and shorter the nearer, at uneven distances (`GRASS_EDGE_THIN`,
+    // `GRASS_EDGE_LOW`), so the grass follows the edge in between a tree's
+    // roots or a table's legs. Until 2026-12-29 none grew there: an even
+    // bare ring round every trunk, like a cut-out disc.
     let clear = mix(0.5 * max(grass_field.grid.z, grass_field.grid.w), 0.0, lawned);
-    if grass_edge_in(edges, place) < clear {
+    let edge_at = grass_edge_in(edges, place);
+    let by_edge = select(1.0, saturate(edge_at / max(clear, 1e-4)), clear > 0.0);
+    if edge_at < GRASS_EDGE_FOOT_OUT
+        || by_edge < GRASS_EDGE_THIN * grass_unit(grass_pcg(word + 37u)) {
         return;
     }
     let root = vec3<f32>(place.x, groundy.x, place.y);
@@ -238,6 +252,7 @@ fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quart
     // cut to nothing.
     let low = mix(GRASS_THIN_HEIGHT, 1.0, smoothstep(0.0, 1.0, groundy.y))
         * mix(GRASS_BETWEEN_HEIGHT, 1.0, smoothstep(0.0, 1.0, patchy))
+        * mix(GRASS_EDGE_LOW, 1.0, by_edge)
         * (1.0 - cut);
     if low <= 0.01 {
         return;

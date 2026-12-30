@@ -35,6 +35,7 @@
 030a00179465a2bac9379c04b7f7fad9ce57f419 human/presets.py
 03178b3be8b3a4a0a1bd23af9f342dc78dab9421 humanoid/animations.py
 0323f301bf9f707db53255f93fac6efecdb4c1f3 human/face_shapes.py
+032edde98171cdb33da7b8b19e270c33e9f7e4c0 human/garment_room.py
 0349409649cfea3d1bc065cdee3af29ae76c60b9 benchmarks/realistic-masculine-face-lower-lip-fullness-min.character.json
 034b779f8d7c8f8194ece72137f54a495cc7ac86 human/punches.py
 035661b980a01a331b9f99262573c69a71406982 benchmarks/human-feminine-hair-short02.character.json
@@ -1366,6 +1367,7 @@
 60444538d306cc0ca282395650b67ef756c5cb54 human/README.md
 605669d67648acca9d7b123c32343eab24844047 human/hair_strands.py
 6096021e104f9551c5d677003a8ed03b4b851aa1 human/wardrobe/stockings_fishnet_large/StockingsFishnetLarge.glb
+60a32a73305b1b544f4ea9dd17ae4e484323ebdf human/wardrobe/t-shirt_basic_tucked/TShirtBasicTucked.glb
 60a74924c9bc1cfc23887f4e59c18ed7870d781c benchmarks/stylized-masculine-face-head-length-max.character.json
 60cfc9a24bc19ceb31b6fce6a906d4d4557e804f realistic/correctives.py
 60d16fd6aea0b3586519f4484215a8d892efe027 benchmarks/realistic-masculine-face-mouth-width-right-max.character.json

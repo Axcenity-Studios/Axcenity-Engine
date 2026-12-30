@@ -158,6 +158,9 @@ pub enum Insertable {
     /// A Ferry Slip where the camera looks, its ramp reaching away from
     /// the camera out over the water.
     FerrySlip,
+    /// An Airliner parked on the ground where the camera looks, its
+    /// doors' side toward the camera. It can't be flown yet.
+    Airliner,
     /// A metro line, its stops clicked in the Scene view in order (the
     /// Lines panel opens with Add stops on); its trains run it in Play.
     TransitLine,
@@ -424,7 +427,7 @@ impl Insertable {
     /// Splines, the mover that carries a part along one (Phase 73), what
     /// bends models along one or scatters them (Phase 74), roads (PW4) and
     /// buildings (PW6, and floor plans).
-    pub const SPLINES: [Insertable; 18] = [
+    pub const SPLINES: [Insertable; 19] = [
         Insertable::Spline,
         Insertable::SplineFollower,
         Insertable::SplineMesh,
@@ -440,6 +443,7 @@ impl Insertable {
         Insertable::Station,
         Insertable::Ferry,
         Insertable::FerrySlip,
+        Insertable::Airliner,
         Insertable::TransitLine,
         Insertable::FloorPlan,
         Insertable::Sketch,
@@ -570,6 +574,7 @@ impl Insertable {
             Insertable::Station => "Station",
             Insertable::Ferry => "Ferry",
             Insertable::FerrySlip => "Ferry Slip",
+            Insertable::Airliner => "Airliner",
             Insertable::TransitLine => "Transit Line",
             Insertable::FloorPlan => "Floor Plan",
             Insertable::Sketch => "Sketch",
@@ -691,6 +696,7 @@ impl Insertable {
             Insertable::Station => ClassName::Station,
             Insertable::Ferry => ClassName::Ferry,
             Insertable::FerrySlip => ClassName::FerrySlip,
+            Insertable::Airliner => ClassName::Airliner,
             Insertable::TransitLine => ClassName::TransitLine,
             Insertable::FloorPlan => ClassName::FloorPlan,
             Insertable::Sketch => ClassName::Sketch,
