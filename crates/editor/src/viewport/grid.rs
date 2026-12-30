@@ -9,7 +9,7 @@
 use axcenity_core::{Instance, InstanceId, Value, World};
 use axcenity_locale::{tr, tr_args};
 use axcenity_render::glam::Vec3;
-use axcenity_render::{GridPlane, GridTint};
+use axcenity_render::{GRID_CUTS, GridPlane, GridTint};
 use axcenity_scene::Ray;
 use eframe::egui;
 
@@ -59,6 +59,11 @@ pub struct Spec {
     pub spacing: f32,
     /// What the surface under it looks like, in sRGB, glow included.
     pub surface: [f32; 3],
+    /// Where a ground grid's flat lines stop: over each Terrain, whose
+    /// ground goes above and below the grid's height, so there the lines
+    /// lie on the terrain's own surface instead. Smallest X and Z, then
+    /// largest; all zeros for none.
+    pub cuts: [[f32; 4]; GRID_CUTS],
 }
 
 impl Spec {
@@ -111,6 +116,43 @@ fn ground_plate(world: &World) -> Option<InstanceId> {
         .map(|(id, _)| id)
 }
 
+/// The ground seen from above of the Workspace's Terrains, the largest
+/// [`GRID_CUTS`] of them (a world rarely has more than one).
+fn terrain_cuts(world: &World) -> [[f32; 4]; GRID_CUTS] {
+    let Some(workspace) = world.get(world.workspace()) else {
+        return Default::default();
+    };
+    let mut found: Vec<[f32; 4]> = workspace
+        .children()
+        .iter()
+        .filter_map(|&id| {
+            let terrain = world.get(id)?;
+            if terrain.class() != axcenity_core::ClassName::Terrain {
+                return None;
+            }
+            terrain_box(terrain)
+        })
+        .collect();
+    let area = |cut: &[f32; 4]| (cut[2] - cut[0]) * (cut[3] - cut[1]);
+    found.sort_by(|a, b| area(b).total_cmp(&area(a)));
+    std::array::from_fn(|i| found.get(i).copied().unwrap_or_default())
+}
+
+/// A Terrain's ground seen from above: smallest X and Z, then largest. A
+/// Terrain is never turned, so that's its Position and Size.
+fn terrain_box(terrain: &Instance) -> Option<[f32; 4]> {
+    let at = terrain.property("Position")?.as_vector3()?;
+    let size = terrain.property("Size")?.as_vector3()?;
+    let (x, z) = (size.x.abs() / 2.0, size.z.abs() / 2.0);
+    Some([at.x - x, at.z - z, at.x + x, at.z + z])
+}
+
+/// True if (`x`, `z`) is in one of `cuts`.
+fn in_cut(cuts: &[[f32; 4]; GRID_CUTS], x: f32, z: f32) -> bool {
+    cuts.iter()
+        .any(|cut| x > cut[0] && z > cut[1] && x < cut[2] && z < cut[3])
+}
+
 /// Where the middle of the view meets the grid, or the spot under the
 /// camera when it's looking away from it.
 pub fn focus(spec: &Spec, screen: &Screen, rect: egui::Rect, camera: Vec3) -> Vec3 {
@@ -153,6 +195,9 @@ pub fn spec(world: &World, step: f32) -> Spec {
                 area: Some((middle - half, middle + half)),
                 spacing,
                 surface: seen.unwrap_or(LIT_GROUND),
+                // The plate hides what's under it, and the lines stop at
+                // its edges.
+                cuts: Default::default(),
             }
         }
         None => Spec {
@@ -160,6 +205,7 @@ pub fn spec(world: &World, step: f32) -> Spec {
             area: None,
             spacing,
             surface: DARK_GROUND,
+            cuts: terrain_cuts(world),
         },
     }
 }
@@ -292,6 +338,9 @@ pub fn plane(spec: &Spec, camera: Vec3, strength: f32, tint: Option<GridTint>) -
         color: line_color(spec.surface),
         strength,
         tint,
+        cuts: spec.cuts,
+        // A ground grid goes on over the terrain, on its own surface.
+        on_terrain: spec.area.is_none(),
     }
 }
 
@@ -372,6 +421,26 @@ pub fn labels(spec: &Spec, focus: Vec3, step: f32) -> Vec<Label> {
     out
 }
 
+/// How far above the grid's height a number over a terrain looks down
+/// for the ground it lies on, in units.
+const LOOK_FROM: f32 = 10_000.0;
+
+/// `label` lying on the terrain (or what stands on it) where the grid is
+/// drawn on the terrain's surface; the others as they are.
+fn on_the_ground(world: &World, spec: &Spec, mut label: Label) -> Label {
+    if spec.area.is_some() || !in_cut(&spec.cuts, label.at.x, label.at.z) {
+        return label;
+    }
+    let ray = Ray {
+        origin: Vec3::new(label.at.x, spec.height + LOOK_FROM, label.at.z),
+        direction: Vec3::NEG_Y,
+    };
+    if let Some(hit) = axcenity_scene::pick_hit(world, ray, None) {
+        label.at.y = ray.at(hit.distance).y;
+    }
+    label
+}
+
 /// True if a part stands between the camera and `at`.
 fn hidden(world: &World, camera: Vec3, at: Vec3) -> bool {
     let offset = at - camera;
@@ -420,6 +489,7 @@ impl Labels {
         }
         self.shown = labels(spec, focus, step)
             .into_iter()
+            .map(|label| on_the_ground(world, spec, label))
             .filter(|label| !hidden(world, camera, label.at))
             .collect();
         // Nearest the middle first: those win when numbers would overlap.
@@ -564,6 +634,86 @@ mod tests {
         assert!(found.area.is_some());
     }
 
+    fn terrain_at(world: &mut World, at: Vector3, size: Vector3) {
+        let id = world.create(ClassName::Terrain).unwrap();
+        world.set_parent(id, Some(world.workspace())).unwrap();
+        world
+            .set_property(id, "Position", Value::Vector3(at))
+            .unwrap();
+        world
+            .set_property(id, "Size", Value::Vector3(size))
+            .unwrap();
+    }
+
+    #[test]
+    fn over_terrain_a_ground_grid_lies_on_the_terrains_own_surface() {
+        // The part sample's: its ground dips below the grid's height 0, so
+        // flat lines there floated over grass and roads.
+        let mut world = World::new();
+        terrain_at(
+            &mut world,
+            Vector3::new(0.0, -32.0, 0.0),
+            Vector3::new(512.0, 128.0, 512.0),
+        );
+        let found = spec(&world, 1.0);
+        assert_eq!(found.area, None);
+        assert_eq!(found.cuts[0], [-256.0, -256.0, 256.0, 256.0]);
+        assert_eq!(found.cuts[1], [0.0; 4], "no other terrain");
+        let drawn = plane(&found, Vec3::new(0.0, 10.0, 0.0), 1.0, None);
+        assert_eq!(drawn.cuts, found.cuts, "the flat lines stop at it");
+        assert!(drawn.on_terrain, "and go on over its surface");
+        // Numbers over it and past its edge alike.
+        assert!(!labels(&found, Vec3::ZERO, 10.0).is_empty());
+        assert!(!labels(&found, Vec3::new(300.0, 0.0, 300.0), 10.0).is_empty());
+    }
+
+    #[test]
+    fn a_number_over_the_terrain_lies_on_what_is_under_it() {
+        let mut world = World::new();
+        terrain_at(
+            &mut world,
+            Vector3::new(0.0, -32.0, 0.0),
+            Vector3::new(512.0, 128.0, 512.0),
+        );
+        // A hill top standing in for the ground (this Terrain has no
+        // heights to hit).
+        let hill = part(&mut world);
+        world
+            .set_property(
+                hill,
+                "Position",
+                Value::Vector3(Vector3::new(20.0, 6.0, 0.0)),
+            )
+            .unwrap();
+        world
+            .set_property(hill, "Size", Value::Vector3(Vector3::new(4.0, 4.0, 4.0)))
+            .unwrap();
+        let found = spec(&world, 1.0);
+        let at = |x: f32, z: f32| Label {
+            at: Vec3::new(x, found.height, z),
+            text: String::new(),
+            along_x: true,
+        };
+        assert_eq!(on_the_ground(&world, &found, at(20.0, 0.0)).at.y, 8.0);
+        // Past the terrain's edge it stays on the flat grid.
+        assert_eq!(on_the_ground(&world, &found, at(300.0, 0.0)).at.y, 0.0);
+    }
+
+    #[test]
+    fn a_ground_plate_grid_leaves_nothing_out_even_with_terrain_beside_it() {
+        // The plate hides what's under it, and its lines stop at its edges.
+        let mut world = World::new();
+        plate_at(&mut world, -8.0, 16.0);
+        terrain_at(
+            &mut world,
+            Vector3::new(0.0, -32.0, 0.0),
+            Vector3::new(512.0, 128.0, 512.0),
+        );
+        let found = spec(&world, 1.0);
+        assert_eq!(found.cuts, [[0.0; 4]; GRID_CUTS]);
+        assert!(!plane(&found, Vec3::ZERO, 1.0, None).on_terrain);
+    }
+
     #[test]
     fn lines_follow_the_move_step_and_heavy_lines_come_every_ten() {
         let world = World::new();
@@ -681,6 +831,7 @@ mod tests {
             area: Some((Vec3::new(-25.0, 2.0, -15.0), Vec3::new(25.0, 2.0, 15.0))),
             spacing: 1.0,
             surface: LIT_GROUND,
+            cuts: Default::default(),
         };
         let shown = labels(&spec, Vec3::new(1.0, 2.0, 2.0), 10.0);
         let row = |along_x| -> Vec<&str> {

@@ -1786,6 +1786,7 @@ impl ScenePipeline {
             in_view,
             instance_draws,
             terrain_blends,
+            terrain_meshes,
         } = {
             let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
             plan_draws(
@@ -1821,6 +1822,9 @@ impl ScenePipeline {
         // Only the capture reads which draw each instance is of.
         #[cfg(not(feature = "debug-views"))]
         let _ = instance_draws;
+        // The grid's lines on the terrain in view, when it's on terrain.
+        self.grid_pass
+            .set_terrain(list.grid.as_ref(), terrain_meshes);
         // What blends into the terrain it stands in, over each chunk under it.
         self.terrain.blend.plan(
             &self.queue,
@@ -3175,7 +3179,9 @@ impl ScenePipeline {
             // left alone by the prepass's depth).
             self.decal_pass.draw(&mut pass, &decal_draws);
             if list.grid.is_some() {
-                self.grid_pass.draw(&mut pass);
+                let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
+                self.grid_pass
+                    .draw(&mut pass, |key| gpu_mesh_in(meshes, custom_meshes, key));
                 pass.set_bind_group(0, frame_bind_group, &[]);
             }
             // Screen-space outlines over the solid scene and the sky.
