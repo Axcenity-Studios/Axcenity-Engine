@@ -242,10 +242,17 @@ impl EditorApp {
                 // beside its full size (the street review, 2026-12-30).
                 if axcenity_procedural::tree::TreeRecipe::street_size(preset).is_some() {
                     ui.menu_button(theme::menu_item(ui.ctx(), icon, preset.name()), |ui| {
-                        if ui
-                            .button(tr("Full size"))
-                            .tip(preset.description())
-                            .clicked()
+                        // The full size says plainly what it costs: on
+                        // a desktop GPU at 2560x1440 a street of twelve 21 m Maples took
+                        // 18 to 20 ms a frame against 10.7 for main's 8 m
+                        // ones, most of it their shadows and the crowns
+                        // filling the view (2026-12-30).
+                        let full = format!(
+                            "{} {}",
+                            preset.description(),
+                            tr("A grown tree is costly to draw: a street lined with them can take 7 to 9 ms more of each frame than the same street of smaller trees. For streets, use the street size.")
+                        );
+                        if ui.button(tr("Full size")).tip(full).clicked()
                         {
                             species = Some(preset);
                             ui.close();

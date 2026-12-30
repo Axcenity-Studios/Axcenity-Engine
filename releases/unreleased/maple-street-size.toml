@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "editor"
 title = "Tree Studio: a street-size Maple"
-details = "Insert ▸ Nature ▸ Maple now asks for a size: Full size is the 20 m Maple, Street size a younger tree about 11 m tall for planting along streets, its crown lifted clear of cars and people. The two are separate recipes, so changing one in the Tree Studio leaves the other's trees as they are."
+details = "Insert ▸ Nature ▸ Maple now asks for a size: Full size is the 20 m Maple, Street size a younger tree about 11 m tall for planting along streets, its crown lifted clear of cars and people. The two are separate recipes, so changing one in the Tree Studio leaves the other's trees as they are. A road's planting strip grows its Maples from the street size, and Full size now says that a street lined with grown trees costs more to draw."
 features = ["renderer.foliage"]
 fixes = []
 introduces_issues = []

@@ -77,9 +77,13 @@ impl StreetTree {
 
     /// The recipe its trees grow from: its kind's, young (8.5 m tall on a
     /// trunk 200 mm across, flaring only a little at its foot) and limbed
-    /// up 2.7 m, clear over the sidewalk.
+    /// up 2.7 m, clear over the sidewalk. A kind with a street size
+    /// ([`TreeRecipe::street_size`]) starts from that one, so a street of
+    /// them is drawn and shadowed with that size's lighter copies rather
+    /// than the full-size tree's.
     pub fn recipe(self) -> TreeRecipe {
-        let mut recipe = TreeRecipe::preset(self.preset());
+        let mut recipe = TreeRecipe::street_size(self.preset())
+            .unwrap_or_else(|| TreeRecipe::preset(self.preset()));
         recipe.name = format!("Street {}", self.name());
         recipe.set_height(TREE_HEIGHT);
         recipe.trunk.radius = TRUNK_RADIUS;
