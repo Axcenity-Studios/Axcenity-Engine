@@ -1926,6 +1926,43 @@ impl RoomLight {
             && self.origin[1].is_finite()
             && self.cells.len() == 3 * (self.size as usize) * (self.size as usize)
     }
+
+    /// How much `position` is in a room, 0 to 1: the four nearest cells'
+    /// share of a room whose floor and ceiling it's between (half a unit
+    /// either way to spare), blended by how near each is. Automatic white
+    /// balance takes the light's colour out only in a room.
+    pub fn inside_at(&self, position: Vec3) -> f32 {
+        if !self.is_valid() || !position.is_finite() {
+            return 0.0;
+        }
+        let size = self.size as i64;
+        let at = [
+            position.x - self.origin[0] - 0.5,
+            position.z - self.origin[1] - 0.5,
+        ];
+        let base = at.map(|c| c.floor());
+        let f = [at[0] - base[0], at[1] - base[1]];
+        let mut inside = 0.0;
+        for corner in 0..4 {
+            let (dx, dz) = (corner & 1, corner >> 1);
+            let (x, z) = (base[0] as i64 + dx, base[1] as i64 + dz);
+            if x < 0 || z < 0 || x >= size || z >= size {
+                continue;
+            }
+            let index = 3 * (z * size + x) as usize;
+            let (floor, ceiling) = (self.cells[index][3], self.cells[index + 1][3]);
+            if floor >= Self::NO_ROOM * 0.5
+                || position.y < floor - 0.5
+                || position.y > ceiling + 0.5
+            {
+                continue;
+            }
+            let wx = if dx == 1 { f[0] } else { 1.0 - f[0] };
+            let wz = if dz == 1 { f[1] } else { 1.0 - f[1] };
+            inside += wx * wz;
+        }
+        inside
+    }
 }
 
 /// The far weather field (2026-12-06): the same cells as a
@@ -2530,6 +2567,12 @@ pub struct AutoExposure {
     /// keeping its own detail. Bright snow beside a dark wood at night then
     /// shows both.
     pub local: f32,
+    /// Automatic white balance, 0 (off, the default) to 1: how much of
+    /// the light's colour, metered from the near-grey parts of the picture,
+    /// is taken out, as eyes and cameras adapt to the light they're in
+    /// (`Lighting.AutoWhiteBalance` and `WhiteBalanceStrength`). At most a
+    /// stop either way, eased at `speed`.
+    pub white_balance: f32,
 }
 
 impl Default for AutoExposure {
@@ -2542,6 +2585,7 @@ impl Default for AutoExposure {
             brighten_speed: 0.0,
             dark_keep: 0.0,
             local: 0.0,
+            white_balance: 0.0,
         }
     }
 }

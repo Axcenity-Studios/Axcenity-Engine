@@ -1453,6 +1453,7 @@ pub(super) fn post_uniform(post: &PostProcessing) -> PostUniform {
         vignette_color: [0.0; 4],
         flare: [0.0; 4],
         eye: [0.0; 4],
+        balance: [1.0, 1.0, 1.0, 0.0],
     }
 }
 

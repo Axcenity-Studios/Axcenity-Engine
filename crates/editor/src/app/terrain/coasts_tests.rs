@@ -258,6 +258,12 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
             .iter()
             .any(|&id| property(id, "Transparency") == Some(Value::Number(1.0)))
     );
+    // Its plants drawn no farther than the ground's grass, as there are
+    // thousands of them.
+    assert!(plants.iter().all(|&id| matches!(
+        property(id, "DrawDistance"),
+        Some(Value::Number(d)) if (200.0..=300.0).contains(&d)
+    )));
     // Its turf lip beside it, not solid either and not bedded into the
     // ground as the rock is (it took the ground's look in streaks).
     let turf = named("Cliff Turf");

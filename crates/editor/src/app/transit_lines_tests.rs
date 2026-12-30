@@ -170,6 +170,46 @@ fn make_voice_lines_lists_each_announcement_without_one_and_needs_a_voice() {
     let _ = std::fs::remove_dir_all(&parent);
 }
 
+#[test]
+fn voice_lines_are_made_by_themselves_once_editing_stops_and_a_voice_is_installed() {
+    use std::time::{Duration, Instant};
+    let parent = std::env::temp_dir().join(format!(
+        "axcenity-editor-transit-voices-due-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project(&parent, "Voice Lines Due").unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    railway(&mut app, 0.0, 1000.0, "Elm Park");
+    railway(&mut app, 1000.0, 2000.0, "Harbor Point");
+    app.insert_transit_line(Mode::Metro);
+    app.line_tool_action(LineToolAction::AddStop(Vec3::new(500.0, 0.0, 20.0)));
+    app.line_tool_action(LineToolAction::AddStop(Vec3::new(1500.0, 0.0, -20.0)));
+    let voice = [axcenity_voice::Model::Zonos];
+    let now = Instant::now();
+    let later = now + Duration::from_secs(4);
+    // Stations still being clicked: the words may change, so not yet.
+    assert!(app.transit.adding);
+    assert!(!app.voice_lines_due(&voice, now));
+    assert!(!app.voice_lines_due(&voice, later));
+    app.end_transit_step();
+    // It waits for nothing to have been edited for a moment.
+    assert!(!app.voice_lines_due(&voice, now));
+    assert!(app.voice_lines_due(&voice, later), "due once still");
+    // No voice installed: never by itself.
+    assert!(!app.voice_lines_due(&[], later));
+    // Every line made: nothing to do.
+    for (_, path) in app.unvoiced_announcements() {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, b"RIFF").unwrap();
+    }
+    app.transit.voices.made += 1;
+    assert_eq!(app.missing_voice_lines(), 0);
+    assert!(!app.voice_lines_due(&voice, later));
+    let _ = std::fs::remove_dir_all(&parent);
+}
+
 /// A town street along X from `from` to `to` units.
 fn street(app: &mut EditorApp, from: f32, to: f32) {
     let workspace = app.world.workspace();
@@ -309,15 +349,13 @@ fn clicks_on_bare_track_make_stations_and_a_click_too_near_one_says_why() {
         matches!(click, Some(transit::StationClick::Blocked { .. })),
         "{click:?}"
     );
+    // A click on Station 1 adds nothing: a turn-back line's trains call
+    // there both ways already.
     app.line_tool_action(LineToolAction::AddStop(Vec3::new(810.0, 0.0, 0.0)));
-    assert_eq!(
-        stop_names(&app, line),
-        ["Station 1", "Station 2", "Station 1"]
-    );
+    assert_eq!(stop_names(&app, line), ["Station 1", "Station 2"]);
     assert_eq!(stations(&app).len(), 2, "no new station on a station");
 
     // A new station and its stop are one undo step.
-    app.undo();
     app.undo();
     assert_eq!(stop_names(&app, line), ["Station 1"]);
     assert_eq!(stations(&app).len(), 1);

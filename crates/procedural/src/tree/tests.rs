@@ -1,4 +1,4 @@
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 
 use super::grow;
 use super::recipe::{BranchLevel, Curve, Preset, TREE_FORMAT, TreeRecipe};
@@ -430,20 +430,17 @@ fn buttresses_swell_the_base_only_where_it_is_detailed() {
     let trunk = &tree.skeleton.stems[0];
     // How far round the ground's ring the radius swings, as a share.
     let swing = |level: &super::TreeLevel| {
+        // (across the ground: the lowest ring lies flat, deep under it)
         let ring = level
             .base
-            .uvs
+            .positions
             .iter()
-            .take_while(|uv| uv[1] == level.base.uvs[0][1])
+            .take_while(|p| p[1] == level.base.positions[0][1])
             .count();
         let center = trunk.points[0];
         let radii: Vec<f32> = level.base.positions[..ring]
             .iter()
-            .map(|p| {
-                (Vec3::from(*p) - center)
-                    .reject_from(trunk.direction(0))
-                    .length()
-            })
+            .map(|p| Vec2::new(p[0] - center.x, p[2] - center.z).length())
             .collect();
         let max = radii.iter().copied().fold(0.0, f32::max);
         let min = radii.iter().copied().fold(f32::INFINITY, f32::min);
@@ -935,10 +932,60 @@ fn the_roots_spread_under_the_ground() {
             .iter()
             .map(|p| p[1])
             .fold(f32::INFINITY, f32::min);
+        // At least 25 cm down all round, deeper under a wide foot, for a
+        // slope (`a_trunks_foot_runs_on_under_the_ground_as_a_wall`); a
+        // clump's foot is all under the soil as it was.
+        let deep = if recipe.growth.clump > 0.0 {
+            -1.2..=-0.3
+        } else {
+            -4.0..=-0.25 / 0.35
+        };
+        assert!(deep.contains(&lowest), "{}: {lowest}", recipe.name);
+    }
+}
+
+#[test]
+fn a_trunks_foot_runs_on_steeply_down_under_the_ground() {
+    // The coordinator's Oak review (2026-12-29): under the ground its foot
+    // spread out into a shelf, which its lean lifted out of the soil on one
+    // side as a thin sheet on the grass and left as a cut edge just above
+    // it on the other. Under the ground it now goes on steeply down (its
+    // roots running on into the soil, the next review), a quarter of a
+    // metre and more under its outer edge, so it is buried on a slope of
+    // 15 degrees too.
+    for recipe in every_preset() {
+        if recipe.growth.clump > 0.0 || recipe.growth.stems > 0 {
+            continue;
+        }
+        let tree = generate(&recipe, 0);
+        let base = &tree.full().base.positions;
+        let centre = tree.skeleton.stems[0]
+            .at(recipe.trunk.sink / tree.skeleton.stems[0].length())
+            .0;
+        let out = |p: &[f32; 3]| Vec2::new(p[0] - centre.x, p[2] - centre.z).length();
+        // (its edge at the ground, and how high that is)
+        let (at_ground, edge) = base
+            .iter()
+            .filter(|p| (0.0..0.3).contains(&p[1]))
+            .map(|p| (out(p), p[1]))
+            .fold((0.0, 0.0), |a, b| if b.0 > a.0 { b } else { a });
+        assert!(at_ground > 0.0, "{}", recipe.name);
+        // Past that edge, at least as far down from it as out (and 2 cm
+        // for the drift of a leaning foot).
+        for p in base.iter().filter(|p| p[1] < -0.05) {
+            let past = out(p) - at_ground * 1.05 - 0.05;
+            assert!(
+                past <= edge - p[1],
+                "{}: {past} out past its foot only {} under its edge",
+                recipe.name,
+                edge - p[1]
+            );
+        }
+        let lowest = base.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min);
         assert!(
-            // Deeper where the leaning foot and its tendrils tip down.
-            (-1.2..=-0.3).contains(&lowest),
-            "{}: {lowest}",
+            // (a leaning foot's edge drifts from where it stands)
+            lowest <= -(0.25 / 0.35 + (15f32).to_radians().tan() * at_ground * 0.9),
+            "{}: {lowest} for a foot {at_ground} wide",
             recipe.name
         );
     }
@@ -2268,6 +2315,140 @@ fn crowded_whorls_are_closer_together_toward_the_top() {
 }
 
 #[test]
+fn a_street_maple_is_smaller_with_its_crown_clear_of_the_street() {
+    // People plant Maples along streets 8 to 12 m apart: the street size is
+    // about 11 m tall, its lowest leaves above a van's roof, its leaves and
+    // bark the full-size Maple's size (the street review, 2026-12-30).
+    let full = TreeRecipe::preset(Preset::Maple);
+    let street = TreeRecipe::street_size(Preset::Maple).expect("the Maple has a street size");
+    assert_eq!(street.name, full.name, "it opens as a Maple");
+    assert_eq!(street.leaves.size, full.leaves.size);
+    assert_eq!(street.bark.uv_tile, full.bark.uv_tile);
+    assert!(TreeRecipe::street_size(Preset::Oak).is_none());
+    // Its farther copies' budgets go down with its smaller crown, so their
+    // shadows cost less than the full size's.
+    for (street, full) in street.mesh.lods.iter().zip(&full.mesh.lods) {
+        assert!(street.triangles * 2 <= full.triangles);
+    }
+    let metres = 0.35;
+    for seed in 0..3 {
+        let tree = generate(
+            &TreeRecipe {
+                seed,
+                ..street.clone()
+            },
+            0,
+        );
+        let level = tree.full();
+        let leaves = &level.leaves.positions;
+        let top = leaves
+            .iter()
+            .chain(&level.bark.positions)
+            .map(|p| p[1])
+            .fold(0.0f32, f32::max);
+        let lowest = leaves.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
+        assert!(
+            (10.0..13.0).contains(&(top * metres)),
+            "seed {seed}: {:.1} m tall",
+            top * metres
+        );
+        assert!(
+            lowest * metres > 2.5,
+            "seed {seed}: its lowest leaves are {:.2} m up",
+            lowest * metres
+        );
+        // A slimmer trunk than the full-size tree's 0.6 to 0.8 m.
+        let trunk = &tree.skeleton.stems[0];
+        let chest = 2.0
+            * trunk
+                .at((1.3 / metres + street.trunk.sink) / trunk.length())
+                .2
+            * metres;
+        assert!(
+            (0.25..0.5).contains(&chest),
+            "seed {seed}: {chest:.2} m across"
+        );
+    }
+}
+
+#[test]
+fn a_foots_bark_isnt_smeared_over_its_ridges() {
+    // The coordinator's Oak foot review (2026-12-29): the bark's picture
+    // was laid round the foot by angle and up it by height, so it was
+    // smeared out over the flanks of its root ridges, which are much
+    // longer than their angle, and over the flare, longer than its height.
+    // It now goes evenly by distance round each ring and up the surface.
+    // (a Birch's foot is cut by the line of its upper bark)
+    for preset in [Preset::Oak, Preset::Maple] {
+        let recipe = TreeRecipe::preset(preset);
+        let tree = generate(&recipe, 0);
+        let base = &tree.full().base;
+        // (the lowest ring lies flat: as many points as in each ring)
+        let ring = base
+            .positions
+            .iter()
+            .take_while(|p| p[1] == base.positions[0][1])
+            .count();
+        assert!(ring > 8, "{}", recipe.name);
+        let rings = base.positions.len() / ring;
+        let point = |i: usize| Vec3::from(base.positions[i]);
+        let mut up = Vec::new();
+        for r in 0..rings - 1 {
+            let at = |j: usize| r * ring + j;
+            let length: f32 = (1..ring)
+                .map(|j| point(at(j)).distance(point(at(j - 1))))
+                .sum();
+            let rate = (base.uvs[at(ring - 1)][0] - base.uvs[at(0)][0]) / length;
+            for j in 1..ring {
+                let step = point(at(j)).distance(point(at(j - 1)));
+                let du = base.uvs[at(j)][0] - base.uvs[at(j - 1)][0];
+                assert!(
+                    (du - rate * step).abs() < 0.02 * rate * length / ring as f32 + 1e-5,
+                    "{}: ring {r}, {j}: {du} round for {step}",
+                    recipe.name
+                );
+                let rise = point(at(j) + ring).distance(point(at(j)));
+                up.push((base.uvs[at(j) + ring][1] - base.uvs[at(j)][1]) / rise.max(1e-6));
+            }
+        }
+        let (low, high) = up
+            .iter()
+            .fold((f32::INFINITY, 0.0f32), |(a, b), &v| (a.min(v), b.max(v)));
+        assert!(
+            high / low < 1.01,
+            "{}: up the foot {low} to {high}",
+            recipe.name
+        );
+    }
+}
+
+#[test]
+fn the_maples_trunk_is_as_thick_as_a_real_ones() {
+    // A 20 m street sugar maple is 0.6 to 0.8 m across at chest height,
+    // with a modest flare; ours was 1.24 m, reading as a baobab beside a
+    // 14 m road (the street review, 2026-12-30).
+    let metres = 0.35;
+    let recipe = TreeRecipe::preset(Preset::Maple);
+    let tree = generate(&recipe, 0);
+    let trunk = &tree.skeleton.stems[0];
+    let across = |m: f32| {
+        2.0 * trunk
+            .at((m / metres + recipe.trunk.sink) / trunk.length())
+            .2
+            * metres
+    };
+    let (chest, ground) = (across(1.3), across(0.0));
+    assert!(
+        (0.6..0.8).contains(&chest),
+        "{chest:.2} m across at chest height"
+    );
+    assert!(
+        (1.2..1.8).contains(&(ground / chest)),
+        "its foot {ground:.2} m across against {chest:.2} m at chest height"
+    );
+}
+
+#[test]
 fn root_ridges_are_round_and_sink_into_the_soil_without_overhanging_it() {
     // The grass thread's inserted Oak (2026-12-30): its roots ended as thin
     // flat boards with sharp tips lying on the ground, a dark gap under
@@ -2328,12 +2509,14 @@ fn root_ridges_are_round_and_sink_into_the_soil_without_overhanging_it() {
         }
         // How far a ridge stands out of the trunk round it, and how much
         // of the way round stands out over half that: a blade is narrow.
+        // (As a share of the trunk's radius there: a trunk whose buried foot
+        // spreads wider, as 1935's roots do, has ridges as much wider.)
         let ridge = |radii: &[f32]| {
             let min = radii.iter().copied().fold(f32::INFINITY, f32::min);
             let max = radii.iter().copied().fold(0.0, f32::max);
             let half = min + 0.5 * (max - min);
             let share = radii.iter().filter(|&&r| r > half).count() as f32 / radii.len() as f32;
-            (max - min, share)
+            ((max - min) / min.max(1e-3), share)
         };
         let ground = rings
             .iter()

@@ -36,6 +36,7 @@ use crate::viewport::{TerrainBrush, TerrainPointer};
 
 mod biomes;
 mod built_in;
+pub(crate) use built_in::built_in_crown;
 mod coast_rocks;
 mod coasts;
 mod disk;
@@ -51,6 +52,7 @@ mod scatter;
 mod strokes;
 mod tiles;
 mod water_edge;
+mod grass_blades;
 pub(in crate::app) mod water_looks;
 mod world_presets;
 

@@ -626,6 +626,24 @@ fn model_made_of(
 
 /// Whether a Part or MeshPart casts a sun shadow: its `CastShadow`, on
 /// unless it's been turned off.
+/// How far from the camera a MeshPart is drawn (0: at any distance): the
+/// nearer of its model's own distance (`model`, a finish's relief,
+/// `Model::drawn_within`) and the part's `DrawDistance` (grass on a
+/// cliff's turf, drawn as far as the ground's grass and no farther), where
+/// either is over 0.
+fn drawn_within(model: f32, instance: &Instance) -> f32 {
+    let part = instance
+        .property("DrawDistance")
+        .and_then(Value::as_number)
+        .filter(|distance| distance.is_finite() && *distance > 0.0)
+        .map_or(0.0, |distance| distance as f32);
+    match (model > 0.0, part > 0.0) {
+        (true, true) => model.min(part),
+        (true, false) => model,
+        _ => part,
+    }
+}
+
 fn casts_shadow(instance: &Instance) -> bool {
     instance.property("CastShadow").and_then(Value::as_bool) != Some(false)
 }
@@ -860,6 +878,9 @@ fn mesh_part_draw_items(
         ))
         .next()
         .is_some_and(|(name, _)| name.starts_with(MATERIAL_VALUE_PREFIX));
+    // How far it's drawn: the nearer of its `DrawDistance` and its model's
+    // own (`Model::drawn_within`), where either is set.
+    let cull_distance = drawn_within(model.drawn_within, instance);
     // Its `DetailScale` keeps finer levels of detail farther (E6).
     let lod_bias = instance
         .property("DetailScale")
@@ -912,8 +933,7 @@ fn mesh_part_draw_items(
             uv_tile: 0.0,
             casts_shadow: casts_shadow(instance),
             id: draw_id(id),
-            // (A finish's relief: near only, `Model::drawn_within`.)
-            cull_distance: model.drawn_within,
+            cull_distance,
             skin: skin.clone(),
             sway: match &variant {
                 Some(_) => sway,

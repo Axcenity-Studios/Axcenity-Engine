@@ -4,7 +4,7 @@
 //! done, and leaves the manual exposure alone while it's off.
 
 use super::*;
-use crate::{AutoExposure, Shading};
+use crate::{AutoExposure, RoomLight, Shading};
 
 /// What a scene metered at this brightness (log2) is brought to.
 const KEY_LOG2: f32 = -1.35;
@@ -386,5 +386,120 @@ fn local_exposure_brings_a_bright_half_down_and_a_dark_half_up_keeping_their_det
         "the dark stripe shows as much: {dark} - {dark_stripe} against {} - {}",
         plain[2],
         plain[3]
+    );
+}
+
+/// A block glowing `light` (linear rgb) filling the view, with automatic
+/// exposure (two stops under the key, so no channel reaches the tone
+/// curve's shoulder) and `white_balance`, seen from a room when `indoors`,
+/// settled: the middle pixel's log2 red over green and blue over green.
+fn balanced(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    light: [f32; 3],
+    white_balance: f32,
+    indoors: bool,
+) -> [f32; 2] {
+    let mut renderer = TextureRenderer::new(device, queue, 64, 64);
+    let mut list = glowing(
+        0.0,
+        Some(AutoExposure {
+            white_balance,
+            compensation: -2.0,
+            ..wide()
+        }),
+        1.0,
+    );
+    list.items[0].material.emissive = light.map(srgb_of);
+    if indoors {
+        // A room round the camera: its floor a unit under it, its ceiling
+        // a unit over.
+        let at = list.camera.position;
+        let mut cells = Vec::new();
+        for _ in 0..16 {
+            cells.push([0.0, 0.0, 0.0, at.y - 1.0]);
+            cells.push([0.0, 0.0, 0.0, at.y + 1.0]);
+            cells.push([0.0; 4]);
+        }
+        list.room_light = Some(RoomLight {
+            origin: [at.x - 2.0, at.z - 2.0],
+            size: 4,
+            cells: std::sync::Arc::new(cells),
+            key: 1,
+            version: 1,
+        });
+    }
+    run(&mut renderer, device, &mut list, &mut 0.0, 12);
+    let pixels = renderer.read_pixels();
+    let at = (32 * 64 + 32) * 4;
+    let linear = |c: u8| {
+        let c = f32::from(c) / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let [r, g, b] = [0, 1, 2].map(|c| linear(pixels[at + c]));
+    [(r / g).log2(), (b / g).log2()]
+}
+
+/// Automatic white balance takes the light's warmth out of a grey lit by
+/// a 2,700 K lamp in a room, about half of it at 0.5 and all of it at 1
+/// (up to 1.5 stops on red or blue),
+/// and leaves the picture alone outdoors, when off, and in a room whose
+/// light is near white already. A green that's no grey at all (a lawn)
+/// isn't taken for the light's colour.
+#[test]
+fn white_balance_takes_out_the_lights_warmth_indoors_only() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    // A grey under a 2,700 K lamp: about 1.3 stops more red than green and
+    // 2.1 less blue.
+    let lamp = [0.3, 0.12, 0.028];
+    let drawn = [(0.3f32 / 0.12).log2(), (0.028f32 / 0.12).log2()];
+    let warm = [0.5f32, -0.866];
+    let warmth = drawn[0] * warm[0] + drawn[1] * warm[1];
+    // At most 1.5 stops on red or blue (`BALANCE_MOST_STOPS`).
+    let want =
+        |strength: f32| [0, 1].map(|c| drawn[c] - (strength * warmth * warm[c]).clamp(-1.5, 1.5));
+    let off = balanced(&device, &queue, lamp, 0.0, true);
+    let outdoors = balanced(&device, &queue, lamp, 0.5, false);
+    let half = balanced(&device, &queue, lamp, 0.5, true);
+    let full = balanced(&device, &queue, lamp, 1.0, true);
+    eprintln!(
+        "log2 red/green, blue/green: drawn {drawn:?}, off {off:?}, outdoors {outdoors:?}, \
+         half {half:?} (want {:?}), full {full:?} (want {:?})",
+        want(0.5),
+        want(1.0)
+    );
+    for c in 0..2 {
+        assert!((off[c] - drawn[c]).abs() < 0.1, "off: {off:?}");
+        assert!(
+            (outdoors[c] - drawn[c]).abs() < 0.1,
+            "outdoors: {outdoors:?}"
+        );
+        assert!((half[c] - want(0.5)[c]).abs() < 0.12, "half: {half:?}");
+        assert!((full[c] - want(1.0)[c]).abs() < 0.15, "all: {full:?}");
+    }
+    // A room by day, a little warm from its wood and cream walls (0.47
+    // stops along the warm line): left as it is, not turned blue.
+    let day = [0.14, 0.12, 0.09];
+    let day_drawn = [(0.14f32 / 0.12).log2(), (0.09f32 / 0.12).log2()];
+    let daylit = balanced(&device, &queue, day, 1.0, true);
+    for c in 0..2 {
+        assert!(
+            (daylit[c] - day_drawn[c]).abs() < 0.08,
+            "day: {daylit:?} drawn {day_drawn:?}"
+        );
+    }
+    let lawn = [0.03, 0.3, 0.03];
+    let green = balanced(&device, &queue, lawn, 1.0, true);
+    let lawn_drawn = (0.1f32).log2();
+    assert!(
+        (green[0] - lawn_drawn).abs() < 0.15 && (green[1] - lawn_drawn).abs() < 0.15,
+        "{green:?}"
     );
 }

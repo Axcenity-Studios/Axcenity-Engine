@@ -328,8 +328,12 @@ impl EditorApp {
                 self.flatten_terrain_along(id);
                 return;
             }
+            Edit::FewerPoints => {
+                self.fewer_points(id);
+                return;
+            }
             Edit::JoinTracks => {
-                if let Some(join) = super::roads::railway_of(&self.world, id)
+                if let Some(join) = super::roads::road_of(&self.world, id)
                     .and_then(|path| super::roads::track_join_for(&self.world, path))
                 {
                     self.join_track_pair(join);
@@ -2199,6 +2203,7 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::BakeProbes
         | Edit::FlattenTerrainAlong
         | Edit::JoinTracks
+        | Edit::FewerPoints
         | Edit::ApplyTerrainPath
         | Edit::RouteTerrainPath
         | Edit::TerrainPathPreset(_)

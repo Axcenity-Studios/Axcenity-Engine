@@ -107,6 +107,15 @@ fn what_a_rows_insert_menu_offers_lands_inside_that_row() {
                     host: None,
                 });
             }
+            // A Station waits for a click where it goes
+            // (`station_place.rs`): away from any track, with its own.
+            if what == Insertable::Station {
+                let plan = app.station_plan(axcenity_render::glam::Vec3::ZERO);
+                if let Some(placing) = app.transit.placing_station.as_mut() {
+                    placing.plan = plan;
+                }
+                app.place_station();
+            }
             let new = app.selected.filter(|&id| id != row);
             if !new.is_some_and(|id| inside(&app.world, id, row)) {
                 let at = new

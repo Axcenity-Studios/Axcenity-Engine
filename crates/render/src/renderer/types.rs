@@ -498,6 +498,9 @@ pub(super) struct PostUniform {
     /// and where the vignette is whole (a share of the way from straight
     /// ahead to a corner; 0 is the corner, as a lens's vignette has it).
     pub(super) eye: [f32; 4],
+    /// Automatic white balance's gains on red, green and blue
+    /// (`renderer/auto_exposure.rs`), all 1 when off; then unused.
+    pub(super) balance: [f32; 4],
 }
 
 /// The largest shadow cascade, in texels per side (Ultra's). The graphics
@@ -1554,6 +1557,8 @@ pub(super) struct ScenePipeline {
     /// the second is shown at too: two eyes at two exposures is hard to
     /// look at.
     pub(super) eye_exposure: f32,
+    /// The white balance it was shown at, likewise.
+    pub(super) eye_balance: [f32; 3],
     /// The shade over the eye being drawn ([`crate::EyeShade`]) and
     /// where straight ahead is in its picture, from the middle.
     pub(super) eye_shade: Option<(crate::EyeShade, [f32; 2])>,

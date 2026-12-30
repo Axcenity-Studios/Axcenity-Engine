@@ -567,6 +567,7 @@ pub enum EnumType {
     GearDirection,
     RevolveAxis,
     SunMode,
+    Moonlight,
     LightUnits,
     AnnotationStatus,
     CameraLensMode,
@@ -679,6 +680,7 @@ impl EnumType {
         EnumType::GearDirection,
         EnumType::RevolveAxis,
         EnumType::SunMode,
+        EnumType::Moonlight,
         EnumType::LightUnits,
         EnumType::AnnotationStatus,
         EnumType::CameraLensMode,
@@ -788,6 +790,7 @@ impl EnumType {
             EnumType::GearDirection => "GearDirection",
             EnumType::RevolveAxis => "RevolveAxis",
             EnumType::SunMode => "SunMode",
+            EnumType::Moonlight => "Moonlight",
             EnumType::LightUnits => "LightUnits",
             EnumType::AnnotationStatus => "AnnotationStatus",
             EnumType::CameraLensMode => "CameraLensMode",
@@ -890,6 +893,7 @@ impl EnumType {
             | EnumType::GearDirection
             | EnumType::RevolveAxis
             | EnumType::SunMode
+            | EnumType::Moonlight
             | EnumType::LightUnits
             | EnumType::AnnotationStatus
             | EnumType::CameraLensMode
@@ -1082,6 +1086,7 @@ impl LuaEnumItem {
             | EnumType::GearDirection
             | EnumType::RevolveAxis
             | EnumType::SunMode
+            | EnumType::Moonlight
             | EnumType::LightUnits
             | EnumType::AnnotationStatus
             | EnumType::CameraLensMode
