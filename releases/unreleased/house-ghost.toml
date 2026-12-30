@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Quick Building: a picked house follows the mouse and goes where you click"
+details = "Picking a house from Quick Building now shows a see-through ghost of it under the mouse, the way Place panel pieces do. It turns orange and names what's in the way when it would stand on a road, a car or anything else, , and . turn it, and a click puts it there. Picked without moving the mouse, its ghost waits on open ground near the middle of the view, and Enter puts it there. Putting a house down no longer says it added a material for roads."
+features = ["editor.building-tools", "editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

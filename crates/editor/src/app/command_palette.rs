@@ -2872,7 +2872,7 @@ impl EditorApp {
             Command::Scatter => self.open_scatter(),
             Command::PlanTool(tool) if !playing => self.pick_plan_tool(tool),
             Command::AddPlanRoof if !playing => self.search_roof(ctx),
-            Command::QuickHouse(index) if !playing => self.insert_quick_house(index),
+            Command::QuickHouse(index) if !playing => self.arm_house(index),
             Command::PlaceLamp(lamp) if !playing => self.place_lamp(lamp),
             Command::TerrainTool(tool) if !playing => self.pick_terrain_tool(tool),
             Command::PluginButton { plugin, button } if !playing => {

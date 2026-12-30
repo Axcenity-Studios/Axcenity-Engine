@@ -217,7 +217,10 @@ impl EditorApp {
             None => self.world.descendants(self.world.root()),
         };
         seen.version = Some(self.world.revision_version());
-        let mut wanted: Vec<String> = Vec::new();
+        // Each file wanted, and whether only houses (floor plans) want it:
+        // a house's paths and steps take a roadside material, which isn't
+        // "a material for roads" to whoever put the house down.
+        let mut wanted: Vec<(String, bool)> = Vec::new();
         for id in changed {
             let variant = self
                 .world
@@ -225,15 +228,20 @@ impl EditorApp {
                 .and_then(|instance| instance.property("MaterialVariant"))
                 .and_then(Value::as_str)
                 .filter(|file| !file.is_empty());
-            if let Some(file) = variant
-                && !seen.known.contains(file)
-                && !wanted.iter().any(|w| w == file)
-            {
-                wanted.push(file.to_owned());
+            let Some(file) = variant else {
+                continue;
+            };
+            if seen.known.contains(file) {
+                continue;
+            }
+            let in_house = self.in_a_floor_plan(id);
+            match wanted.iter_mut().find(|(w, _)| w == file) {
+                Some((_, only_houses)) => *only_houses &= in_house,
+                None => wanted.push((file.to_owned(), in_house)),
             }
         }
-        let mut added: Vec<Tool> = Vec::new();
-        for file in wanted {
+        let mut added: Vec<(Tool, bool)> = Vec::new();
+        for (file, only_houses) in wanted {
             // Looked for once, whether it's built in or not.
             seen.known.insert(file.clone());
             if folder.join(&file).exists() {
@@ -247,7 +255,7 @@ impl EditorApp {
                     for path in &paths {
                         self.assets.forget(path);
                     }
-                    added.push(tool);
+                    added.push((tool, only_houses && tool == Tool::Roads));
                 }
                 Err(error) => self.output.warning(axcenity_locale::fill(
                     tr("The material {file} couldn't be added to the project: {error}."),
@@ -256,13 +264,32 @@ impl EditorApp {
             }
         }
         for tool in [Tool::Roads, Tool::Roofs, Tool::Walls, Tool::Awnings] {
-            let count = added.iter().filter(|&&t| t == tool).count();
+            let count = added
+                .iter()
+                .filter(|&&(t, quiet)| t == tool && !quiet)
+                .count();
             if count > 0 {
                 self.output.info(tool.added(count));
             }
         }
         if !added.is_empty() {
             self.asset_browser.refresh();
+        }
+    }
+
+    /// Whether `id` is in (or is) a floor plan.
+    fn in_a_floor_plan(&self, mut id: InstanceId) -> bool {
+        loop {
+            let Some(instance) = self.world.get(id) else {
+                return false;
+            };
+            if instance.class() == axcenity_core::ClassName::FloorPlan {
+                return true;
+            }
+            match instance.parent() {
+                Some(parent) => id = parent,
+                None => return false,
+            }
         }
     }
 }

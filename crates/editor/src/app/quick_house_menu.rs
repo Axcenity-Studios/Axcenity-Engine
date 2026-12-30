@@ -1,9 +1,10 @@
 //! Quick Building's menu (the Architecture group's Quick Building, beside
 //! Floor Plan): a card for each of its houses ([`HOUSES`]) with a picture
 //! of it from the street, and the Building Generator it inserted before
-//! 2026-12-29 at the foot. A house picked is put in front of the camera,
-//! its front turned to it, selected, in one undo step, and from then on
-//! it's a floor plan like any other.
+//! 2026-12-29 at the foot. A house picked is armed like a Place panel
+//! piece (`place_houses.rs`): its ghost follows the mouse, a click puts it
+//! there, front turned to the camera, selected, in one undo step, and from
+//! then on it's a floor plan like any other.
 //!
 //! The pictures are drawn in the engine the first time the menu opens,
 //! one a frame on the Style menu's kind of thread ([`Painter`]), and kept
@@ -14,9 +15,9 @@
 
 use std::sync::{Arc, Mutex, mpsc};
 
-use axcenity_core::{InstanceId, Vector3};
+use axcenity_core::InstanceId;
 use axcenity_locale::tr;
-use axcenity_render::glam::{Quat, Vec3};
+use axcenity_render::glam::Vec3;
 
 use super::quick_houses::{HOUSES, on_a_lawn, street_camera};
 use super::style_pictures::{Gpu, HEIGHT, Painter, Picture, PreviewAssets, WIDTH, gpu_id};
@@ -140,7 +141,7 @@ impl EditorApp {
         let response = ui
             .add_enabled(can, quick)
             .tip(tr(
-                "Put a whole house in front of the camera, made for you in one of five styles: its rooms, doors, windows, porch, stairs and roof. It's a floor plan like one you draw, so the Floor Plan tools edit it.",
+                "Put down a whole house, made for you in one of five styles: its rooms, doors, windows, porch, stairs and roof. Pick one, then click where it goes. It's a floor plan like one you draw, so the Floor Plan tools edit it.",
             ))
             .on_disabled_hover_text(why);
         let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
@@ -155,7 +156,7 @@ impl EditorApp {
             picked = quick_menu(ui, &pictures, along_spline);
         });
         match picked {
-            Some(QuickPick::House(index)) => self.insert_quick_house(index),
+            Some(QuickPick::House(index)) => self.arm_house(index),
             Some(QuickPick::Generator) => self.insert_building(self.selected),
             None => {}
         }
@@ -168,69 +169,6 @@ impl EditorApp {
             ClassName::Spline => self.selected,
             ClassName::SplinePoint => instance.parent(),
             _ => None,
-        }
-    }
-
-    /// Puts house `index` in front of the camera: its middle on what the
-    /// view looks at, on the move grid, its front turned to the camera
-    /// (square to the world), its foundation on the ground there. Selected,
-    /// as one undo step, with the style's materials written into the
-    /// project first, and the camera stepped back if it would be inside.
-    pub(super) fn insert_quick_house(&mut self, index: usize) {
-        if self.playing() {
-            return;
-        }
-        let Some(house) = HOUSES.get(index) else {
-            return;
-        };
-        let (width, depth) = house.size();
-        let spot = self.viewport.spawn_spot(&self.world);
-        let eye = self.viewport.fly_camera().position;
-        let degrees = front_towards(eye - spot.point);
-        let turn = Quat::from_rotation_y(degrees.to_radians());
-        let middle = turn * Vec3::new(width / 2.0, 0.0, depth / 2.0);
-        let corner = spot.point - middle;
-        let tidy = super::floor_plans::tidy;
-        let ground = Vector3::new(
-            tidy(self.snap.units(corner.x)),
-            tidy(spot.point.y),
-            tidy(self.snap.units(corner.z)),
-        );
-        for file in house.style().material_files() {
-            if let Some(entry) = architectural_materials::of_file(&file) {
-                self.install_architectural_material(entry);
-            }
-        }
-        let id = house.make_turned(&mut self.world, ground, degrees);
-        let workspace = self.world.workspace();
-        let name = tree::unique_name(&self.world, workspace, house.name);
-        let _ = self.world.set_name(id, &name);
-        let end = self.world.get(workspace).map_or(0, |w| w.children().len());
-        let place = Place {
-            parent: workspace,
-            index: end,
-        };
-        if self.place(id, Some(place), format!("Insert {name}")) {
-            self.select_from_viewport(Some(id));
-        }
-        self.generate_frame();
-        // A camera close to where it lands would end up inside it.
-        let levels = 1 + self
-            .world
-            .descendants(id)
-            .into_iter()
-            .filter(|&d| {
-                self.world
-                    .get(d)
-                    .is_some_and(|i| i.class() == ClassName::FloorPlan)
-            })
-            .count();
-        let height = house.floor_up + levels as f32 * 11.0 + width.min(depth) * 0.4;
-        let base = Vec3::new(ground.x, ground.y, ground.z);
-        let center = base + middle + Vec3::Y * (height / 2.0);
-        let radius = 0.5 * Vec3::new(width, height, depth).length();
-        if eye.distance(center) < radius * 2.0 {
-            self.viewport.frame(center, radius, 0.0, 0.0);
         }
     }
 }
@@ -259,7 +197,7 @@ pub(crate) fn quick_menu(
     ui.set_max_width(WIDTH as f32 + 8.0);
     ui.label(
         egui::RichText::new(tr(
-            "Pick a house to put in front of the camera. Then edit it with the Floor Plan tools, or change its look with Style.",
+            "Pick a house, then click in the Scene view where it goes. Then edit it with the Floor Plan tools, or change its look with Style.",
         ))
         .small()
         .color(colors.text_weak),

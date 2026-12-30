@@ -444,10 +444,17 @@ pub(in crate::app) struct Placing {
     /// Its look at its own origin, made once (its models stay in the
     /// assets while it's kept).
     pub(in crate::app) look: Option<Look>,
+    /// Where it waits with the mouse still (a house picked from a menu:
+    /// on open ground near the middle of the view), until the mouse moves
+    /// over the Scene view.
+    pub(in crate::app) waits_at: Option<Vec3>,
+    /// Which way the mouse pointed into the Scene view first while it
+    /// waits.
+    pub(in crate::app) first_ray: Option<Vec3>,
 }
 
 /// An armed piece's look at its own origin ([`piece_look`]).
-type Look = (Vec<DrawItem>, Scratch, f32);
+pub(in crate::app) type Look = (Vec<DrawItem>, Scratch, f32);
 
 /// Where an armed piece would stand, how it's turned and what a click
 /// there does.
@@ -469,7 +476,21 @@ impl Placing {
             turn: 0.0,
             at: None,
             look: None,
+            waits_at: None,
+            first_ray: None,
         }
+    }
+}
+
+/// What `piece` is called where it's shown: its Place panel name, or a
+/// house's.
+pub(in crate::app) fn piece_name(piece: &str) -> &str {
+    if let Some(item) = item(piece) {
+        return item.name();
+    }
+    match super::place_houses::house_of(piece) {
+        Some(index) => super::place_houses::house_name(index),
+        None => piece,
     }
 }
 
@@ -487,7 +508,7 @@ pub(in crate::app) fn yaw_facing(toward: DVec3) -> f64 {
 }
 
 /// `yaw` to the nearest [`TURN_STEP`], kept between 0 and 360.
-fn tidy_yaw(yaw: f64) -> f64 {
+pub(in crate::app) fn tidy_yaw(yaw: f64) -> f64 {
     ((yaw / TURN_STEP).round() * TURN_STEP).rem_euclid(360.0)
 }
 
@@ -519,11 +540,20 @@ impl EditorApp {
             self.viewport.plan.tool = PlanTool::Select;
         }
         self.placing = Some(Placing::new(piece));
-        self.output.info(tr_args(
-            "Place {name}: click in the Scene view to place one; the tool stays on for the \
-             next. , and . turn it. Esc stops.",
-            &[("name", &item(piece).map_or(piece, Item::name))],
-        ));
+        let message = if super::place_houses::house_of(piece).is_some() {
+            tr_args(
+                "Place {name}: click in the Scene view to put it there, or press Enter to put \
+                 it where its ghost is. , and . turn it. Esc stops.",
+                &[("name", &piece_name(piece))],
+            )
+        } else {
+            tr_args(
+                "Place {name}: click in the Scene view to place one; the tool stays on for the \
+                 next. , and . turn it. Esc stops.",
+                &[("name", &piece_name(piece))],
+            )
+        };
+        self.output.info(message);
     }
 
     /// The piece armed for placing, if one is: it becomes `Some` the
@@ -555,6 +585,10 @@ impl EditorApp {
     /// the Scene view: on the ground under it (not on a street piece's
     /// top), facing the camera, or strung on from the selected pole.
     fn place_pose(&self, piece: &str, turn: f64) -> Option<Pose> {
+        if let Some(index) = super::place_houses::house_of(piece) {
+            let waits_at = self.placing.as_ref().and_then(|p| p.waits_at);
+            return self.house_pose(index, turn, waits_at);
+        }
         let ray = self.viewport.pointer_ray?;
         let world = &self.world;
         let hit = axcenity_scene::pick_hit_where(world, ray, |id| {
@@ -641,6 +675,18 @@ impl EditorApp {
             return;
         };
         let (piece, turn) = (placing.piece, placing.turn);
+        // A waiting piece follows the mouse once it moves over the Scene
+        // view.
+        if let Some(placing) = self.placing.as_mut()
+            && placing.waits_at.is_some()
+            && let Some(ray) = self.viewport.pointer_ray
+        {
+            match placing.first_ray {
+                None => placing.first_ray = Some(ray.direction),
+                Some(first) if first.angle_between(ray.direction) > 1e-3 => placing.waits_at = None,
+                Some(_) => {}
+            }
+        }
         let pose = self.place_pose(piece, turn);
         if self.placing.as_ref().is_some_and(|p| p.look.is_none()) {
             let camera = self.viewport.render_camera();
@@ -655,6 +701,10 @@ impl EditorApp {
                 }
                 _ if let Some(species) = super::place_plants::species_of(piece) => {
                     tree_look(&self.assets, species, camera)
+                }
+                _ if let Some(index) = super::place_houses::house_of(piece) => {
+                    let folder = self.project.as_ref().map(|p| p.folder.as_path());
+                    super::place_houses::house_look(&self.assets, folder, index, camera)
                 }
                 _ => piece_look(&self.assets, piece, camera),
             };
@@ -678,7 +728,7 @@ impl EditorApp {
         format!("{piece}{pose:?}").hash(&mut hasher);
         let key = hasher.finish();
         let world = &self.world;
-        let name = item(piece).map_or(piece, Item::name);
+        let name = piece_name(piece);
         self.viewport.ghost.update(key, || {
             Some((ghost_at(items, *height, world, &pose, name), None))
         });
@@ -713,6 +763,16 @@ impl EditorApp {
             }
             _ if let Some(species) = super::place_plants::species_of(piece) => {
                 self.put_tree(species, pose.foot, pose.yaw)
+            }
+            _ if let Some(index) = super::place_houses::house_of(piece) => {
+                let put = self.put_house(index, pose.foot, pose.yaw);
+                if put {
+                    // One house a pick: it's selected for the Floor Plan
+                    // tools.
+                    self.put_piece_down();
+                    return;
+                }
+                put
             }
             _ => self.put_street_piece(piece, pose.foot, pose.yaw, pose.lines_to, None),
         };
