@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **Curves drawn with a few points, leaving the straight smoothly** (editor `viewport/road_draw.rs` `curve_stops`, `viewport/road.rs` `RoadToolInput::heading`, `as_laid`): Paul's curved track had about 17 points and kinks at its ends. A curve is now laid through one point per 30 degrees of turn (over uneven ground also one at least every 150 units, so it follows the ground; on even ground none more, so an 830 m S of two curves is a handful of points, not 18) and its bend is held straight on from the leg, curve or track end it carries on (Shift frees it), so the spline leaves the straight with no kink; the line being drawn shows the spline's curve. Older many-point roads get **Fewer points** in Properties (`app/fewer_points.rs`). A curve drawn on from a track's end no longer dips on flat land: its height was measured from the top of the track's buffer stop (`viewport/road.rs` `on_ground` skips what a railway made; road decks still count).

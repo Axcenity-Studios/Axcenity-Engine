@@ -450,6 +450,71 @@ fn a_click_calls_at_a_station_puts_a_new_one_or_says_why_not() {
     );
 }
 
+/// Paul (2026-12-30): a station inserted on a track "overlaps a
+/// pre-existing station". Placed, it goes as near the click as it fits
+/// clear of the others, on the track picked if there is one.
+#[test]
+fn a_placed_station_never_overlaps_another_and_keeps_to_the_track_picked() {
+    use crate::rail::station::{STATION_GAP, STATION_LENGTH, TooClose, station_at, stations_on};
+    let mut world = World::new();
+    let track = railway(&mut world, &[(0.0, 0.0), (3000.0, 0.0)], None);
+    station_at(&mut world, track, 1000.0, "Elm Park");
+    let other = railway(&mut world, &[(0.0, 600.0), (3000.0, 600.0)], None);
+    let gap = STATION_GAP / 0.35;
+    // On Elm Park itself: just past one of its ends, the nearer.
+    for click in [990.0, 1030.0] {
+        match station_place(&world, DVec3::new(click, 0.0, 5.0), STATION_LENGTH, None) {
+            Some(StationClick::New {
+                railway, footprint, ..
+            }) => {
+                assert_eq!(railway, track);
+                let elm = &stations_on(&world, track)[0];
+                let apart = (elm.from - footprint.to).max(footprint.from - elm.to);
+                assert!(apart >= gap && apart < gap + 1.0, "{apart}");
+                assert_eq!(footprint.to < elm.from, click < 1000.0, "the nearer side");
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    // Clear of it: where it was clicked.
+    match station_place(&world, DVec3::new(2200.0, 0.0, 0.0), STATION_LENGTH, None) {
+        Some(StationClick::New { along, .. }) => assert!((along - 2200.0).abs() < 1.0),
+        other => panic!("{other:?}"),
+    }
+    // With the other track picked, a click by the first goes on it.
+    match station_place(
+        &world,
+        DVec3::new(1000.0, 0.0, 0.0),
+        STATION_LENGTH,
+        Some(other),
+    ) {
+        Some(StationClick::New { railway, .. }) => assert_eq!(railway, other),
+        other => panic!("{other:?}"),
+    }
+    // Far from any track, none picked: nothing here (a track of its own).
+    assert_eq!(
+        station_place(&world, DVec3::new(500.0, 0.0, 300.0), STATION_LENGTH, None),
+        None
+    );
+    // Elm Park with Oak Hill just past its far end: the only room is past
+    // Oak Hill, far from the click, so it says there's no room here
+    // rather than going there (the 2026-12-30 walk).
+    let mut crowded = world.clone();
+    station_at(&mut crowded, track, 1000.0 + STATION_LENGTH + gap + 1.0, "Oak Hill");
+    station_at(&mut crowded, track, 1000.0 - STATION_LENGTH - gap - 1.0, "Ash Lane");
+    assert!(matches!(
+        station_place(&crowded, DVec3::new(1000.0, 0.0, 5.0), STATION_LENGTH, None),
+        Some(StationClick::Blocked { why: TooClose::NearStation { .. }, .. })
+    ));
+    // A short track with a station on it already: no room, and why.
+    let short = railway(&mut world, &[(0.0, -900.0), (600.0, -900.0)], None);
+    station_at(&mut world, short, 300.0, "Quarry Road");
+    assert!(matches!(
+        station_place(&world, DVec3::new(300.0, 0.0, -900.0), STATION_LENGTH, None),
+        Some(StationClick::Blocked { .. })
+    ));
+}
+
 /// Paul's case (2026-12-29): a double track ending at buffer stops, the
 /// click 25 m from its end. It was refused, silently: a 6-car station
 /// needs 140 m of platform and 10 m past each end.
