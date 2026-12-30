@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Rooms take the daylight of windows over a sill or a desk"
+details = "The light bounced round a room missed windows set over a sill or above a desk, so rooms such as a furnished office stayed dark beside a sunlit window, their floors and furniture almost black. Those windows now light the room, about six times as much in that office."
+features = ["renderer.sky"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -349,6 +349,54 @@ pub fn station_click(world: &World, p: DVec3, long: f64) -> Option<StationClick>
     })
 }
 
+/// Where a Station moved to a click at `p` (units) goes: along the railway
+/// nearest within [`STOP_REACH`], as near the click as its platforms fit
+/// clear of the railway's ends, kept clear of every other station; or why
+/// it can't, with where its platforms would have gone. None when no
+/// railway is that near.
+pub fn station_move(world: &World, station: InstanceId, p: DVec3) -> Option<StationMove> {
+    use crate::rail::station::{
+        StationSettings, clear_of_the_ends, moved_footprint, point_along, railway_near,
+    };
+    let long = world.get(station).and_then(StationSettings::of)?.length;
+    let (railway, line, along) = railway_near(world, None, p)?;
+    if line.nearest(p).1 > STOP_REACH {
+        return None;
+    }
+    let blocked = |why| StationMove::Blocked {
+        why,
+        outline: crate::rail::station::refused_outline(world, railway, along, long),
+    };
+    let along = match clear_of_the_ends(world, railway, along, long) {
+        Ok(along) => along,
+        Err(why) => return Some(blocked(why)),
+    };
+    Some(match moved_footprint(world, station, railway, along) {
+        Ok(footprint) => StationMove::To {
+            railway,
+            at: point_along(world, railway, along).unwrap_or(p),
+            footprint,
+        },
+        Err(why) => blocked(why),
+    })
+}
+
+/// What [`station_move`] found.
+#[derive(Clone, Debug, PartialEq)]
+pub enum StationMove {
+    /// It fits there: on `railway`, its middle at `at` (units).
+    To {
+        railway: InstanceId,
+        at: DVec3,
+        footprint: crate::rail::station::Footprint,
+    },
+    /// It doesn't, why, and where its platforms would have gone.
+    Blocked {
+        why: crate::rail::station::TooClose,
+        outline: Vec<[DVec3; 4]>,
+    },
+}
+
 /// The railway nearest `p` (within [`STOP_REACH`]) and how long it is,
 /// metres seen from above: what a line's first station there fits.
 pub fn railway_metres_at(world: &World, p: DVec3) -> Option<(InstanceId, f64)> {

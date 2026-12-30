@@ -457,6 +457,9 @@ impl EditorApp {
     /// ghost: call at the station there, put a new one (its platforms
     /// drawn blue), or why none fits (orange).
     pub(in crate::app) fn follow_station_ghost(&mut self) {
+        if self.transit.moving_station.is_some() {
+            return;
+        }
         let spot = self.viewport.line_tool.track_spot();
         let Some(view) = self.transit.view.as_ref() else {
             return;
@@ -733,12 +736,20 @@ impl EditorApp {
                 self.curve_note(ui, playing);
             }
             if !bus && let Some(meet) = meeting {
-                let words = if meet.metres() < 1.0 {
-                    tr("Two tracks meet end to end but are separate, so trains stop at buffer stops there.").to_owned()
+                let (one, other) = meet.names(&self.world);
+                let words = if meet.touching() {
+                    tr_args(
+                        "{one} touches {other}, but they're two tracks, so trains stop at buffer stops there.",
+                        &[("one", &one), ("other", &other)],
+                    )
                 } else {
                     tr_args(
-                        "Two tracks end {metres} m apart but are separate, so trains stop at buffer stops there.",
-                        &[("metres", &meet.metres().round())],
+                        "{one} ends {metres} m from {other}, but they're two tracks, so trains stop at buffer stops there.",
+                        &[
+                            ("one", &one),
+                            ("metres", &meet.metres().round()),
+                            ("other", &other),
+                        ],
                     )
                 };
                 ui.label(egui::RichText::new(words).weak());
