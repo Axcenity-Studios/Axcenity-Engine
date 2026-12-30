@@ -729,6 +729,7 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Balcony"),
                 &[
                     ("Kind", tr_key("Kind")),
+                    ("Brackets", tr_key("Brackets")),
                     ("Width", tr_key("Width along the wall")),
                     ("Depth", tr_key("Out from the wall")),
                 ],

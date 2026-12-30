@@ -2826,6 +2826,8 @@ declare extern type Lighting extends Instance with
 	GroundColor: Color
 	--- If true, the light bounced up off the ground comes from the ground round the camera, what's really drawn there (grass, a road, sand), instead of GroundColor, so a wall in the shade over a lawn is lit as brightly and warmly as the lawn makes it. It changes over a couple of seconds as the camera moves from one ground to another. It needs SkyOcclusion's grid round the camera; without it, or until enough of the ground is known, GroundColor is used. Off for worlds made before it; new projects turn it on.
 	GroundFromWorld: boolean
+	--- If true (the default), the daylight that comes into a room through its windows and doors, and the light of the lamps in it, bounces round the room off its walls, floor and ceiling, as bright and as coloured as they're drawn, so a room with a window isn't black inside with ray traced GI off. It's worked out on SkyOcclusion's grid round the camera; ray traced GI and light probe volumes light a room in its place where they're on. Turn it off for the older, darker rooms.
+	RoomBounce: boolean
 	--- How strongly the sky lights and is reflected by parts. 0 turns it off.
 	EnvironmentIntensity: number
 	--- If true (the default), the sky's light is dimmed under roofs and floors, so rooms are darker than the open street instead of lit as if they had no ceiling. Lit rooms still get their light from lamps, light probe volumes and ray traced GI. Turn it off for the older look.
@@ -6528,6 +6530,8 @@ declare extern type SplinePoint extends Instance with
 	Elevation: any
 	--- When true, the curve runs in a straight line from this point to the next, and the stretches either side leave that line along it, so a road's straight and its curves meet smoothly. False (the default) bends through the point as its TangentMode says.
 	Straight: boolean
+	--- With TangentMode Auto: how far the curve rounds out on both sides of the point, its handles this many times as long as usual, from 0.25 to 3. 1 (the default) is the usual smooth curve. Dragging a road's point in the editor raises it where the bend would otherwise be too tight for the road.
+	Smoothing: number
 	[string]: any
 end
 
@@ -10074,8 +10078,10 @@ end
 declare extern type PlanBalcony extends Instance with
 	--- The PlanWall it stands out from, on the outside (on the side away from the room the wall closes; Flip: the other side).
 	Wall: Instance?
-	--- What it is (`PlanBalconyKind`): Slab (the default: a concrete slab out from the floor, 21 cm thick, its top a step below the floor inside, with a drip groove under its edge), Brackets (a deck hung off the wall on steel brackets under it) or Juliet (no floor: a rail across the wall a little out from it, for a door or a tall window).
+	--- What it is (`PlanBalconyKind`): Slab (the default: a thin concrete slab out from the floor, 12 cm thick, its top a step below the floor inside, with a drip groove under its edge), Brackets (a deck of boards on a steel frame hung off the wall on brackets under it, see Brackets) or Juliet (no floor: a rail fixed into the reveal of the door behind it, or a little out from the wall where there's no opening).
 	Kind: any
+	--- A Brackets balcony's brackets (`PlanBalconyBrackets`): Welded (the default: triangles of square steel tube, an arm, a leg on a wall plate and a strut) or Scroll (wrought iron: an arm and a leg joined by a curved brace from the leg's foot out under the arm, curled up into it near the tip, and a little volute inside). Painted MetalColor.
+	Brackets: any
 	--- Units along its wall from the wall's Start to its middle (kept on the wall).
 	Offset: number
 	--- Units along the wall (8 by default), at most the wall's length less its ends.

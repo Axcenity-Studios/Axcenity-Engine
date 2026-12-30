@@ -495,6 +495,7 @@ impl ScenePipeline {
             weather_prints_uploaded: None,
             weather_far_uploaded: None,
             wind_shelter_uploaded: None,
+            room_light_uploaded: None,
             weather_print_bytes: 0,
             ray_ao: None,
             ray_gi: None,
@@ -1448,7 +1449,10 @@ impl ScenePipeline {
                 .as_ref()
                 .filter(|shelter| shelter.cells.len() * 2 == field.cells.len());
             let shelter_first = far_first + far.map_or(0, |far| far.cells.len());
-            let entries = shelter_first + shelter.map_or(0, |shelter| shelter.cells.len());
+            // And the light bounced round the rooms after that.
+            let rooms = list.room_light.as_ref().filter(|rooms| rooms.is_valid());
+            let rooms_first = shelter_first + shelter.map_or(0, |shelter| shelter.cells.len());
+            let entries = rooms_first + rooms.map_or(0, |rooms| rooms.cells.len());
             if entries > self.weather_field_capacity {
                 self.weather_field_capacity = entries;
                 self.weather_field = self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -1460,6 +1464,7 @@ impl ScenePipeline {
                 self.weather_prints_uploaded = None;
                 self.weather_far_uploaded = None;
                 self.wind_shelter_uploaded = None;
+                self.room_light_uploaded = None;
                 self.bind_frame();
             }
             self.queue
@@ -1516,6 +1521,26 @@ impl ScenePipeline {
                     frame_uniform.wind_shelter = [shelter_first as f32, 1.0, 0.0, 0.0];
                 }
                 None => self.wind_shelter_uploaded = None,
+            }
+            match rooms {
+                Some(rooms) => {
+                    let holds = Some((rooms.key, rooms.version, rooms_first));
+                    if self.room_light_uploaded != holds {
+                        self.queue.write_buffer(
+                            &self.weather_field,
+                            (rooms_first * size_of::<[f32; 4]>()) as u64,
+                            bytemuck::cast_slice(rooms.cells.as_slice()),
+                        );
+                        self.room_light_uploaded = holds;
+                    }
+                    frame_uniform.room_light = [
+                        rooms_first as f32,
+                        rooms.size as f32,
+                        rooms.origin[0],
+                        rooms.origin[1],
+                    ];
+                }
+                None => self.room_light_uploaded = None,
             }
         }
         let cascade_drawn = self.schedule_cascades(list, &mut frame_uniform, aspect);

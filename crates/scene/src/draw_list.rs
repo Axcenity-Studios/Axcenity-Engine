@@ -167,6 +167,7 @@ pub fn build_draw_list_posed(
         water_wakes: Vec::new(),
         // And what pushes plants aside (`Particles::draw`).
         plant_touches: Vec::new(),
+        room_light: None,
         season: crate::season::season_of(world),
         wind: crate::particles::global_wind(world),
         camera,

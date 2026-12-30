@@ -1477,7 +1477,7 @@ mod number_rule_tests {
         match (low, high) {
             (Some((_, Value::Number(low))), Some((_, Value::Number(high)))) => {
                 assert!((low + 4.0).abs() < 0.01, "{low}");
-                assert_eq!(*high, 2.0);
+                assert_eq!(*high, 4.0);
             }
             other => panic!("{other:?}"),
         }

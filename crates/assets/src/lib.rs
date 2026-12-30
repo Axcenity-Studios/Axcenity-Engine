@@ -103,7 +103,7 @@ pub use fracture_graph::{
     FRACTURE_GRAPH_VERSION, FractureGraph, GraphLink, GraphPiece, fracture_graph_path,
 };
 pub use headless::{leave_out_model_images, model_images_left_out};
-pub use hidden::{COVERED, RegionHiding, hidden_mesh_id, split_hidden};
+pub use hidden::{COVERED, RegionHiding, TUCKED_IN_SHAPE, hidden_mesh_id, split_hidden};
 pub use import::{
     AUDIO_EXTENSIONS, ImportError, MESH_EDIT_FOLDER_SUFFIX, MESH_EDIT_SUFFIX, MODELS_FOLDER,
     PROJECT_AUDIO_FOLDER, PROJECT_SKY_FOLDER, PROJECT_TEXTURES_FOLDER, TEXTURE_EXTENSIONS,
@@ -509,6 +509,12 @@ impl Assets {
             |folder| read_texture(folder, path),
             |shared, read| store_texture(shared, path, read),
         )
+    }
+
+    /// Whether the texture at `path` is held already (read, or put by
+    /// [`put_texture`](Self::put_texture)), without reading it.
+    pub fn has_texture(&self, path: &str) -> bool {
+        self.lock().textures.get(path).is_some_and(Option::is_some)
     }
 
     /// Uses `image` as the texture at `path` from now on, without reading

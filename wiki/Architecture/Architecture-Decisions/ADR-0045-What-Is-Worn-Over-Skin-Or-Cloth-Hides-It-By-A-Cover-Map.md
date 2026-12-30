@@ -105,6 +105,27 @@ A cover map leaves an inner garment out only where the outer one's cloth is over
 
 Tests: `avatar` `an_item_in_a_slot_hidden_by_another_is_worn_but_not_drawn`, `the_human_bases_underwear_goes_under_its_clothes`; `player` `the_human_bases_underwear_is_not_drawn_under_an_outfit`.
 
+## Amended on 2026-12-29: a sunk corner stops short of the body
+
+The navy shirt, lengthened to tuck into the light jeans and laid close to the skin below their waistband (`hem_length.py` `SNUG`), showed the skin in a sliver at the front of the jeans: the covered corners of its triangles at the cover's edge, sunk the whole 15 mm of decision 4, went deeper than the shirt stood off the body, so the triangles left at the edge dived into the body, and through the gap between the waistband and the body one saw the skin past them. Before it was laid close, the same shirt lay outside the waistband (10 to 20 mm off the skin against the jeans' 5 to 6 mm) and was cut off in ragged drips over it.
+
+- A covered corner now sinks 15 mm or down to 2 mm off the body, whichever is less (`hidden.rs` `SINK_CLEAR`): how far it is off the body is the distance to the body's nearest corner at rest, in the files' own spaces (`SkinNear`, which `Model::with_skin_from` uses too). A loose garment sinks as before; one close to the skin sinks only to the skin.
+- The cover map is unchanged: what is left out, and where, is as decision 4 says.
+
+Drawn with the cloth running, the navy shirt over the light jeans on the slim, average and heavy men, walking, running and crouching: the skin at the front fell from 1,983 to 452 pixels over all of them (1,546 to 72 walking), and the shirt seen through the back of the waistband from 203 to 75. The tucked T-shirt, whose hem stands 11 to 19 mm off the skin, is drawn as it was.
+
+Tests: `assets` `a_covered_corner_sinks_no_deeper_than_its_place_allows`.
+
+## Amended on 2026-12-30: a tucked-in top wears a shape of its own
+
+The tucked T-shirt stood 7 to 19 mm off the skin where it goes into the trousers, outside the light jeans' waistband, and was cut off in ragged drips over the back of it as the navy shirt had been. Laid as close in its file, worn over underwear alone (no bottom, so nothing tucked) it let the briefs through it. A top's close fit inside a waistband is wanted only while it is tucked in.
+
+- A top may have a `Tucked_In` blend shape (`assets` `TUCKED_IN_SHAPE`; the tucked T-shirt's is made by `tucked_in.py`). `avatar` turns it on at full weight for a part with `tucked_into` covers, as it turns `Shrink_Under` on for one with `under` covers (ADR-0046).
+- Hidden whole under a bottom, a garment's covered corners are read with that shape on (`Model::without_covered`'s `worn`), so they sink from where it is drawn to 2 mm off the body, not past it.
+- The cover maps, and what is left out, are as before.
+
+Tests: `assets` `a_covered_corner_sinks_no_deeper_than_its_place_allows` (with the shape), `avatar` `resolving` (tucked in, the tee wears the shape; hung over the skirt, not).
+
 ## Open (for Paul)
 
 - ~~Whether tucked-in tops are wanted.~~ Decided above: tops that lie on the body are.

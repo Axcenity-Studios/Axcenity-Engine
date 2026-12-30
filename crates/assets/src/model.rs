@@ -18,6 +18,7 @@ mod fbx;
 mod gltf_takes;
 pub mod groom;
 mod hide;
+pub(crate) use hide::SkinNear;
 mod identity;
 mod lod;
 mod lod_cache;
