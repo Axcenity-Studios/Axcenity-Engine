@@ -56,6 +56,9 @@ pub(in crate::app) struct TransitLines {
     pub drawing_track: bool,
     /// Play has been seen with a line, so step 3 offers riding next.
     pub played: bool,
+    /// Play to watch it run was pressed: the game's first frame moves
+    /// the shared clock so a train comes in soon (`play_to_watch`).
+    pub watching: bool,
     /// The panel's More options are open.
     pub more_options: bool,
     /// The ferry route the panel is on instead of a line

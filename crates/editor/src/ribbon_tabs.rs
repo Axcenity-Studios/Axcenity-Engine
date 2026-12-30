@@ -195,6 +195,11 @@ impl RibbonGroup {
     }
 
     /// The caption under the group.
+    /// Its caption. None says the same as a button in it, as a click on
+    /// the caption under that button would do nothing (coordinator
+    /// 2026-12-29; test `no_ribbon_caption_repeats_a_button_above_it`):
+    /// so Terrain's group is Landscape, Nature's Trees & Plants, and Plugins'
+    /// Add-ons.
     pub fn label(self) -> &'static str {
         match self {
             RibbonGroup::Game => tr("Game"),
@@ -215,12 +220,12 @@ impl RibbonGroup {
             RibbonGroup::Import => tr("Models"),
             RibbonGroup::Ui => tr("UI"),
             RibbonGroup::Scripts => tr("Scripts"),
-            RibbonGroup::Terrain => tr("Terrain"),
+            RibbonGroup::Terrain => tr("Landscape"),
             RibbonGroup::Panels => tr("Panels"),
             RibbonGroup::Check => tr("Check"),
             RibbonGroup::Overlays => tr("View"),
-            RibbonGroup::Plugins => tr("Plugins"),
-            RibbonGroup::Nature => tr("Nature"),
+            RibbonGroup::Plugins => tr("Add-ons"),
+            RibbonGroup::Nature => tr("Trees & Plants"),
             RibbonGroup::Studios => tr("Studios"),
             RibbonGroup::Roads => tr("Roads"),
             RibbonGroup::Trains => tr("Trains"),

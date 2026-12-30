@@ -341,7 +341,10 @@ pub fn build(world: &mut World, vehicle: &Vehicle, folder: &str, at: Vector3) ->
             ("MaterialName", Value::String(Look::Paint.name().to_owned())),
             ("Color", Value::Color3(PAINT)),
             ("ClearCoat", Value::Number(1.0)),
-            ("ClearCoatRoughness", Value::Number(0.04)),
+            (
+                "ClearCoatRoughness",
+                Value::Number(super::PAINT_COAT_ROUGHNESS),
+            ),
         ],
     );
     // A livery band, where the body has one: its own colour to set.
@@ -363,7 +366,10 @@ pub fn build(world: &mut World, vehicle: &Vehicle, folder: &str, at: Vector3) ->
                 ),
                 ("Color", Value::Color3(LIVERY)),
                 ("ClearCoat", Value::Number(1.0)),
-                ("ClearCoatRoughness", Value::Number(0.04)),
+                (
+                    "ClearCoatRoughness",
+                    Value::Number(super::PAINT_COAT_ROUGHNESS),
+                ),
             ],
         );
     }

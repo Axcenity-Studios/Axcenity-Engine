@@ -1,0 +1,112 @@
+{
+  "de": {
+    "Balconies": "Balkone",
+    "Balcony": "Balkon",
+    "Metal color": "Metallfarbe",
+    "Pick a balcony under the tools, then click a door on an upper floor to put it in front of the door.": "Wähle unter den Werkzeugen einen Balkon und klicke dann auf eine Tür in einem Obergeschoss, um ihn vor die Tür zu setzen.",
+    "[building] Balcony": "Balkon",
+    "[building] Bracket Balcony": "Balkon auf Konsolen",
+    "[building] Juliet Balcony": "Französischer Balkon",
+    "[building] Slab Balcony": "Plattenbalkon"
+  },
+  "es": {
+    "Balconies": "Balcones",
+    "Balcony": "Balcón",
+    "Metal color": "Color del metal",
+    "Pick a balcony under the tools, then click a door on an upper floor to put it in front of the door.": "Elige un balcón bajo las herramientas y haz clic en una puerta de una planta alta para ponerlo delante de ella.",
+    "[building] Balcony": "Balcón",
+    "[building] Bracket Balcony": "Balcón con ménsulas",
+    "[building] Juliet Balcony": "Balcón francés",
+    "[building] Slab Balcony": "Balcón de losa"
+  },
+  "fr": {
+    "Balconies": "Balcons",
+    "Balcony": "Balcon",
+    "Metal color": "Couleur du métal",
+    "Pick a balcony under the tools, then click a door on an upper floor to put it in front of the door.": "Choisissez un balcon sous les outils, puis cliquez sur une porte d'un étage pour le placer devant.",
+    "[building] Balcony": "Balcon",
+    "[building] Bracket Balcony": "Balcon sur consoles",
+    "[building] Juliet Balcony": "Balconnet",
+    "[building] Slab Balcony": "Balcon en dalle"
+  },
+  "it": {
+    "Balconies": "Balconi",
+    "Balcony": "Balcone",
+    "Metal color": "Colore del metallo",
+    "Pick a balcony under the tools, then click a door on an upper floor to put it in front of the door.": "Scegli un balcone sotto gli strumenti, poi fai clic su una porta di un piano superiore per metterlo davanti alla porta.",
+    "[building] Balcony": "Balcone",
+    "[building] Bracket Balcony": "Balcone su mensole",
+    "[building] Juliet Balcony": "Balconcino alla francese",
+    "[building] Slab Balcony": "Balcone a soletta"
+  },
+  "ja": {
+    "Balconies": "バルコニー",
+    "Balcony": "バルコニー",
+    "Metal color": "金属の色",
+    "Pick a balcony under the tools, then click a door on an upper floor to put it in front of the door.": "ツールの下でバルコニーを選び、上の階のドアをクリックすると、そのドアの前に付きます。",
+    "[building] Balcony": "バルコニー",
+    "[building] Bracket Balcony": "持ち送りバルコニー",
+    "[building] Juliet Balcony": "ジュリエットバルコニー",
+    "[building] Slab Balcony": "スラブバルコニー"
+  },
+  "ko": {
+    "Balconies": "발코니",
+    "Balcony": "발코니",
+    "Metal color": "금속 색",
+    "Pick a balcony under the tools, then click a door on an upper floor to put it in front of the door.": "도구 아래에서 발코니를 고른 다음 위층의 문을 클릭하면 문 앞에 놓입니다.",
+    "[building] Balcony": "발코니",
+    "[building] Bracket Balcony": "브래킷 발코니",
+    "[building] Juliet Balcony": "줄리엣 발코니",
+    "[building] Slab Balcony": "슬래브 발코니"
+  },
+  "pl": {
+    "Balconies": "Balkony",
+    "Balcony": "Balkon",
+    "Metal color": "Kolor metalu",
+    "Pick a balcony under the tools, then click a door on an upper floor to put it in front of the door.": "Wybierz balkon pod narzędziami, a potem kliknij drzwi na wyższym piętrze, aby postawić go przed nimi.",
+    "[building] Balcony": "Balkon",
+    "[building] Bracket Balcony": "Balkon na wspornikach",
+    "[building] Juliet Balcony": "Balkon francuski",
+    "[building] Slab Balcony": "Balkon płytowy"
+  },
+  "pt-BR": {
+    "Balconies": "Varandas",
+    "Balcony": "Varanda",
+    "Metal color": "Cor do metal",
+    "Pick a balcony under the tools, then click a door on an upper floor to put it in front of the door.": "Escolha uma varanda sob as ferramentas e clique numa porta de um andar superior para colocá-la na frente da porta.",
+    "[building] Balcony": "Varanda",
+    "[building] Bracket Balcony": "Varanda em mãos-francesas",
+    "[building] Juliet Balcony": "Balcão francês",
+    "[building] Slab Balcony": "Varanda de laje"
+  },
+  "ru": {
+    "Balconies": "Балконы",
+    "Balcony": "Балкон",
+    "Metal color": "Цвет металла",
+    "Pick a balcony under the tools, then click a door on an upper floor to put it in front of the door.": "Выберите балкон под инструментами, затем щёлкните по двери на верхнем этаже, чтобы поставить его перед ней.",
+    "[building] Balcony": "Балкон",
+    "[building] Bracket Balcony": "Балкон на кронштейнах",
+    "[building] Juliet Balcony": "Французский балкон",
+    "[building] Slab Balcony": "Балкон на плите"
+  },
+  "tr": {
+    "Balconies": "Balkonlar",
+    "Balcony": "Balkon",
+    "Metal color": "Metal rengi",
+    "Pick a balcony under the tools, then click a door on an upper floor to put it in front of the door.": "Araçların altından bir balkon seçin, sonra üst kattaki bir kapıya tıklayarak onu kapının önüne koyun.",
+    "[building] Balcony": "Balkon",
+    "[building] Bracket Balcony": "Konsollu balkon",
+    "[building] Juliet Balcony": "Fransız balkonu",
+    "[building] Slab Balcony": "Döşeme balkon"
+  },
+  "zh-Hans": {
+    "Balconies": "阳台",
+    "Balcony": "阳台",
+    "Metal color": "金属颜色",
+    "Pick a balcony under the tools, then click a door on an upper floor to put it in front of the door.": "在工具下方选择一种阳台，然后点击楼上的一扇门，把它放在门前。",
+    "[building] Balcony": "阳台",
+    "[building] Bracket Balcony": "托架阳台",
+    "[building] Juliet Balcony": "朱丽叶阳台",
+    "[building] Slab Balcony": "板式阳台"
+  }
+}

@@ -274,6 +274,7 @@
     * [PlanDownspout](api/classes/PlanDownspout.md)
     * [PlanPorch](api/classes/PlanPorch.md)
     * [PlanBay](api/classes/PlanBay.md)
+    * [PlanBalcony](api/classes/PlanBalcony.md)
     * [PlanUnderlay](api/classes/PlanUnderlay.md)
     * [Sketch](api/classes/Sketch.md)
     * [SketchProfile](api/classes/SketchProfile.md)
