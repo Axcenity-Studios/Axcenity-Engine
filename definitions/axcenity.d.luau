@@ -7417,7 +7417,7 @@ declare extern type FaceControls extends Instance with
 	GazeWeight: number
 	--- Small movements a living face makes by itself (the eyes darting, the brows drifting), from 0 (none) to 1.
 	IdleMotion: number
-	--- How alive the character looks by itself, from 0 (only what's played on it, the default) to 1: blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.
+	--- How alive the character looks by itself, from 0 (only what's played on it) to 1 (0.5 by default): blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.
 	Liveliness: number
 	--- The share of Liveliness, 0 to 1, that goes to the eyes glancing away for a moment from what they look at (GazeMode Camera, Target or Position) and coming back, as people do in conversation. A big glance often comes with a blink.
 	GlanceAway: number

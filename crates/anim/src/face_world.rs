@@ -101,7 +101,7 @@ pub(crate) fn face_layers(
     // The face's life (`face_life.rs`): Liveliness, shared out by
     // GlanceAway, HeadMotion and Breathing. The face's part only up close,
     // like the idle motion.
-    let liveliness = number("Liveliness", 0.0).clamp(0.0, 1.0) as f32;
+    let liveliness = number("Liveliness", 0.5).clamp(0.0, 1.0) as f32;
     let share = |property: &str| liveliness * number(property, 1.0).clamp(0.0, 1.0) as f32;
     let up_close = if detail.idle { 1.0 } else { 0.0 };
     let life = LifeSettings {

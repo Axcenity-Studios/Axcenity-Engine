@@ -387,8 +387,14 @@ fn a_profile_that_doesnt_fit_says_what_is_wrong() {
 
 const FRAME: f64 = 1.0 / 60.0;
 
+/// A FaceControls on `part` with `set` changed, held still unless `set`
+/// says otherwise (Liveliness 0: its own small movements would move what
+/// the tests measure).
 fn face_controls(world: &mut World, part: InstanceId, set: &[(&str, f64)]) -> InstanceId {
     let face = world.create(ClassName::FaceControls).unwrap();
+    world
+        .set_property(face, "Liveliness", Value::Number(0.0))
+        .unwrap();
     for (name, value) in set {
         world
             .set_property(face, name, Value::Number(*value))
