@@ -60,7 +60,14 @@ const REFLECTION_STEPS: u32 = 24u;
 const REFLECTION_SOFT: f32 = 0.6;
 const REFLECTION_SOFT_LEAST: f32 = 0.06;
 const REFLECTION_SOFT_MOST: f32 = 0.15;
-const REFLECTION_LOOKS: u32 = 3u;
+const REFLECTION_LOOKS: u32 = 2u;
+// Where the normal turns from `REFLECTION_CALM_FROM` to
+// `REFLECTION_CALM_TO` across a pixel (the square root of `turned`), the
+// screen-space reflection's ray follows a normal up to
+// `REFLECTION_CALM_MOST` of the way to straight up (`fs_water`).
+const REFLECTION_CALM_FROM: f32 = 0.01;
+const REFLECTION_CALM_TO: f32 = 0.06;
+const REFLECTION_CALM_MOST: f32 = 0.95;
 // A depth that keeps the waves whole, for water whose depth isn't known.
 const WATER_DEEP: f32 = 1e6;
 
@@ -958,16 +965,16 @@ fn screen_reflection(origin: vec3<f32>, dir: vec3<f32>, soft: f32) -> vec4<f32> 
             if solid <= 0.0 {
                 return vec4<f32>(0.0);
             }
-            // Looks up and down from the ray, as far out, 1 to
-            // REFLECTION_LOOKS thirds of `soft` radians off it: each finds
-            // something if the screen shows anything about as far or nearer
-            // there, not the sky past a bank's top. The find is as sure as
+            // Looks up and down from the ray, as far out, at each
+            // REFLECTION_LOOKS-th of `soft` radians off it: each finds
+            // something if the screen shows something there no farther off
+            // than the look is off the ray (or nearer), not the sky or the
+            // far hill past a bank's top. The find is as sure as
             // the nearer of the two ways keeps finding, so it fades to
             // nothing toward the bank's top edge instead of breaking off.
             let side = normalize(cross(dir, select(vec3<f32>(0.0, 1.0, 0.0),
                 vec3<f32>(1.0, 0.0, 0.0), abs(dir.y) > 0.99)));
             let over = cross(side, dir);
-            let reach = distance(eye, point);
             var sure = solid;
             for (var way = -1.0; way < 2.0; way += 2.0) {
                 var keeps = 1.0;
@@ -976,7 +983,10 @@ fn screen_reflection(origin: vec3<f32>, dir: vec3<f32>, soft: f32) -> vec4<f32> 
                     let tilt = over * (way * soft * f32(k) / f32(REFLECTION_LOOKS));
                     let aside = origin + normalize(dir + tilt) * far;
                     let behind = distance(eye, aside) - scene_copy(screen_point(aside).xy, aside).a;
-                    keeps *= smoothstep(-0.5 * reach, -0.25 * reach, behind);
+                    // As near as the look is off the ray: a far off ray's
+                    // steps are many units long, too loose a test here.
+                    let off = far * length(tilt) + 0.25;
+                    keeps *= smoothstep(-2.0 * off, -off, behind);
                     kept += keeps;
                 }
                 sure = min(sure, (kept + 0.5) / (f32(REFLECTION_LOOKS) + 0.5));
@@ -1521,7 +1531,19 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     if frame.reflection_probes.y != 0u {
         let soft = clamp(REFLECTION_SOFT * (sqrt(turned) + roughness * roughness),
             REFLECTION_SOFT_LEAST, REFLECTION_SOFT_MOST);
-        let hit = screen_reflection(in.world_position, r, soft);
+        // Waves only a few pixels across (far off, or fine ripples) turned
+        // one pixel's ray over a bank's top and the next one's into it, so
+        // the bank's reflection broke into specks that flickered as the
+        // ripples moved. There the ray follows a calmer normal, as a
+        // pixel's ripples average out, so what it finds comes in whole
+        // bands, and `soft` fades each band's edge into the sky.
+        let calm_ray = smoothstep(REFLECTION_CALM_FROM, REFLECTION_CALM_TO, sqrt(turned));
+        var ray = reflect(-v, normalize(mix(n, up, calm_ray * REFLECTION_CALM_MOST)));
+        let ray_rise = dot(ray, up);
+        if ray_rise < 0.03 {
+            ray = normalize(ray + up * (0.03 - ray_rise));
+        }
+        let hit = screen_reflection(in.world_position, ray, soft);
         var traced = vec4<f32>(0.0);
         if hit.w < 0.999 {
             traced = traced_reflection(in.world_position + up * 0.05, r);
