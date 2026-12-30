@@ -30,7 +30,7 @@ use axcenity_render::glam::{Vec2, Vec3};
 /// imported model cut into thousands doesn't hold up a frame.
 const MOST_PIECES: usize = 20_000;
 /// Cells a side a model's footprint is cut into, seen from above.
-const FOOTPRINT_CELLS: usize = 32;
+const FOOTPRINT_CELLS: usize = 48;
 /// Cells starting higher than this share of a model's height up from its
 /// foot are left out of its footprint: a crown, a table's top, a roof
 /// never stand on the ground (and grass grows up to them only).
@@ -177,12 +177,10 @@ pub(super) fn footprint(model: &Model) -> Vec<Cell> {
             }
             for z in index(low.z)..=index(high.z) {
                 for x in index(low.x)..=index(high.x) {
-                    let (cell_min, cell_max) = (
-                        Vec2::new(x as f32 * side - 0.5, z as f32 * side - 0.5),
-                        Vec2::new((x + 1) as f32 * side - 0.5, (z + 1) as f32 * side - 0.5),
-                    );
-                    let min = Vec3::new(low.x.max(cell_min.x), low.y, low.z.max(cell_min.y));
-                    let max = Vec3::new(high.x.min(cell_max.x), high.y, high.z.min(cell_max.y));
+                    let cell_min = Vec2::new(x as f32 * side - 0.5, z as f32 * side - 0.5);
+                    let Some((min, max)) = clipped_box([a, b, c], cell_min, cell_min + side) else {
+                        continue;
+                    };
                     let cell = &mut cells[z * n + x];
                     *cell = Some(match *cell {
                         Some(kept) => Cell {
@@ -196,6 +194,47 @@ pub(super) fn footprint(model: &Model) -> Vec<Cell> {
         }
     }
     cells.into_iter().flatten().collect()
+}
+
+/// The box of the part of triangle `corners` over the square `min` to
+/// `max` seen from above (clipped to it edge by edge), or `None` where it
+/// isn't over it: a long root's triangle counts only where it lies, not
+/// over the whole box round it.
+fn clipped_box(corners: [Vec3; 3], min: Vec2, max: Vec2) -> Option<(Vec3, Vec3)> {
+    let mut points: Vec<Vec3> = corners.to_vec();
+    // Each side of the square: keep what's inside, cut where an edge crosses.
+    for (axis, bound, keep_below) in [
+        (0, min.x, false),
+        (0, max.x, true),
+        (2, min.y, false),
+        (2, max.y, true),
+    ] {
+        let inside = |p: Vec3| {
+            if keep_below {
+                p[axis] <= bound
+            } else {
+                p[axis] >= bound
+            }
+        };
+        let mut kept = Vec::with_capacity(points.len() + 2);
+        for i in 0..points.len() {
+            let (p, q) = (points[i], points[(i + 1) % points.len()]);
+            if inside(p) {
+                kept.push(p);
+            }
+            if inside(p) != inside(q) {
+                let t = (bound - p[axis]) / (q[axis] - p[axis]);
+                kept.push(p + (q - p) * t);
+            }
+        }
+        points = kept;
+        if points.is_empty() {
+            return None;
+        }
+    }
+    let low = points.iter().copied().fold(Vec3::INFINITY, Vec3::min);
+    let high = points.iter().copied().fold(Vec3::NEG_INFINITY, Vec3::max);
+    Some((low, high))
 }
 
 /// A part's pieces in the world, and the hash of its box
@@ -331,7 +370,14 @@ fn pieces_of(
                         ))
                     })
                     .collect();
-                Outline::of(&corners)
+                // Only what reaches up out of the ground: a root or a
+                // sunk trunk's foot just under it would clear a strip of
+                // grass over it (the column looked at starts `UNDER` the
+                // ground).
+                Outline::of(&corners).map(|mut outline| {
+                    outline.high -= super::UNDER;
+                    outline
+                })
             })
             .collect()
     };
