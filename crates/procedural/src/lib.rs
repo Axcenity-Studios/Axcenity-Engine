@@ -64,6 +64,8 @@ mod floor_plan_lamp_tests;
 #[cfg(test)]
 mod floor_plan_bay_tests;
 #[cfg(test)]
+mod floor_plan_balcony_tests;
+#[cfg(test)]
 mod floor_plan_door_tests;
 #[cfg(test)]
 mod floor_plan_door_style_tests;
@@ -1062,6 +1064,7 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanCeilingLight
             | ClassName::PlanPorch
             | ClassName::PlanBay
+            | ClassName::PlanBalcony
     )
 }
 
@@ -1289,6 +1292,11 @@ fn make_plan_item(
             ClassName::PlanBay => {
                 floor_plan::bay_blocks(&plan, layout, plan.bays.iter().find(|b| b.id == item)?)
             }
+            ClassName::PlanBalcony => floor_plan::balcony_blocks(
+                &plan,
+                layout,
+                plan.balconies.iter().find(|b| b.id == item)?,
+            ),
             ClassName::PlanSkylight => floor_plan::skylight_blocks(
                 &plan,
                 layout,
@@ -1370,6 +1378,16 @@ fn make_plan_item(
     for &id in &results {
         if world.get(id).is_some_and(|part| part.name() == "HouseNumber") {
             let _ = world.set_property(id, "CastShadow", Value::Bool(false));
+        }
+    }
+    // A balcony's railing is walked into its unseen guards: its swept
+    // rails, round three sides, would collide as hulls over the whole
+    // balcony (`floor_plan::balconies::guards`).
+    if world.get(item).is_some_and(|i| i.class() == ClassName::PlanBalcony) {
+        for &id in &results {
+            if world.get(id).is_some_and(|part| part.class() == ClassName::MeshPart) {
+                let _ = world.set_property(id, "CanCollide", Value::Bool(false));
+            }
         }
     }
     // Their material files, on the MeshParts drawing them.
