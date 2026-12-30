@@ -3209,6 +3209,12 @@ impl EditorApp {
             self.aim_light(aim);
             ctx.request_repaint();
         }
+        if output.clicked_grass {
+            self.output.info(axcenity_locale::tr(
+                "Grass grows here as a layer, so it isn't picked blade by blade. Right-click \
+                 it to thin it or take it away here.",
+            ));
+        }
         if let Some(pick) = output.grass.take() {
             self.grass_picked(pick);
             ctx.request_repaint();

@@ -343,6 +343,9 @@ pub struct ViewportOutput {
     pub light_aim: Option<LightAim>,
     /// Remove or Thin grass here was picked from a right click on grass.
     pub grass: Option<GrassPick>,
+    /// A plain left click landed on grass, which isn't picked blade by
+    /// blade: the bottom bar says how to thin it.
+    pub clicked_grass: bool,
     /// What drawing the scene took, for the Profiler.
     pub render: Option<RenderCost>,
     /// Materials whose surface shaders didn't compile, each once, for the
@@ -1216,6 +1219,8 @@ pub struct Viewport {
     light_aim_at: Option<LightAim>,
     /// The terrain and spot a right click on grass opened its menu at.
     grass_menu_at: Option<(InstanceId, Vec3)>,
+    /// Where the grass menu's spot was on the screen when it opened.
+    grass_menu_seen: Option<egui::Pos2>,
     /// The Floor Plan tools: the tool picked, its grid, what's being drawn.
     pub plan: floor_plan::PlanInput,
     /// What a click with the tool in use would make, see-through, as the
@@ -1455,6 +1460,7 @@ impl Viewport {
             light_handle_typing: None,
             light_aim_at: None,
             grass_menu_at: None,
+            grass_menu_seen: None,
             plan: floor_plan::PlanInput::default(),
             ghost: ghost::GhostCache::default(),
             road_ghost: ghost::GhostCache::default(),
@@ -3358,11 +3364,11 @@ impl Viewport {
             self.light_aim_at = None;
             None
         };
-        let grass = if editing {
-            self.grass_menu(&response, &screen, world)
+        let (grass, clicked_grass) = if editing {
+            self.grass_menu(&response, &screen, world, assets, clicked.as_ref())
         } else {
             self.grass_menu_at = None;
-            None
+            (None, false)
         };
         ViewportOutput {
             clicked,
@@ -3402,6 +3408,7 @@ impl Viewport {
             piece_drop,
             light_aim,
             grass,
+            clicked_grass,
             render: Some(render),
             shader_errors,
             wind,
