@@ -1843,6 +1843,8 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
     Some(match (class, name) {
         // One row for both ends of what automatic exposure may do.
         (ClassName::WaterVolume, "Color") => tr_key("Tint"),
+        (ClassName::TerrainPath, "HillSteps") => tr_key("Steps on steep parts"),
+        (ClassName::TerrainPath, "PathEdging") => tr_key("Edging"),
         (ClassName::Fighter, "ControlledBy") => tr_key("Controlled by"),
         (class, "Disabled") if class.is_seat() => tr_key("Enabled"),
         (ClassName::Lighting, "MinExposure") => tr_key("EV Range"),

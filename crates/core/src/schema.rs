@@ -225,6 +225,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathBoardwalkRailing",
         items: &["None", "Posts", "Railing"],
     },
+    // What holds a painted TerrainPath's edges.
+    PropertyEnum {
+        name: "TerrainPathEdging",
+        items: &["None", "Steel", "Timber", "Concrete"],
+    },
     // A TerrainPath's bike lanes.
     PropertyEnum {
         name: "TerrainPathBikeLane",
@@ -431,6 +436,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "PlanCanopy",
         items: &["None", "Fabric", "Striped", "Metal", "Hood", "Chains"],
+    },
+    // What hangs inside a PlanOpening's window (world building).
+    PropertyEnum {
+        name: "PlanWindowDressing",
+        items: &["None", "Curtains", "Blinds", "Mixed"],
     },
     // How a fabric awning's valance ends (world building).
     PropertyEnum {

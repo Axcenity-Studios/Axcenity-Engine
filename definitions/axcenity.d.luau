@@ -8998,7 +8998,7 @@ declare extern type TerrainPath extends Instance with
 	Falloff: number
 	--- If true (the default), Apply levels the strip to the height of its Spline's curve.
 	Flatten: boolean
-	--- The name of the TerrainLayer Apply paints the strip with. Empty (the default) paints nothing.
+	--- The name of the TerrainLayer Apply paints the strip with. Empty (the default) paints nothing. The editor adds a built-in path ground to the terrain when a path names it: `Path Gravel` (grey gravel, 5 to 20 mm stones, the Footpath preset's; such a path no wider than 8 units also lays loose bigger stones along its edges), `Packed Earth`, `Bark Mulch`, `Gravel` (a fine sandy gravel) or `Dirt`.
 	Layer: string
 	--- The name of the TerrainLayer Apply paints the road's shoulders with (gravel or dust, say): full at each edge and fading into the ground over Falloff, while the road's own Layer blends into it over the first quarter of that. Empty (the default) paints no shoulder, and Layer itself fades over Falloff.
 	ShoulderLayer: string
@@ -9068,6 +9068,10 @@ declare extern type TerrainPath extends Instance with
 	RailingPostSpacing: number
 	--- Units between a boardwalk's boards (0.05 by default, about 18 mm; 0 to 0.3). Each board is 0.4 units (14 cm) along the walk.
 	PlankGap: number
+	--- Whether a path people walk (no wider than 8 units, without curbs or sidewalks, painted or `Concrete`, not `WheelTracks`) lays steps where it climbs steeper than 1 in 7 (off on a bare TerrainPath, so one saved before steps came keeps its slope; the Footpath, Trail and ConcretePath presets turn it on): even steps about 150 mm high, landscape timbers holding treads of its own gravel or earth on a painted path, cast concrete steps on a concrete one. They're walked on by an unseen slab along their front edges (`StepsRamp`), so a character goes up and down them in one smooth slope.
+	HillSteps: boolean
+	--- What holds a painted path's edges (one with no `Surface`, curbs or sidewalks, not `WheelTracks`): `Enum.TerrainPathEdging.None` (the default: the paint's own edge, ragged by `EdgeNoise`), `Steel` (a 5 mm weathering steel strip, its top 15 mm up), `Timber` (a 25 by 150 mm treated board on edge, 20 mm up) or `Concrete` (50 by 150 mm bullnosed precast edgings, 915 mm long, 25 mm up). With edging the path's layer stops just past it instead of fading over `Falloff`, and its edge isn't ragged. It's left out where the path meets another and up a flight of steps (`HillSteps`). The Footpath preset starts with Timber.
+	PathEdging: any
 	--- Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol, lying along the lane facing the way riders go, and an arrow ahead of it, just past where it starts and every 50 m; for the last 15 m before a junction its lines are dotted and its buffer bare, so turning cars can merge across. All of it is flat worn paint (assets/materials/WornRoadPaint.material.json, which the editor writes into the project). The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).
 	BikeLanes: any
 	--- Whether the bike lanes are painted green. Off by default.
@@ -9535,6 +9539,10 @@ declare extern type PlanOpening extends Instance with
 	Glass: any
 	--- If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.
 	Stool: boolean
+	--- What hangs inside a window (`PlanWindowDressing`), 5 to 8 cm behind the glass with a pale lining toward the street: None (the default), Curtains (one each side in soft folds, full height, a quarter to a third of the window each, sometimes nearly closed, on a thin rod), Blinds (a roller blind a quarter to three quarters of the way down) or Mixed (each window curtains, a thin sheer, a blind, curtains and a blind, or nothing). The cloth lets some light through. How far each window's are drawn and its cloth's shade differ a little from window to window, the same each time the house is made; far off each is one flat piece, not drawn past 120 m. Windows placed with the Floor Plan tools in an outside wall are Mixed.
+	Dressing: any
+	--- The cloth of a window's curtains or blind, each window a shade off it. A white linen by default.
+	DressingColor: Color
 	--- A model file in the project hung on each side of a window, outside, as tall as the window and half as wide, 0.04 units off its edge and just off the wall's face: the model's `Left` and `Right` objects (as seen from the front) if it has them, else the whole file on both sides. It faces out along its -Z with its back on +Z and Y up. A shutter that would run off its wall is left off. Empty (the default) for none.
 	Shutters: string
 	--- The shutters' paint: multiplies the color of their model's `Paint` material, keeping its grain.
