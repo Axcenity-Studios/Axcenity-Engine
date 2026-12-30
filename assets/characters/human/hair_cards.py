@@ -81,6 +81,9 @@ STYLES = {
     "bob01": {"width": 0.014, "longest": 0.13, "strip": 0.16},
     "bob02": {"width": 0.014, "longest": 0.13, "strip": 0.16},
     "long01": {"width": 0.016, "longest": 0.30, "strip": 0.34},
+    "long01_soft_hairline": {"width": 0.016, "longest": 0.30, "strip": 0.34},
+    "long01_wavy": {"width": 0.016, "longest": 0.30, "strip": 0.34},
+    "long01_wavy_shoulder": {"width": 0.016, "longest": 0.2, "strip": 0.22},
     # The braid's painting runs every way over the head: its strands are
     # drawn toward where the braid starts at the nape instead (`gather`).
     "braid01": {"width": 0.012, "longest": 0.14, "strip": 0.16, "gather": (0.005, 1.565, -0.075)},

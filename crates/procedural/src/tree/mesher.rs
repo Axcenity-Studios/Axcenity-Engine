@@ -1063,9 +1063,57 @@ struct Ring {
     along: Vec<f32>,
 }
 
-/// The average of a buttress lobe's swell round the trunk,
-/// `(0.5 + 0.5 cos a)^3`: 5/16.
-const LOBE_AVERAGE: f32 = 5.0 / 16.0;
+/// The average round the trunk of a buttress lobe's swell,
+/// `(0.5 + 0.5 cos a)^power`: 5/16 at the cube a lobe has high up, a little more at
+/// the 2.5th power it has at the ground ([`lobe_power`]).
+fn lobe_average(power: f32) -> f32 {
+    const SAMPLES: usize = 64;
+    (0..SAMPLES)
+        .map(|i| {
+            let a = std::f32::consts::TAU * (i as f32 + 0.5) / SAMPLES as f32;
+            (0.5 + 0.5 * a.cos()).powf(power)
+        })
+        .sum::<f32>()
+        / SAMPLES as f32
+}
+
+/// How sharp a buttress lobe is round the trunk at height `h` of a foot
+/// `height` high: the cube up the trunk, the 2.5th power at the ground and under
+/// it, so a root is round on top where it meets the soil. Sharper under
+/// the ground (the cube and more), its lobes were thin boards with pointed
+/// tips (the grass thread's inserted Oak, 2026-12-30).
+fn lobe_power(h: f32, height: f32) -> f32 {
+    2.5 + 0.5 * smoothstep(0.0, height, h)
+}
+
+/// How far a buttress reaches at height `h` (below 0: under the ground,
+/// `sink` deep at the trunk's foot), as a share of its reach at the ground.
+/// Over the ground it fades out as [`super::grow::foot_fade`] does, from
+/// `FLARE_SUNK` of the foot's `height` under the ground: the widest part
+/// is in the soil, so a root comes out of it already sloping, not as a
+/// cliff standing on it, as far out at the ground as it was. Under the ground it draws in by `ROOT_DIVE` of
+/// its reach toward the trunk's foot: roots bend down into the soil.
+/// They had swollen out to twice their reach there, so wherever the
+/// ground dipped, a flat plate with a gap under it showed.
+fn buttress_rise(h: f32, height: f32, sink: f32) -> f32 {
+    let sunk = FLARE_SUNK * height;
+    let under = if sink > 0.0 {
+        (-h / sink).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    // (As far out at the ground as before it sank.)
+    let at_ground = super::grow::foot_fade(sunk, height);
+    super::grow::foot_fade((h + sunk).max(0.0), height) / at_ground * (1.0 - ROOT_DIVE * under)
+}
+
+/// How far under the ground a buttress is widest, as a share of the foot's
+/// height ([`buttress_rise`]).
+const FLARE_SUNK: f32 = 0.3;
+
+/// How much of its reach a buttress draws in by the trunk's buried foot
+/// ([`buttress_rise`]).
+const ROOT_DIVE: f32 = 0.35;
 
 /// The trunk's base through the points `picks` (ending where the rest of
 /// the trunk, `above`, begins): `detail.base_radial` times the trunk's
@@ -1090,7 +1138,7 @@ fn base(trunk: &Tube<'_>, picks: &[usize], above: &[usize], detail: &Detail, mes
     let (buttress, round) = if times >= 2 {
         (shape.buttress.max(0.0), 0.0)
     } else {
-        (0.0, shape.buttress.max(0.0) * LOBE_AVERAGE)
+        (0.0, shape.buttress.max(0.0))
     };
     let relief = if detail.relief {
         shape.relief.max(0.0)
@@ -1114,15 +1162,10 @@ fn base(trunk: &Tube<'_>, picks: &[usize], above: &[usize], detail: &Detail, mes
     // as a share of its radius: none at the top.
     let swell = |a: f32, h: f32| -> f32 {
         let fade = 1.0 - smoothstep(top * 0.55, top, h);
-        // Under the ground the lobes run on as narrower, longer root
-        // tendrils into the skirt.
-        let under = if sink > 0.0 {
-            (-h / sink).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let lobe = (0.5 + 0.5 * (lobes * (a - lobe_phase)).cos()).powf(3.0 + 5.0 * under);
-        let rise = super::grow::foot_fade(h, buttress_height) * (1.0 + under);
+        // Round where they meet the soil, and bending down into it.
+        let power = lobe_power(h, buttress_height);
+        let lobe = (0.5 + 0.5 * (lobes * (a - lobe_phase)).cos()).powf(power);
+        let rise = buttress_rise(h, buttress_height, sink);
         let mut ridge = 0.0;
         for (octave, weight) in [(1u32, 0.6f32), (2, 0.3), (5, 0.1)] {
             let n = (ridges * octave) as f32;
@@ -1132,6 +1175,11 @@ fn base(trunk: &Tube<'_>, picks: &[usize], above: &[usize], detail: &Detail, mes
             // furrows between broad ridges, about 0 on average.
             ridge += weight * ((0.5 * n * a + ridge_phases[i] + wander).sin().abs() - 0.637);
         }
+        let round = if round > 0.0 {
+            round * lobe_average(power)
+        } else {
+            0.0
+        };
         fade * ((buttress * lobe + round) * rise + relief * ridge)
     };
     let first = mesh.positions.len() as u32;

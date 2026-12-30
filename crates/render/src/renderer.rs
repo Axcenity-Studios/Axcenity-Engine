@@ -309,6 +309,9 @@ pub struct RenderStats {
     /// they're drawn from changed.
     pub lamp_shadow_draws: u32,
     pub lamp_views_kept: u32,
+    /// Sun cascades due to be drawn this frame that kept their layer
+    /// instead, because nothing they're drawn from changed or moved.
+    pub sun_cascades_kept: u32,
     /// The GPU's time for each pass of the frame `gpu_time` measured, in
     /// [`FramePass::ALL`]'s order: `None` for a pass that frame didn't draw
     /// (see [`RenderStats::pass_time`]).

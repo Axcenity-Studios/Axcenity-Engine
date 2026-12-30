@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "assets"
+title = "Four longer hairstyles for characters: a lower hairline, wavy, wavy to the shoulders, and a bun"
+details = "Character Studio's Hair page has four more hairstyles made from MakeHuman's long cut and ponytail: long hair with the hairline lower and softer on the forehead, the same long hair wavy, wavy hair ending at the shoulders, and a bun. They follow the body and face sliders and take the same hair colours as the other hairstyles. Checked on every test body: they stay out of the head and shoulders on all but the three heavy muscular bodies, where the long ones go up to 16 mm into the shoulders (MakeHuman's own long cut goes into every body, up to 41 mm), and the bun goes up to 5.6 mm in on four bodies. They are early versions."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

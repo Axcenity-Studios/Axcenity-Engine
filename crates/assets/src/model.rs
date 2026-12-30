@@ -18,6 +18,7 @@ mod fbx;
 mod gltf_takes;
 pub mod groom;
 mod hide;
+pub(crate) use hide::SkinNear;
 mod identity;
 mod lod;
 mod lod_cache;
@@ -472,7 +473,8 @@ impl Primitive {
         ]
         .into_iter()
         .flatten()
-        .chain(&material.skin_masks);
+        .chain(&material.skin_masks)
+        .chain(material.wrinkles.as_ref().map(|wrinkles| &wrinkles.map));
         let channels = [
             &material.metalness_texture,
             &material.roughness_texture,
@@ -1137,6 +1139,13 @@ pub struct ModelMaterial {
     /// a tongue in one model with its teeth darkens from the teeth's front
     /// ([`MouthShade`]).
     pub mouth_shade: Option<MouthShade>,
+    /// A [`ModelShading::Skin`] face's wrinkles (`docs/rendering/skin.md`,
+    /// wrinkles): a map placed like the base colour map and how each of
+    /// its regions' strength follows the model's blend shapes. From glTF
+    /// `extras`: `axcenity_wrinkles: {"index": <texture>, "slope": s,
+    /// "regions": [[{"gain": g, "of": [["<shape>", power], …]}, …], …]}`;
+    /// see [`ModelWrinkles`].
+    pub wrinkles: Option<ModelWrinkles>,
 }
 
 /// How a mouth's inside darkens with depth ([`ModelMaterial::mouth_shade`]):
@@ -1150,6 +1159,98 @@ pub struct MouthShade {
     pub front: f32,
     pub from: f32,
     pub to: f32,
+}
+
+/// A face's wrinkles ([`ModelMaterial::wrinkles`]): fine folds that show
+/// as its expression moves the skin, region by region.
+#[derive(Clone, Debug)]
+pub struct ModelWrinkles {
+    /// Red and green: each fold's slope at full strength in tangent space
+    /// (0.5 flat, 0 and 1 `slope` either way); blue: which region a texel
+    /// is in (`15 × (region + 1)`, 0 for none: far enough apart to survive
+    /// BC7 compression); alpha: how much of the light its crease takes at
+    /// full strength. Placed like the base colour map.
+    pub map: Arc<Image>,
+    /// The slope red and green 0 and 1 stand for.
+    pub slope: f32,
+    /// How strongly each region shows (at most [`WRINKLE_REGIONS`]): its
+    /// terms added up, at most 1.
+    pub regions: Vec<Vec<WrinkleTerm>>,
+}
+
+/// How many wrinkle regions a face can have ([`ModelWrinkles::regions`]).
+pub const WRINKLE_REGIONS: usize = 16;
+
+/// One term of a wrinkle region's strength: `gain` times each named blend
+/// shape's weight (held to 0 to 1) raised to its power, multiplied
+/// together. A shape the model doesn't have counts as 0.
+#[derive(Clone, Debug, PartialEq, serde::Deserialize)]
+pub struct WrinkleTerm {
+    pub gain: f32,
+    #[serde(rename = "of")]
+    pub shapes: Vec<(String, f32)>,
+}
+
+impl ModelWrinkles {
+    /// Each region's strength, 0 to 1, for blend shape weights `weight`
+    /// (by name; 0 for a shape it doesn't know).
+    pub fn strengths(&self, weight: impl Fn(&str) -> f32) -> [f32; WRINKLE_REGIONS] {
+        let mut strengths = [0.0; WRINKLE_REGIONS];
+        for (strength, terms) in strengths.iter_mut().zip(&self.regions) {
+            let sum: f32 = terms
+                .iter()
+                .map(|term| {
+                    term.shapes
+                        .iter()
+                        .fold(term.gain, |product, (shape, power)| {
+                            product * weight(shape).clamp(0.0, 1.0).powf(*power)
+                        })
+                })
+                .sum();
+            *strength = if sum.is_finite() {
+                sum.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+        }
+        strengths
+    }
+}
+
+/// A face's wrinkles from a material's `extras` (`axcenity_wrinkles`):
+/// its map's texture index, slope and regions; none when they don't say,
+/// or say something it can't use (no regions, more than
+/// [`WRINKLE_REGIONS`], or a slope that isn't a positive number).
+fn wrinkles_of(extras: &gltf::json::Extras) -> Option<(usize, f32, Vec<Vec<WrinkleTerm>>)> {
+    #[derive(serde::Deserialize)]
+    struct Marked {
+        axcenity_wrinkles: Option<Wrinkles>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Wrinkles {
+        index: usize,
+        slope: f32,
+        regions: Vec<Vec<WrinkleTerm>>,
+    }
+    let Wrinkles {
+        index,
+        slope,
+        regions,
+    } = serde_json::from_str::<Marked>(extras.as_ref()?.get())
+        .ok()?
+        .axcenity_wrinkles?;
+    let usable = slope.is_finite()
+        && slope > 0.0
+        && !regions.is_empty()
+        && regions.len() <= WRINKLE_REGIONS
+        && regions.iter().flatten().all(|term| {
+            term.gain.is_finite()
+                && term
+                    .shapes
+                    .iter()
+                    .all(|(_, power)| power.is_finite() && *power > 0.0)
+        });
+    usable.then_some((index, slope, regions))
 }
 
 /// glTF `KHR_materials_sheen`: the sheen's colour (linear) and roughness,
@@ -1242,6 +1343,7 @@ impl Default for ModelMaterial {
             surface: String::new(),
             retroreflection: 0.0,
             mouth_shade: None,
+            wrinkles: None,
         }
     }
 }
@@ -1276,6 +1378,7 @@ impl ModelMaterial {
             || self.specular_texture.is_some()
             || self.defined_normal_texture.is_some()
             || !self.skin_masks.is_empty()
+            || self.wrinkles.is_some()
             || self.hair_data_texture.is_some()
             || self.hair_flow_texture.is_some()
             || !self.surface.is_empty()
@@ -1300,6 +1403,7 @@ impl ModelMaterial {
         self.specular_texture = None;
         self.defined_normal_texture = None;
         self.skin_masks.clear();
+        self.wrinkles = None;
         self.hair_data_texture = None;
         self.hair_flow_texture = None;
     }
@@ -2848,6 +2952,19 @@ impl Reader<'_> {
                 }
             }
         }
+        // A face's wrinkles: placed like the base colour map, on skin.
+        let mut wrinkles = None;
+        if base_color_texture.is_some()
+            && shading == ModelShading::Skin
+            && let Some((index, slope, regions)) = wrinkles_of(material.extras())
+            && let Some(source) = self.texture_images.get(index)
+        {
+            wrinkles = Some(ModelWrinkles {
+                map: self.image(&source.clone())?,
+                slope,
+                regions,
+            });
+        }
         // A hair card atlas's data and flow maps: placed like the base
         // colour map, so read only where it is.
         let (hair_data, hair_flow) = hair_maps_of(material.extras());
@@ -2916,6 +3033,7 @@ impl Reader<'_> {
             hair_shell: hair_shell_of(material.extras()),
             retroreflection: retroreflection_of(material.extras()),
             mouth_shade: mouth_shade_of(material.extras()),
+            wrinkles,
             ..wind_of(material.extras())
         };
         let material = match look {
