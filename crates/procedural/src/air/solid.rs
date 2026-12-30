@@ -14,6 +14,8 @@ use super::airliner::{
     fin_at, fuselage_at, round_point, tailplane_at, under_wing, wing_point,
 };
 use super::airliner_engines::engine_front;
+use super::airliner_skin::angle_at;
+use super::cabin::{BACK_WALL, FLOOR, FRONT_WALL, LINING};
 
 /// Convex pieces, each its corners (metres).
 pub(super) type Pieces = Vec<Vec<[f32; 3]>>;
@@ -58,16 +60,111 @@ fn ring(z: f64) -> impl Iterator<Item = DVec3> {
     })
 }
 
-/// The airliner's solid pieces.
-pub(super) fn pieces() -> Pieces {
+/// `from` to `to` in even stretches of about [`STRETCH`].
+fn stretches(from: f64, to: f64) -> Vec<(f64, f64)> {
+    let count = ((to - from) / STRETCH).ceil().max(1.0) as usize;
+    (0..count)
+        .map(|k| {
+            let at = |k: usize| from + (to - from) * k as f64 / count as f64;
+            (at(k), at(k + 1))
+        })
+        .collect()
+}
+
+/// How many pieces the cabin's wall is in, round from floor to floor.
+const WALL_PIECES: usize = 16;
+
+/// The body's skin at `z`, `angle` round, and the cabin's wall inside it
+/// there (brought in towards the section's middle).
+fn skin_and_wall(z: f64, angle: f64) -> [DVec3; 2] {
+    let (top, bottom, wide) = fuselage_at(z);
+    let middle = DVec3::new(0.0, (top + bottom) / 2.0, z);
+    let (x, y) = round_point(angle, wide, (top - bottom) / 2.0);
+    let skin = middle + DVec3::new(x, y, 0.0);
+    let out = skin - middle;
+    [
+        skin,
+        middle + out * (1.0 - LINING / out.length().max(LINING * 2.0)),
+    ]
+}
+
+/// The airliner's solid pieces; with `door_open`, its front door's
+/// opening on the left left open.
+pub(super) fn pieces(door_open: bool) -> Pieces {
     let mut pieces = Pieces::new();
-    // The body, nose to tail, a stretch at a time (its tip and tail end
-    // close to a point, which a ring there still gives).
-    let stretches = ((TAIL - NOSE) / STRETCH).ceil() as usize;
-    for k in 0..stretches {
-        let z0 = NOSE + 0.02 + (TAIL - NOSE - 0.04) * k as f64 / stretches as f64;
-        let z1 = NOSE + 0.02 + (TAIL - NOSE - 0.04) * (k + 1) as f64 / stretches as f64;
+    // The nose up to the cockpit's wall and the tail from the cabin's
+    // back wall, solid, a stretch at a time (the tip and tail end close
+    // to a point, which a ring there still gives).
+    for (z0, z1) in stretches(NOSE + 0.02, FRONT_WALL)
+        .into_iter()
+        .chain(stretches(BACK_WALL, TAIL - 0.02))
+    {
         hull(&mut pieces, ring(z0).chain(ring(z1)));
+    }
+    // The cabin between, hollow: what's under its floor, and its wall
+    // round from the floor on the left over the top to the floor on the
+    // right, but where the open door's opening is.
+    let (open_from, open_to) = if door_open {
+        super::airliner_door::opening()
+    } else {
+        (BACK_WALL, BACK_WALL)
+    };
+    let mut cabin = Vec::new();
+    for (from, to) in [
+        (FRONT_WALL, open_from),
+        (open_from, open_to),
+        (open_to, BACK_WALL),
+    ] {
+        if to - from > 1e-6 {
+            cabin.extend(
+                stretches(from, to)
+                    .into_iter()
+                    .map(|s| (s, from == open_from)),
+            );
+        }
+    }
+    let pi = std::f64::consts::PI;
+    for ((z0, z1), round_door) in cabin {
+        let below: Vec<DVec3> = [z0, z1]
+            .into_iter()
+            .flat_map(|z| {
+                let floor = angle_at(z, FLOOR, 1.0);
+                (0..=16).map(move |k| {
+                    // From the floor on the right round the bottom to the
+                    // floor on the left.
+                    let angle = floor - (pi + 2.0 * floor) * k as f64 / 16.0;
+                    skin_and_wall(z, angle)[0]
+                })
+            })
+            .collect();
+        hull(&mut pieces, below);
+        let ends = |z: f64| {
+            let right = angle_at(z, FLOOR, 1.0);
+            let left = if round_door {
+                angle_at(z, super::airliner_door::TOP, -1.0)
+            } else {
+                angle_at(z, FLOOR, -1.0)
+            };
+            (right, left)
+        };
+        for j in 0..WALL_PIECES {
+            let mut corners = Vec::new();
+            for z in [z0, z1] {
+                let (right, left) = ends(z);
+                for k in [j, j + 1] {
+                    let angle = right + (left - right) * k as f64 / WALL_PIECES as f64;
+                    corners.extend(skin_and_wall(z, angle));
+                }
+            }
+            hull(&mut pieces, corners);
+        }
+    }
+    // What stands in the cabin: its seats, bins, galleys and lavatories.
+    for solid in super::cabin_build::cabin_pieces() {
+        hull(&mut pieces, solid);
+    }
+    if door_open {
+        hull(&mut pieces, super::airliner_door::leaf_corners());
     }
     for side in [-1.0, 1.0] {
         // Each wing in slabs from the body out, its chord's corners top

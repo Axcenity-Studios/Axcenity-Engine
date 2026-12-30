@@ -128,9 +128,20 @@ fn in_any_piece(stairs: bool, point: DVec3) -> bool {
 
 #[test]
 fn people_bump_its_body_but_walk_under_its_wings() {
-    // Its middle and its nose are solid.
-    assert!(in_any_piece(false, DVec3::new(0.0, BODY_Y, 0.0)));
+    // Its skin, what's under its cabin floor and its nose are solid; its
+    // aisle isn't.
+    let floor = super::cabin::FLOOR;
+    assert!(in_any_piece(false, DVec3::new(1.92, BODY_Y, 0.0)));
+    assert!(in_any_piece(false, DVec3::new(0.0, floor - 0.3, 0.0)));
     assert!(in_any_piece(false, DVec3::new(0.0, BODY_Y, -17.0)));
+    assert!(!in_any_piece(false, DVec3::new(0.0, floor + 1.0, -5.0)));
+    // The front door's opening is open with the stairs at it, and shut
+    // without.
+    let door = front_door();
+    let (z0, z1) = super::airliner_door::opening();
+    let doorway = DVec3::new(door.x + 0.06, floor + 1.0, (z0 + z1) / 2.0);
+    assert!(!in_any_piece(true, doorway));
+    assert!(in_any_piece(false, doorway));
     // A person's head under the wing, between the engine and the tip, is
     // clear (the wing's slabs don't reach the ground).
     for side in [-1.0, 1.0] {
@@ -140,7 +151,6 @@ fn people_bump_its_body_but_walk_under_its_wings() {
     }
     // The stairs' platform and a step on the way up are solid.
     let flight = flight();
-    let door = front_door();
     assert!(in_any_piece(
         true,
         DVec3::new(door.x - 0.5, flight.top - 0.01, flight.door_z)

@@ -86,9 +86,6 @@ impl EditorApp {
             }
             SplineAction::Move { point, to } => self.move_spline_point(point, to),
             SplineAction::Add { after, at } => self.add_spline_point(after, at),
-            // A road's point that was dragged gives the road back the
-            // selection, so Delete then deletes the road and not the point.
-            // A point that's only clicked stays selected.
             SplineAction::Segment { start, add } => self.pick_segment(start, add),
             SplineAction::Straighten(straight) => self.straighten_segments(straight),
             SplineAction::Break => self.break_segments(),
@@ -97,15 +94,30 @@ impl EditorApp {
                     self.join_track_pair(join);
                 }
             }
+            SplineAction::OnStretch { start, act } => {
+                let editing = crate::splines::spline_of(&self.world, start);
+                if !self.live_segments(editing).contains(&start) {
+                    self.pick_segment(start, false);
+                }
+                match act {
+                    crate::viewport::StretchAct::Straight(straight) => {
+                        self.straighten_segments(straight)
+                    }
+                    crate::viewport::StretchAct::Break => self.break_segments(),
+                }
+            }
             SplineAction::Lift { point, y } => {
                 self.lift_road_point(point, y);
             }
             SplineAction::Moved(point) => {
-                self.end_road_drag(point);
-                if let Some(spline) = crate::splines::spline_of(&self.world, point)
-                    && crate::splines::is_road(&self.world, spline)
-                {
-                    self.select_from_viewport(Some(spline));
+                let kept = self.end_road_drag(point);
+                // A road's point that was dragged gives the road itself
+                // (its TerrainPath) back the selection, so its kinds and
+                // settings stay in Properties and Delete takes the whole
+                // road, line and points. A point only clicked, or one that
+                // went back, stays selected.
+                if kept && let Some(&road) = self.roads_changed_by(point).first() {
+                    self.select_from_viewport(Some(road));
                 }
             }
         }
