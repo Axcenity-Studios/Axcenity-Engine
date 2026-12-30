@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "\"Evening\" is a low sun before it sets, not near night"
+details = "The built-in Evening preset set a fixed 19:12, which on a new world's default day put the sun 17 degrees under the horizon, so \"Make it evening\" turned the scene nearly black. Evening now finds the time the world's own sun stands 4 degrees over the horizon, on its own date and at its own place in either sun mode: 17:43 on a new world's default day, later far north in summer. A preset file can say how high with EveningSun. Applying a preset in the editor also adds the Atmosphere and Clouds a new project has when the world has none and no sky picture, so the sky follows the time of day (Undo takes both back)."
+features = ["animation.environment-presets"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

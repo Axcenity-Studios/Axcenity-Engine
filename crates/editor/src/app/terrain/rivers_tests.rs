@@ -102,7 +102,17 @@ fn clicks_then_a_double_click_dig_a_river_shown_first_and_undone_as_one_step() {
     assert_eq!(app.history.undo_label(), Some("Dig River"));
     // Its water took a pond's look, as the look was the default.
     assert_eq!(water_look(&app, terrain), pond_look());
+    // And its banks were planted (`water_edge`), in the same step.
+    let rules = |app: &EditorApp| {
+        app.world
+            .descendants(terrain)
+            .into_iter()
+            .filter(|&id| app.world.get(id).unwrap().class() == ClassName::ScatterRule)
+            .count()
+    };
+    assert_eq!(rules(&app), 3);
     app.undo();
+    assert_eq!(rules(&app), 0);
     assert_eq!(water_cells(&app, terrain), 0);
     assert!((ground_point(&app, terrain, 30.0, -5.0).y - before).abs() < 1e-3);
     assert_eq!(

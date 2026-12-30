@@ -76,6 +76,7 @@ pub use presets::{DIRT, GRAVEL, LayerPreset, ground_texture_files, layers_for};
 pub use river::RiverTool;
 pub use scatter::{RulePreset, scatter_rules};
 pub use tabs::{LAND_IN_BAR, StudioTab};
+pub use water::{BankPlanting, bank_planting};
 pub use world_presets::built_in_world_presets;
 
 /// A TerrainLayer's map properties, with what the studio calls them.
@@ -398,6 +399,11 @@ pub struct TerrainStudio {
     pub water_from_stroke: bool,
     pub water_depth: f32,
     pub water_level: f32,
+    /// Whether water painted or a river dug on a terrain not yet planted
+    /// by the water plants its banks: reeds, sedge tufts and stones along
+    /// every water's edge (`BANK_SET`, added as scatter rules once,
+    /// `app/terrain/water_edge.rs`).
+    pub plant_banks: bool,
     /// Layers painting doesn't take from.
     pub locked: [bool; MAX_TERRAIN_LAYERS],
     /// The painted GrassLayer the Grass brush paints (the terrain's first
@@ -524,6 +530,7 @@ impl Default for TerrainStudio {
             water_from_stroke: true,
             water_depth: 3.0,
             water_level: 0.0,
+            plant_banks: true,
             locked: [false; MAX_TERRAIN_LAYERS],
             grass_type: None,
             grass_erase_all: true,
@@ -848,7 +855,7 @@ impl TerrainStudio {
             TerrainTool::Holes => self.brush_settings(ui, None),
             TerrainTool::Paint => self.paint_settings(ui),
             TerrainTool::Grass => self.grass_brush_settings(ui, cx, terrain, actions),
-            TerrainTool::Water => self.water_brush_settings(ui),
+            TerrainTool::Water => self.water_brush_settings(ui, cx.world, terrain),
             TerrainTool::Auto => self.auto_settings(ui, cx.world, terrain, actions),
             TerrainTool::Generate => self.generate_settings(ui, cx, terrain, actions),
             TerrainTool::Erode => self.erosion_settings(ui, actions),
