@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "gameplay"
+title = "Feet stay on slopes and step cleanly up and down stairs"
+details = "With foot placement on, a foot planted on a slope no longer sinks into the ground (up to 9 to 12 cm walking downhill) or stands over it as the body walks on: the ground is found where the foot is planted, and a step goes from the ground it left to the ground it lands on, so toes no longer catch a stair's riser."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = [2063]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

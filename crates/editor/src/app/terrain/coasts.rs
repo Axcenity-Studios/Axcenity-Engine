@@ -9,48 +9,10 @@ use axcenity_terrain::coast::{self, Coast, CoastPlan, Shore};
 
 use super::grading::{length_label, volume_label};
 use super::rivers::{flood_of, strip_outline, thinned};
+use super::water_looks;
 use super::*;
 use crate::terrain_studio::{CoastTool, TerrainStudio, shore_label};
 use crate::viewport::TerrainGhost;
-
-/// Gives `terrain`'s water the colour, clarity, silt and depth tint of
-/// the Coastal Sea preset when its look is still the default (dark navy
-/// with no depth tint), leaving its waves as they are. Whether it did.
-/// Beside photographs of a beach, the default's shallows went from sand
-/// to a brown-purple, where a sea's go pale green, then deep green
-/// (2026-12-29).
-fn coastal_water(world: &mut World, terrain: InstanceId) -> bool {
-    let defaults = ClassName::Terrain.default_properties();
-    let Some(instance) = world.get(terrain) else {
-        return false;
-    };
-    let unchanged = ["WaterColor", "DepthTint", "WaterTurbidity", "WaterClarity"]
-        .iter()
-        .all(|name| {
-            let default = defaults.iter().find(|(n, _)| n == name).map(|(_, v)| v);
-            instance.property(name) == default
-        });
-    let Some(sea) = axcenity_core::water::presets::water_preset("Coastal Sea") else {
-        return false;
-    };
-    if !unchanged {
-        return false;
-    }
-    let [r, g, b] = sea.color;
-    let [tr, tg, tb] = sea.turbidity_color;
-    for (name, value) in [
-        ("WaterColor", Value::Color3(Color3::new(r, g, b))),
-        ("TurbidityColor", Value::Color3(Color3::new(tr, tg, tb))),
-        ("WaterClarity", Value::Number(sea.clarity)),
-        ("WaterTurbidity", Value::Number(sea.turbidity)),
-        ("DepthTint", Value::Number(sea.depth_tint)),
-    ] {
-        if world.set_property(terrain, name, value).is_err() {
-            return false;
-        }
-    }
-    true
-}
 
 /// A click this near the last point (units, seen from above) finishes the
 /// coast instead of adding a point: the second click of a double-click.
@@ -132,6 +94,7 @@ impl EditorApp {
         let tool = &self.terrain.coast;
         let mut made = tool.coast_to(next, water);
         made.paint = tool.paint_layer(&self.world, terrain).map(|(slot, _)| slot);
+        made.foot_paint = tool.foot_layer(&self.world, terrain);
         Some(made)
     }
 
@@ -164,7 +127,11 @@ impl EditorApp {
             );
             return None;
         };
-        let planned = coast::plan(data, &placement, &made);
+        let mut planned = coast::plan(data, &placement, &made);
+        // The land an earlier cliff's blocks stand on beside it stays.
+        let kept = self.kept_cliffs(&planned.curve, super::coast_rocks::land_reach(&made));
+        let data = self.world.terrain(terrain)?;
+        coast::keep(&mut planned, data, &placement, &kept);
         self.terrain.coast.points.clear();
         self.terrain.coast.earth = None;
         self.coast_view.key.clear();
@@ -258,7 +225,10 @@ impl EditorApp {
                 ));
             }
         }
-        if coastal_water(&mut self.world, terrain) {
+        // Beside photographs of a beach, the default's shallows went from
+        // sand to a brown-purple, where a sea's go pale green, then deep
+        // green (2026-12-29).
+        if water_looks::preset_if_default(&mut self.world, terrain, water_looks::COASTAL) {
             self.output.info(
                 "Gave the sea the Coastal Sea preset's green-blue colour and depth tint (it had the default look).",
             );

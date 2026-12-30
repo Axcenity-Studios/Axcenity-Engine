@@ -22,7 +22,9 @@
 pub mod biomes;
 pub mod brush;
 pub mod coast;
+pub mod coast_plants;
 pub mod coast_rocks;
+pub mod coast_turf;
 pub mod convert;
 pub mod erosion;
 pub mod files;

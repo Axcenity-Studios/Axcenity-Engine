@@ -750,7 +750,10 @@ fn door_or_roof_in_search_opens_its_floor_plan_step_with_no_plan_yet() {
         ("door", Step::Openings, PlanTool::Door),
         ("roof", Step::Roof, PlanTool::Select),
     ] {
-        let mut app = EditorApp::new(Some(&example("part")));
+        // A copy: picking the tool inserts a plan, which adds its trim's
+        // material to the project.
+        let folder = super::tests::copy_of_example("part", "search-plan-step");
+        let mut app = EditorApp::new(Some(&folder));
         let ctx = theme::test_context();
         assert!(app.floor_plan_editing().is_none(), "no plan yet");
         frame(

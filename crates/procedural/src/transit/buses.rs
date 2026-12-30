@@ -76,6 +76,7 @@ fn bus_folder(assets: &Assets) -> &'static str {
             assets.insert_file(&path, bytes);
         }
     }
+    vehicles::place::put_line_maps(assets, MADE_FOLDER);
     MADE_FOLDER
 }
 

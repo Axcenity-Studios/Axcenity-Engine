@@ -1,0 +1,90 @@
+{
+  "de": {
+    "Drag a point to reshape the track. Use the buttons beside it to add a point, curve it or cut it.": "Ziehe einen Punkt, um das Gleis umzuformen. Mit den Knöpfen daneben fügst du einen Punkt hinzu, biegst es oder schneidest es.",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the track to add a point, curve it or cut it.": "Ziehe den Punkt oder seine Pfeile, um ihn zu verschieben, oder seinen Knopf, um ihn anzuheben. Mit den Knöpfen neben dem Gleis fügst du einen Punkt hinzu, biegst es oder schneidest es.",
+    "This track ends {metres} m from {name}.": "Dieses Gleis endet {metres} m vor {name}.",
+    "This track touches {name}.": "Dieses Gleis berührt {name}.",
+    "{one} ends {metres} m from {other}, but they're two tracks, so trains stop at buffer stops there.": "{one} endet {metres} m vor {other}, aber es sind zwei Gleise, also halten Züge dort an Prellböcken.",
+    "{one} touches {other}, but they're two tracks, so trains stop at buffer stops there.": "{one} berührt {other}, aber es sind zwei Gleise, also halten Züge dort an Prellböcken."
+  },
+  "es": {
+    "Drag a point to reshape the track. Use the buttons beside it to add a point, curve it or cut it.": "Arrastra un punto para cambiar la forma de la vía. Usa los botones de al lado para añadir un punto, curvarla o cortarla.",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the track to add a point, curve it or cut it.": "Arrastra el punto o sus flechas para moverlo, o su pomo para subirlo. Usa los botones junto a la vía para añadir un punto, curvarla o cortarla.",
+    "This track ends {metres} m from {name}.": "Esta vía termina a {metres} m de {name}.",
+    "This track touches {name}.": "Esta vía toca {name}.",
+    "{one} ends {metres} m from {other}, but they're two tracks, so trains stop at buffer stops there.": "{one} termina a {metres} m de {other}, pero son dos vías, así que los trenes paran en topes allí.",
+    "{one} touches {other}, but they're two tracks, so trains stop at buffer stops there.": "{one} toca {other}, pero son dos vías, así que los trenes paran en topes allí."
+  },
+  "fr": {
+    "Drag a point to reshape the track. Use the buttons beside it to add a point, curve it or cut it.": "Faites glisser un point pour changer la forme de la voie. Les boutons à côté ajoutent un point, la courbent ou la coupent.",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the track to add a point, curve it or cut it.": "Faites glisser le point ou ses flèches pour le déplacer, ou sa poignée pour le lever. Les boutons à côté de la voie ajoutent un point, la courbent ou la coupent.",
+    "This track ends {metres} m from {name}.": "Cette voie s'arrête à {metres} m de {name}.",
+    "This track touches {name}.": "Cette voie touche {name}.",
+    "{one} ends {metres} m from {other}, but they're two tracks, so trains stop at buffer stops there.": "{one} s'arrête à {metres} m de {other}, mais ce sont deux voies, donc les trains s'arrêtent à des heurtoirs à cet endroit.",
+    "{one} touches {other}, but they're two tracks, so trains stop at buffer stops there.": "{one} touche {other}, mais ce sont deux voies, donc les trains s'arrêtent à des heurtoirs à cet endroit."
+  },
+  "it": {
+    "Drag a point to reshape the track. Use the buttons beside it to add a point, curve it or cut it.": "Trascina un punto per cambiare la forma del binario. Usa i pulsanti accanto per aggiungere un punto, curvarlo o tagliarlo.",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the track to add a point, curve it or cut it.": "Trascina il punto o le sue frecce per spostarlo, o la sua manopola per alzarlo. Usa i pulsanti accanto al binario per aggiungere un punto, curvarlo o tagliarlo.",
+    "This track ends {metres} m from {name}.": "Questo binario finisce a {metres} m da {name}.",
+    "This track touches {name}.": "Questo binario tocca {name}.",
+    "{one} ends {metres} m from {other}, but they're two tracks, so trains stop at buffer stops there.": "{one} finisce a {metres} m da {other}, ma sono due binari, quindi lì i treni si fermano ai respingenti.",
+    "{one} touches {other}, but they're two tracks, so trains stop at buffer stops there.": "{one} tocca {other}, ma sono due binari, quindi lì i treni si fermano ai respingenti."
+  },
+  "ja": {
+    "Drag a point to reshape the track. Use the buttons beside it to add a point, curve it or cut it.": "点をドラッグして線路の形を変えます。横のボタンで点を足す、曲げる、切ることができます。",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the track to add a point, curve it or cut it.": "点か矢印をドラッグして動かし、つまみで高さを上げます。線路の横のボタンで点を足す、曲げる、切ることができます。",
+    "This track ends {metres} m from {name}.": "この線路は {name} の {metres} m 手前で終わっています。",
+    "This track touches {name}.": "この線路は {name} に接しています。",
+    "{one} ends {metres} m from {other}, but they're two tracks, so trains stop at buffer stops there.": "{one} は {other} の {metres} m 手前で終わっていますが、2 本の別の線路なので、列車はそこで車止めに止まります。",
+    "{one} touches {other}, but they're two tracks, so trains stop at buffer stops there.": "{one} は {other} に接していますが、2 本の別の線路なので、列車はそこで車止めに止まります。"
+  },
+  "ko": {
+    "Drag a point to reshape the track. Use the buttons beside it to add a point, curve it or cut it.": "점을 끌어 선로 모양을 바꿉니다. 옆의 버튼으로 점을 더하거나, 굽히거나, 자를 수 있습니다.",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the track to add a point, curve it or cut it.": "점이나 화살표를 끌어 옮기고, 손잡이를 끌어 높입니다. 선로 옆의 버튼으로 점을 더하거나, 굽히거나, 자를 수 있습니다.",
+    "This track ends {metres} m from {name}.": "이 선로는 {name}에서 {metres} m 떨어진 곳에서 끝납니다.",
+    "This track touches {name}.": "이 선로는 {name}에 닿아 있습니다.",
+    "{one} ends {metres} m from {other}, but they're two tracks, so trains stop at buffer stops there.": "{one}은(는) {other}에서 {metres} m 떨어진 곳에서 끝나지만 두 개의 선로라서 열차가 그곳의 차막이에서 멈춥니다.",
+    "{one} touches {other}, but they're two tracks, so trains stop at buffer stops there.": "{one}은(는) {other}에 닿아 있지만 두 개의 선로라서 열차가 그곳의 차막이에서 멈춥니다."
+  },
+  "pl": {
+    "Drag a point to reshape the track. Use the buttons beside it to add a point, curve it or cut it.": "Przeciągnij punkt, aby zmienić kształt toru. Przyciskami obok dodasz punkt, wygniesz go lub przetniesz.",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the track to add a point, curve it or cut it.": "Przeciągnij punkt lub jego strzałki, aby go przesunąć, albo uchwyt, aby go podnieść. Przyciskami obok toru dodasz punkt, wygniesz go lub przetniesz.",
+    "This track ends {metres} m from {name}.": "Ten tor kończy się {metres} m od {name}.",
+    "This track touches {name}.": "Ten tor styka się z {name}.",
+    "{one} ends {metres} m from {other}, but they're two tracks, so trains stop at buffer stops there.": "{one} kończy się {metres} m od {other}, ale to dwa tory, więc pociągi zatrzymują się tam na kozłach oporowych.",
+    "{one} touches {other}, but they're two tracks, so trains stop at buffer stops there.": "{one} styka się z {other}, ale to dwa tory, więc pociągi zatrzymują się tam na kozłach oporowych."
+  },
+  "pt-BR": {
+    "Drag a point to reshape the track. Use the buttons beside it to add a point, curve it or cut it.": "Arraste um ponto para mudar a forma da via. Use os botões ao lado para adicionar um ponto, curvá-la ou cortá-la.",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the track to add a point, curve it or cut it.": "Arraste o ponto ou suas setas para movê-lo, ou o botão dele para erguê-lo. Use os botões ao lado da via para adicionar um ponto, curvá-la ou cortá-la.",
+    "This track ends {metres} m from {name}.": "Esta via termina a {metres} m de {name}.",
+    "This track touches {name}.": "Esta via encosta em {name}.",
+    "{one} ends {metres} m from {other}, but they're two tracks, so trains stop at buffer stops there.": "{one} termina a {metres} m de {other}, mas são duas vias, então os trens param nos para-choques ali.",
+    "{one} touches {other}, but they're two tracks, so trains stop at buffer stops there.": "{one} encosta em {other}, mas são duas vias, então os trens param nos para-choques ali."
+  },
+  "ru": {
+    "Drag a point to reshape the track. Use the buttons beside it to add a point, curve it or cut it.": "Перетащите точку, чтобы изменить форму пути. Кнопками рядом можно добавить точку, изогнуть путь или разрезать его.",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the track to add a point, curve it or cut it.": "Перетащите точку или её стрелки, чтобы сдвинуть её, или ручку, чтобы поднять. Кнопками рядом с путём можно добавить точку, изогнуть путь или разрезать его.",
+    "This track ends {metres} m from {name}.": "Этот путь заканчивается в {metres} м от {name}.",
+    "This track touches {name}.": "Этот путь касается {name}.",
+    "{one} ends {metres} m from {other}, but they're two tracks, so trains stop at buffer stops there.": "{one} заканчивается в {metres} м от {other}, но это два пути, поэтому поезда там останавливаются у тупиковых упоров.",
+    "{one} touches {other}, but they're two tracks, so trains stop at buffer stops there.": "{one} касается {other}, но это два пути, поэтому поезда там останавливаются у тупиковых упоров."
+  },
+  "tr": {
+    "Drag a point to reshape the track. Use the buttons beside it to add a point, curve it or cut it.": "Hattın şeklini değiştirmek için bir noktayı sürükleyin. Yanındaki düğmelerle nokta ekleyin, eğin veya kesin.",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the track to add a point, curve it or cut it.": "Taşımak için noktayı veya oklarını, yükseltmek için düğmesini sürükleyin. Hattın yanındaki düğmelerle nokta ekleyin, eğin veya kesin.",
+    "This track ends {metres} m from {name}.": "Bu hat {name} hattına {metres} m kala bitiyor.",
+    "This track touches {name}.": "Bu hat {name} ile birleşiyor.",
+    "{one} ends {metres} m from {other}, but they're two tracks, so trains stop at buffer stops there.": "{one}, {other} hattına {metres} m kala bitiyor ama iki ayrı hat, bu yüzden trenler orada tampon bloklarında duruyor.",
+    "{one} touches {other}, but they're two tracks, so trains stop at buffer stops there.": "{one}, {other} ile birleşiyor ama iki ayrı hat, bu yüzden trenler orada tampon bloklarında duruyor."
+  },
+  "zh-Hans": {
+    "Drag a point to reshape the track. Use the buttons beside it to add a point, curve it or cut it.": "拖动一个点来改变轨道形状。用旁边的按钮添加点、弯曲或切断它。",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the track to add a point, curve it or cut it.": "拖动该点或它的箭头来移动它，拖动它的旋钮来抬高它。用轨道旁边的按钮添加点、弯曲或切断它。",
+    "This track ends {metres} m from {name}.": "这条轨道在距 {name} {metres} 米处结束。",
+    "This track touches {name}.": "这条轨道与 {name} 相接。",
+    "{one} ends {metres} m from {other}, but they're two tracks, so trains stop at buffer stops there.": "{one} 在距 {other} {metres} 米处结束，但它们是两条轨道，所以列车会在那里的车挡前停下。",
+    "{one} touches {other}, but they're two tracks, so trains stop at buffer stops there.": "{one} 与 {other} 相接，但它们是两条轨道，所以列车会在那里的车挡前停下。"
+  }
+}
