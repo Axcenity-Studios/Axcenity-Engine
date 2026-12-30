@@ -568,6 +568,7 @@ impl EditorApp {
         self.stale_light_probes = None;
         self.explorer = Explorer::new(&self.world);
         self.forget_terrain_work();
+        self.forget_ground_work();
         if let Some(project) = &mut self.project {
             project.saved_terrains = terrain::terrain_revisions(&self.world);
         }

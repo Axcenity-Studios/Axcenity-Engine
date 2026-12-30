@@ -10,10 +10,12 @@ use axcenity_core::TerrainData;
 use axcenity_locale::tr_args;
 use axcenity_procedural::ground_back;
 use axcenity_procedural::paths::PathSettings;
+use axcenity_procedural::plan_index::LineBlocks;
 use axcenity_render::glam::{Vec2, Vec3};
 use axcenity_terrain::Placement;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use super::*;
@@ -31,6 +33,37 @@ impl LaidGround {
     pub(super) fn is_empty(&self) -> bool {
         self.roads.is_empty()
     }
+
+    /// This ground (still being put back) and `other`'s, a later drag's,
+    /// for drags put back as one. A road already here keeps the line it
+    /// had here: the world still has the ground of that line, the later
+    /// drag having been pressed before it was put back, and the line it
+    /// saw in between never laid any.
+    fn and(&self, other: &LaidGround) -> LaidGround {
+        let mut both = self.clone();
+        for road in &other.roads {
+            if !self.roads.iter().any(|(path, ..)| *path == road.0) {
+                both.roads.push(road.clone());
+            }
+        }
+        for &path in &other.paths {
+            if !both.paths.contains(&path) {
+                both.paths.push(path);
+            }
+        }
+        both
+    }
+}
+
+/// The ground the worlds kept by World undo steps still need put back,
+/// by step number: a let go drag joined to ground still being put back
+/// keeps a world from before it without that ground (`before`), and a
+/// step undone before its ground was in leaves its world after it without
+/// it (`after`, for redo).
+#[derive(Default)]
+pub(super) struct Owed {
+    before: HashMap<u64, LaidGround>,
+    after: HashMap<u64, LaidGround>,
 }
 
 /// A road point being dragged: the world before the drag, the ground its
@@ -82,7 +115,8 @@ impl EditorApp {
     pub(super) fn put_ground_back(&mut self, was: &LaidGround) -> bool {
         // Ground still being put back goes in first.
         self.finish_ground(true);
-        let (unkept, warnings) = put_ground_back_in(&mut self.world, was);
+        let (unkept, warnings) =
+            put_ground_back_in(&mut self.world, was, &mut |_, _| {}, &|| false);
         for warning in warnings {
             self.output.warning(warning);
         }
@@ -126,7 +160,8 @@ impl EditorApp {
     /// held as one step with the road's ground (on terrain), its shape
     /// checked as it goes.
     pub(super) fn start_road_drag(&mut self, point: InstanceId) {
-        self.finish_ground(true);
+        // Ground still being put back goes on meanwhile: this drag doesn't
+        // wait for it, and its let go joins it (`end_road_drag`).
         // A move by the arrow keys under way is its own step first.
         self.finish_point_nudge();
         self.road_drag = None;
@@ -303,15 +338,21 @@ impl EditorApp {
         // Putting the ground back takes a while in a town (2.6 s): it's
         // done on a thread of its own, and lands in the world after this
         // step is recorded, which is still the step's world (it keeps the
-        // world from before; the world after is whatever's live). Nothing
-        // can be undone or edited till it's in (`ground_frame`).
+        // world from before; the world after is whatever's live). Ground
+        // still being put back from a drag before is stopped and joined to
+        // this one's, so quick drags put it back once, at the end; this
+        // step's world from before is then without that ground, and says so
+        // for undo (`Owed`).
         if self.roads_in_background() && !drag.laid.is_empty() {
             self.history
                 .record_world(&mut self.world, format!("Move {name}"), drag.before);
-            self.ground_job = GroundJob::start(&self.world, drag.laid.clone());
-            if self.ground_job.is_none() {
-                self.put_ground_back(&drag.laid);
+            let step = self.history.last_number();
+            let mut was = drag.laid.clone();
+            if let Some(earlier) = self.cancel_ground() {
+                was = earlier.and(&drag.laid);
+                self.ground_owed.before.insert(step, earlier);
             }
+            self.start_ground(was);
             return;
         }
         self.put_ground_back(&drag.laid);
@@ -320,37 +361,85 @@ impl EditorApp {
     }
 
     /// Each frame, first: the ground being put back on its own thread goes
-    /// in once it's ready, or at once (waiting for it) when this frame
-    /// clicks or presses a key, which could edit or undo something; only
-    /// moving the camera goes on meanwhile.
-    pub(super) fn ground_frame(&mut self, ctx: &egui::Context) {
-        if self.ground_job.is_none() {
-            return;
-        }
-        let editing = ctx.input(|input| input.events.iter().any(edits));
-        self.finish_ground(editing);
+    /// in as it's ready (the moved roads' own first, then the rest). The
+    /// frame never waits for it: a click, a key or another drag goes on
+    /// meanwhile.
+    pub(super) fn ground_frame(&mut self, _ctx: &egui::Context) {
+        while self.ground_job.is_some() && self.finish_ground(false) {}
     }
 
-    /// Puts the ground being put back in the world when it's ready (or,
-    /// with `wait`, once it is). Should a terrain have changed meanwhile,
-    /// it's put back here instead, on the terrain as it is now; should its
-    /// thread have stopped, Output says so and the ground stays as it is.
-    pub(super) fn finish_ground(&mut self, wait: bool) {
+    /// Starts putting back the ground `was` laid on a thread of its own, or
+    /// here and now when no thread can be started.
+    fn start_ground(&mut self, was: LaidGround) {
+        self.ground_job = GroundJob::start(&self.world, was.clone());
+        if self.ground_job.is_none() {
+            self.put_ground_back(&was);
+        }
+    }
+
+    /// A new world (another project, or none): the ground still being put
+    /// back, and what undo and redo owe, were the old one's.
+    pub(super) fn forget_ground_work(&mut self) {
+        self.cancel_ground();
+        self.ground_owed = Owed::default();
+    }
+
+    /// Stops the ground being put back, if any, and returns what it was
+    /// putting back. The world keeps what had landed of it.
+    pub(super) fn cancel_ground(&mut self) -> Option<LaidGround> {
+        let job = self.ground_job.take()?;
+        job.cancel.store(true, Ordering::Relaxed);
+        Some(job.was)
+    }
+
+    /// After an undo (`undo`) or redo of World step `number`, with the
+    /// ground `pending` that was being put back stopped for it: what the
+    /// world it went to still needs is put back, on its own thread.
+    pub(super) fn ground_after_step(
+        &mut self,
+        undo: bool,
+        number: u64,
+        pending: Option<LaidGround>,
+    ) {
+        let owed = if undo {
+            // The world after it (now kept for redo) hadn't its ground yet.
+            if let Some(pending) = pending {
+                self.ground_owed.after.insert(number, pending);
+            }
+            self.ground_owed.before.get(&number).cloned()
+        } else {
+            self.ground_owed.after.remove(&number)
+        };
+        if let Some(owed) = owed {
+            self.start_ground(owed);
+        }
+    }
+
+    /// Puts what's ready of the ground being put back in the world (or,
+    /// with `wait`, all of it once it is), and returns whether something
+    /// landed. Should a terrain have changed meanwhile, it's put back
+    /// again, on the terrain as it is now; should its thread have stopped,
+    /// Output says so and the ground stays as it is.
+    pub(super) fn finish_ground(&mut self, wait: bool) -> bool {
         let Some(job) = &self.ground_job else {
-            return;
+            return false;
         };
         let stopped = || Err("its thread stopped".to_owned());
         let made: GroundMade = if wait {
-            job.made.recv().unwrap_or_else(|_| stopped())
+            // The last stage: earlier ones are only on the way to it.
+            loop {
+                match job.made.recv() {
+                    Ok(Ok(stage)) if !stage.last => continue,
+                    Ok(made) => break made,
+                    Err(_) => break stopped(),
+                }
+            }
         } else {
             match job.made.try_recv() {
                 Ok(made) => made,
-                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Empty) => return false,
                 Err(TryRecvError::Disconnected) => stopped(),
             }
-        };
-        let Some(job) = self.ground_job.take() else {
-            return;
         };
         let as_it_was = job.from.iter().all(|(terrain, data)| {
             self.world
@@ -358,29 +447,80 @@ impl EditorApp {
                 .is_some_and(|now| Arc::ptr_eq(now, data))
         });
         match made {
-            Ok((terrains, warnings)) if as_it_was => {
-                for (terrain, data) in terrains {
-                    let same = job
-                        .from
-                        .iter()
-                        .any(|(from, was)| *from == terrain && Arc::ptr_eq(was, &data));
-                    if !same {
+            Ok(stage) if as_it_was => {
+                let mut landed = Vec::new();
+                for (terrain, data) in stage.terrains {
+                    let Some((_, was)) = job.from.iter().find(|(from, _)| *from == terrain) else {
+                        continue;
+                    };
+                    if !Arc::ptr_eq(was, &data) {
+                        landed.push((Arc::clone(was), Arc::clone(&data)));
                         self.world.set_terrain(terrain, data);
                     }
                 }
-                for warning in warnings {
+                self.ground_landed(&landed);
+                for warning in stage.warnings {
                     self.output.warning(warning);
+                }
+                let last = stage.last;
+                if let Some(job) = self.ground_job.as_mut() {
+                    // The next stage goes on from what landed.
+                    for (_, data) in &mut job.from {
+                        if let Some((_, now)) =
+                            landed.iter().find(|(was, _)| Arc::ptr_eq(was, data))
+                        {
+                            *data = Arc::clone(now);
+                        }
+                    }
+                }
+                if last {
+                    self.ground_job = None;
                 }
             }
             Ok(_) => {
-                self.put_ground_back(&job.was);
+                // A terrain changed meanwhile (sculpted, or another job's):
+                // put it back again from the terrain as it is now.
+                let job = self.ground_job.take().expect("checked above");
+                job.cancel.store(true, Ordering::Relaxed);
+                if wait {
+                    self.put_ground_back(&job.was);
+                } else {
+                    self.start_ground(job.was);
+                }
             }
             Err(why) => {
+                self.ground_job = None;
                 self.output.warning(format!(
                     "The ground the moved road left couldn't be put back, so it stays as it \
                      was: {why}."
                 ));
             }
+        }
+        true
+    }
+
+    /// Ground that landed (each terrain's from and to) goes into the world
+    /// kept by a drag under way too, so it isn't lost when that drag goes
+    /// back, and is that drag's world from before.
+    fn ground_landed(&mut self, landed: &[(Arc<TerrainData>, Arc<TerrainData>)]) {
+        if landed.is_empty() {
+            return;
+        }
+        let swap = |world: &mut World| {
+            for (terrain, _) in super::terrain_paths::terrains_in(world) {
+                let Some(now) = world.terrain(terrain).cloned() else {
+                    continue;
+                };
+                if let Some((_, to)) = landed.iter().find(|(from, _)| Arc::ptr_eq(from, &now)) {
+                    world.set_terrain(terrain, Arc::clone(to));
+                }
+            }
+        };
+        if let Some(drag) = self.road_drag.as_mut() {
+            swap(&mut drag.before);
+        }
+        if let Some(before) = self.point_nudge_before() {
+            swap(before);
         }
     }
 
@@ -393,32 +533,22 @@ impl EditorApp {
     }
 }
 
-/// Whether `event` could edit or undo something: a click, or a key other
-/// than those that fly the camera.
-fn edits(event: &egui::Event) -> bool {
-    use egui::{Event, Key, PointerButton};
-    match event {
-        Event::PointerButton {
-            pressed: true,
-            button: PointerButton::Primary,
-            ..
-        } => true,
-        Event::Key {
-            pressed: true,
-            key,
-            modifiers,
-            ..
-        } => {
-            !(modifiers.is_none()
-                && matches!(key, Key::W | Key::A | Key::S | Key::D | Key::Q | Key::E))
-        }
-        _ => false,
-    }
-}
+/// Held by a test to keep every ground job under way till it lets go.
+#[cfg(test)]
+pub(super) static GROUND_GATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// What a ground job sends back: each terrain as it is once the ground is
-/// back, and the warnings of laying the roads again; or why it couldn't.
-type GroundMade = Result<(Vec<(InstanceId, Arc<TerrainData>)>, Vec<String>), String>;
+/// What a ground job sends back, a stage at a time: each terrain as it is
+/// so far, the warnings of laying the roads again, and whether it's done;
+/// or why it couldn't.
+type GroundMade = Result<GroundStage, String>;
+
+/// A stage of a ground job: the moved roads' own ground first, then the
+/// roads near them laid again (`last`).
+struct GroundStage {
+    terrains: Vec<(InstanceId, Arc<TerrainData>)>,
+    warnings: Vec<String>,
+    last: bool,
+}
 
 /// The ground a let go road point's road left being put back
 /// ([`put_ground_back_in`]) in a copy of the world on a thread of its own.
@@ -426,9 +556,11 @@ pub(super) struct GroundJob {
     /// The ground its roads laid before, to put back in the frame instead
     /// should a terrain change meanwhile.
     was: LaidGround,
-    /// Each terrain as the copy was made.
+    /// Each terrain as the copy was made (or as the last stage landed).
     from: Vec<(InstanceId, Arc<TerrainData>)>,
     made: Receiver<GroundMade>,
+    /// Set to stop it: it stops before laying the next road again.
+    cancel: Arc<AtomicBool>,
 }
 
 impl GroundJob {
@@ -444,21 +576,48 @@ impl GroundJob {
         let from = each_terrain(world);
         let mut copy = world.clone();
         let laid = was.clone();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let stop = Arc::clone(&cancel);
         let (send, made) = std::sync::mpsc::channel();
         std::thread::Builder::new()
             .name("road ground".into())
             // Laying a road's ground recurses deep, as making its pieces does.
             .stack_size(32 << 20)
             .spawn(move || {
+                // Tests hold this to keep a job under way.
+                #[cfg(test)]
+                drop(GROUND_GATE.lock());
+                let first = send.clone();
                 let back = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    let (_, warnings) = put_ground_back_in(&mut copy, &laid);
-                    (each_terrain(&copy), warnings)
+                    // The moved roads' own ground goes in first (most of
+                    // what's seen), then the roads near them laid again.
+                    let mut moved = |world: &World, warnings: Vec<String>| {
+                        let _ = first.send(Ok(GroundStage {
+                            terrains: each_terrain(world),
+                            warnings,
+                            last: false,
+                        }));
+                    };
+                    let stopped = || stop.load(Ordering::Relaxed);
+                    let (_, warnings) = put_ground_back_in(&mut copy, &laid, &mut moved, &stopped);
+                    GroundStage {
+                        terrains: each_terrain(&copy),
+                        warnings,
+                        last: true,
+                    }
                 }))
                 .map_err(|_| "its thread stopped".to_owned());
-                let _ = send.send(back);
+                if !stop.load(Ordering::Relaxed) {
+                    let _ = send.send(back);
+                }
             })
             .ok()?;
-        Some(Self { was, from, made })
+        Some(Self {
+            was,
+            from,
+            made,
+            cancel,
+        })
     }
 }
 
@@ -594,7 +753,12 @@ fn laid_ground_in(world: &World, paths: &[InstanceId]) -> LaidGround {
 /// laying them. No undo step of its own. True when some of it had nothing
 /// kept from before its road (one laid before the ground was kept) and
 /// was smoothed between its banks.
-fn put_ground_back_in(world: &mut World, was: &LaidGround) -> (bool, Vec<String>) {
+fn put_ground_back_in(
+    world: &mut World,
+    was: &LaidGround,
+    moved: &mut dyn FnMut(&World, Vec<String>),
+    stopped: &dyn Fn() -> bool,
+) -> (bool, Vec<String>) {
     if was.is_empty() {
         return (false, Vec::new());
     }
@@ -623,6 +787,12 @@ fn put_ground_back_in(world: &mut World, was: &LaidGround) -> (bool, Vec<String>
             .collect(),
         paths: roads.clone(),
     };
+    // Each line in blocks, so ground far from it is told at once.
+    let now_blocks: Vec<_> = now
+        .roads
+        .iter()
+        .map(|(on, line, path)| (*on, line, path, LineBlocks::new(line)))
+        .collect();
     // Where the ground changed, on each terrain, and whether plants
     // were put back.
     let mut changed_at: Vec<(InstanceId, ChangedGround)> = Vec::new();
@@ -644,10 +814,12 @@ fn put_ground_back_in(world: &mut World, was: &LaidGround) -> (bool, Vec<String>
                 .flatten()
         };
         let kept = |at: Vec2| {
-            now.roads
+            now_blocks
                 .iter()
                 .filter(|(on, ..)| *on == terrain)
-                .any(|(_, line, path)| ground_back::lays_ground_at(line, path, at))
+                .any(|(_, line, path, blocks)| {
+                    ground_back::lays_ground_at_in(line, blocks, path, at)
+                })
         };
         let mut changed = 0;
         for (on, line, path) in &was.roads {
@@ -694,7 +866,7 @@ fn put_ground_back_in(world: &mut World, was: &LaidGround) -> (bool, Vec<String>
             })
         })
     };
-    let again: Vec<InstanceId> = each
+    let mut again: Vec<InstanceId> = each
         .iter()
         .filter(|(road, laid)| {
             was.paths.contains(road)
@@ -708,8 +880,18 @@ fn put_ground_back_in(world: &mut World, was: &LaidGround) -> (bool, Vec<String>
         })
         .map(|&(road, _)| road)
         .collect();
+    // The moved roads first, then the others near them.
+    again.sort_by_key(|road| !was.paths.contains(road));
     let mut warnings = Vec::new();
+    let mut staged = false;
     for road in again {
+        if stopped() {
+            break;
+        }
+        if !staged && !was.paths.contains(&road) {
+            moved(world, std::mem::take(&mut warnings));
+            staged = true;
+        }
         let Some(settings) = world.get(road).and_then(PathSettings::of) else {
             continue;
         };

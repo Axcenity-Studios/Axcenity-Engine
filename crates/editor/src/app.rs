@@ -736,6 +736,8 @@ pub struct EditorApp {
     /// The ground a let go road point's road leaves, being put back on a
     /// thread of its own (`road_ground::GroundJob`).
     ground_job: Option<road_ground::GroundJob>,
+    /// The ground the worlds kept by undo steps still need put back.
+    ground_owed: road_ground::Owed,
     /// Whether this test lays roads in the background, as the editor does
     /// (`road_laying`).
     lay_roads_in_tests: bool,
@@ -1746,6 +1748,7 @@ impl EditorApp {
             laying_run: None,
             road_ghost_job: Default::default(),
             ground_job: None,
+            ground_owed: road_ground::Owed::default(),
             lay_roads_in_tests: false,
             road_options: road_panel::RoadOptions::default(),
             picked_junction: None,
