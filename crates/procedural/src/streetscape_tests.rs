@@ -770,3 +770,77 @@ fn curbed_corners_get_a_ramp_down_to_the_gutter_with_a_tactile_pad() {
     assert!(generators.update(&mut world, &assets).is_empty());
     assert!(child(&world, minor, "TactilePads").is_none());
 }
+
+#[test]
+fn where_a_street_meets_a_bending_one_the_corners_asphalt_meets_both_without_a_seam() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    // A street bending through a tee, the side street bending into it, as
+    // the road tool lays them (the roads thread's tee). The corners'
+    // surfaces were laid with straight sides from the arcs, and the bent
+    // edges came away from them by up to 0.25: an open seam showing the
+    // crossing's core under it, or the ground (2026-12-30).
+    let main = street(
+        &mut world,
+        &[(-60.0, 0.0, 0.0), (0.0, 0.0, 2.0), (60.0, 0.0, 0.0)],
+        22.0,
+    );
+    let side = street(
+        &mut world,
+        &[(4.0, 0.0, 66.0), (8.0, 0.0, 34.0), (0.0, 0.0, 2.0)],
+        22.0,
+    );
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let mut faces: Vec<([Vec3; 3], String)> = Vec::new();
+    for road in [main, side] {
+        for &id in world.get(road).unwrap().children() {
+            let piece = world.get(id).unwrap();
+            if matches!(piece.property("MeshId"), Some(Value::String(_))) {
+                let name = piece.name().to_owned();
+                faces.extend(
+                    triangles(&world, &assets, id)
+                        .into_iter()
+                        .map(|t| (t, name.clone())),
+                );
+            }
+        }
+    }
+    // What's seen from above at x, z.
+    let seen = |x: f32, z: f32| -> Option<&str> {
+        let mut best: Option<(f32, &str)> = None;
+        for (t, name) in &faces {
+            let [a, b, c] = *t;
+            let d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+            if d.abs() < 1e-9 {
+                continue;
+            }
+            let w0 = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d;
+            let w1 = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d;
+            if w0 < 0.0 || w1 < 0.0 || w0 + w1 > 1.0 {
+                continue;
+            }
+            let y = w0 * a.y + w1 * b.y + (1.0 - w0 - w1) * c.y;
+            if best.is_none_or(|(h, _)| y > h) {
+                best = Some((y, name));
+            }
+        }
+        best.map(|(_, name)| name)
+    };
+    // Across the main street's edge in the side street's mouth and either
+    // side of it, 0.01 apart: nowhere more than 0.03 of the core or of
+    // nothing shows.
+    for x in (0..=16).map(|k| -26.0 + 52.0 * k as f32 / 16.0) {
+        let mut open = 0;
+        for k in 0..=250 {
+            let z = 9.5 + 0.01 * k as f32;
+            if matches!(seen(x, z), None | Some("CrossingFill")) {
+                open += 1;
+                assert!(open <= 3, "a seam at x {x} from z {:.2}", z - 0.03);
+            } else {
+                open = 0;
+            }
+        }
+    }
+}

@@ -145,17 +145,25 @@ pub fn sedan_trim() -> Mesh {
         })
         .collect();
     side.add(Look::RunningLamp, beam(&guide, &|_| 0.009, 0.012, DVec3::Z));
-    // The tail lamps' light bars, behind their lenses.
-    for row in [8.3, 8.6] {
-        let bar: Vec<DVec3> = (0..=16)
-            .map(|k| {
-                let a = 0.29 + 0.69 * k as f64 / 16.0;
-                let (p, n) = sedan::surface(Zone::Rear(a), row);
-                p - n * 0.022
-            })
-            .collect();
-        side.add(Look::TailGlow, beam(&bar, &|_| 0.008, 0.01, DVec3::Z));
-    }
+    // Each tail lamp's light strip, just behind its clear lens: one
+    // curve from the lid's end across the back, round the corner and up
+    // along the side toward the lamp's tip.
+    let strip: Vec<DVec3> = (0..=20)
+        .map(|k| {
+            let a = 0.3 + 0.7 * k as f64 / 20.0;
+            (Zone::Rear(a), 8.5)
+        })
+        .chain((1..=10).map(|k| {
+            let t = k as f64 / 10.0;
+            let z = sedan::SIDE_END + (sedan::TAIL_LAMP_TIP + 0.03 - sedan::SIDE_END) * t;
+            (Zone::Side(z), 8.5 + 0.2 * t * t)
+        }))
+        .map(|(zone, row)| {
+            let (p, n) = sedan::surface(zone, row);
+            p - n * 0.016
+        })
+        .collect();
+    side.add(Look::TailGlow, beam(&strip, &|_| 0.009, 0.006, DVec3::Y));
     // Round reflector cups in each tail lamp's red, part way in, so the
     // lamp has layers behind its lens.
     for a in [0.5, 0.66, 0.82] {
