@@ -4265,6 +4265,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainLayer,
+        "MinWaterDistance",
+        "The rule's nearest to the terrain's water (its flood and painted water), in units across the ground: above 0 keeps the layer back from the shore. 0 by default.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "MaxWaterDistance",
+        "The rule's furthest from the terrain's water, in units across the ground (0 in it): mud along a lake's bank, wet sand by a river. 10000, the default, covers anywhere, with or without water.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "WaterDistanceFade",
+        "Units over which the rule fades at MinWaterDistance and MaxWaterDistance. 2 by default.",
+    ),
+    (
+        ClassName::TerrainLayer,
         "RuleStrength",
         "0 to 1: how fully the layer covers where its rule holds.",
     ),

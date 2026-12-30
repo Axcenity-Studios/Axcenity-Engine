@@ -221,6 +221,9 @@ struct WeightsKey {
     heights: u64,
     paint: u64,
     rules: u64,
+    /// How far its ground is from water, while a rule asks
+    /// (`MaterialRules::water_key`).
+    water: u64,
 }
 
 impl TerrainCache {
@@ -480,7 +483,14 @@ impl TerrainCache {
         let Some(data) = self.data(world, id).cloned() else {
             return;
         };
-        let rules = MaterialRules::of(world, id);
+        let mut rules = MaterialRules::of(world, id);
+        // Its distances from water from the landscape drawn, which may be
+        // another than its own (a preview).
+        rules.measure_water(
+            &data,
+            &placement,
+            crate::terrain_water::TerrainWater::of(instance).level,
+        );
         let rules_key = rules.key();
         let layers = layers_of(world, id, &placement, &data, assets, self.view);
         let entry = self.terrains.entry(id).or_insert_with(|| Entry {
@@ -606,6 +616,7 @@ impl TerrainCache {
                     heights: version,
                     paint: data.chunk_paint_version(cx, cz),
                     rules: rules_key,
+                    water: rules.water_key(&data, cx, cz),
                 };
                 let weights = if background {
                     // Streaming makes missing weights on a thread of its

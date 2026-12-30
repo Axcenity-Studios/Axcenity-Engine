@@ -27,6 +27,12 @@ pub enum Rule {
     HeightBelow(f64),
     /// Patches everywhere, broken up by noise.
     Patches(f64),
+    /// On slopes steeper than `slope` degrees, kept `from_water` units
+    /// back from the terrain's water (so grass reaches down to a bank).
+    SlopeAway { slope: f64, from_water: f64 },
+    /// Within about `within` units of the terrain's water, its edge
+    /// ragged with noise: a lake's or a river's bank.
+    Bank { within: f64 },
 }
 
 /// A layer's wet shore: the TerrainLayer's `ShoreWetness` and
@@ -267,6 +273,35 @@ pub const SHINGLE: LayerPreset = LayerPreset {
     ripples: None,
 };
 
+/// A bank's soil: wet at the water, silty under it.
+pub const BANK_SHORE: WetShore = WetShore {
+    wetness: 0.6,
+    submerged: [0.78, 0.8, 0.66],
+};
+/// The soil along a lake's or a river's bank: brown earth, wet and darker
+/// at the water's edge, in a ragged band from the waterline out to about
+/// twice `within` units, that grass reaches down to in places. It's the
+/// last layer of the grassy landscapes, so it covers the grass, dirt and
+/// rock under it, and only near water: a terrain with none never shows it.
+/// Paint wins over it, as over any rule. The dirt texture, a little darker
+/// and redder: the mud texture's grey read as a dark ring of slate on the
+/// first try (2026-12-30).
+pub const BANK_MUD: LayerPreset = LayerPreset {
+    name: "Bank Mud",
+    color: [0.36, 0.28, 0.2],
+    roughness: 0.75,
+    tile: 5.0,
+    triplanar: false,
+    rule: Rule::Bank { within: 2.5 },
+    textures: Some("dirt"),
+    shore: Some(BANK_SHORE),
+    tint: [0.86, 0.8, 0.72],
+    ripples: None,
+};
+
+/// Units the grassy landscapes' dirt and rock keep back from the water.
+pub const BANK_CLEAR: f64 = 5.0;
+
 /// Every built-in layer, for the Add layer menu.
 pub const ALL: [LayerPreset; 9] = [
     GRASS, DIRT, ROCK, SAND, SNOW, MUD, GRAVEL, BEACH_SAND, SHINGLE,
@@ -275,9 +310,27 @@ pub const ALL: [LayerPreset; 9] = [
 /// The layers a landscape preset starts with, bottom first.
 pub fn layers_for(preset: Preset) -> Vec<LayerPreset> {
     match preset {
-        Preset::RollingHills | Preset::Custom | Preset::Flatlands => {
-            vec![GRASS, DIRT, ROCK]
-        }
+        // Dirt and rock keep back from the water, so grass reaches down to
+        // the bank's mud (until 2026-12-30 a lake's dug sides, steeper than
+        // either's slope, ringed it in even grey stone).
+        Preset::RollingHills | Preset::Custom | Preset::Flatlands => vec![
+            GRASS,
+            LayerPreset {
+                rule: Rule::SlopeAway {
+                    slope: 24.0,
+                    from_water: BANK_CLEAR,
+                },
+                ..DIRT
+            },
+            LayerPreset {
+                rule: Rule::SlopeAway {
+                    slope: 34.0,
+                    from_water: BANK_CLEAR,
+                },
+                ..ROCK
+            },
+            BANK_MUD,
+        ],
         Preset::MountainRange | Preset::AlpineValley => vec![GRASS, ROCK, SNOW],
         Preset::SnowyMountains => vec![
             GRASS,
@@ -416,6 +469,20 @@ impl LayerPreset {
             Rule::HeightBelow(top) => rule(&[
                 ("MaxHeight", (top * height).round()),
                 ("HeightFade", (height * 0.03).max(2.0).round()),
+            ]),
+            Rule::SlopeAway { slope, from_water } => rule(&[
+                ("MinSlope", slope),
+                ("SlopeFade", 6.0),
+                ("MinWaterDistance", from_water),
+                ("WaterDistanceFade", 3.0),
+            ]),
+            // Its edge wanders from the water's edge to about twice
+            // `within` out, in bumps a few units across.
+            Rule::Bank { within } => rule(&[
+                ("MaxWaterDistance", within),
+                ("WaterDistanceFade", 1.5),
+                ("RuleNoise", 0.8),
+                ("NoiseScale", 7.0),
             ]),
             Rule::Patches(strength) => rule(&[
                 ("RuleStrength", strength),
