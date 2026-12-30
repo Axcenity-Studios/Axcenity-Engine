@@ -823,7 +823,8 @@ fn the_cars_headlights_ride_on_the_body_and_light_the_road_well_ahead() {
             .copied()
             .filter(|&id| world.get(id).is_some_and(|i| i.name() == "Headlight"))
             .collect();
-        assert_eq!(lights.len(), 2, "{}", vehicle.name);
+        // Each lamp's hot spot and its wide, dim spill.
+        assert_eq!(lights.len(), 4, "{}", vehicle.name);
         let mut sides = Vec::new();
         for light in lights {
             let instance = world.get(light).unwrap();
@@ -842,14 +843,32 @@ fn the_cars_headlights_ride_on_the_body_and_light_the_road_well_ahead() {
                 "{}: lamp at {x} {y} {z} m",
                 vehicle.name
             );
+            let brightness = instance
+                .property("Brightness")
+                .unwrap()
+                .as_number()
+                .unwrap();
+            if brightness < 5.0 {
+                continue;
+            }
             sides.push(x);
-            // Its beam's middle meets the road 12 to 25 m ahead.
+            // The hot spot's middle meets the road 12 to 25 m ahead, its
+            // lower edge (where it lights the road most, being nearest)
+            // well clear of the bumper.
             let toward = vector(light, "Direction");
             assert!(toward.z < 0.0 && toward.y < 0.0);
             let ahead = y * (toward.z / toward.y).abs();
             assert!(
                 (12.0..25.0).contains(&ahead),
                 "{}: beam lands {ahead} m ahead",
+                vehicle.name
+            );
+            let angle = instance.property("Angle").unwrap().as_number().unwrap() as f32;
+            let lower = (toward.y / toward.z).abs().atan() + (angle / 2.0).to_radians();
+            let edge = y / lower.tan();
+            assert!(
+                edge > 5.0,
+                "{}: the hot spot's edge lands {edge} m ahead",
                 vehicle.name
             );
         }

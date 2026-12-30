@@ -736,34 +736,52 @@ pub fn sedan_headlights() -> Vec<KitLight> {
     low_beams(p - n * 0.05)
 }
 
-/// A low beam's cone, degrees edge to edge, and how far under level its
-/// middle points (the way's fall per unit ahead): from a lamp about
-/// 0.7 m up its middle meets the road some 18 m ahead. A wide cone from
-/// that low lights the road under the bumper hardest (light falls off
-/// with the square of the distance), so the road ahead stayed dim; a
-/// narrow one with a soft edge puts the brightest of it out ahead, as a
-/// real low beam aims its brightest just under the horizon.
-pub const LOW_BEAM_ANGLE: f64 = 24.0;
+/// A low beam's hot spot: a narrow cone, degrees edge to edge, whose
+/// middle falls this much per unit ahead, so from a lamp about 0.7 m up
+/// it meets the road some 18 m ahead and its lower edge 6 m out. A
+/// SpotLight is equally strong across its round cone, so a wide one from
+/// that low lights the road under the bumper hardest (light falls off with
+/// the square of the distance) and the road ahead stays dim; a real low
+/// beam aims its brightest just under the horizon.
+pub const LOW_BEAM_ANGLE: f64 = 9.0;
 pub const LOW_BEAM_FALL: f64 = 0.038;
 /// Its brightness and reach (units): far brighter than a lamp overhead,
 /// since what it lights is 15 to 25 m off and struck at a slant.
 pub const LOW_BEAM_BRIGHTNESS: f64 = 12.0;
 pub const LOW_BEAM_RANGE: f64 = 170.0;
+/// The spill round it: a wide, dim cone tipped further down for the road
+/// just ahead and the verges.
+pub const SPILL_ANGLE: f64 = 60.0;
+pub const SPILL_FALL: f64 = 0.12;
+pub const SPILL_BRIGHTNESS: f64 = 1.2;
+pub const SPILL_RANGE: f64 = 60.0;
 
-/// A car's two low beams, from a projector at `at` (metres, either side)
-/// and its mirror across the middle.
+/// A car's low beams, from a projector at `at` (metres, either side) and
+/// its mirror across the middle: each a hot spot and its spill.
 pub fn low_beams(at: DVec3) -> Vec<KitLight> {
+    let beam = |side: f64, angle: f64, fall: f64, brightness: f64, range: f64| KitLight {
+        at: DVec3::new(at.x.abs() * side, at.y, at.z),
+        toward: DVec3::new(0.0, -fall, -1.0).normalize(),
+        angle,
+        range,
+        lumens: 1500.0,
+        brightness,
+        color: Color3::new(1.0, 0.97, 0.92),
+        point: false,
+    };
     [-1.0, 1.0]
         .into_iter()
-        .map(|side| KitLight {
-            at: DVec3::new(at.x.abs() * side, at.y, at.z),
-            toward: DVec3::new(0.0, -LOW_BEAM_FALL, -1.0).normalize(),
-            angle: LOW_BEAM_ANGLE,
-            range: LOW_BEAM_RANGE,
-            lumens: 1500.0,
-            brightness: LOW_BEAM_BRIGHTNESS,
-            color: Color3::new(1.0, 0.97, 0.92),
-            point: false,
+        .flat_map(|side| {
+            [
+                beam(
+                    side,
+                    LOW_BEAM_ANGLE,
+                    LOW_BEAM_FALL,
+                    LOW_BEAM_BRIGHTNESS,
+                    LOW_BEAM_RANGE,
+                ),
+                beam(side, SPILL_ANGLE, SPILL_FALL, SPILL_BRIGHTNESS, SPILL_RANGE),
+            ]
         })
         .collect()
 }
