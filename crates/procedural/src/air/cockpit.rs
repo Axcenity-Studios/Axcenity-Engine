@@ -36,11 +36,9 @@ pub(super) const CONSOLE_TOP: f64 = 0.66;
 /// The cockpit door's top over the floor.
 pub(super) const DOOR_TOP: f64 = 1.95;
 
-const PANEL_GREY: Color3 = Color3::new(0.3, 0.33, 0.37);
 const LINING_GREY: Color3 = Color3::new(0.62, 0.65, 0.68);
 const FLOOR_GREY: Color3 = Color3::new(0.28, 0.29, 0.31);
-const SEAT_GREY: Color3 = Color3::new(0.22, 0.23, 0.25);
-const SCREEN: Color3 = Color3::new(0.05, 0.07, 0.1);
+const FRAME_GREY: Color3 = Color3::new(0.44, 0.47, 0.5);
 const DOOR_GREY: Color3 = Color3::new(0.5, 0.52, 0.55);
 
 /// Z of a distance back from the nose's tip.
@@ -165,6 +163,12 @@ pub(super) fn cockpit_parts(parts: &mut Vec<Part>, door_open: bool) {
         LINING_GREY,
     );
     add(
+        "AirlinerCockpitFrame",
+        super::cockpit_frame::window_frames(),
+        Material::SmoothPlastic,
+        FRAME_GREY,
+    );
+    add(
         "AirlinerCockpitWalls",
         wall_with_doorway(back(FORWARD_WALL), -1.0, None),
         Material::SmoothPlastic,
@@ -204,191 +208,4 @@ pub(super) fn cockpit_parts(parts: &mut Vec<Part>, door_open: bool) {
         Material::SmoothPlastic,
         DOOR_GREY,
     );
-    for (name, body, color) in layout() {
-        let material = if name == "AirlinerCockpitScreens" {
-            Material::Neon
-        } else {
-            Material::SmoothPlastic
-        };
-        add(name, body, material, color);
-    }
-}
-
-/// The cockpit's furniture, each a plain shape in its place and size.
-fn layout() -> Vec<(&'static str, Body, Color3)> {
-    let y = |h: f64| FLOOR + h;
-    let p = |x: f64, h: f64, d: f64| DVec3::new(x, y(h), back(d));
-    let mut made = Vec::new();
-    // The glareshield across under the windscreen, and the main panel
-    // under it, its face sloping back a little, a knee well under it.
-    made.push((
-        "AirlinerCockpitPanel",
-        block(
-            p(-1.0, GLARESHIELD_TOP - 0.12, PANEL_FACE - 0.35),
-            p(1.0, GLARESHIELD_TOP, PANEL_FACE + 0.05),
-            0.03,
-        ),
-        PANEL_GREY,
-    ));
-    made.push((
-        "AirlinerCockpitPanel",
-        block(
-            p(-0.95, 0.36, PANEL_FACE - 0.3),
-            p(0.95, GLARESHIELD_TOP - 0.12, PANEL_FACE),
-            0.02,
-        ),
-        PANEL_GREY,
-    ));
-    // Six screens: two before each pilot, two in the middle, one over the
-    // other.
-    for (x, h) in [
-        (-0.74, 0.62),
-        (-0.47, 0.62),
-        (0.0, 0.67),
-        (0.0, 0.47),
-        (0.47, 0.62),
-        (0.74, 0.62),
-    ] {
-        made.push((
-            "AirlinerCockpitScreens",
-            block(
-                p(x - 0.1, h - 0.1, PANEL_FACE),
-                p(x + 0.1, h + 0.1, PANEL_FACE + 0.006),
-                0.0,
-            ),
-            SCREEN,
-        ));
-    }
-    // The centre pedestal between the seats: low where it meets the
-    // panel, under the lower middle screen, then up to its desk.
-    made.push((
-        "AirlinerCockpitPedestal",
-        block(
-            p(-PEDESTAL_HALF, 0.0, PANEL_FACE),
-            p(PEDESTAL_HALF, 0.36, 2.25),
-            0.02,
-        ),
-        PANEL_GREY,
-    ));
-    made.push((
-        "AirlinerCockpitPedestal",
-        block(
-            p(-PEDESTAL_HALF, 0.0, 2.25),
-            p(PEDESTAL_HALF, 0.64, PEDESTAL_TO),
-            0.02,
-        ),
-        PANEL_GREY,
-    ));
-    for side in [-1.0, 1.0] {
-        let x = side * SEAT_X;
-        // The seat: its cushion, back and headrest, and an armrest
-        // either side.
-        made.push((
-            "AirlinerCockpitSeats",
-            block(
-                p(x - 0.25, 0.0, SEAT_BACK - 0.25),
-                p(x + 0.25, 0.45, SEAT_BACK + 0.25),
-                0.04,
-            ),
-            SEAT_GREY,
-        ));
-        made.push((
-            "AirlinerCockpitSeats",
-            block(
-                p(x - 0.25, 0.45, SEAT_BACK + 0.15),
-                p(x + 0.25, 1.1, SEAT_BACK + 0.3),
-                0.04,
-            ),
-            SEAT_GREY,
-        ));
-        made.push((
-            "AirlinerCockpitSeats",
-            block(
-                p(x - 0.15, 1.1, SEAT_BACK + 0.17),
-                p(x + 0.15, 1.3, SEAT_BACK + 0.3),
-                0.04,
-            ),
-            SEAT_GREY,
-        ));
-        for arm in [-1.0, 1.0] {
-            made.push((
-                "AirlinerCockpitSeats",
-                block(
-                    p(x + arm * 0.27 - 0.025, 0.62, SEAT_BACK - 0.15),
-                    p(x + arm * 0.27 + 0.025, 0.67, SEAT_BACK + 0.15),
-                    0.01,
-                ),
-                SEAT_GREY,
-            ));
-        }
-        // The rudder pedals under the panel.
-        made.push((
-            "AirlinerCockpitPedals",
-            block(
-                p(x - 0.18, 0.05, PANEL_FACE - 0.25),
-                p(x + 0.18, 0.3, PANEL_FACE - 0.18),
-                0.01,
-            ),
-            SEAT_GREY,
-        ));
-        // The side console outboard, from the panel's side back past the
-        // seat, and its side stick.
-        let wall = |d: f64| wall_at(back(d), y(CONSOLE_TOP));
-        let (d0, d1) = (2.15, 3.2);
-        made.push((
-            "AirlinerCockpitConsoles",
-            block(
-                p(side * CONSOLE_IN, 0.0, d0),
-                p(side * wall(d0).min(wall(d1)), CONSOLE_TOP, d1),
-                0.02,
-            ),
-            PANEL_GREY,
-        ));
-        made.push((
-            "AirlinerCockpitSticks",
-            block(
-                p(side * (CONSOLE_IN + 0.1) - 0.02, CONSOLE_TOP, 2.5),
-                p(side * (CONSOLE_IN + 0.1) + 0.02, CONSOLE_TOP + 0.17, 2.54),
-                0.01,
-            ),
-            SEAT_GREY,
-        ));
-    }
-    // The overhead panel, from over the windscreen's top up and back over
-    // the seats.
-    let (front, rear) = ((2.1, 1.43), (3.15, 1.95));
-    let overhead = shapes::surface(4, 2, |u, v| {
-        let d = front.0 + (rear.0 - front.0) * u;
-        let h = front.1 + (rear.1 - front.1) * u;
-        p(-0.5 + v, h, d)
-    });
-    made.push(("AirlinerCockpitOverhead", facing_down(overhead), PANEL_GREY));
-    // The folding seats behind: one behind the middle, one against the
-    // right wall.
-    made.push((
-        "AirlinerCockpitSeats",
-        block(p(-0.42, 0.45, 3.4), p(-0.02, 0.52, 3.75), 0.02),
-        SEAT_GREY,
-    ));
-    made.push((
-        "AirlinerCockpitSeats",
-        block(p(-0.42, 0.52, 3.75), p(-0.02, 1.15, 3.83), 0.02),
-        SEAT_GREY,
-    ));
-    made.push((
-        "AirlinerCockpitSeats",
-        block(p(0.75, 0.5, 3.35), p(1.05, 1.15, 3.45), 0.02),
-        SEAT_GREY,
-    ));
-    made
-}
-
-/// `body` (a sheet) facing down, its triangles wound to match.
-fn facing_down(mut body: Body) -> Body {
-    for n in &mut body.normals {
-        if n[1] > 0.0 {
-            *n = n.map(|c| -c);
-        }
-    }
-    super::airliner_skin::wound_to_normals(body)
 }

@@ -74,7 +74,7 @@ pub(super) const EXIT_TOP: f64 = 1.12;
 
 /// The skin at `z`, `angle` round its section (0 along +X, a quarter
 /// turn at the top).
-fn skin_at(z: f64, angle: f64) -> DVec3 {
+pub(super) fn skin_at(z: f64, angle: f64) -> DVec3 {
     let (top, bottom, wide) = fuselage_at(z);
     let (x, y) = round_point(angle, wide, (top - bottom) / 2.0);
     DVec3::new(x, (top + bottom) / 2.0 + y, z)
@@ -197,7 +197,7 @@ fn where_top_is(h: f64) -> f64 {
 /// How far back from the nose's tip the skin on `side` at `h` over
 /// BODY_Y is `x` out from the middle: where the windscreen meets its
 /// middle post.
-fn beside_middle(side: f64, h: f64, x: f64) -> f64 {
+pub(super) fn beside_middle(side: f64, h: f64, x: f64) -> f64 {
     let at = |d: f64| {
         let z = NOSE + d;
         skin_at(z, angle_at(z, BODY_Y + h, side)).x.abs()
@@ -246,7 +246,7 @@ const COCKPIT_TO: f64 = 3.7;
 
 /// The windscreen's front edge (by the middle post), back from the tip,
 /// at heights up the band, from a table worked out once.
-fn windscreen_front(h: f64) -> f64 {
+pub(super) fn windscreen_front(h: f64) -> f64 {
     static TABLE: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
     let table = TABLE.get_or_init(|| {
         (0..=32)
@@ -273,12 +273,55 @@ const SIDE_WINDOWS: [[(f64, f64); 4]; 2] = [
     [(3.12, 0.5), (3.68, 0.47), (3.61, 0.98), (3.12, 0.99)],
 ];
 
+/// The windscreen's back edge (the slanted post), back from the tip, at
+/// `h` over BODY_Y.
+pub(super) fn windscreen_back(h: f64) -> f64 {
+    2.11 + (h - 0.54) / 0.46 * 0.36
+}
+
+/// The cockpit's windows' outlines (the same on both sides), each a loop
+/// of (distance back, height over BODY_Y) points, `per_edge` along each
+/// edge: the windscreen, the sliding window and the one behind it.
+pub(super) fn cockpit_outlines(per_edge: usize) -> Vec<Vec<(f64, f64)>> {
+    let n = per_edge.max(1);
+    let t = |k: usize| k as f64 / n as f64;
+    let (low, high) = (0.53, 1.0);
+    let mut windscreen = Vec::new();
+    // Along the bottom, up the back, back along the top, down the front.
+    for k in 0..n {
+        let d = windscreen_front(low) + (windscreen_back(low) - windscreen_front(low)) * t(k);
+        windscreen.push((d, low));
+    }
+    for k in 0..n {
+        let h = low + (high - low) * t(k);
+        windscreen.push((windscreen_back(h), h));
+    }
+    for k in 0..n {
+        let d = windscreen_back(high) + (windscreen_front(high) - windscreen_back(high)) * t(k);
+        windscreen.push((d, high));
+    }
+    for k in 0..n {
+        let h = high + (low - high) * t(k);
+        windscreen.push((windscreen_front(h), h));
+    }
+    let mut outlines = vec![windscreen];
+    for c in SIDE_WINDOWS {
+        let mut loop_ = Vec::new();
+        for e in 0..4 {
+            let (a, b) = (c[e], c[(e + 1) % 4]);
+            for k in 0..n {
+                loop_.push((a.0 + (b.0 - a.0) * t(k), a.1 + (b.1 - a.1) * t(k)));
+            }
+        }
+        outlines.push(loop_);
+    }
+    outlines
+}
+
 /// Whether (`d` back, `h` over BODY_Y) is in one of the cockpit's windows
 /// (the same on both sides).
 pub(super) fn in_cockpit_window(d: f64, h: f64) -> bool {
-    let windscreen = (0.53..=1.0).contains(&h)
-        && d > windscreen_front(h)
-        && d < 2.11 + (h - 0.54) / 0.46 * 0.36;
+    let windscreen = (0.53..=1.0).contains(&h) && d > windscreen_front(h) && d < windscreen_back(h);
     let in_quad = |c: &[(f64, f64); 4]| {
         (0..4).all(|k| {
             let (a, b) = (c[k], c[(k + 1) % 4]);
@@ -297,7 +340,7 @@ pub(super) fn cockpit(side: f64) -> Vec<Body> {
     let windscreen = pane(side, |u, v| {
         let h = 0.53 + 0.47 * u;
         let front = beside_middle(side, h, 0.035);
-        let back = 2.11 + (h - 0.54) / 0.46 * 0.36;
+        let back = windscreen_back(h);
         (front + (back - front) * v, h)
     });
     vec![

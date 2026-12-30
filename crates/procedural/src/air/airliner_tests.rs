@@ -60,7 +60,7 @@ const OPEN: &[&str] = &[
     "AirlinerCabinWindows",
     "AirlinerCockpitFloor",
     "AirlinerCockpitWalls",
-    "AirlinerCockpitOverhead",
+    "AirlinerCockpitFrame",
     "AirlinerCabinExits",
     "AirlinerCabinCeiling",
     "AirlinerWindowFrames",
