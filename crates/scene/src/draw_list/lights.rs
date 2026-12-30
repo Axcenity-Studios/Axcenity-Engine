@@ -106,6 +106,11 @@ pub(super) fn lighting_settings(
             .clamp(0.0, 1.0),
             local: finite(number_of("LocalExposure", defaults.local), defaults.local)
                 .clamp(0.0, 1.0),
+            white_balance: if bool_of("AutoWhiteBalance", false) {
+                finite(number_of("WhiteBalanceStrength", 0.5), 0.5).clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
         }
     });
     if let Some(curve) = lighting
