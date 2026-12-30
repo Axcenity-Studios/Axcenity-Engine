@@ -301,7 +301,7 @@ fn starting_over_puts_the_coins_back_and_the_count_to_zero() {
                 .is_some()
         );
         walk_to(&mut world, body, 40.0);
-        pickups::start_over(&runtime, &mut world);
+        runtime.start_over(&mut world);
         frames(&mut runtime, &mut world, 0.05);
         assert!(!flag(&world, pickup, "IsCollected"));
         assert_eq!(number(&world, part, "Transparency"), 0.0);

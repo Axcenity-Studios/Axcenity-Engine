@@ -150,7 +150,7 @@ pub fn add_to_stat(world: &mut World, player: InstanceId, name: &str, amount: f6
 }
 
 /// Each player's character: (character, player).
-fn characters(world: &World, players: &[InstanceId]) -> Vec<(InstanceId, InstanceId)> {
+pub(crate) fn characters(world: &World, players: &[InstanceId]) -> Vec<(InstanceId, InstanceId)> {
     players
         .iter()
         .filter_map(|&player| {
@@ -161,7 +161,7 @@ fn characters(world: &World, players: &[InstanceId]) -> Vec<(InstanceId, Instanc
 }
 
 /// The Player whose character `part` is in, if any.
-fn player_touching(
+pub(crate) fn player_touching(
     world: &World,
     characters: &[(InstanceId, InstanceId)],
     part: InstanceId,
@@ -173,7 +173,7 @@ fn player_touching(
 }
 
 /// The Players, in order.
-fn players(world: &World) -> Vec<InstanceId> {
+pub(crate) fn players(world: &World) -> Vec<InstanceId> {
     world
         .get(world.players())
         .map_or_else(Vec::new, |p| p.children().to_vec())
@@ -316,35 +316,32 @@ pub fn step_server(runtime: &mut ScriptRuntime, world: &mut World, seconds: f64)
     }
 }
 
-/// Puts every Pickup back, every Counter's ReachedBy back to nil and
-/// every player's stats of those Counters' and Pickups' names to 0: the
-/// game starting over (the Win or Lose screen's Play again).
-pub fn start_over(runtime: &ScriptRuntime, world: &mut World) {
-    let Some(system) = runtime.system::<PickupSystem>() else {
-        return;
-    };
-    let mut state = system.state.borrow_mut();
-    let mut names: Vec<String> = Vec::new();
-    for pickup in pickups(world) {
-        names.push(text(world, pickup, "Stat").to_owned());
-        if let Some(part) = part_of(world, pickup) {
-            show(world, &mut state.shown, part, true);
-        }
-        let _ = world.set_property(pickup, "IsCollected", Value::Bool(false));
-    }
-    state.collected_at.clear();
-    for counter in counters(world) {
-        names.push(text(world, counter, "Stat").to_owned());
-        let _ = world.set_property(counter, "ReachedBy", Value::Instance(None));
-    }
-    for player in players(world) {
-        for name in &names {
-            if let Some(value) = world
-                .find_first_child(player, STATS)
-                .and_then(|stats| world.find_first_child(stats, name))
-            {
-                let _ = world.set_property(value, "Value", Value::Number(0.0));
-            }
+/// Sets `player`'s stats that Pickups and Counters count back to 0 (a
+/// player trying again on their own).
+pub(crate) fn zero_stats(world: &mut World, player: InstanceId) {
+    let names = stat_names(world);
+    zero(world, player, &names);
+}
+
+/// The stat names Pickups add to and Counters count.
+fn stat_names(world: &World) -> Vec<String> {
+    let mut names: Vec<String> = pickups(world)
+        .into_iter()
+        .chain(counters(world))
+        .map(|id| text(world, id, "Stat").to_owned())
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+fn zero(world: &mut World, player: InstanceId, names: &[String]) {
+    for name in names {
+        if let Some(value) = world
+            .find_first_child(player, STATS)
+            .and_then(|stats| world.find_first_child(stats, name))
+        {
+            let _ = world.set_property(value, "Value", Value::Number(0.0));
         }
     }
 }
@@ -402,6 +399,32 @@ impl GameSystem for PickupSystem {
             .find(|(c, k, _)| *c == class && *k == key)
             .filter(|_| matches!(class, ClassName::Pickup | ClassName::Counter))
             .map(|(_, _, why)| (*why).to_owned())
+    }
+
+    /// Puts every Pickup back, every Counter's ReachedBy back to nil and
+    /// every player's stats of those Counters' and Pickups' names to 0 (on
+    /// the server, which shares them).
+    fn start_over(&self, runtime: &ScriptRuntime, world: &mut World) {
+        if runtime.is_client_only() {
+            return;
+        }
+        let mut state = self.state.borrow_mut();
+        for pickup in pickups(world) {
+            if let Some(part) = part_of(world, pickup) {
+                show(world, &mut state.shown, part, true);
+            }
+            let _ = world.set_property(pickup, "IsCollected", Value::Bool(false));
+        }
+        state.shown.clear();
+        state.collected_at.clear();
+        state.events.clear();
+        for counter in counters(world) {
+            let _ = world.set_property(counter, "ReachedBy", Value::Instance(None));
+        }
+        let names = stat_names(world);
+        for player in players(world) {
+            zero(world, player, &names);
+        }
     }
 
     fn fire_events(&self, runtime: &mut ScriptRuntime, world: &mut World) -> bool {

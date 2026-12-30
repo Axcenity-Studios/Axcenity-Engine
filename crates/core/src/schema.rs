@@ -376,6 +376,16 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "CounterAtGoal",
         items: &["Nothing", "ShowMessage"],
     },
+    // How a player wins a GameResult's game.
+    PropertyEnum {
+        name: "GameWinWhen",
+        items: &["KnockOutEnemies", "CounterGoal", "TouchPart", "Never"],
+    },
+    // How a player loses a GameResult's game.
+    PropertyEnum {
+        name: "GameLoseWhen",
+        items: &["HealthRunsOut", "Never"],
+    },
     // A sectional garage door's panels (world building).
     PropertyEnum {
         name: "PlanGarageStyle",
@@ -1257,6 +1267,21 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
         ClassName::TitleScreen,
         "IsShowing",
         "TitleScreen.IsShowing is read-only: call Show or Hide",
+    ),
+    (
+        ClassName::GameResult,
+        "Winner",
+        "GameResult.Winner is read-only: the server sets it; call Win",
+    ),
+    (
+        ClassName::GameResult,
+        "Round",
+        "GameResult.Round is read-only: it counts the times the game started over",
+    ),
+    (
+        ClassName::GameResult,
+        "IsShowing",
+        "GameResult.IsShowing is read-only: it shows when this device's player wins, loses or someone else wins",
     ),
     (
         ClassName::Counter,

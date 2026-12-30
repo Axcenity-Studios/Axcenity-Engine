@@ -57,6 +57,7 @@ pub mod mechanism;
 mod path_service;
 pub mod pickups;
 pub mod title_screen;
+pub mod game_result;
 pub mod quest;
 mod starting_items;
 pub mod stats;
@@ -103,6 +104,8 @@ mod pickup_tests;
 mod railing_walk_tests;
 #[cfg(test)]
 mod title_screen_tests;
+#[cfg(test)]
+mod game_result_tests;
 #[cfg(test)]
 mod stair_walk_tests;
 #[cfg(test)]
@@ -151,6 +154,7 @@ pub fn install(runtime: &mut ScriptRuntime) {
     runtime.add_system(DoorSystem::default());
     runtime.add_system(pickups::PickupSystem::default());
     runtime.add_system(title_screen::TitleScreenSystem::default());
+    runtime.add_system(game_result::GameResultSystem::default());
     runtime.add_system(MechanismSystem::default());
     runtime.add_system(CombatSystem::default());
 }

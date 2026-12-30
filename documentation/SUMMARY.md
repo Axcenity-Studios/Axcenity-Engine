@@ -205,6 +205,7 @@
     * [Mechanism](api/classes/Mechanism.md)
     * [Pickup](api/classes/Pickup.md)
     * [TitleScreen](api/classes/TitleScreen.md)
+    * [GameResult](api/classes/GameResult.md)
     * [Fighter](api/classes/Fighter.md)
     * [Tool](api/classes/Tool.md)
     * [Inventory](api/classes/Inventory.md)

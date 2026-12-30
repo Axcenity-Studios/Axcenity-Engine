@@ -190,17 +190,6 @@ impl State {
     }
 }
 
-/// Plays the game again from the title screen: every player sees it again
-/// and is kept safe until they press Start (for Play again).
-pub fn start_over(runtime: &ScriptRuntime) {
-    if let Some(system) = runtime.system::<TitleScreenSystem>() {
-        let mut state = system.state.borrow_mut();
-        state.started_here.clear();
-        state.to_tell.clear();
-        state.started.clear();
-    }
-}
-
 impl GameSystem for TitleScreenSystem {
     fn methods(&self, lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> {
         let on_device = |lua: &Lua, call: &str| -> mlua::Result<()> {
@@ -307,6 +296,17 @@ impl GameSystem for TitleScreenSystem {
 
     fn holds_input(&self) -> bool {
         self.state.borrow().holding
+    }
+
+    /// Plays the game again from the title screen: every player sees it
+    /// again and is kept safe until they press Start (Play again). The
+    /// server forgets who started, and each device that they did.
+    fn start_over(&self, _runtime: &ScriptRuntime, _world: &mut World) {
+        let mut state = self.state.borrow_mut();
+        state.started_here.clear();
+        state.to_tell.clear();
+        state.started.clear();
+        state.requests.clear();
     }
 
     /// Enter or a controller's A (the UI's confirm action), or a
