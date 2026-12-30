@@ -5739,6 +5739,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Its turn in degrees: its ramp reaches out along its front (-Z), over the water; its approach runs back behind it.",
     ),
     (
+        ClassName::Airliner,
+        "Position",
+        "Where it stands, in units: the ground under its middle, where its wheels stand.",
+    ),
+    (
+        ClassName::Airliner,
+        "Orientation",
+        "Its turn in degrees: its nose faces its front (-Z), and its doors are on its left.",
+    ),
+    (
+        ClassName::Airliner,
+        "Stairs",
+        "Whether a set of boarding stairs stands at its front door on the left, its platform level with the door's sill. On by default.",
+    ),
+    (
         ClassName::TransitLine,
         "LineName",
         "The name its signs show and its announcements read, such as \"Copper Line\". Copper Line by default.",
@@ -12195,6 +12210,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::FerrySlip => {
             "A ferry slip on a quay (transit ferries): a 22 m steel ramp hinged at its Position on the quay's top, reaching out along its front (-Z), its tip hung between two lifting towers level with a ferry's car deck on the water there (never steeper than 1 in 8), with a hinged apron, a walkway, timber wingwalls with fenders, dolphins, bollards and a paved approach. With no water under its ramp, the quay stands 1.4 m over the water. People and vehicles go down its approach, ramp and apron onto a Ferry docked at it. They are made again whenever it or the water changes and are never saved."
+        }
+        ClassName::Airliner => {
+            "An airliner of our own design (transit planes), a twin jet with one aisle at its real size, 38 m long with a 35.8 m wingspan: parked on its wheels at its Position, its nose along its front (-Z), with boarding stairs at its front door on the left while Stairs is on. People walk round it and under its wings but not through it. An Attachment named FrontDoor marks where that door opens, for a stair or a jet bridge to meet. It's parked: it can't be flown yet. Its parts are made again whenever it changes and are never saved."
         }
         ClassName::TransitLine => {
             "A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. It puts up its stations' signs: a pylon naming each station and the lines calling there, and an arrival board over each platform (lines sharing a station share one set). In the editor, the Lines panel makes one: click its stations in the Scene view in order."

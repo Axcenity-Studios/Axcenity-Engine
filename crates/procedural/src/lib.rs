@@ -208,6 +208,7 @@ pub mod route;
 mod scatter;
 pub mod signals;
 pub use signals::clock as signal_clock;
+pub use signals::shift_clock as shift_signal_clock;
 pub mod bikeways;
 #[cfg(test)]
 mod bikeways_tests;
@@ -470,6 +471,10 @@ impl Generators {
                         .get_or_insert_with(|| roads_signature(world, assets))
                         .all
                         .hash(&mut hasher);
+                    // Its stops and signs are at Stations, which may move.
+                    stations
+                        .get_or_insert_with(|| stations_signature(world))
+                        .hash(&mut hasher);
                 }
                 None => inputs(world, assets, id, &mut hasher),
             }
@@ -680,6 +685,7 @@ impl Generators {
             ClassName::Station => rail::station::make_station(world, assets, id),
             ClassName::Ferry => ferry::placed::make_ferry(world, assets, id, &mut self.ferries),
             ClassName::FerrySlip => ferry::placed::make_slip(world, assets, id),
+            ClassName::Airliner => air::placed::make_airliner(world, assets, id),
             ClassName::Extrude => sketch::make_extrude(world, assets, id),
             ClassName::Sweep => sketch::make_sweep(world, assets, id),
             ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
@@ -1353,6 +1359,9 @@ fn make_plan_item(
             Err(why) => problem = Some(format!("The floor plan's {why}.")),
         }
     }
+    // The railing guards whose handrail broke in Play, found while the
+    // handrails are still swept paths.
+    let fallen = breakable::fallen_guards(world, item, &blocks);
     // Swept pieces (handrails): a model of their own each.
     let (made, variants, why) = swept_models(assets, &mut blocks);
     models.extend(made);
@@ -1427,7 +1436,20 @@ fn make_plan_item(
     if let Some(plan) = floor_plan::plan_of(world, item) {
         breakable::mark(world, assets, plan, &results, &keys);
     }
-    let results = breakable::left_out(world, item, results, &keys);
+    // The unseen walls under railings' handrails (`floor_plan::railings`'
+    // `RailGuard`, and a balcony's `BalconyGuard`) stop characters only:
+    // bullets, raycasts, the camera, thrown things and sound pass between
+    // the balusters. In a breakable plan a guard stands until its handrail
+    // breaks, then is left out with it, so people can go through the gap.
+    for &id in &results {
+        if world
+            .get(id)
+            .is_some_and(|part| breakable::is_guard(part.name()))
+        {
+            stops_characters_only(world, id);
+        }
+    }
+    let results = breakable::left_out(world, item, results, &keys, &fallen);
     match door {
         Some((plan, layout)) => {
             let prompt = plan
@@ -1536,6 +1558,16 @@ fn set_variants(world: &mut World, results: &[InstanceId], variants: &[SweptVari
 /// `parent`, colliding if `can_collide`, their swept pieces made into
 /// models of their own: the parts, the models, and what went wrong with
 /// one, if anything.
+/// Makes the part `id` a wall only characters bump into
+/// ([`axcenity_core::STOPS_CHARACTERS`]): nothing else collides with,
+/// finds, touches or is shaded by it.
+fn stops_characters_only(world: &mut World, id: InstanceId) {
+    for name in ["CanCollide", "CanQuery", "CanTouch", "CastShadow"] {
+        let _ = world.set_property(id, name, Value::Bool(false));
+    }
+    let _ = world.set_attribute(id, axcenity_core::STOPS_CHARACTERS, Some(Value::Bool(true)));
+}
+
 /// Marks `parts` as wood painted over (`weathering::UNDER_PAINT`), so
 /// where a Weathering peels their paint, wood shows, not plaster.
 pub(crate) fn under_paint_wood(world: &mut World, parts: &[InstanceId]) {

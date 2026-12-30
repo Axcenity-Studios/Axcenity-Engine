@@ -72,6 +72,7 @@ mod sweeps;
 mod trims;
 mod undersides;
 mod vents;
+mod wall_caps;
 mod wall_fixtures;
 mod wall_sides;
 pub use balconies::{
@@ -2476,6 +2477,7 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             out.extend(prism("Wall", triangle, (base, hub.height), &look));
         }
     }
+    out.extend(wall_caps::cap_blocks(plan, layout, index));
     out.extend(cladding::cladding_blocks(plan, layout, index));
     out.extend(wall_sides::blocks(plan, layout, index));
     out.extend(foundation::foundation_blocks(plan, layout, index));

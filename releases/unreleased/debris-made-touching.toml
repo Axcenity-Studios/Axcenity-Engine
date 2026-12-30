@@ -1,0 +1,8 @@
+category = "fix"
+subsystem = "physics"
+title = "One break no longer breaks everything touching it"
+details = "When something breakable shattered, its pieces could break the breakable parts they touched, and those the next ones: a small explosion at the front of a breakable porch broke its whole railing. Pieces no longer break what they were made touching at the moment they break, but still break things they fly or fall into."
+features = []
+fixes = []
+introduces_issues = []
+prs = []

@@ -49,7 +49,9 @@ use glyphon::{
 };
 pub use gpu::pipeline_builds;
 pub use gpu_particles::MAX_GPU_PARTICLES;
-pub use gpu_timer::{DrawnPart, FramePass, PartPass, PartTimes, RayStep, part_label};
+pub use gpu_timer::{
+    DrawnPart, FramePass, PartPass, PartTimes, RayShadowStep, RayStep, part_label,
+};
 #[cfg(feature = "debug-views")]
 pub use path_tracer::MOST_PATHS as PATH_TRACED_MOST_PATHS;
 pub use posing::PosingStats;
@@ -287,6 +289,10 @@ pub struct RenderStats {
     /// [`RayStep::ALL`]'s order, while `AXCENITY_RAY_STEP_TIMES` times
     /// them apart (`None` otherwise).
     pub ray_step_times: [Option<Duration>; RayStep::COUNT],
+    /// The GPU's time for each step of ray traced shadows, in
+    /// [`RayShadowStep::ALL`]'s order, while `AXCENITY_RAY_STEP_TIMES`
+    /// times them apart (`None` otherwise, and for a step not run).
+    pub ray_shadow_step_times: [Option<Duration>; RayShadowStep::COUNT],
     /// The frame's thread's time for each step of preparing the ray traced
     /// scene, in [`RayCpuStep::ALL`]'s order, while
     /// `AXCENITY_RAY_STEP_TIMES` is set (`None` otherwise, and while
@@ -414,9 +420,44 @@ pub struct RenderStats {
     /// Hardware ray tracing's acceleration structures this frame: all zero
     /// while nothing traces rays.
     pub ray_tracing: RayTracingStats,
+    /// Ray traced GI's batch this frame and, traced in software, the scene
+    /// its rays walk: all zero while it's off.
+    pub gi: GiStats,
     /// Skinned and morphed items posed once this frame by the posing pass
     /// (CO8), which every pass then reads.
     pub posing: PosingStats,
+}
+
+/// Ray traced GI's batch of light probes this frame, what the pass last
+/// measured them at (its time budget's own timestamps,
+/// `ray_gi_budget.rs`), and, while its rays are traced in software, what
+/// their scene holds (`ray_soft.rs`), for `--bench`
+/// (`docs/rendering/ray-tracing.md`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GiStats {
+    /// Probes traced with rays, and relit from what their rays last found.
+    pub traced: u32,
+    pub relit: u32,
+    /// The share of the setting's batch drawn, to fit the time budget (1:
+    /// all of it).
+    pub scale: f32,
+    /// The trace's and the relight's GPU time for the last batch measured
+    /// (a frame or two behind), `None` before one is, or with no timestamps.
+    pub trace_time: Option<Duration>,
+    pub relight_time: Option<Duration>,
+    /// The software scene's items, the meshes they share (with a BVH
+    /// each) and those meshes' triangles; meshes still being built.
+    pub items: u32,
+    pub meshes: u32,
+    pub triangles: u64,
+    pub meshes_waiting: u32,
+    /// Of `items`: terrain chunks and items scattered over it, each with
+    /// the triangles of its own mesh (an item at a time, so a mesh shared
+    /// by many counts many times).
+    pub terrain_items: u32,
+    pub terrain_triangles: u64,
+    pub scattered_items: u32,
+    pub scattered_triangles: u64,
 }
 
 /// The bytes of a renderer's own targets by what they're for

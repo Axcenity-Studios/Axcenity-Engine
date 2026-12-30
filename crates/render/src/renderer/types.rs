@@ -823,6 +823,10 @@ pub(super) struct MapsUniform {
     /// its largest covers (`cut_out_levels.rs`; set by the scene's
     /// material loop, all 1 in keys and for everything else).
     pub(super) coverage: [[f32; 4]; 3],
+    /// The inside of a mouth's shade ([`crate::MouthShade`]): its front,
+    /// where it starts to darken behind it, over how far (0: none), and
+    /// the darkest share of the light.
+    pub(super) mouth: [f32; 4],
 }
 
 /// [`MapsUniform::shading`]'s models, as shader.wgsl names them.
@@ -876,7 +880,7 @@ pub(super) const MATERIAL_TEXTURES: usize = 8;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct MaterialKey {
     pub(super) textures: [Option<u64>; MATERIAL_TEXTURES],
-    pub(super) maps: [[u32; 4]; 18 + SURFACE_PARAMETERS],
+    pub(super) maps: [[u32; 4]; 19 + SURFACE_PARAMETERS],
     /// A terrain chunk's binding (see `terrain::TerrainKey`), all 0 for
     /// everything else.
     pub(super) terrain: terrain::TerrainKey,
@@ -1472,8 +1476,8 @@ pub(super) struct ScenePipeline {
     /// The lit pipelines for parts and models, each kind's built when it's
     /// first drawn with (renderer/lit_pipelines.rs).
     pub(super) lit_pipelines: super::lit_pipelines::LitPipelines,
-    /// Builds lit pipelines as a shown view does on a real GPU, in the
-    /// background, whatever the GPU (tests on a software one).
+    /// Builds lit pipelines and the grass's as a shown view does on a real
+    /// GPU, in the background, whatever the GPU (tests on a software one).
     #[cfg(test)]
     pub(super) lit_pipelines_as_shown: bool,
     pub(super) prefill_pipelines: PrefillPipelines,
@@ -1586,9 +1590,13 @@ pub(super) struct ScenePipeline {
     /// The list's GPU particle emitters, while it has some and the device
     /// runs compute shaders; `None` otherwise.
     pub(super) gpu_particles: Option<Box<gpu_particles::GpuParticles>>,
-    /// Grass layers, placed and drawn on the GPU while the list has one
-    /// (renderer/grass.rs).
+    /// Grass layers, placed and drawn on the GPU (renderer/grass.rs): made
+    /// once the list has a terrain or grass, then kept with its pipelines
+    /// (its fields go once they're no longer drawn).
     pub(super) grass: Option<Box<grass::GrassPass>>,
+    /// The grass pass being made in the background, from the first frame
+    /// with a terrain in it.
+    pub(super) grass_warming: Option<grass::Warming>,
     pub(super) water: water::WaterPass,
     /// The frame bindings with water's copy of the scene in ambient
     /// occlusion's place, while there's a copy.

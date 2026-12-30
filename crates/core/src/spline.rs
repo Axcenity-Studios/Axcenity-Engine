@@ -606,6 +606,7 @@ pub fn is_generator(class: ClassName) -> bool {
             | ClassName::Station
             | ClassName::Ferry
             | ClassName::FerrySlip
+            | ClassName::Airliner
     )
 }
 

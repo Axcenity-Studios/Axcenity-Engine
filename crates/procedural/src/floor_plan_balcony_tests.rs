@@ -149,6 +149,11 @@ fn a_balcony_takes_the_railing_style_asked_for() {
     assert!(named(&glass, "Glass").count() >= 1);
     let metal = blocks_of(BalconyKind::Slab, &[]);
     assert_eq!(named(&metal, "Glass").count(), 0);
+    // One unseen guard a side either way: the railing kit's for metal,
+    // the balcony's own for the glass railing it builds itself.
+    for blocks in [&glass, &metal] {
+        assert_eq!(named(blocks, "RailGuard").count(), 3);
+    }
 }
 
 #[test]

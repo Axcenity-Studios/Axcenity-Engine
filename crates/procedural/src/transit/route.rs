@@ -26,9 +26,10 @@ pub const SHARPEST_JOIN: f64 = std::f64::consts::FRAC_PI_4;
 /// How long a crossover from one track to the next is, units (a scissors
 /// crossover at a terminus is about this long).
 pub const CROSSOVER: f64 = 40.0 / 0.35;
-/// How far past a terminus's stopping place a crossover starts, units:
-/// clear of the platform's end.
+/// How far past a terminus's platform end a crossover starts, units.
 const CROSSOVER_CLEAR: f64 = 10.0 / 0.35;
+/// The shortest a crossover gets where the next station is near, units.
+const CROSSOVER_SHORTEST: f64 = 15.0 / 0.35;
 
 /// One railway as a route reads it.
 #[derive(Clone, Debug)]
@@ -75,6 +76,9 @@ pub struct StopOn {
     pub left: bool,
     pub right: bool,
     pub island: bool,
+    /// Half its platforms' length, units (none: 0): a crossover from it
+    /// starts past their end.
+    pub half: f64,
 }
 
 /// One stop on a leg of a [`Route`].
@@ -418,6 +422,16 @@ fn leg(
         facing = Some(arrives_forward(&spans));
         runs.push(spans);
     }
+    // A crossover off the track the train stood on starts past the first
+    // stop's platform end and is done before the next stop's platforms,
+    // so it never weaves through a station: shorter between near ones
+    // (2026-12-29 walk: it began 10 m from the platform's middle).
+    let clear = CROSSOVER_CLEAR + stops[order[0]].half;
+    let crossover = runs.first().map_or(CROSSOVER, |spans| {
+        let run: f64 = spans.iter().map(|s| (s.to - s.from).abs()).sum();
+        let next = order.get(1).map_or(0.0, |&k| stops[k].half);
+        (run - clear - next - CROSSOVER_CLEAR).clamp(CROSSOVER_SHORTEST, CROSSOVER)
+    });
     let mut line: Vec<DVec3> = Vec::new();
     // Where on `line` each stop is (an index into it), with its doors.
     let mut at_stops: Vec<(usize, usize, bool, bool)> = Vec::new();
@@ -446,7 +460,7 @@ fn leg(
                 previous = Some(at);
                 // Crossing over from the track it stood on, past the
                 // platform's end.
-                let t = ((gone - CROSSOVER_CLEAR) / CROSSOVER).clamp(0.0, 1.0);
+                let t = ((gone - clear) / crossover).clamp(0.0, 1.0);
                 let t = t * t * (3.0 - 2.0 * t);
                 let o = from_track + (track - from_track) * t;
                 let point = at + right * o + DVec3::Y * piece.rail_top;

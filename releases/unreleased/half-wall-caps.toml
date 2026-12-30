@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Half walls are capped in the trim colour"
+details = "An inside wall that stops short of the ceiling now has a cap board on top in the trim colour, a little wider than the wall and past its free end, as a real pony wall or kitchen half wall is finished. Where two half walls meet at a corner their caps meet neatly."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

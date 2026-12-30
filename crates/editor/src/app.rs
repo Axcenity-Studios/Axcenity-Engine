@@ -159,6 +159,7 @@ mod session;
 pub(crate) mod settings;
 mod shaping;
 mod status_bar;
+mod inside_cutaway;
 mod quick_house_menu;
 mod quick_houses;
 mod studios;
@@ -780,6 +781,8 @@ pub struct EditorApp {
     /// How the Scene view is cut open (Model > Measure > Section), if it
     /// is. Not saved: a project always opens whole.
     section: Option<crate::viewport::section::SectionCut>,
+    /// The cut placing something inside made ([`inside_cutaway`]).
+    inside_cut: Option<inside_cutaway::InsideCut>,
     /// The Quantities panel's tab, scope and takeoff (`app/quantities.rs`).
     quantities: quantities::QuantitiesPanel,
     /// The Variant being recorded in the Layers panel (`app/variants.rs`).
@@ -1762,6 +1765,7 @@ impl EditorApp {
             lane_lines: lane_lines::LanePicker::default(),
             clearances: None,
             section: None,
+            inside_cut: None,
             quantities: Default::default(),
             variant_recording: None,
             importing: None,
@@ -3205,6 +3209,12 @@ impl EditorApp {
             self.aim_light(aim);
             ctx.request_repaint();
         }
+        if output.clicked_grass {
+            self.output.info(axcenity_locale::tr(
+                "Grass grows here as a layer, so it isn't picked blade by blade. Right-click \
+                 it to thin it or take it away here.",
+            ));
+        }
         if let Some(pick) = output.grass.take() {
             self.grass_picked(pick);
             ctx.request_repaint();
@@ -3677,6 +3687,8 @@ mod transit_land_tests;
 mod transit_extend_tests;
 #[cfg(test)]
 mod transit_ferry_tests;
+#[cfg(test)]
+mod airliner_tests;
 #[cfg(test)]
 mod quick_house_tests;
 #[cfg(test)]
