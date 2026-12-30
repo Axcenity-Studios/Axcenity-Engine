@@ -18,6 +18,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Splines, SplinePoints, SplineFollowers, riding moving parts, patrols, the Spline camera cut, SplineMesh and SplineScatter (the `procedural` crate), Bake, Flatten Terrain Along | [architecture/splines.md](architecture/splines.md) |
 | Play and Stop | [architecture/play-mode.md](architecture/play-mode.md) |
 | Ferries: the car Ferry and the FerrySlip, how they meet the water | [editor/ferries.md](editor/ferries.md) |
+| Planes: the parked Airliner, its boarding stairs and FrontDoor spot, the Planes tab | [editor/planes.md](editor/planes.md) |
 | Transit lines: TransitLine and TransitStop, routes along joined railways, the Lines panel and its Scene view tool | [editor/transit-lines.md](editor/transit-lines.md) |
 | The F9 Game Console, `ConsoleService`, the player's log files and crash message | [developer-console.md](developer-console.md) |
 | Save slots, checkpoints, `SaveService` | [architecture/saves.md](architecture/saves.md) |

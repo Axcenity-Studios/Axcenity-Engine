@@ -1628,8 +1628,32 @@ fn mouth_light(rise: f32) -> f32 {
     if maps.mouth.z <= 0.0 {
         return 1.0;
     }
-    let deep = smoothstep(0.0, 1.0, clamp(-rise - 1.0, 0.0, 1.0));
-    return mix(1.0, maps.mouth.w, deep);
+    return mix(1.0, maps.mouth.w, mouth_depth(rise));
+}
+
+// How far into a mouth's darkening a point lies, 0 at the front to 1 deep
+// inside (`mouth_light`).
+fn mouth_depth(rise: f32) -> f32 {
+    return smoothstep(0.0, 1.0, clamp(-rise - 1.0, 0.0, 1.0));
+}
+
+// The colour the light deep in a mouth takes, a factor on a surface's lit
+// colour: what reaches the side teeth and the tongue has come in off the
+// red walls of the cheeks and the gums, so it is warm. Without it the
+// darkened side teeth read grey-green under a sky's cool light, where
+// photographs show them going warm toward the back. Only a hint of it:
+// at (1.3, 0.85, 0.62) the back teeth read stained brown; a third of that
+// keeps them white teeth in shadow. Its brightness (about 0.98) is kept
+// near 1, so the darkening stays `mouth_light`'s.
+const MOUTH_WARM: vec3<f32> = vec3<f32>(1.1, 0.95, 0.87);
+
+// The lit colour's factor at a point inside a mouth (1 at the front and
+// for everything that isn't a mouth), warmer with depth.
+fn mouth_warmth(rise: f32) -> vec3<f32> {
+    if maps.mouth.z <= 0.0 {
+        return vec3<f32>(1.0);
+    }
+    return mix(vec3<f32>(1.0), MOUTH_WARM, mouth_depth(rise));
 }
 
 fn lit_pixel(
@@ -1756,6 +1780,8 @@ fn lit_pixel(
     // Solid items stay solid whatever the texture's alpha, so the window's
     // own alpha stays 1.
     let alpha = select(clamp(shaded.opacity, 0.0, 1.0), 1.0, solid);
+    // Deep in a mouth, the light that reaches it is warm (`mouth_warmth`).
+    color *= mouth_warmth(in.rise);
     let eye = frame.camera_position.xyz;
     let seen = fogged_open(frame.fog, eye, in.world_position, color + shaded.emissive, haze_open());
     // See-through items blend premultiplied (`create_pipeline_for`): what

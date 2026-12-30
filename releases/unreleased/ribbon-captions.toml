@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Ribbon captions no longer repeat the button above them"
+details = "On World, the Terrain button's group is now captioned Landscape and the Nature button's group Trees & Plants, and on Add-ons the Plugins button's group is captioned Add-ons. The caption sat right under a button of the same name and did nothing when clicked, an easy wrong click."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

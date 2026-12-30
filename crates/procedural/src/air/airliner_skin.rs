@@ -23,6 +23,19 @@ use crate::street_kit::{Part, put, shapes};
 /// The seams' grey, and how far over the skin the sheets lie.
 const SEAM: Color3 = Color3::new(0.45, 0.47, 0.5);
 const LIFT: f64 = 0.012;
+/// The passenger doors: how far back from the nose's tip each starts,
+/// how long each is, and its sill's height over BODY_Y.
+pub(super) const DOORS: [f64; 2] = [5.12, 29.6];
+pub(super) const DOOR_LONG: f64 = 0.93;
+pub(super) const DOOR_SILL: f64 = -0.38;
+
+/// Where the front door on the left (-X) opens: the middle of its sill
+/// on the skin, metres in the airliner's own space.
+pub(crate) fn front_door() -> DVec3 {
+    let z = NOSE + DOORS[0] + DOOR_LONG / 2.0;
+    skin_at(z, angle_at(z, BODY_Y + DOOR_SILL, -1.0))
+}
+
 /// The cabin windows: the first's and last's distance back from the nose,
 /// their spacing, size and how high their middles are over BODY_Y.
 const WINDOWS_FROM: f64 = 6.9;
@@ -242,12 +255,12 @@ pub(super) fn skin(parts: &mut Vec<Part>) {
         }
         // The passenger doors, front and back, each with a small window
         // high towards its back.
-        for d in [5.12, 29.6] {
+        for d in DOORS {
             seams.extend(outline(
                 side,
                 z(d),
-                z(d + 0.93),
-                BODY_Y - 0.38,
+                z(d + DOOR_LONG),
+                BODY_Y + DOOR_SILL,
                 BODY_Y + 1.6,
             ));
             windows.push(sheet_high(

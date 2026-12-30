@@ -211,7 +211,7 @@ impl EditorApp {
             self.transit.adding = true;
         }
         if asks.play {
-            self.play();
+            self.play_to_watch();
         }
     }
 

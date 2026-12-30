@@ -723,6 +723,40 @@ pub const LAYOUTS: &[Layout] = &[
         ],
     },
     Layout {
+        class: ClassName::PlanBalcony,
+        sections: &[
+            (
+                tr_key("Balcony"),
+                &[
+                    ("Kind", tr_key("Kind")),
+                    ("Width", tr_key("Width along the wall")),
+                    ("Depth", tr_key("Out from the wall")),
+                ],
+            ),
+            (
+                tr_key("Railing"),
+                &[
+                    ("RailingStyle", tr_key("Railing style")),
+                    ("RailingHeight", tr_key("Railing height")),
+                    ("MetalColor", tr_key("Metal color")),
+                ],
+            ),
+            (
+                tr_key("Look"),
+                &[
+                    ("Material", tr_key("Material")),
+                    ("MaterialVariant", tr_key("Material file")),
+                    ("Color", tr_key("Color")),
+                ],
+            ),
+        ],
+        advanced: &[
+            ("Wall", tr_key("On the wall")),
+            ("Offset", tr_key("Along the wall")),
+            ("Flip", tr_key("On the other side")),
+        ],
+    },
+    Layout {
         class: ClassName::PlanGutter,
         sections: &[(tr_key("Gutter"), &[("Point", tr_key("By the eave at"))])],
         advanced: &[],
@@ -1301,6 +1335,15 @@ pub const LAYOUTS: &[Layout] = &[
     Layout {
         class: ClassName::FerrySlip,
         sections: &[(PLACEMENT, &[POSITION, ORIENTATION])],
+        advanced: &[],
+    },
+    // A parked airliner: its stairs, and where it stands.
+    Layout {
+        class: ClassName::Airliner,
+        sections: &[
+            (tr_key("Airliner"), &[("Stairs", tr_key("Boarding stairs"))]),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
         advanced: &[],
     },
     // A work zone device: which one, its lights, its stripes.
