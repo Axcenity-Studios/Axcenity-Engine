@@ -93,6 +93,7 @@ const WORLD: &[Insertable] = &[
     Insertable::EnemyFighter,
     Insertable::SpawnLocation,
     Insertable::DamageZone,
+    Insertable::Coin,
     Insertable::Seat,
     Insertable::Tool,
     Insertable::Vehicle,
@@ -132,6 +133,9 @@ const WORKSPACE_ONLY: &[Insertable] = &[
     Insertable::FirstPersonController,
     Insertable::NavigationAgent,
     Insertable::HealthBar,
+    // A whole Screen of its own.
+    Insertable::TitleScreen,
+    Insertable::GameResult,
 ];
 
 /// What a Model takes on top of [`WORLD`]: what makes it a character or
@@ -217,6 +221,7 @@ const UI: &[Insertable] = &[
     Insertable::Dropdown,
     Insertable::ProgressBar,
     Insertable::ItemGrid,
+    Insertable::Counter,
     Insertable::Animation,
 ];
 

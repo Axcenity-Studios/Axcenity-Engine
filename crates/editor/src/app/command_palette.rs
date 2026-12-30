@@ -364,6 +364,9 @@ pub(super) enum Command {
     DebrisStudio,
     /// Insert ▸ Nature's species: a tree grown from that species' recipe.
     InsertTree(axcenity_procedural::tree::Preset),
+    /// Insert ▸ Nature ▸ a species ▸ Street size: that species grown smaller
+    /// for streets, its crown lifted.
+    InsertStreetTree(axcenity_procedural::tree::Preset),
     /// Insert ▸ Nature ▸ Rocks and wood: a piece of that kind for the
     /// environment picked there.
     InsertDebris(axcenity_procedural::debris::Kind),
@@ -469,6 +472,7 @@ fn ribbon_insertables() -> Vec<(&'static str, Vec<Insertable>)> {
                 &Insertable::SPLINES,
                 &Insertable::INTERACTION,
                 &Insertable::SEATS,
+                &[Insertable::Coin],
                 &Insertable::SPAWNING,
                 &Insertable::CHECKPOINTS,
                 &Insertable::CAMERAS,
@@ -496,6 +500,9 @@ fn ribbon_insertables() -> Vec<(&'static str, Vec<Insertable>)> {
                 Insertable::Dropdown,
                 Insertable::ProgressBar,
                 Insertable::HealthBar,
+                Insertable::Counter,
+                Insertable::TitleScreen,
+                Insertable::GameResult,
             ],
         ),
     ]
@@ -1613,6 +1620,12 @@ impl EditorApp {
                 match what {
                     Insertable::ParticleEmitter => aliases.push("Particles"),
                     Insertable::ScreenGui => aliases.push("Screen"),
+                    Insertable::TitleScreen => {
+                        aliases.extend(["Title", "Start screen", "Main menu", "Start button"]);
+                    }
+                    Insertable::GameResult => {
+                        aliases.extend(["Win", "Lose", "Game over", "You win", "Play again"]);
+                    }
                     // Its button in Transport ▸ Planes.
                     Insertable::Airliner => aliases.push("Parked airliner"),
                     // Its button beside Floor Plan, and its class.
@@ -2134,14 +2147,36 @@ impl EditorApp {
             when(project, tr_key("Open a project first.")),
         );
         for species in axcenity_procedural::tree::Preset::ALL {
+            // A species with a street size has its two sizes as Insert ▸
+            // Nature ▸ <species> ▸ Full size and Street size: each is that
+            // item's command too.
+            let sized = axcenity_procedural::tree::TreeRecipe::street_size(species).is_some();
+            let full: &[&str] = if sized {
+                &[species.name(), "tree", "Full size"]
+            } else {
+                &[species.name(), "tree"]
+            };
             add(
                 Command::InsertTree(species),
                 &tr_args("Insert {what}", &[("what", &tr(species.name()))]),
                 &ribbon(tr_key("Nature")),
-                &[species.name(), "tree"],
+                full,
                 None,
                 when(!playing, tr_key("Press Stop to edit.")),
             );
+            if sized {
+                add(
+                    Command::InsertStreetTree(species),
+                    &tr_args(
+                        "Insert {what}, street size",
+                        &[("what", &tr(species.name()))],
+                    ),
+                    &ribbon(tr_key("Nature")),
+                    &[species.name(), "tree", "street", "small", "Street size"],
+                    None,
+                    when(!playing, tr_key("Press Stop to edit.")),
+                );
+            }
         }
         for kind in axcenity_procedural::debris::Kind::ALL {
             add(
@@ -2811,6 +2846,10 @@ impl EditorApp {
                 let near = self.selected;
                 self.insert_tree_species(species, near);
             }
+            Command::InsertStreetTree(species) if !playing => {
+                let near = self.selected;
+                self.insert_street_tree(species, near);
+            }
             Command::InsertDebris(kind) if !playing => {
                 let near = self.selected;
                 self.insert_debris(kind, near);
@@ -2909,6 +2948,7 @@ impl EditorApp {
             Command::UpdateScripts => self.ask_update_scripts(),
             Command::Insert(_)
             | Command::InsertTree(_)
+            | Command::InsertStreetTree(_)
             | Command::InsertDebris(_)
             | Command::GrowIvy(_)
             | Command::GrowEdgeWeeds(_)

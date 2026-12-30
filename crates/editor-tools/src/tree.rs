@@ -5,7 +5,9 @@
 //! Pure functions of the world, so the rules are easy to test. The app does
 //! the changes, and records them for undo.
 
-use axcenity_core::{ClassName, Color3, InstanceId, PartType, UDim2, Value, Vector3, World};
+use axcenity_core::{
+    ClassName, Color3, InstanceId, Material, PartType, ParticleType, UDim2, Value, Vector3, World,
+};
 
 mod places;
 pub use places::{FITS, Fits, Place, place_of};
@@ -44,6 +46,8 @@ pub enum Insertable {
     /// A ready-made health bar (see [`health_bar`]): a BillboardGui over
     /// the nearest Health's character and a HUD bar, both bound to it.
     HealthBar,
+    /// A text label counting a player stat, such as coins collected.
+    Counter,
     Sound,
     /// An audio bus (Phase 52): in the selected SoundGroup (a sub-bus), or
     /// in SoundService.
@@ -194,6 +198,17 @@ pub enum Insertable {
     Health,
     /// A see-through part that damages every Health inside it.
     DamageZone,
+    /// A gold coin players collect by walking into it: a part with a
+    /// `Pickup` and a sparkle (the game jobs walk, 2026-12-30).
+    Coin,
+    /// The game's title screen: a Screen with the game's name and a Start
+    /// button, and a `TitleScreen` that shows it until the player presses
+    /// Start (the game jobs walk, 2026-12-30).
+    TitleScreen,
+    /// The game's Win or Lose screen: a Screen saying who won or that you
+    /// lost, with a Play again button, and a `GameResult` that decides it
+    /// (the game jobs walk, 2026-12-30).
+    GameResult,
     /// Something the selected character can do (Phase 76).
     Ability,
     /// A change to the selected Model's attribute or Health (Phase 76).
@@ -265,7 +280,7 @@ impl Insertable {
     /// The classes that group other Instances.
     pub const GROUPS: [Insertable; 2] = [Insertable::Model, Insertable::Folder];
     /// UI objects, for the toolbar's UI group and the Explorer's Insert menu.
-    pub const UI: [Insertable; 17] = [
+    pub const UI: [Insertable; 20] = [
         Insertable::ScreenGui,
         Insertable::Frame,
         Insertable::TextLabel,
@@ -283,7 +298,12 @@ impl Insertable {
         Insertable::ItemGrid,
         Insertable::BillboardGui,
         Insertable::HealthBar,
+        Insertable::Counter,
+        Insertable::TitleScreen,
+        Insertable::GameResult,
     ];
+    /// Things players collect, and the count of them on the screen.
+    pub const COLLECTING: [Insertable; 2] = [Insertable::Coin, Insertable::Counter];
     /// Sounds, the groups they play through, and zones that change how
     /// they sound.
     pub const AUDIO: [Insertable; 3] = [
@@ -509,6 +529,7 @@ impl Insertable {
             Insertable::ItemGrid => "Item Grid",
             Insertable::BillboardGui => "Billboard",
             Insertable::HealthBar => "Health Bar",
+            Insertable::Counter => "Counter",
             Insertable::Sound => "Sound",
             Insertable::SoundGroup => "Sound Group",
             Insertable::SoundEffect(ClassName::ReverbSoundEffect) => "Reverb",
@@ -588,6 +609,9 @@ impl Insertable {
             Insertable::Checkpoint => "Checkpoint",
             Insertable::Health => "Health",
             Insertable::DamageZone => "Damage Zone",
+            Insertable::Coin => "Coin",
+            Insertable::TitleScreen => "Title Screen",
+            Insertable::GameResult => "Win or Lose",
             Insertable::Ability => "Ability",
             Insertable::Effect => "Effect",
             Insertable::Seat => "Seat",
@@ -648,6 +672,7 @@ impl Insertable {
             Insertable::ItemGrid => ClassName::ItemGrid,
             Insertable::BillboardGui => ClassName::BillboardGui,
             Insertable::HealthBar => ClassName::ProgressBar,
+            Insertable::Counter => ClassName::Counter,
             Insertable::Sound => ClassName::Sound,
             Insertable::SoundGroup => ClassName::SoundGroup,
             Insertable::SoundEffect(class) => class,
@@ -711,6 +736,9 @@ impl Insertable {
             Insertable::Checkpoint => ClassName::Checkpoint,
             Insertable::Health => ClassName::Health,
             Insertable::DamageZone => ClassName::DamageZone,
+            Insertable::Coin => ClassName::Part,
+            Insertable::TitleScreen => ClassName::TitleScreen,
+            Insertable::GameResult => ClassName::GameResult,
             Insertable::Ability => ClassName::Ability,
             Insertable::Effect => ClassName::Effect,
             Insertable::Seat => ClassName::Seat,
@@ -755,6 +783,7 @@ impl Insertable {
                 | Insertable::Dropdown
                 | Insertable::ProgressBar
                 | Insertable::ItemGrid
+                | Insertable::Counter
         )
     }
 }
@@ -922,9 +951,11 @@ pub fn create(world: &mut World, what: Insertable, position: Vector3) -> Instanc
 
 /// The car Insert > Vehicle makes, with no parent yet: a Model named Car
 /// whose 6×1×10 Chassis is two units above `position` (where its wheels
-/// stand), facing -Z, with a VehicleSeat welded on its left-hand side, so a
-/// character walking into that side sits on it, and four VehicleWheels
-/// (the front two steer), each moving an anchored, uncolliding cylinder.
+/// stand), facing -Z, with a VehicleSeat welded on its left-hand side (a
+/// Drive prompt in it, so a character beside the car on either side gets
+/// in with Interact, and one walking into that side sits on it), and four
+/// VehicleWheels (the front two steer), each moving an anchored,
+/// uncolliding cylinder.
 pub fn vehicle(world: &mut World, position: Vector3) -> InstanceId {
     let at = |x: f32, y: f32, z: f32| {
         Value::Vector3(Vector3::new(position.x + x, position.y + y, position.z + z))
@@ -970,6 +1001,27 @@ pub fn vehicle(world: &mut World, position: Vector3) -> InstanceId {
             ("Part0", Value::Instance(Some(chassis))),
             ("Part1", Value::Instance(Some(seat))),
         ],
+    );
+    // Got into from beside it with Interact (E), as the built-in vehicles
+    // are: walking into the seat works too, but from the ground the
+    // chassis stops a character before it touches the seat on top.
+    make(
+        ClassName::ProximityPrompt,
+        "DrivePrompt",
+        seat,
+        vec![
+            ("ActionText", Value::String("Drive".to_owned())),
+            ("ObjectText", Value::String("Car".to_owned())),
+            ("RequiresLineOfSight", Value::Bool(false)),
+            ("MaxActivationDistance", Value::Number(9.0)),
+        ],
+    );
+    // Out on the ground beside the driver's side, clear of the wheels.
+    make(
+        ClassName::Attachment,
+        "Exit",
+        seat,
+        vec![("Position", Value::Vector3(Vector3::new(-4.5, -2.9, 0.0)))],
     );
     for (name, x, z) in [
         ("FrontLeft", -3.5, -3.5),
@@ -1077,22 +1129,391 @@ pub fn tool(world: &mut World, position: Vector3) -> InstanceId {
     tool
 }
 
+/// Gold, for a coin.
+pub const COIN_COLOR: Color3 = Color3::new(1.0, 0.78, 0.2);
+
+/// The coin Insert > Coin makes, with no parent yet: an anchored gold
+/// disc named Coin standing on its edge, centred on `position`, that
+/// players walk through (CanCollide off), with a `Pickup` adding 1 to
+/// their Coins and a `Sparkle` emitter that only sparkles when it's
+/// collected (Rate 0).
+pub fn coin(world: &mut World, position: Vector3) -> InstanceId {
+    let coin = world.create(ClassName::Part).expect("not a service");
+    world.set_name(coin, "Coin").expect("just made");
+    for (property, value) in [
+        ("Shape", Value::PartType(PartType::Cylinder)),
+        // A cylinder's round faces look along X: a disc on its edge.
+        ("Size", Value::Vector3(Vector3::new(0.4, 2.4, 2.4))),
+        ("Position", Value::Vector3(position)),
+        ("Anchored", Value::Bool(true)),
+        ("CanCollide", Value::Bool(false)),
+        ("Color", Value::Color3(COIN_COLOR)),
+        ("Material", Value::Material(Material::Metal)),
+    ] {
+        world
+            .set_property(coin, property, value)
+            .expect("a Part has it");
+    }
+    let pickup = world.create(ClassName::Pickup).expect("not a service");
+    world.set_parent(pickup, Some(coin)).expect("a new part");
+    let sparkle = world
+        .create(ClassName::ParticleEmitter)
+        .expect("not a service");
+    world.set_name(sparkle, "Sparkle").expect("just made");
+    for (property, value) in [
+        ("ParticleType", Value::ParticleType(ParticleType::Magic)),
+        ("Rate", Value::Number(0.0)),
+        ("Lifetime", Value::Number(0.6)),
+        ("Speed", Value::Number(4.0)),
+        ("SpreadAngle", Value::Number(180.0)),
+        ("Size", Value::Number(0.6)),
+        ("SizeEnd", Value::Number(0.1)),
+        ("Color", Value::Color3(Color3::new(1.0, 0.95, 0.6))),
+        ("ColorEnd", Value::Color3(COIN_COLOR)),
+    ] {
+        world
+            .set_property(sparkle, property, value)
+            .expect("a ParticleEmitter has it");
+    }
+    world.set_parent(sparkle, Some(coin)).expect("a new part");
+    coin
+}
+
+/// Makes a `class` element named `name` in `parent` with `properties`, for
+/// the game screens below.
+fn screen_element(
+    world: &mut World,
+    class: ClassName,
+    name: &str,
+    parent: InstanceId,
+    properties: Vec<(&str, Value)>,
+) -> InstanceId {
+    let id = world.create(class).expect("not a service");
+    world.set_name(id, name).expect("just made");
+    for (property, value) in properties {
+        world
+            .set_property(id, property, value)
+            .expect("the element has it");
+    }
+    world.set_parent(id, Some(parent)).expect("a new element");
+    id
+}
+
+fn classed(classes: &str) -> (&'static str, Value) {
+    ("Class", Value::String(classes.to_owned()))
+}
+
+fn udim2(x: f32, x_offset: f32, y: f32, y_offset: f32) -> Value {
+    Value::UDim2(UDim2::new(x, x_offset, y, y_offset))
+}
+
+/// A game screen's backdrop over the whole view (`Panel`) and the card in
+/// its middle, `width` by `height` (`Card`), in [`GAME_SCREENS_CSS`]'s look.
+/// `light` dims the game behind less (a title screen, so the player sees
+/// what they're about to play).
+fn backdrop_and_card(
+    world: &mut World,
+    screen: InstanceId,
+    light: bool,
+    width: f32,
+    height: f32,
+) -> InstanceId {
+    let backdrop = if light {
+        "game-backdrop game-backdrop-light"
+    } else {
+        "game-backdrop"
+    };
+    let dark = Value::Color3(Color3::new(0.024, 0.024, 0.031));
+    let panel = screen_element(
+        world,
+        ClassName::Frame,
+        "Panel",
+        screen,
+        vec![
+            ("Position", udim2(0.0, 0.0, 0.0, 0.0)),
+            ("Size", udim2(1.0, 0.0, 1.0, 0.0)),
+            ("BackgroundColor", dark.clone()),
+            (
+                "BackgroundTransparency",
+                Value::Number(if light { 0.55 } else { 0.28 }),
+            ),
+            classed(backdrop),
+        ],
+    );
+    screen_element(
+        world,
+        ClassName::Frame,
+        "Card",
+        panel,
+        vec![
+            ("Position", udim2(0.5, -width / 2.0, 0.5, -height / 2.0)),
+            ("Size", udim2(0.0, width, 0.0, height)),
+            (
+                "BackgroundColor",
+                Value::Color3(Color3::new(0.06, 0.06, 0.067)),
+            ),
+            ("BackgroundTransparency", Value::Number(0.06)),
+            classed(GAME_CARD_CLASS),
+        ],
+    )
+}
+
+/// A card's big words, `top` down from its top edge.
+fn heading(world: &mut World, card: InstanceId, name: &str, text: &str, top: f32) {
+    screen_element(
+        world,
+        ClassName::TextLabel,
+        name,
+        card,
+        vec![
+            ("Position", udim2(0.0, 24.0, 0.0, top)),
+            ("Size", udim2(1.0, -48.0, 0.0, 96.0)),
+            ("BackgroundTransparency", Value::Number(1.0)),
+            classed("game-title"),
+            ("Text", Value::String(text.to_owned())),
+            ("TextColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+            ("TextSize", Value::Number(64.0)),
+        ],
+    );
+}
+
+/// A card's main button, `top` down from its top edge, and the hint under
+/// it that Enter or a controller's A button presses it too.
+fn button_and_hint(world: &mut World, card: InstanceId, name: &str, text: &str, top: f32) {
+    screen_element(
+        world,
+        ClassName::TextButton,
+        name,
+        card,
+        vec![
+            ("Position", udim2(0.5, -120.0, 0.0, top)),
+            ("Size", udim2(0.0, 240.0, 0.0, 60.0)),
+            (
+                "BackgroundColor",
+                Value::Color3(Color3::new(0.27, 0.38, 0.9)),
+            ),
+            ("BackgroundTransparency", Value::Number(0.0)),
+            classed("game-button"),
+            ("Text", Value::String(text.to_owned())),
+            ("TextColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+            ("TextSize", Value::Number(26.0)),
+        ],
+    );
+    screen_element(
+        world,
+        ClassName::TextLabel,
+        "Hint",
+        card,
+        vec![
+            ("Position", udim2(0.0, 24.0, 0.0, top + 72.0)),
+            ("Size", udim2(1.0, -48.0, 0.0, 24.0)),
+            ("BackgroundTransparency", Value::Number(1.0)),
+            classed("game-hint"),
+            (
+                "Text",
+                Value::String("or press Enter (A on a controller)".to_owned()),
+            ),
+            ("TextColor", Value::Color3(Color3::new(0.6, 0.6, 0.64))),
+            ("TextSize", Value::Number(16.0)),
+        ],
+    );
+}
+
+/// A title screen for a game named `name`, as Insert > Title Screen makes
+/// it: a Screen covering the view with a dark `Panel` and a rounded `Card`
+/// in its middle holding the `Title` and `Subtitle` Labels, the `Start`
+/// Button and a `Hint`, and the `TitleScreen` whose settings each device
+/// writes into them during Play (`axcenity_gameplay::title_screen`). Not
+/// yet in the tree.
+pub fn title_screen(world: &mut World, name: &str) -> InstanceId {
+    let screen = world.create(ClassName::ScreenGui).expect("not a service");
+    world.set_name(screen, "Title Screen").expect("just made");
+    world
+        .set_property(screen, "DisplayOrder", Value::Number(10.0))
+        .expect("a Screen has it");
+    // The game world shows, dimmed, round the card: it's what the player
+    // is about to play.
+    let card = backdrop_and_card(world, screen, true, 680.0, 340.0);
+    heading(world, card, "Title", name, 36.0);
+    screen_element(
+        world,
+        ClassName::TextLabel,
+        "Subtitle",
+        card,
+        vec![
+            ("Position", udim2(0.0, 24.0, 0.0, 134.0)),
+            ("Size", udim2(1.0, -48.0, 0.0, 36.0)),
+            ("BackgroundTransparency", Value::Number(1.0)),
+            classed("game-subtitle"),
+            ("Text", Value::String(String::new())),
+            ("TextColor", Value::Color3(Color3::new(0.8, 0.82, 0.88))),
+            ("TextSize", Value::Number(24.0)),
+            ("Visible", Value::Bool(false)),
+        ],
+    );
+    button_and_hint(world, card, "Start", "Start", 196.0);
+    screen_element(
+        world,
+        ClassName::TitleScreen,
+        "TitleScreen",
+        screen,
+        vec![("Title", Value::String(name.to_owned()))],
+    );
+    screen
+}
+
+/// Win or Lose for a game, as Insert > Win or Lose makes it: a Screen
+/// (hidden until someone wins or loses) dimming the view, with a rounded
+/// `Card` in its middle holding the `Result` Label, the `PlayAgain` Button
+/// and a `Hint`, and the `GameResult` that decides
+/// (`axcenity_gameplay::game_result`), winning as `win_when` says. During
+/// Play the card is classed `game-won` or `game-lost`. Not yet in the tree.
+pub fn game_result(world: &mut World, win_when: &str) -> InstanceId {
+    let screen = world.create(ClassName::ScreenGui).expect("not a service");
+    world.set_name(screen, "Win or Lose").expect("just made");
+    for (property, value) in [
+        ("DisplayOrder", Value::Number(20.0)),
+        ("Enabled", Value::Bool(false)),
+    ] {
+        world
+            .set_property(screen, property, value)
+            .expect("a Screen has it");
+    }
+    let card = backdrop_and_card(world, screen, false, 600.0, 300.0);
+    heading(world, card, "Result", "You win!", 36.0);
+    button_and_hint(world, card, "PlayAgain", "Play again", 156.0);
+    let win_when = Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "GameWinWhen".to_owned(),
+        item: win_when.to_owned(),
+    });
+    screen_element(
+        world,
+        ClassName::GameResult,
+        "GameResult",
+        screen,
+        vec![("WinWhen", win_when)],
+    );
+    screen
+}
+
+/// The CSS class of the card in the middle of a game screen
+/// ([`title_screen`], [`game_result`]): [`GAME_SCREENS_CSS`] is made unless
+/// a stylesheet already has a rule for it.
+pub const GAME_CARD_CLASS: &str = "game-card";
+
+/// The CSS class of a small box at the edge of the screen during Play, such
+/// as the coin Counter.
+pub const GAME_HUD_CLASS: &str = "game-hud";
+
+/// What the stylesheet of the game screens is called (`game-screens.css`).
+pub const GAME_SCREENS_FILE: &str = "game-screens";
+
+/// The stylesheet Insert > Title Screen, Win or Lose and the first Coin
+/// add: one look for a game's own screens, the game menu's (its Menu
+/// button and cards: `templates/shared/menu.css`).
+pub const GAME_SCREENS_CSS: &str =
+    "/* The game's own screens: the title screen, Win or Lose and the coin
+   counter. One look, the game menu's, so a colour changed here changes
+   every screen. */
+
+/* Behind a screen: the game, dimmed (less behind a title, so the player
+   sees what they're about to play). */
+.game-backdrop {
+  background-color: rgba(6, 6, 8, 0.72);
+}
+.game-backdrop-light {
+  background-color: rgba(6, 6, 8, 0.45);
+}
+
+/* The card in the middle of a screen. Solid: the UI blends in linear
+   light, so even a little see-through shows the horizon through it. */
+.game-card {
+  background-color: #0f0f11;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+/* Its big words, and the line under them. */
+.game-title {
+  color: #ffffff;
+  font-family: Inter;
+  font-weight: bold;
+  text-align: center;
+  vertical-align: middle;
+}
+.game-subtitle {
+  color: #9a9aa3;
+  font-family: Inter;
+  text-align: center;
+  vertical-align: middle;
+}
+
+/* Its button (Start, Play again): ringed, as it's the one Enter or a
+   controller's A presses. */
+.game-button {
+  background-color: #4562e6;
+  color: #ffffff;
+  font-family: Inter;
+  font-weight: 600;
+  border: 2px solid #8aa2ff;
+  border-radius: 10px;
+}
+.game-button:hover {
+  background-color: #5674f0;
+}
+.game-hint {
+  color: #8a8a93;
+  font-family: Inter;
+  text-align: center;
+  vertical-align: middle;
+}
+
+/* Winning shows gold, losing red. */
+.game-won {
+  border: 2px solid #f5c542;
+}
+.game-won .game-title {
+  color: #ffd76a;
+}
+.game-lost {
+  border: 2px solid #f07178;
+}
+.game-lost .game-title {
+  color: #ff9aa0;
+}
+
+/* A box at the edge of the screen: the coin counter. Solid too. */
+.game-hud {
+  background-color: #0f0f11;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 10px;
+  color: #ffd76a;
+  font-family: Inter;
+  font-weight: 600;
+  text-align: center;
+  vertical-align: middle;
+  padding: 0 14px;
+}
+";
+
 /// The CSS class of the bars [`health_bar`] makes.
 pub const HEALTH_BAR_CLASS: &str = "health-bar";
 
 /// The stylesheet Insert > UI > Health bar adds, as `health-bar.css`, if
 /// no stylesheet has a `.health-bar` rule yet.
 pub const HEALTH_BAR_CSS: &str =
-    "/* Insert > UI > Health bar. A ProgressBar with an ObjectValue named
-   Health inside it shows that Health out of its MaxHealth. */
+    "/* Insert > UI > Health bar, in the game screens' look. A ProgressBar
+   with an ObjectValue named Health inside it shows that Health out of its
+   MaxHealth; with nothing in the ObjectValue, each player's own. */
 .health-bar {
-  background-color: #1d1d22;
-  border: 2px solid #0b0b0d;
-  border-radius: 5px;
+  background-color: #0f0f11;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 9px;
 }
 .health-bar::fill {
   background-color: #46c35a;
-  border-radius: 3px;
+  border-radius: 8px;
 }
 ";
 
@@ -1177,9 +1598,11 @@ pub struct HealthBar {
 
 /// Insert > UI > Health bar: a BillboardGui two units over the part of
 /// `health`'s Model, holding a bar, and a ScreenGui with a bar at the top
-/// left of the screen. Each bar has the class `health-bar` and an
-/// ObjectValue named `Health` pointing at `health` (empty without one), so
-/// it follows that Health with no script.
+/// left of the screen, under the game menu's Menu button. Each bar has the
+/// class `health-bar` and an ObjectValue named `Health` pointing at
+/// `health`, so it follows that Health with no script; with no `health`
+/// the ObjectValue is empty and the bar shows each player their own
+/// (`axcenity_gameplay::health::follow_local_player`).
 pub fn health_bar(world: &mut World, health: Option<InstanceId>) -> HealthBar {
     let make = |world: &mut World, class, name: &str, properties: Vec<(&str, Value)>| {
         let id = world.create(class).expect("not a service");
@@ -1247,17 +1670,22 @@ pub fn health_bar(world: &mut World, health: Option<InstanceId>) -> HealthBar {
         );
         (billboard, part)
     });
+    // Laid out as the game menu is (1280 by 720), under its Menu button.
     let hud = make(
         world,
         ClassName::ScreenGui,
         "HealthHud",
-        vec![("ScaleMode", Value::String("Scale".to_owned()))],
+        vec![
+            ("ScaleMode", Value::String("Scale".to_owned())),
+            ("DesignWidth", Value::Number(1280.0)),
+            ("DesignHeight", Value::Number(720.0)),
+        ],
     );
     bar(
         world,
         hud,
-        UDim2::new(0.0, 260.0, 0.0, 22.0),
-        UDim2::new(0.0, 24.0, 0.0, 24.0),
+        UDim2::new(0.0, 200.0, 0.0, 18.0),
+        UDim2::new(0.0, 16.0, 0.0, 66.0),
     );
     HealthBar { billboard, hud }
 }

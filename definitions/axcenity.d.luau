@@ -3098,6 +3098,8 @@ declare extern type MeshPart extends Instance with
 	Transparency: number
 	--- How much farther it keeps its model's finer levels of detail: 1 as measured, 2 keeps each level twice as far (a held weapon at full detail in third person), 0.5 drops to simpler ones at half the distance. Levels are picked by how big the part is on screen; this counts it that many times bigger. Only drawing changes.
 	DetailScale: number
+	--- How far from the camera, in units, it's still drawn, fading out over the last tenth; 0 (the default) draws it at any distance. For small things there are many of, such as grass tufts, so far ones cost nothing. Only drawing changes: past it the part still collides.
+	DrawDistance: number
 	--- If false, other parts pass through it. It still fires Touched.
 	CanCollide: boolean
 	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
@@ -4416,6 +4418,85 @@ declare extern type Label extends Instance with
 	NextSelectionRight: string
 	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 	AccessibleName: string
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
+	MouseEnter: Signal
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
+	MouseLeave: Signal
+	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
+	--- @deprecated Use `TextColor`.
+	TextColor3: Color
+end
+
+--- A text label that counts a player stat, such as the Coins Pickups add to, as "Coins 3 / 10". The server works out its Total (every Pickup of its Stat, or GoalNumber) and who reaches it first (ReachedBy, firing GoalReached); each player's device shows their own count, then Message to the player who reached the goal and who did to everyone else. It's styled like a TextLabel.
+declare extern type Counter extends Instance with
+	--- Space-separated CSS class names used to style this UI Instance.
+	Class: string
+	--- The CSS identifier used to style this UI Instance.
+	Id: string
+	--- The top-left position relative to the parent, in scale and pixel offsets.
+	Position: Span2
+	--- The size relative to the parent, in scale and pixel offsets.
+	Size: Span2
+	--- The label's background color.
+	BackgroundColor: Color
+	--- The background opacity: 0 is opaque and 1 is transparent.
+	BackgroundTransparency: number
+	--- The text to display. With a TextKey, this is the source text, shown when the string table has no value for it.
+	Text: string
+	--- A key in the project's string table, such as "menu.play": shows its value in LocalizationService.Language instead of Text. Empty, or a key or language with no value, shows Text.
+	TextKey: string
+	--- The text color.
+	TextColor: Color
+	--- The text size in pixels.
+	TextSize: number
+	--- How see-through its text is, from 0 (solid) to 1 (invisible); its outline and shadows fade with it. The background and picture keep their own transparency, and CSS opacity still fades the whole element.
+	TextTransparency: number
+	--- If true, the text is drawn at the largest size up to TextSize (or CSS font-size) that fits its box.
+	TextScaled: boolean
+	--- If true, tags in Text style parts of it: <b>, <i>, <u>, <s>, <font color size face weight>, <stroke color thickness>, <uc> and <br/>. Write &lt; and &amp; for < and &.
+	RichText: boolean
+	--- If false, this label is hidden.
+	Visible: boolean
+	--- If false, it takes no hover or clicks (a button doesn't fire Activated, a text box can't be typed in) and CSS :disabled styles it.
+	Interactable: boolean
+	--- Text shown in a small box near the pointer after a short hover. Empty shows none. Style the box with a CSS Tooltip rule, such as #play Tooltip.
+	Tooltip: string
+	--- Its place among its siblings: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree. CSS `z-index` wins over it. Whole numbers; 1 by default.
+	ZIndex: number
+	--- Degrees clockwise: it and everything in it are drawn turned around its middle, and clicks hit the turned shape. Layout doesn't change, so its Position and Size are those of the upright box. 0 by default.
+	Rotation: number
+	--- The player stat it counts: the Stat of the Pickups it counts, such as "Coins".
+	Stat: string
+	--- The word shown before the count, as in "Coins 3 / 10".
+	Label: string
+	--- What it counts to: AllOfThem, every Pickup of its Stat in the world (they must all be gone at once, so Pickups that come back need a number), or Number, GoalNumber.
+	Goal: any
+	--- The goal while Goal is Number: the first player whose stat gets there reaches it.
+	GoalNumber: number
+	--- What it does when a player reaches the goal: Nothing, or ShowMessage, which shows Message to that player and "<name> reached the goal" to everyone else.
+	AtGoal: any
+	--- What the player who reached the goal sees, while AtGoal is ShowMessage.
+	Message: string
+	--- Read-only: the goal now, worked out by the server (the number of Pickups of its Stat with AllOfThem); 0 for none.
+	Total: number
+	--- Read-only: the Player who reached the goal first, or nil until someone has. With AllOfThem, whoever collected the most once they're all gone.
+	ReachedBy: Instance?
+	--- If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.
+	Selectable: boolean
+	--- The Id of the element focus moves to when up is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionUp: string
+	--- The Id of the element focus moves to when down is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionDown: string
+	--- The Id of the element focus moves to when left is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionLeft: string
+	--- The Id of the element focus moves to when right is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionRight: string
+	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
+	AccessibleName: string
+	--- Fires once on the server with the Player who reached the goal first.
+	GoalReached: Signal
 	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
@@ -7872,6 +7953,79 @@ declare extern type Mechanism extends Instance with
 	function Unlock(self): ()
 end
 
+--- Inside a part: makes it something players collect by walking into it, such as a coin. The server decides who gets it, so two players can't take one: the first player whose character touches the part gets Amount added to their Stat (a number in their leaderstats, which the leaderboard shows), the part hides, its ParticleEmitters give off a sparkle and Collected fires. With a RespawnTime it comes back after that many seconds. A Counter on a Screen shows the count.
+declare extern type Pickup extends Instance with
+	--- Off: walking into its part does nothing.
+	Enabled: boolean
+	--- The player stat it adds to: a number of that name in the player's leaderstats folder (made when it's missing, so the leaderboard shows it too), such as "Coins". Read it with `player.leaderstats.Coins.Value`.
+	Stat: string
+	--- How much it adds to the stat of the player who collects it.
+	Amount: number
+	--- Seconds after it's collected before it comes back. 0: it stays collected until the game starts over.
+	RespawnTime: number
+	--- Read-only: true while it's collected (its part is hidden), until it comes back.
+	IsCollected: boolean
+	--- Fires on the server with the Player who collected it, after their stat went up, such as to play a sound or open a door.
+	Collected: Signal
+	[string]: any
+end
+
+--- Inside a Screen: makes it the game's title screen. As the game starts each player sees it, with Title, Subtitle and a Start button (ButtonText), and with HoldPlayer they can't move and nothing hurts them until they press Start: a click or a tap on the button, Enter, or a controller's A or Start. Then it hides on their device and Started fires on the server with that Player. Scripts call Show and Hide on the player's device.
+declare extern type TitleScreen extends Instance with
+	--- The game's name, shown big in the middle (the Screen's Label named Title).
+	Title: string
+	--- A line under the title (the Label named Subtitle); empty shows none.
+	Subtitle: string
+	--- The words on its Start button (the Button named Start).
+	ButtonText: string
+	--- On: until the player presses Start, their character can't move and nothing hurts it (the server keeps its Health Invulnerable).
+	HoldPlayer: boolean
+	--- Read-only: whether this device's player still sees it. Call Show or Hide to change it.
+	IsShowing: boolean
+	--- Fires on the server with the Player who pressed Start, once they can move (and be hurt).
+	Started: Signal
+	[string]: any
+	--- LocalScripts: shows it again to this device's player (with HoldPlayer, holding them still until they press Start again).
+	function Show(self): ()
+	--- LocalScripts: hides it, as pressing Start does (Started fires on the server).
+	function Hide(self): ()
+end
+
+--- Inside a Screen: makes it the game's Win or Lose screen. The server decides: a player wins when WinWhen says (they knock out the enemies, a Counter's goal is reached by them, or they touch WinPart) and loses when their Health runs out (LoseWhen). The winner sees WinText, everyone else who won, a player who lost LoseText, and they're held still while it shows. Play again (a click, a tap, Enter, or a controller's A or Start) starts the whole game over once the round is over: everything in the Workspace as it started, the enemies fresh, coins back, counts at 0, and every player on a SpawnPoint. Scripts on the server call Win and Lose, and hear Won and Lost.
+declare extern type GameResult extends Instance with
+	--- How a player wins: KnockOutEnemies (the first to knock out KnockOuts of the Fighters the computer controls, the enemies), CounterGoal (the player a Counter's goal is reached by), TouchPart (the first whose character touches WinPart) or Never (only a Script's Win).
+	WinWhen: any
+	--- With WinWhen KnockOutEnemies: how many enemies a player has to knock out; 0, all of them (then whoever knocked out the most wins).
+	KnockOuts: number
+	--- With WinWhen TouchPart: the part a player's character touches to win, such as a finish line.
+	WinPart: Instance?
+	--- How a player loses: HealthRunsOut (their character's Health reaches 0, by a Damage Zone, a fall or a fight) or Never (only a Script's Lose).
+	LoseWhen: any
+	--- What the winner sees (the Screen's Label named Result). Everyone else sees who won.
+	WinText: string
+	--- What a player who lost sees.
+	LoseText: string
+	--- On: the screen has a Play again button (the Button named PlayAgain). Once someone has won or everyone has lost it starts the whole game over; a player who lost while others play on tries again on their own.
+	PlayAgain: boolean
+	--- The words on its Play again button.
+	ButtonText: string
+	--- Read-only: the Player who won this round, nil until someone has. The server sets it.
+	Winner: Instance?
+	--- Read-only: 1 as the game starts, one more each time Play again starts the game over.
+	Round: number
+	--- Read-only: whether this device's player sees it (they won, lost, or someone else won).
+	IsShowing: boolean
+	--- Fires on the server with the Player who won, once the server has decided.
+	Won: Signal
+	--- Fires on the server with a Player who lost.
+	Lost: Signal
+	[string]: any
+	--- Scripts on the server: `player` wins this round, as reaching the goal does (Won fires).
+	function Win(self, player: Player): ()
+	--- Scripts on the server: `player` loses this round, as running out of Health does (Lost fires).
+	function Lose(self, player: Player): ()
+end
+
 --- Inside a character's Model: makes it fight hand to hand. ControlledBy Player: Primary attacks (hold it for a heavy attack) and Block holds the guard up. ControlledBy Computer: it fights by itself as an enemy, as well as its Skill says. Scripts call Attack, HeavyAttack and Block. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked, Parried and KnockedOut.
 declare extern type Fighter extends Instance with
 	--- Off, it doesn't attack, block or react, and its character moves as it would without it.
@@ -9603,10 +9757,14 @@ declare extern type PlanOpening extends Instance with
 	TopRise: number
 	--- A Free Top's outline: points round it, split by commas, each `x y bend`. `x` is 0 to 1 across the opening from its Start side, `y` 0 to 1 up it from its sill, and `bend` how far the edge to the next point bows out (its middle off the straight line, over its length; negative bows in, 0.5 is about a half round). Three to 24 points; an outline that crosses itself cuts the opening's box. Example: `"0 0 0, 1 0 0, 1 0.7 0.5, 0 0.7 0"` is a half round over straight sides.
 	ShapePoints: string
-	--- What crowns it on the outside of its wall (`PlanOpeningHead`). Auto (the default) goes by the wall's outside: a Soldier course on brick, a stone Lintel on stone, nothing on anything else. Soldier is a course of bricks standing on end over it; FlatArch a gauged flat arch, its bricks fanning out from under its middle; Lintel a cast stone block; Keystone a stone lintel with a keystone standing proud at its middle; Crown a cap of trim over it (a frieze under a cornice); Pediment a crown with a low triangle over it. Brick heads take the wall's own brick and stand flush with it; stone ones stand a little proud. An arched Top takes no head yet. A file saved before heads keeps None.
+	--- What crowns it on the outside of its wall (`PlanOpeningHead`). Auto (the default) goes by the wall's outside: a Soldier course on brick, a stone Lintel on stone, nothing on anything else. Soldier is a course of bricks standing on end over it; FlatArch a gauged flat arch, its bricks fanning out from under its middle; Lintel a cast stone block; Keystone a stone lintel with a keystone standing proud at its middle; Crown a cap of trim over it (a frieze under a cornice); Pediment a crown with a low triangle over it; Cap a small one (a flat head board as wide as a door's casing under a small cornice), as over a Colonial door. Brick heads take the wall's own brick and stand flush with it; stone ones stand a little proud. An arched Top takes no head yet. A file saved before heads keeps None.
 	HeadStyle: any
 	--- What a window stands on outside (`PlanOpeningSill`). Auto (the default) goes by the wall's outside: a Brick sill on brick (bricks on edge, sloping out), a Stone sill on stone, the wooden Ledge on anything else. Stone is a cast stone sill sloping out with ends that run into the wall past the window's sides. None leaves the frame on the wall. A file saved before sills keeps Ledge.
 	SillStyle: any
+	--- How many fixed lights across a door's transom has, in a row over its leaves (0, the default, for none). The transom takes the top 0.75 of the door's Height: its bar, the lights and its head, the leaves shortening under it. Only a hinged or sliding door with a flat Top and leaves of at least 5 under it takes one.
+	Transom: number
+	--- How a door's casing is shaped on both faces of its wall (`PlanCasing`): Moulded (the default) or Flat, wider plain boards with eased edges, as round a Colonial or farmhouse door.
+	Casing: any
 	--- A material file (as a part's MaterialVariant) a door's leaves are drawn with, as pictured, its grain running up the leaf, instead of LeafColor's paint. The Floor Plan panel's Door row sets it from the material picker. Empty (the default) for none.
 	LeafMaterialVariant: string
 	--- What hangs over it outside (`PlanCanopy`): None (the default), Fabric (sloping canvas on a thin steel frame, sagging a little between its rafters, with a hemmed valance hanging from its front bar and arms from the wall up to that bar), Striped (the same in stripes of CanopyColor and CanopyStripeColor), Metal (a standing-seam sheet held up by two tie rods from the wall), Hood (a painted wooden door hood on two curved brackets, its metal cap in CanopyColor) or Chains (a flat metal canopy hung from the wall on two chains). It is as wide as the opening with a little more each side, its top just over the frame or casing (under the wall's top), its back against the wall's outside face over any cladding.
@@ -10816,6 +10974,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Screen") -> Screen)
 		& ((className: "Panel") -> Panel)
 		& ((className: "Label") -> Label)
+		& ((className: "Counter") -> Counter)
 		& ((className: "Button") -> Button)
 		& ((className: "Image") -> Image)
 		& ((className: "TextInput") -> TextInput)
@@ -10899,6 +11058,9 @@ declare extern type InstanceLibrary with
 		& ((className: "PromptStyle") -> PromptStyle)
 		& ((className: "Clickable") -> Clickable)
 		& ((className: "Mechanism") -> Mechanism)
+		& ((className: "Pickup") -> Pickup)
+		& ((className: "TitleScreen") -> TitleScreen)
+		& ((className: "GameResult") -> GameResult)
 		& ((className: "Fighter") -> Fighter)
 		& ((className: "Tool") -> Tool)
 		& ((className: "Inventory") -> Inventory)

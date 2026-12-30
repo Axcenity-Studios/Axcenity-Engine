@@ -3838,6 +3838,42 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         },
     ),
     (
+        ClassName::TitleScreen,
+        Function {
+            name: "Show",
+            doc: "LocalScripts: shows it again to this device's player (with HoldPlayer, holding them still until they press Start again).",
+            params: &[],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::TitleScreen,
+        Function {
+            name: "Hide",
+            doc: "LocalScripts: hides it, as pressing Start does (Started fires on the server).",
+            params: &[],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::GameResult,
+        Function {
+            name: "Win",
+            doc: "Scripts on the server: `player` wins this round, as reaching the goal does (Won fires).",
+            params: &[("player", "Player")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::GameResult,
+        Function {
+            name: "Lose",
+            doc: "Scripts on the server: `player` loses this round, as running out of Health does (Lost fires).",
+            params: &[("player", "Player")],
+            returns: "()",
+        },
+    ),
+    (
         ClassName::Mechanism,
         Function {
             name: "Open",

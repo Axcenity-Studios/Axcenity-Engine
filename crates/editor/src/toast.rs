@@ -96,6 +96,9 @@ pub enum OfferAction {
     /// Turn on StarterPlayer's `CharacterFighting`, offered as the first
     /// Enemy Fighter goes in (`app/enemy_fighter.rs`).
     PlayersFight,
+    /// Take away the health bar the first Damage Zone or Enemy Fighter
+    /// brought (`app/player_health_bar.rs`).
+    UndoHealthBar { hud: axcenity_core::InstanceId },
 }
 
 /// What was clicked on the toasts this frame.

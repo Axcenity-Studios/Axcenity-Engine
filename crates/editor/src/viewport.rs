@@ -39,7 +39,7 @@
 //! recent script raycasts, Size boxes and spatial-sound markers on top;
 //! they do not change the world, and the player never draws them.
 
-use axcenity_locale::tr_args;
+use axcenity_locale::{tr, tr_args};
 use std::time::Instant;
 
 use axcenity_assets::Assets;
@@ -59,6 +59,7 @@ use crate::angular;
 use crate::gizmo::{self, Drag, Handle, Modes, PartValues, Pose, Snap, Tool};
 use crate::placing::PlaceDrag;
 use crate::profiler::RenderCost;
+use crate::scene_folds;
 use crate::screen::Screen;
 use crate::snapping;
 use crate::theme::{self, icons};
@@ -1434,6 +1435,9 @@ pub struct Viewport {
     pub utility_line: utility_line::UtilityLineInput,
     /// A transit line's Add stops: the station or track pointed at.
     pub line_tool: line_tool::LineToolInput,
+    /// Insert ▸ Station being placed: its platforms' ghost at the
+    /// pointer and what a click does (`app/station_place.rs`).
+    pub station_place: Option<line_tool::StationGhost>,
     /// A selection box being dragged (Ctrl+Alt+left-drag, or a plain drag
     /// from empty space with the Select tool).
     box_drag: Option<box_select::BoxDrag>,
@@ -1650,6 +1654,7 @@ impl Viewport {
             lane_lines: lane_lines::LaneState::default(),
             utility_line: utility_line::UtilityLineInput::default(),
             line_tool: line_tool::LineToolInput::default(),
+            station_place: None,
             box_drag: None,
             box_preview: None,
             box_press_taken: false,
@@ -2491,7 +2496,8 @@ impl Viewport {
         // What of the view cube is under the mouse, while editing: a click
         // on it turns the camera instead of selecting what's behind it.
         let editing = play_camera.is_none() && tool.is_some();
-        let cube = editing && show_cube;
+        let cube_folded = scene_folds::is_folded(ui.ctx(), scene_folds::VIEW_CUBE);
+        let cube = editing && show_cube && !cube_folded;
         let cube_hit = pointer
             .filter(|_| cube && response.hovered())
             .and_then(|at| view_cube::hit_under(rect, self.camera.forward(), at));
@@ -3269,7 +3275,8 @@ impl Viewport {
         }
         // Hiding the badge also ends its Compare, so nothing stays hidden
         // with no way back.
-        if !show_ray_badge {
+        // Folding it away too.
+        if !show_ray_badge || scene_folds::is_folded(ui.ctx(), scene_folds::RAY_BADGE) {
             self.rays_hidden = false;
         }
         if let Some(badge) = show_ray_badge
@@ -3285,7 +3292,7 @@ impl Viewport {
             })
             .flatten()
         {
-            match ray_badge::paint(ui, rect, &badge) {
+            match ray_badge::paint(ui, rect, &badge, ray_badge::bottom(ui.ctx(), rect)) {
                 Some(ray_badge::Click::Restart) => self.restart_requested = true,
                 Some(ray_badge::Click::Compare) => self.rays_hidden = !self.rays_hidden,
                 None => {}
@@ -3397,7 +3404,33 @@ impl Viewport {
         self.paint_speed_popup(ui, rect);
         // While editing, the view cube says which way the camera faces, and
         // a click on a face, edge or corner looks from that side.
+        let order = ui.layer_id().order;
+        // Folded, the cube is a round button in the corner (`scene_folds`).
+        let cube_tab = editing && show_cube && cube_folded;
+        if cube_tab {
+            scene_folds::tab(
+                ui.ctx(),
+                scene_folds::Tab {
+                    name: scene_folds::VIEW_CUBE,
+                    icon: icons::CUBE,
+                    tip: tr("Show the view cube"),
+                    at: rect.right_top() + egui::vec2(-10.0, 10.0),
+                    pivot: egui::Align2::RIGHT_TOP,
+                    scene: rect,
+                    order,
+                },
+            );
+        }
         if cube {
+            scene_folds::fold_corner(
+                ui.ctx(),
+                scene_folds::VIEW_CUBE,
+                rect.right_top() + egui::vec2(-4.0, 4.0),
+                egui::Align2::RIGHT_TOP,
+                rect,
+                order,
+                tr("Fold the view cube away"),
+            );
             view_cube::paint(ui, rect, self.camera.forward(), cube_hit);
             if let Some(hit) = cube_hit.filter(|_| response.clicked()) {
                 let side = match hit {
@@ -3419,14 +3452,36 @@ impl Viewport {
         }
         // While editing, the wind dial shows the world's wind on the
         // ground, under the cube, and dragging on it sets it.
-        let wind = (editing && show_wind_dial)
+        let dial_top = if cube {
+            wind_dial::TOP_UNDER_CUBE
+        } else if cube_tab {
+            wind_dial::TOP_UNDER_TAB
+        } else {
+            wind_dial::TOP_ALONE
+        };
+        let dial_folded = scene_folds::is_folded(ui.ctx(), scene_folds::WIND_DIAL);
+        if editing && show_wind_dial && dial_folded {
+            scene_folds::tab(
+                ui.ctx(),
+                scene_folds::Tab {
+                    name: scene_folds::WIND_DIAL,
+                    icon: icons::WIND,
+                    tip: tr("Show the wind dial"),
+                    at: rect.right_top() + egui::vec2(-10.0, dial_top),
+                    pivot: egui::Align2::RIGHT_TOP,
+                    scene: rect,
+                    order,
+                },
+            );
+        }
+        let wind = (editing && show_wind_dial && !dial_folded)
             .then(|| {
                 let now = world
                     .get(world.workspace())
                     .and_then(|workspace| workspace.property("GlobalWind"))
                     .and_then(Value::as_vector3)
                     .unwrap_or_default();
-                wind_dial::show(ui, rect, self.camera.forward(), now, cube)
+                wind_dial::show(ui, rect, self.camera.forward(), now, dial_top)
             })
             .flatten();
         // The buttons along the Spline being edited: each stretch's menu
@@ -3597,6 +3652,9 @@ impl Viewport {
         };
         if let Some(view) = transit_line {
             line_tool::paint(&ui.painter_at(rect), &screen, &self.line_tool, view);
+        }
+        if let Some(ghost) = &self.station_place {
+            line_tool::paint_station_place(&ui.painter_at(rect), &screen, ghost);
         }
         let plugin_mouse = plugin_mouse
             .filter(|_| play_camera.is_none())

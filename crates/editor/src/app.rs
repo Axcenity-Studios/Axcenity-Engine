@@ -50,6 +50,9 @@ mod character_round_trip;
 mod character_studio;
 mod character_workspace;
 mod chrome;
+mod coins;
+mod title_screen;
+mod game_result;
 mod clearances;
 mod collab_trust;
 mod collision_groups;
@@ -78,6 +81,7 @@ mod engine;
 mod environment;
 mod exact;
 mod face_tools;
+mod fewer_points;
 mod files;
 mod find_in_scripts;
 mod fit_to_face;
@@ -232,6 +236,7 @@ mod porch_options;
 mod wall_fixtures;
 mod building_lamps;
 mod enemy_fighter;
+mod player_health_bar;
 mod ceiling_lights;
 mod bay_windows;
 mod balconies;
@@ -248,6 +253,7 @@ mod sky;
 mod solid;
 mod spline_content;
 mod splines;
+mod station_place;
 mod street_kit;
 mod surface_brush;
 mod tags;
@@ -1049,6 +1055,9 @@ pub struct EditorApp {
     viewport_bar: bool,
     /// What the viewport bar measures between frames.
     viewport_bar_state: viewport_bar::ViewportBar,
+    /// Which of the Scene View's bars are folded into edge buttons, as
+    /// saved (`scene_folds`; the live set is in egui's memory).
+    scene_folds: String,
     /// Whether the viewport shows the ray tracing badge (Viewport > Ray
     /// Tracing Badge). On unless turned off; saved between runs.
     ray_badge: bool,
@@ -1163,6 +1172,8 @@ struct RibbonClicks {
     transit_line: Option<axcenity_procedural::transit::Mode>,
     /// Transport ▸ Metro ▸ Metro train.
     metro_train: bool,
+    /// Transport ▸ Metro ▸ Station: placed with a click, on double track.
+    metro_station: bool,
     /// Transport ▸ Ferries ▸ Ferry route.
     ferry_route: bool,
     /// Shape ▸ Combine: Union, Negate, Intersect or Separate.
@@ -1906,6 +1917,7 @@ impl EditorApp {
             view_cube: true,
             wind_dial: true,
             viewport_bar: true,
+            scene_folds: String::new(),
             viewport_bar_state: Default::default(),
             ray_badge: true,
             ai: Default::default(),
@@ -2049,6 +2061,10 @@ impl EditorApp {
             self.play_game_graphics =
                 storage.get_string(PLAY_GRAPHICS_KEY).as_deref() != Some("editor");
             self.viewport_bar = storage.get_string(VIEWPORT_BAR_KEY).as_deref() != Some("off");
+            self.scene_folds = storage
+                .get_string(crate::scene_folds::STORAGE_KEY)
+                .unwrap_or_default();
+            crate::scene_folds::read_text(ctx, &self.scene_folds);
             self.ray_badge = storage.get_string(RAY_BADGE_KEY).as_deref() != Some("off");
             self.ai.allowed = storage.get_string(AI_CONNECTIONS_KEY).as_deref() == Some("on");
             if let Some(mode) = storage
@@ -2206,6 +2222,11 @@ impl eframe::App for EditorApp {
         let frame_started = Instant::now();
         self.run_native_menu_clicks(&ctx);
         self.frame(ui, frame.wgpu_render_state());
+        // Kept for `save`, which has no Context.
+        let folds = crate::scene_folds::to_text(&ctx);
+        if folds != self.scene_folds {
+            self.scene_folds = folds;
+        }
         // After the frame, so the menu bar shows what it changed.
         self.sync_native_menu(&ctx);
         let cpu = frame_started.elapsed();
@@ -2272,6 +2293,7 @@ impl eframe::App for EditorApp {
         storage.set_string(PLAY_GRAPHICS_KEY, play_graphics.to_owned());
         let bar = if self.viewport_bar { "on" } else { "off" };
         storage.set_string(VIEWPORT_BAR_KEY, bar.to_owned());
+        storage.set_string(crate::scene_folds::STORAGE_KEY, self.scene_folds.clone());
         let badge = if self.ray_badge { "on" } else { "off" };
         storage.set_string(RAY_BADGE_KEY, badge.to_owned());
         let ai = if self.ai.allowed { "on" } else { "off" };
@@ -3255,7 +3277,11 @@ impl EditorApp {
             ctx.request_repaint();
         }
         if std::mem::take(&mut output.piece_drop) {
-            self.place_armed_piece(ctx);
+            if self.transit.placing_station.is_some() {
+                self.place_station();
+            } else {
+                self.place_armed_piece(ctx);
+            }
             ctx.request_repaint();
         }
         if let Some(aim) = output.light_aim.take() {
@@ -3721,6 +3747,8 @@ mod lane_lines_tests;
 #[cfg(test)]
 mod round_trip_tests;
 #[cfg(test)]
+mod scene_folds_tests;
+#[cfg(test)]
 mod scene_tools_tests;
 #[cfg(test)]
 mod search_tests;
@@ -3770,6 +3798,12 @@ mod surface_paint_tests;
 mod template_tests;
 #[cfg(test)]
 mod landing_tests;
+#[cfg(test)]
+mod coin_tests;
+#[cfg(test)]
+mod title_screen_tests;
+#[cfg(test)]
+mod game_result_tests;
 #[cfg(test)]
 mod terrain_object_tests;
 #[cfg(test)]
@@ -3867,6 +3901,8 @@ mod undo_budget_tests;
 mod undo_target_tests;
 #[cfg(test)]
 mod undo_tests;
+#[cfg(test)]
+mod vehicle_entry_tests;
 #[cfg(test)]
 mod vehicle_tests;
 #[cfg(test)]

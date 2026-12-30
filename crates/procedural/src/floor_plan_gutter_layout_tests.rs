@@ -70,9 +70,11 @@ fn automatic_gutters_leave_small_roofs_bare_and_drain_each_run_with_few_downspou
     let (main, wing, porch) = house_with_small_roofs(&mut world);
     make(&mut world);
     // The house's two eaves, 33 long (about 11.5 m): a gutter each and
-    // one downspout at its far end. The wing's and the porch's eaves are
-    // under 18 long: no gutters there at all.
-    assert_eq!(counted(&world, main), (2, 2));
+    // one downspout at its far end; the front one stops at the sides of
+    // the porch's roof, which rises over it, a downspout on each piece.
+    // The wing's and the porch's eaves are under 18 long: no gutters
+    // there at all.
+    assert_eq!(counted(&world, main), (3, 3));
     assert_eq!(counted(&world, wing), (0, 0));
     assert_eq!(counted(&world, porch), (0, 0));
 
@@ -81,7 +83,8 @@ fn automatic_gutters_leave_small_roofs_bare_and_drain_each_run_with_few_downspou
     at_every_end(&mut world, main);
     at_every_end(&mut world, wing);
     make(&mut world);
-    assert_eq!(counted(&world, main), (2, 4));
+    // (The front gutter's two pieces each a downspout at both ends.)
+    assert_eq!(counted(&world, main), (3, 6));
     // (The wing's back eave runs into the house: its downspouts there
     // would stand inside, so they're left out, `roof_joins.rs`.)
     assert_eq!(counted(&world, wing), (2, 2));

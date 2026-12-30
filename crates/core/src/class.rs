@@ -152,6 +152,11 @@ pub enum ClassName {
     Frame,
     /// A UI element that displays text.
     TextLabel,
+    /// A label on the screen that shows the local player's `Stat` (coins,
+    /// say) as "Coins 3 / 10" against its goal: every Pickup of that
+    /// stat (`Goal` "AllOfThem") or `GoalNumber`. The server decides who
+    /// reaches it first (`ReachedBy`) and fires `GoalReached(player)`.
+    Counter,
     /// A UI element that can be activated by clicking or tapping.
     TextButton,
     /// A UI element that displays an image from the project.
@@ -450,6 +455,27 @@ pub enum ClassName {
     /// seconds from where they're placed (`Openness` open, normally 0), and
     /// with `Interactive` players open and close it with an InteractPrompt.
     Mechanism,
+    /// Makes the part it's in something players collect by walking into it,
+    /// such as a coin: the server adds `Amount` to the player's `Stat` (a
+    /// number in their `leaderstats`), hides the part and fires
+    /// `Collected(player)`. With `RespawnTime` it comes back after that
+    /// many seconds (`docs/scripting/api-gameplay.md`, Pickups).
+    Pickup,
+    /// Makes the Screen it's in the game's title screen: it shows `Title`,
+    /// `Subtitle` and a Start button (`ButtonText`) as the game starts,
+    /// and with `HoldPlayer` the player can't move or be hurt until they
+    /// press Start (a click, a tap, Enter or a controller's A or Start).
+    /// Fires `Started(player)` on the server (`docs/scripting/api-gameplay.md`,
+    /// Title screens).
+    TitleScreen,
+    /// Makes the Screen it's in the game's Win or Lose screen: the server
+    /// decides when a player wins (`WinWhen`: they knock out the enemies,
+    /// a Counter reaches its goal, they touch `WinPart`) or loses
+    /// (`LoseWhen`: their Health runs out), the winner sees `WinText`, the
+    /// others who won, a loser `LoseText`, and Play again starts the game
+    /// over. Fires `Won(player)` and `Lost(player)` on the server
+    /// (`docs/scripting/api-gameplay.md`, Win or lose).
+    GameResult,
     /// A character's hand combat (hand combat C2, `docs/scripting/api-combat.md`),
     /// in its Model beside its Avatar and Health: it plays the attacks of
     /// its `Moveset` from the player's Primary (held for a heavy attack) and
@@ -889,6 +915,7 @@ impl ClassName {
         ClassName::ScreenGui,
         ClassName::Frame,
         ClassName::TextLabel,
+        ClassName::Counter,
         ClassName::TextButton,
         ClassName::ImageLabel,
         ClassName::TextBox,
@@ -972,6 +999,9 @@ impl ClassName {
         ClassName::PromptStyle,
         ClassName::ClickDetector,
         ClassName::Mechanism,
+        ClassName::Pickup,
+        ClassName::TitleScreen,
+        ClassName::GameResult,
         ClassName::Fighter,
         ClassName::Tool,
         ClassName::Inventory,
@@ -1108,6 +1138,7 @@ impl ClassName {
             ClassName::ScreenGui => "Screen",
             ClassName::Frame => "Panel",
             ClassName::TextLabel => "Label",
+            ClassName::Counter => "Counter",
             ClassName::TextButton => "Button",
             ClassName::ImageLabel => "Image",
             ClassName::TextBox => "TextInput",
@@ -1191,6 +1222,9 @@ impl ClassName {
             ClassName::PromptStyle => "PromptStyle",
             ClassName::ClickDetector => "Clickable",
             ClassName::Mechanism => "Mechanism",
+            ClassName::Pickup => "Pickup",
+            ClassName::TitleScreen => "TitleScreen",
+            ClassName::GameResult => "GameResult",
             ClassName::Fighter => "Fighter",
             ClassName::Tool => "Tool",
             ClassName::Inventory => "Inventory",
@@ -1546,6 +1580,7 @@ impl ClassName {
             self,
             ClassName::Frame
                 | ClassName::TextLabel
+                | ClassName::Counter
                 | ClassName::TextButton
                 | ClassName::ImageLabel
                 | ClassName::TextBox
@@ -2773,6 +2808,47 @@ impl ClassName {
                 // turned around its middle. Layout doesn't change.
                 ("Rotation", Value::Number(0.0)),
             ],
+            ClassName::Counter => vec![
+                ("Class", Value::String(String::new())),
+                ("Id", Value::String(String::new())),
+                // Top middle of the screen.
+                ("Position", Value::UDim2(UDim2::new(0.5, -110.0, 0.0, 16.0))),
+                ("Size", Value::UDim2(UDim2::new(0.0, 220.0, 0.0, 44.0))),
+                (
+                    "BackgroundColor",
+                    Value::Color3(Color3::new(0.08, 0.08, 0.1)),
+                ),
+                ("BackgroundTransparency", Value::Number(0.35)),
+                // What it shows now: written during Play from the stat.
+                ("Text", Value::String("Coins 0".to_owned())),
+                ("TextKey", Value::String(String::new())),
+                ("TextColor", Value::Color3(Color3::new(1.0, 0.86, 0.35))),
+                ("TextSize", Value::Number(24.0)),
+                ("TextTransparency", Value::Number(0.0)),
+                ("TextScaled", Value::Bool(false)),
+                ("RichText", Value::Bool(false)),
+                ("Visible", Value::Bool(true)),
+                ("Interactable", Value::Bool(true)),
+                ("Tooltip", Value::String(String::new())),
+                ("ZIndex", Value::Number(1.0)),
+                ("Rotation", Value::Number(0.0)),
+                // The player stat it counts (a Pickup's Stat).
+                ("Stat", Value::String("Coins".to_owned())),
+                // The word before the count.
+                ("Label", Value::String("Coins".to_owned())),
+                // The goal: "AllOfThem", every Pickup of its Stat in the
+                // world when the game starts; or "Number", GoalNumber.
+                ("Goal", enum_item("CounterGoal", "AllOfThem")),
+                ("GoalNumber", Value::Number(10.0)),
+                // What happens when a player reaches it: "Nothing", or
+                // "ShowMessage" (Message for them, who did it for others).
+                ("AtGoal", enum_item("CounterAtGoal", "ShowMessage")),
+                ("Message", Value::String("You got them all!".to_owned())),
+                // Read-only in scripts: the goal now (0: none), and the
+                // Player who reached it first (nil until someone has).
+                ("Total", Value::Number(0.0)),
+                ("ReachedBy", Value::Instance(None)),
+            ],
             ClassName::TextButton => vec![
                 ("Class", Value::String(String::new())),
                 ("Id", Value::String(String::new())),
@@ -3786,6 +3862,9 @@ impl ClassName {
                     // How much farther it keeps its model's finer levels of
                     // detail: 2 keeps each twice as far (weapons POC E6).
                     ("DetailScale", Value::Number(1.0)),
+                    // How far from the camera it's still drawn, in units,
+                    // fading out over the last tenth: 0 at any distance.
+                    ("DrawDistance", Value::Number(0.0)),
                     ("CanCollide", Value::Bool(true)),
                     ("WindAffected", Value::Bool(false)),
                     // What it collides as: Default is the model's own
@@ -4764,6 +4843,11 @@ impl ClassName {
                 // wall's outside: brick, stone, or neither.
                 ("HeadStyle", enum_item("PlanOpeningHead", "Auto")),
                 ("SillStyle", enum_item("PlanOpeningSill", "Auto")),
+                // A door's row of fixed lights over its leaves, how many
+                // across (0 for none), in the top 0.75 of its Height; and
+                // its casing: Moulded, or Flat boards.
+                ("Transom", Value::Number(0.0)),
+                ("Casing", enum_item("PlanCasing", "Moulded")),
                 // Architectural materials: a material file a door's leaves
                 // are drawn with, as pictured, its grain up the leaf. ""
                 // for LeafColor's paint.
@@ -6228,6 +6312,57 @@ impl ClassName {
                 // (0 unless the editor left it open).
                 ("Openness", Value::Number(0.0)),
             ],
+            ClassName::Pickup => vec![
+                // Off, walking into it does nothing.
+                ("Enabled", Value::Bool(true)),
+                // The player stat it adds to: a number of that name in the
+                // player's `leaderstats`, made when it's missing, so it
+                // shows on the leaderboard too.
+                ("Stat", Value::String("Coins".to_owned())),
+                ("Amount", Value::Number(1.0)),
+                // Seconds after it's collected before it comes back. 0: it
+                // stays gone until the game starts over.
+                ("RespawnTime", Value::Number(0.0)),
+                // Read-only in scripts: whether it's been collected (and
+                // hasn't come back yet).
+                ("IsCollected", Value::Bool(false)),
+            ],
+            ClassName::TitleScreen => vec![
+                // The game's name, big in the middle.
+                ("Title", Value::String("My Game".to_owned())),
+                // A line under it; empty shows none.
+                ("Subtitle", Value::String(String::new())),
+                ("ButtonText", Value::String("Start".to_owned())),
+                // On, the player can't move or be hurt until they press
+                // Start.
+                ("HoldPlayer", Value::Bool(true)),
+                // Read-only in scripts: whether this device's player still
+                // sees it.
+                ("IsShowing", Value::Bool(true)),
+            ],
+            ClassName::GameResult => vec![
+                // How a player wins: "KnockOutEnemies" (KnockOuts of the
+                // computer's Fighters, 0 all of them),
+                // "CounterGoal" (a Counter's goal reached), "TouchPart"
+                // (WinPart touched) or "Never" (a script calls Win).
+                ("WinWhen", enum_item("GameWinWhen", "Never")),
+                ("KnockOuts", Value::Number(0.0)),
+                ("WinPart", Value::Instance(None)),
+                // How a player loses: "HealthRunsOut" or "Never".
+                ("LoseWhen", enum_item("GameLoseWhen", "HealthRunsOut")),
+                ("WinText", Value::String("You win!".to_owned())),
+                ("LoseText", Value::String("You lose".to_owned())),
+                // On, it has a Play again button (ButtonText) that starts
+                // the game over.
+                ("PlayAgain", Value::Bool(true)),
+                ("ButtonText", Value::String("Play again".to_owned())),
+                // Read-only in scripts: the Player who won this round (nil
+                // until someone has), the round (1, then one more each Play
+                // again), and whether this device's player sees it.
+                ("Winner", Value::Instance(None)),
+                ("Round", Value::Number(1.0)),
+                ("IsShowing", Value::Bool(false)),
+            ],
             ClassName::Fighter => vec![
                 // Off, it doesn't attack, block or react.
                 ("Enabled", Value::Bool(true)),
@@ -6970,6 +7105,15 @@ impl ClassName {
             ClassName::Mechanism | ClassName::PlanOpening => {
                 &["Opened", "Closed", "StateChanged", "Denied"]
             }
+            // With the Player who walked into it.
+            ClassName::Pickup => &["Collected"],
+            // With the Player who pressed Start.
+            ClassName::TitleScreen => &["Started"],
+            // With the Player who won, or lost.
+            ClassName::GameResult => &["Won", "Lost"],
+            // With the Player who reached the goal first; and the pointer
+            // coming onto or going off it, as a Label's.
+            ClassName::Counter => &["GoalReached", "MouseEnter", "MouseLeave"],
             // In and out of the hand, and the Primary action pressed and
             // let go while it's in the hand.
             ClassName::Tool => &["Equipped", "Unequipped", "Activated", "Deactivated"],

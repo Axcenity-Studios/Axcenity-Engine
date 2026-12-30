@@ -184,13 +184,21 @@ impl EditorApp {
                 {
                     clicks.road = Some(track);
                 }
-                insert_button(
-                    ui,
-                    Insertable::Station,
-                    ribbon_pictures::draw_metro_station,
-                    (can, not),
-                    clicks,
-                );
+                // Placed with a click, with double track of its own away
+                // from every track (`app/station_place.rs`).
+                let station = RibbonButton::new(
+                    crate::theme::insert_icon(Insertable::Station),
+                    tr(Insertable::Station.label()),
+                )
+                .picture(ribbon_pictures::draw_metro_station);
+                if ui
+                    .add_enabled(can, station)
+                    .tip(insert_hint(Insertable::Station))
+                    .on_disabled_hover_text(not)
+                    .clicked()
+                {
+                    clicks.metro_station = true;
+                }
                 let train = RibbonButton::new(icons::TRAIN_SIMPLE, tr("Metro train"))
                     .picture(ribbon_pictures::draw_metro);
                 if ui

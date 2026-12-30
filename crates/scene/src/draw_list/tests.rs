@@ -950,6 +950,26 @@ fn a_mesh_part_of_a_model_drawn_near_only_is_culled_past_its_distance() {
     mesh_part(&mut world, ":runtime/any.glb");
     let list = build_draw_list(&world, &assets, camera());
     assert_eq!(list.items[0].cull_distance, 0.0, "drawn at any distance");
+    // A part's own `DrawDistance`, alone or nearer than its model's.
+    let mut world = World::new();
+    let part = mesh_part(&mut world, ":runtime/any.glb");
+    world
+        .set_property(part, "DrawDistance", Value::Number(200.0))
+        .unwrap();
+    let list = build_draw_list(&world, &assets, camera());
+    assert_eq!(list.items[0].cull_distance, 200.0);
+    let mut world = World::new();
+    let part = mesh_part(&mut world, ":runtime/near.glb");
+    world
+        .set_property(part, "DrawDistance", Value::Number(200.0))
+        .unwrap();
+    let list = build_draw_list(&world, &assets, camera());
+    assert_eq!(list.items[0].cull_distance, 20.0, "the model's nearer");
+    world
+        .set_property(part, "DrawDistance", Value::Number(5.0))
+        .unwrap();
+    let list = build_draw_list(&world, &assets, camera());
+    assert_eq!(list.items[0].cull_distance, 5.0, "the part's nearer");
 }
 
 fn csg_assets() -> Assets {

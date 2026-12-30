@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "The player's own health bar comes with the first danger"
+details = "A health bar bound to nothing now shows each player their own health during Play. Adding the first Damage Zone or Enemy Fighter to a game puts one at the top left, under the Menu button, as its own undo step, and a toast offers Undo. Health bars match the game screens' look."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
