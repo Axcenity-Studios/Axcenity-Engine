@@ -3856,6 +3856,24 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         },
     ),
     (
+        ClassName::GameResult,
+        Function {
+            name: "Win",
+            doc: "Scripts on the server: `player` wins this round, as reaching the goal does (Won fires).",
+            params: &[("player", "Player")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::GameResult,
+        Function {
+            name: "Lose",
+            doc: "Scripts on the server: `player` loses this round, as running out of Health does (Lost fires).",
+            params: &[("player", "Player")],
+            returns: "()",
+        },
+    ),
+    (
         ClassName::Mechanism,
         Function {
             name: "Open",

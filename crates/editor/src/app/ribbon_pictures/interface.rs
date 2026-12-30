@@ -173,6 +173,18 @@ pub(super) fn draw_title_screen(painter: &Painter, rect: Rect) {
     });
 }
 
+/// Win or Lose: a cup over the dimmed game, the result under it and the
+/// Play again button below.
+pub(super) fn draw_win_or_lose(painter: &Painter, rect: Rect) {
+    let _ = screen(painter, rect, |face| {
+        face.rect((0.04, 0.06), (0.96, 0.94), PANEL);
+        face.rect((0.42, 0.14), (0.58, 0.3), LAVENDER);
+        face.rect((0.47, 0.3), (0.53, 0.36), LAVENDER);
+        face.rect((0.2, 0.42), (0.8, 0.54), TEXT);
+        face.rect((0.34, 0.64), (0.66, 0.82), LAVENDER);
+    });
+}
+
 /// UI Designer: a button on the screen picked, with its box's handles
 /// and the pointer on it.
 pub(super) fn draw_ui_designer(painter: &Painter, rect: Rect) {

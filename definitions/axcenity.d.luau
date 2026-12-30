@@ -7947,6 +7947,41 @@ declare extern type TitleScreen extends Instance with
 	function Hide(self): ()
 end
 
+--- Inside a Screen: makes it the game's Win or Lose screen. The server decides: a player wins when WinWhen says (they knock out the enemies, a Counter's goal is reached by them, or they touch WinPart) and loses when their Health runs out (LoseWhen). The winner sees WinText, everyone else who won, a player who lost LoseText, and they're held still while it shows. Play again (a click, a tap, Enter, or a controller's A or Start) starts the whole game over once the round is over: everything in the Workspace as it started, the enemies fresh, coins back, counts at 0, and every player on a SpawnPoint. Scripts on the server call Win and Lose, and hear Won and Lost.
+declare extern type GameResult extends Instance with
+	--- How a player wins: KnockOutEnemies (the first to knock out KnockOuts of the Fighters that aren't players'), CounterGoal (the player a Counter's goal is reached by), TouchPart (the first whose character touches WinPart) or Never (only a Script's Win).
+	WinWhen: any
+	--- With WinWhen KnockOutEnemies: how many enemies a player has to knock out; 0, all of them (then whoever knocked out the most wins).
+	KnockOuts: number
+	--- With WinWhen TouchPart: the part a player's character touches to win, such as a finish line.
+	WinPart: Instance?
+	--- How a player loses: HealthRunsOut (their character's Health reaches 0, by a Damage Zone, a fall or a fight) or Never (only a Script's Lose).
+	LoseWhen: any
+	--- What the winner sees (the Screen's Label named Result). Everyone else sees who won.
+	WinText: string
+	--- What a player who lost sees.
+	LoseText: string
+	--- On: the screen has a Play again button (the Button named PlayAgain). Once someone has won or everyone has lost it starts the whole game over; a player who lost while others play on tries again on their own.
+	PlayAgain: boolean
+	--- The words on its Play again button.
+	ButtonText: string
+	--- Read-only: the Player who won this round, nil until someone has. The server sets it.
+	Winner: Instance?
+	--- Read-only: 1 as the game starts, one more each time Play again starts the game over.
+	Round: number
+	--- Read-only: whether this device's player sees it (they won, lost, or someone else won).
+	IsShowing: boolean
+	--- Fires on the server with the Player who won, once the server has decided.
+	Won: Signal
+	--- Fires on the server with a Player who lost.
+	Lost: Signal
+	[string]: any
+	--- Scripts on the server: `player` wins this round, as reaching the goal does (Won fires).
+	function Win(self, player: Player): ()
+	--- Scripts on the server: `player` loses this round, as running out of Health does (Lost fires).
+	function Lose(self, player: Player): ()
+end
+
 --- Inside a character's Model: makes it fight hand to hand. ControlledBy Player: Primary attacks (hold it for a heavy attack) and Block holds the guard up. ControlledBy Computer: it fights by itself as an enemy, as well as its Skill says. Scripts call Attack, HeavyAttack and Block. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked, Parried and KnockedOut.
 declare extern type Fighter extends Instance with
 	--- Off, it doesn't attack, block or react, and its character moves as it would without it.
@@ -10976,6 +11011,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Mechanism") -> Mechanism)
 		& ((className: "Pickup") -> Pickup)
 		& ((className: "TitleScreen") -> TitleScreen)
+		& ((className: "GameResult") -> GameResult)
 		& ((className: "Fighter") -> Fighter)
 		& ((className: "Tool") -> Tool)
 		& ((className: "Inventory") -> Inventory)

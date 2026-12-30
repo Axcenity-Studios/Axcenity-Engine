@@ -203,6 +203,10 @@ pub enum Insertable {
     /// button, and a `TitleScreen` that shows it until the player presses
     /// Start (the game jobs walk, 2026-12-30).
     TitleScreen,
+    /// The game's Win or Lose screen: a Screen saying who won or that you
+    /// lost, with a Play again button, and a `GameResult` that decides it
+    /// (the game jobs walk, 2026-12-30).
+    GameResult,
     /// Something the selected character can do (Phase 76).
     Ability,
     /// A change to the selected Model's attribute or Health (Phase 76).
@@ -274,7 +278,7 @@ impl Insertable {
     /// The classes that group other Instances.
     pub const GROUPS: [Insertable; 2] = [Insertable::Model, Insertable::Folder];
     /// UI objects, for the toolbar's UI group and the Explorer's Insert menu.
-    pub const UI: [Insertable; 19] = [
+    pub const UI: [Insertable; 20] = [
         Insertable::ScreenGui,
         Insertable::Frame,
         Insertable::TextLabel,
@@ -294,6 +298,7 @@ impl Insertable {
         Insertable::HealthBar,
         Insertable::Counter,
         Insertable::TitleScreen,
+        Insertable::GameResult,
     ];
     /// Things players collect, and the count of them on the screen.
     pub const COLLECTING: [Insertable; 2] = [Insertable::Coin, Insertable::Counter];
@@ -602,6 +607,7 @@ impl Insertable {
             Insertable::DamageZone => "Damage Zone",
             Insertable::Coin => "Coin",
             Insertable::TitleScreen => "Title Screen",
+            Insertable::GameResult => "Win or Lose",
             Insertable::Ability => "Ability",
             Insertable::Effect => "Effect",
             Insertable::Seat => "Seat",
@@ -727,6 +733,7 @@ impl Insertable {
             Insertable::DamageZone => ClassName::DamageZone,
             Insertable::Coin => ClassName::Part,
             Insertable::TitleScreen => ClassName::TitleScreen,
+            Insertable::GameResult => ClassName::GameResult,
             Insertable::Ability => ClassName::Ability,
             Insertable::Effect => ClassName::Effect,
             Insertable::Seat => ClassName::Seat,
@@ -1144,100 +1151,179 @@ pub fn coin(world: &mut World, position: Vector3) -> InstanceId {
     coin
 }
 
+/// Makes a `class` element named `name` in `parent` with `properties`, for
+/// the game screens below.
+fn screen_element(
+    world: &mut World,
+    class: ClassName,
+    name: &str,
+    parent: InstanceId,
+    properties: Vec<(&str, Value)>,
+) -> InstanceId {
+    let id = world.create(class).expect("not a service");
+    world.set_name(id, name).expect("just made");
+    for (property, value) in properties {
+        world
+            .set_property(id, property, value)
+            .expect("the element has it");
+    }
+    world.set_parent(id, Some(parent)).expect("a new element");
+    id
+}
+
+fn classed(classes: &str) -> (&'static str, Value) {
+    ("Class", Value::String(classes.to_owned()))
+}
+
+fn udim2(x: f32, x_offset: f32, y: f32, y_offset: f32) -> Value {
+    Value::UDim2(UDim2::new(x, x_offset, y, y_offset))
+}
+
+/// A game screen's backdrop over the whole view (`Panel`) and the card in
+/// its middle, `width` by `height` (`Card`), in [`GAME_SCREENS_CSS`]'s look.
+/// `cover` hides the game behind (a title screen) instead of dimming it.
+fn backdrop_and_card(
+    world: &mut World,
+    screen: InstanceId,
+    cover: bool,
+    width: f32,
+    height: f32,
+) -> InstanceId {
+    let backdrop = if cover {
+        "game-backdrop game-cover"
+    } else {
+        "game-backdrop"
+    };
+    let dark = Value::Color3(Color3::new(0.024, 0.024, 0.031));
+    let panel = screen_element(
+        world,
+        ClassName::Frame,
+        "Panel",
+        screen,
+        vec![
+            ("Position", udim2(0.0, 0.0, 0.0, 0.0)),
+            ("Size", udim2(1.0, 0.0, 1.0, 0.0)),
+            ("BackgroundColor", dark.clone()),
+            (
+                "BackgroundTransparency",
+                Value::Number(if cover { 0.0 } else { 0.28 }),
+            ),
+            classed(backdrop),
+        ],
+    );
+    screen_element(
+        world,
+        ClassName::Frame,
+        "Card",
+        panel,
+        vec![
+            ("Position", udim2(0.5, -width / 2.0, 0.5, -height / 2.0)),
+            ("Size", udim2(0.0, width, 0.0, height)),
+            (
+                "BackgroundColor",
+                Value::Color3(Color3::new(0.06, 0.06, 0.067)),
+            ),
+            ("BackgroundTransparency", Value::Number(0.06)),
+            classed(GAME_CARD_CLASS),
+        ],
+    )
+}
+
+/// A card's big words, `top` down from its top edge.
+fn heading(world: &mut World, card: InstanceId, name: &str, text: &str, top: f32) {
+    screen_element(
+        world,
+        ClassName::TextLabel,
+        name,
+        card,
+        vec![
+            ("Position", udim2(0.0, 24.0, 0.0, top)),
+            ("Size", udim2(1.0, -48.0, 0.0, 96.0)),
+            ("BackgroundTransparency", Value::Number(1.0)),
+            classed("game-title"),
+            ("Text", Value::String(text.to_owned())),
+            ("TextColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+            ("TextSize", Value::Number(64.0)),
+        ],
+    );
+}
+
+/// A card's main button, `top` down from its top edge, and the hint under
+/// it that Enter or a controller's A button presses it too.
+fn button_and_hint(world: &mut World, card: InstanceId, name: &str, text: &str, top: f32) {
+    screen_element(
+        world,
+        ClassName::TextButton,
+        name,
+        card,
+        vec![
+            ("Position", udim2(0.5, -120.0, 0.0, top)),
+            ("Size", udim2(0.0, 240.0, 0.0, 60.0)),
+            (
+                "BackgroundColor",
+                Value::Color3(Color3::new(0.27, 0.38, 0.9)),
+            ),
+            ("BackgroundTransparency", Value::Number(0.0)),
+            classed("game-button"),
+            ("Text", Value::String(text.to_owned())),
+            ("TextColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+            ("TextSize", Value::Number(26.0)),
+        ],
+    );
+    screen_element(
+        world,
+        ClassName::TextLabel,
+        "Hint",
+        card,
+        vec![
+            ("Position", udim2(0.0, 24.0, 0.0, top + 72.0)),
+            ("Size", udim2(1.0, -48.0, 0.0, 24.0)),
+            ("BackgroundTransparency", Value::Number(1.0)),
+            classed("game-hint"),
+            (
+                "Text",
+                Value::String("or press Enter (A on a controller)".to_owned()),
+            ),
+            ("TextColor", Value::Color3(Color3::new(0.6, 0.6, 0.64))),
+            ("TextSize", Value::Number(16.0)),
+        ],
+    );
+}
+
 /// A title screen for a game named `name`, as Insert > Title Screen makes
-/// it: a Screen covering the view with a dark Panel, the `Title` and
-/// `Subtitle` Labels and the `Start` Button, and the `TitleScreen` whose
-/// settings each device writes into them during Play
-/// (`axcenity_gameplay::title_screen`). Not yet in the tree.
+/// it: a Screen covering the view with a dark `Panel` and a rounded `Card`
+/// in its middle holding the `Title` and `Subtitle` Labels, the `Start`
+/// Button and a `Hint`, and the `TitleScreen` whose settings each device
+/// writes into them during Play (`axcenity_gameplay::title_screen`). Not
+/// yet in the tree.
 pub fn title_screen(world: &mut World, name: &str) -> InstanceId {
     let screen = world.create(ClassName::ScreenGui).expect("not a service");
     world.set_name(screen, "Title Screen").expect("just made");
     world
         .set_property(screen, "DisplayOrder", Value::Number(10.0))
         .expect("a Screen has it");
-    let make = |world: &mut World,
-                class: ClassName,
-                name: &str,
-                parent: InstanceId,
-                properties: Vec<(&str, Value)>| {
-        let id = world.create(class).expect("not a service");
-        world.set_name(id, name).expect("just made");
-        for (property, value) in properties {
-            world
-                .set_property(id, property, value)
-                .expect("the element has it");
-        }
-        world.set_parent(id, Some(parent)).expect("a new element");
-        id
-    };
-    let white = Color3::new(1.0, 1.0, 1.0);
-    let panel = make(
-        world,
-        ClassName::Frame,
-        "Panel",
-        screen,
-        vec![
-            ("Position", Value::UDim2(UDim2::new(0.0, 0.0, 0.0, 0.0))),
-            ("Size", Value::UDim2(UDim2::new(1.0, 0.0, 1.0, 0.0))),
-            (
-                "BackgroundColor",
-                Value::Color3(Color3::new(0.04, 0.05, 0.08)),
-            ),
-            // Solid: a see-through dark panel lets the world's bright
-            // spots show through (blending is linear).
-            ("BackgroundTransparency", Value::Number(0.0)),
-        ],
-    );
-    make(
-        world,
-        ClassName::TextLabel,
-        "Title",
-        panel,
-        vec![
-            ("Position", Value::UDim2(UDim2::new(0.5, -450.0, 0.3, 0.0))),
-            ("Size", Value::UDim2(UDim2::new(0.0, 900.0, 0.0, 110.0))),
-            ("BackgroundTransparency", Value::Number(1.0)),
-            ("Class", Value::String(TITLE_SCREEN_CLASS.to_owned())),
-            ("Text", Value::String(name.to_owned())),
-            ("TextColor", Value::Color3(white)),
-            ("TextSize", Value::Number(72.0)),
-        ],
-    );
-    make(
+    // Solid: a see-through dark panel lets the world's bright spots show
+    // through (blending is linear).
+    let card = backdrop_and_card(world, screen, true, 680.0, 340.0);
+    heading(world, card, "Title", name, 36.0);
+    screen_element(
         world,
         ClassName::TextLabel,
         "Subtitle",
-        panel,
+        card,
         vec![
-            (
-                "Position",
-                Value::UDim2(UDim2::new(0.5, -450.0, 0.3, 115.0)),
-            ),
-            ("Size", Value::UDim2(UDim2::new(0.0, 900.0, 0.0, 40.0))),
+            ("Position", udim2(0.0, 24.0, 0.0, 134.0)),
+            ("Size", udim2(1.0, -48.0, 0.0, 36.0)),
             ("BackgroundTransparency", Value::Number(1.0)),
-            ("Class", Value::String(TITLE_SCREEN_CLASS.to_owned())),
+            classed("game-subtitle"),
             ("Text", Value::String(String::new())),
             ("TextColor", Value::Color3(Color3::new(0.8, 0.82, 0.88))),
-            ("TextSize", Value::Number(28.0)),
+            ("TextSize", Value::Number(24.0)),
             ("Visible", Value::Bool(false)),
         ],
     );
-    make(
-        world,
-        ClassName::TextButton,
-        "Start",
-        panel,
-        vec![
-            ("Position", Value::UDim2(UDim2::new(0.5, -120.0, 0.6, 0.0))),
-            ("Size", Value::UDim2(UDim2::new(0.0, 240.0, 0.0, 64.0))),
-            ("BackgroundColor", Value::Color3(COIN_COLOR)),
-            ("BackgroundTransparency", Value::Number(0.0)),
-            ("Text", Value::String("Start".to_owned())),
-            ("TextColor", Value::Color3(Color3::new(0.08, 0.06, 0.02))),
-            ("TextSize", Value::Number(30.0)),
-        ],
-    );
-    make(
+    button_and_hint(world, card, "Start", "Start", 196.0);
+    screen_element(
         world,
         ClassName::TitleScreen,
         "TitleScreen",
@@ -1247,15 +1333,138 @@ pub fn title_screen(world: &mut World, name: &str) -> InstanceId {
     screen
 }
 
-/// The CSS class of the title and subtitle [`title_screen`] makes.
-pub const TITLE_SCREEN_CLASS: &str = "title-screen";
+/// Win or Lose for a game, as Insert > Win or Lose makes it: a Screen
+/// (hidden until someone wins or loses) dimming the view, with a rounded
+/// `Card` in its middle holding the `Result` Label, the `PlayAgain` Button
+/// and a `Hint`, and the `GameResult` that decides
+/// (`axcenity_gameplay::game_result`), winning as `win_when` says. During
+/// Play the card is classed `game-won` or `game-lost`. Not yet in the tree.
+pub fn game_result(world: &mut World, win_when: &str) -> InstanceId {
+    let screen = world.create(ClassName::ScreenGui).expect("not a service");
+    world.set_name(screen, "Win or Lose").expect("just made");
+    for (property, value) in [
+        ("DisplayOrder", Value::Number(20.0)),
+        ("Enabled", Value::Bool(false)),
+    ] {
+        world
+            .set_property(screen, property, value)
+            .expect("a Screen has it");
+    }
+    let card = backdrop_and_card(world, screen, false, 600.0, 300.0);
+    heading(world, card, "Result", "You win!", 36.0);
+    button_and_hint(world, card, "PlayAgain", "Play again", 156.0);
+    let win_when = Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "GameWinWhen".to_owned(),
+        item: win_when.to_owned(),
+    });
+    screen_element(
+        world,
+        ClassName::GameResult,
+        "GameResult",
+        screen,
+        vec![("WinWhen", win_when)],
+    );
+    screen
+}
 
-/// The stylesheet Insert > Title Screen adds, as `title-screen.css`, if no
-/// stylesheet has a `.title-screen` rule yet: Labels start their text at
-/// the left, and a title looks best in the middle.
-pub const TITLE_SCREEN_CSS: &str = "/* Insert > Title Screen. The title and subtitle. */
-.title-screen {
+/// The CSS class of the card in the middle of a game screen
+/// ([`title_screen`], [`game_result`]): [`GAME_SCREENS_CSS`] is made unless
+/// a stylesheet already has a rule for it.
+pub const GAME_CARD_CLASS: &str = "game-card";
+
+/// The CSS class of a small box at the edge of the screen during Play, such
+/// as the coin Counter.
+pub const GAME_HUD_CLASS: &str = "game-hud";
+
+/// What the stylesheet of the game screens is called (`game-screens.css`).
+pub const GAME_SCREENS_FILE: &str = "game-screens";
+
+/// The stylesheet Insert > Title Screen, Win or Lose and the first Coin
+/// add: one look for a game's own screens, the game menu's (its Menu
+/// button and cards: `templates/shared/menu.css`).
+pub const GAME_SCREENS_CSS: &str =
+    "/* The game's own screens: the title screen, Win or Lose and the coin
+   counter. One look, the game menu's, so a colour changed here changes
+   every screen. */
+
+/* Behind a screen: the game, dimmed (or hidden, behind a title). */
+.game-backdrop {
+  background-color: rgba(6, 6, 8, 0.72);
+}
+.game-cover {
+  background-color: #060608;
+}
+
+/* The card in the middle of a screen. */
+.game-card {
+  background-color: rgba(15, 15, 17, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+/* Its big words, and the line under them. */
+.game-title {
+  color: #ffffff;
+  font-family: Inter;
+  font-weight: bold;
   text-align: center;
+  vertical-align: middle;
+}
+.game-subtitle {
+  color: #9a9aa3;
+  font-family: Inter;
+  text-align: center;
+  vertical-align: middle;
+}
+
+/* Its button (Start, Play again): ringed, as it's the one Enter or a
+   controller's A presses. */
+.game-button {
+  background-color: #4562e6;
+  color: #ffffff;
+  font-family: Inter;
+  font-weight: 600;
+  border: 2px solid #8aa2ff;
+  border-radius: 10px;
+}
+.game-button:hover {
+  background-color: #5674f0;
+}
+.game-hint {
+  color: #8a8a93;
+  font-family: Inter;
+  text-align: center;
+  vertical-align: middle;
+}
+
+/* Winning shows gold, losing red. */
+.game-won {
+  border: 2px solid #f5c542;
+}
+.game-won .game-title {
+  color: #ffd76a;
+}
+.game-lost {
+  border: 2px solid #f07178;
+}
+.game-lost .game-title {
+  color: #ff9aa0;
+}
+
+/* A box at the edge of the screen: the coin counter. Solid: the UI
+   blends in linear light, so even a little see-through greys over a
+   bright sky. */
+.game-hud {
+  background-color: #0f0f11;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 10px;
+  color: #ffd76a;
+  font-family: Inter;
+  font-weight: 600;
+  text-align: center;
+  vertical-align: middle;
+  padding: 0 14px;
 }
 ";
 

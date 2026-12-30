@@ -861,6 +861,13 @@ pub fn show(
                             .properties
                             .retain(|(name, _)| !groups::hidden_by(world, instance, name));
                     }
+                    // What a game is doing now (who won, which round) says
+                    // nothing while editing.
+                    if !playing {
+                        group
+                            .properties
+                            .retain(|(name, _)| !groups::only_in_play(class, name));
+                    }
                     if group.title == ADVANCED {
                         advanced.extend(group.properties);
                         continue;
@@ -2097,5 +2104,87 @@ fn collect_rows(ui: &mut egui::Ui, world: &World, id: InstanceId, edit: &mut Opt
             ))
             .color(palette.warning),
         );
+    }
+    if instance.class() == ClassName::Counter {
+        let deciding = axcenity_gameplay::game_result::game_results(world)
+            .into_iter()
+            .find(|&result| item_of(world, result, "WinWhen") == "CounterGoal");
+        if let Some(result) = deciding {
+            ui.label(tr("Reaching the goal wins the game (Win or Lose)."));
+            if ui
+                .button(theme::with_icon(icons::TROPHY, tr("Win or Lose settings")))
+                .tip(tr(
+                    "Select the Win or Lose that ends the game at this goal.",
+                ))
+                .clicked()
+            {
+                *edit = Some(Edit::Select(result));
+            }
+        }
+    }
+    if instance.class() == ClassName::GameResult {
+        result_rows(ui, world, id, edit);
+    }
+}
+
+fn item_of<'a>(world: &'a World, id: InstanceId, name: &str) -> &'a str {
+    match world.get(id).and_then(|i| i.property(name)) {
+        Some(Value::EnumItem(item)) => &item.item,
+        _ => "",
+    }
+}
+
+/// Win or Lose says what it wins by: the Counter whose goal ends the game
+/// (with a button to it), or what's missing.
+fn result_rows(ui: &mut egui::Ui, world: &World, id: InstanceId, edit: &mut Option<Edit>) {
+    let palette = theme::palette(ui.ctx());
+    let warn = |ui: &mut egui::Ui, words: &str| {
+        ui.label(egui::RichText::new(words).color(palette.warning));
+    };
+    match item_of(world, id, "WinWhen") {
+        "CounterGoal" => {
+            let counter = world.all_of(ClassName::Counter).next();
+            match counter {
+                Some(counter) => {
+                    ui.label(tr("A player wins by reaching the Counter's goal."));
+                    if ui
+                        .button(theme::with_icon(icons::HASH, tr("Counter settings")))
+                        .tip(tr("Select the Counter: what it counts and its goal."))
+                        .clicked()
+                    {
+                        *edit = Some(Edit::Select(counter));
+                    }
+                }
+                None => warn(
+                    ui,
+                    tr("There's no Counter yet: insert a Coin, which adds one."),
+                ),
+            }
+        }
+        "TouchPart" => {
+            let part = world
+                .get(id)
+                .and_then(|i| i.property("WinPart"))
+                .and_then(Value::as_instance)
+                .filter(|&part| world.contains(part));
+            if part.is_none() {
+                warn(
+                    ui,
+                    tr("Pick the part a player touches to win (a finish line) in Part to Touch."),
+                );
+            }
+        }
+        "KnockOutEnemies" => {
+            let enemy = world
+                .all_of(ClassName::Fighter)
+                .any(|fighter| item_of(world, fighter, "ControlledBy") == "Computer");
+            if !enemy {
+                warn(
+                    ui,
+                    tr("There's no Enemy Fighter yet: insert one in Characters."),
+                );
+            }
+        }
+        _ => {}
     }
 }
