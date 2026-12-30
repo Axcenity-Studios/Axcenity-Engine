@@ -33,12 +33,7 @@ pub const DEFAULT_GAME_BASE: &str = axcenity_avatar::DEFAULT_BASE;
 /// What the default game character wears over its base's default items,
 /// where the library has them: MakeHuman's navy shirt and dark jeans (one
 /// outfit until 2026-12-23), its brown shoes and a short hairstyle.
-pub const DEFAULT_GAME_OUTFIT: [&str; 4] = [
-    axcenity_avatar::looks::DEFAULT_TOP,
-    "makehuman/male-casualsuit01-jeans",
-    "makehuman/shoes01",
-    "makehuman/hair-short02",
-];
+pub const DEFAULT_GAME_OUTFIT: [&str; 4] = axcenity_avatar::looks::DEFAULT_OUTFIT;
 
 /// The name of the description kept in a described character's Humanoid.
 pub const KEPT_DESCRIPTION: &str = "AvatarLook";

@@ -128,6 +128,35 @@ fn wears(items: &[axcenity_avatar::WornItem], id: &str) -> bool {
     items.iter().any(|item| item.id == id)
 }
 
+/// On a team, a player looks like their team: no shirt of their own.
+#[test]
+fn players_on_a_team_keep_their_look() {
+    use axcenity_avatar::looks::{DEFAULT_TOP, PLAIN_TOP};
+    let mut app = new_project("team-looks");
+    app.act(Action::Insert {
+        what: Insertable::Team,
+        near: None,
+    });
+    app.play_settings.clients = 2;
+    app.play();
+    for _ in 0..120 {
+        app.play_frame(1.0 / 60.0, &[], None, None);
+    }
+    let world = app.play.as_ref().unwrap().server().world();
+    let player2 = world.find_first_child(world.players(), "Player2").unwrap();
+    assert!(
+        matches!(
+            world.get(player2).unwrap().property("Team"),
+            Some(Value::Instance(Some(_)))
+        ),
+        "on the team"
+    );
+    let character = world.find_first_child(world.workspace(), "Player2").unwrap();
+    let items = worn(world, character);
+    assert!(wears(&items, DEFAULT_TOP) && !wears(&items, PLAIN_TOP), "{items:?}");
+    app.stop();
+}
+
 /// The first-game walk (2026-12-30): both players and the enemy were the
 /// same man in the same navy shirt. The enemy wears red, each player
 /// after the first a colour of their own, and the first the navy shirt.

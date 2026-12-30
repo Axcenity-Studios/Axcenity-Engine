@@ -2,17 +2,29 @@
 //! and the enemy were the same man in the same navy shirt, so nobody could
 //! tell who was who or who was hitting whom).
 //!
-//! A character still in the default game character's navy shirt
-//! ([`DEFAULT_TOP`]) can be put in a plain white T-shirt dyed one colour
-//! ([`wear_plain_top`]): every player after the first gets one of
-//! [`PLAYER_COLOURS`] as they spawn, and an Enemy Fighter [`ENEMY_COLOUR`].
-//! A character dressed some other way keeps its look. A tint multiplies a
-//! material's colour, so only a white garment can take any colour.
+//! A character in just the default game character's outfit
+//! ([`wears_default_outfit`]) can be put in a plain white T-shirt dyed one
+//! colour in place of the navy shirt ([`wear_plain_top`]): every player
+//! after the first gets one of [`PLAYER_COLOURS`] as they spawn, and an
+//! Enemy Fighter [`ENEMY_COLOUR`]. A character dressed some other way (a
+//! player's own saved character, clothes the developer picked) keeps its
+//! look. A tint multiplies a material's colour, so only a white garment
+//! can take any colour.
+
+use std::collections::BTreeSet;
 
 use crate::{Colour, Description, Library, MaterialValue, WornItem};
 
 /// The default game character's top: the navy shirt.
 pub const DEFAULT_TOP: &str = "makehuman/male-casualsuit01-shirt";
+/// What the default game character wears over its base's own default
+/// items (the project crate's `DEFAULT_GAME_OUTFIT`).
+pub const DEFAULT_OUTFIT: [&str; 4] = [
+    DEFAULT_TOP,
+    "makehuman/male-casualsuit01-jeans",
+    "makehuman/shoes01",
+    "makehuman/hair-short02",
+];
 /// The plain white T-shirt that takes a colour.
 pub const PLAIN_TOP: &str = "makehuman/crude-male-shirt";
 /// [`PLAIN_TOP`]'s one material.
@@ -34,12 +46,43 @@ pub fn player_colour(n: usize) -> Colour {
     PLAYER_COLOURS[n % PLAYER_COLOURS.len()]
 }
 
+/// Whether `description` wears just the default game character's clothes,
+/// as they come: its base's default items and [`DEFAULT_OUTFIT`] (those
+/// `library` has), none swapped, recoloured or changed.
+pub fn wears_default_outfit(description: &Description, library: &Library) -> bool {
+    let base_items = library
+        .base(&description.base)
+        .map(|base| base.defaults.items.clone())
+        .unwrap_or_default();
+    let expected: BTreeSet<&str> = base_items
+        .iter()
+        .map(String::as_str)
+        .chain(
+            DEFAULT_OUTFIT
+                .into_iter()
+                .filter(|id| library.item(id).is_some()),
+        )
+        .collect();
+    let worn: BTreeSet<&str> = description
+        .items
+        .iter()
+        .map(|worn| worn.id.as_str())
+        .collect();
+    let as_they_come = description.items.iter().all(|worn| {
+        worn.variant.is_none()
+            && worn.materials.is_empty()
+            && worn.parameters.is_empty()
+            && worn.transform.is_none()
+    });
+    worn == expected && as_they_come
+}
+
 /// Puts `description` in [`PLAIN_TOP`] dyed `colour`, in place of
-/// [`DEFAULT_TOP`]. False, changing nothing, when it doesn't wear the
-/// default top (it was dressed some other way) or `library` hasn't the
-/// plain one.
+/// [`DEFAULT_TOP`]. False, changing nothing, when it doesn't wear just the
+/// default outfit ([`wears_default_outfit`]: it was dressed some other
+/// way) or `library` hasn't the plain top.
 pub fn wear_plain_top(description: &mut Description, library: &Library, colour: Colour) -> bool {
-    if library.item(PLAIN_TOP).is_none() {
+    if library.item(PLAIN_TOP).is_none() || !wears_default_outfit(description, library) {
         return false;
     }
     let Some(top) = description
@@ -68,8 +111,23 @@ mod tests {
         Library::read(&root).0
     }
 
+    /// The human base's default items and the default outfit.
+    fn default_outfit(library: &Library) -> Description {
+        let mut description = Description::new("Enemy", "axcenity/human");
+        let base = library.base("axcenity/human").expect("the human base");
+        description.items = base
+            .defaults
+            .items
+            .iter()
+            .map(String::as_str)
+            .chain(DEFAULT_OUTFIT)
+            .map(WornItem::new)
+            .collect();
+        description
+    }
+
     #[test]
-    fn the_default_top_becomes_the_plain_one_in_its_colour_and_others_stay() {
+    fn the_default_outfit_takes_the_plain_top_in_its_colour_and_others_stay() {
         let library = shipped();
         let item = library
             .item(PLAIN_TOP)
@@ -81,25 +139,52 @@ mod tests {
             "{:?}",
             item.materials
         );
-        assert!(library.item(DEFAULT_TOP).is_some());
-        let mut dressed = Description::new("Enemy", "axcenity/human");
-        dressed.items = vec![
-            WornItem::new(DEFAULT_TOP),
-            WornItem::new("makehuman/shoes01"),
-        ];
+        for id in DEFAULT_OUTFIT {
+            assert!(library.item(id).is_some(), "{id}");
+        }
+
+        let mut dressed = default_outfit(&library);
         assert!(wear_plain_top(&mut dressed, &library, ENEMY_COLOUR));
-        assert_eq!(dressed.items[0].id, PLAIN_TOP);
+        let top = dressed
+            .items
+            .iter()
+            .find(|worn| worn.id == PLAIN_TOP)
+            .expect("in the plain top");
         assert_eq!(
-            dressed.items[0].materials[PLAIN_TOP_MATERIAL]["tint"],
+            top.materials[PLAIN_TOP_MATERIAL]["tint"],
             MaterialValue::Colour(ENEMY_COLOUR)
         );
-        assert_eq!(dressed.items[1].id, "makehuman/shoes01");
-        // Dressed some other way: left as it is.
-        let mut own = Description::new("Mine", "axcenity/human");
-        own.items = vec![WornItem::new("makehuman/polo-t-shirt")];
-        let before = own.clone();
-        assert!(!wear_plain_top(&mut own, &library, ENEMY_COLOUR));
-        assert_eq!(own, before);
+        assert!(!dressed.items.iter().any(|worn| worn.id == DEFAULT_TOP));
+        assert_eq!(dressed.items.len(), default_outfit(&library).items.len());
+
+        // Dressed some other way, it's left as it is: another top, the navy
+        // shirt with other shoes, the navy shirt recoloured.
+        let mut other_top = default_outfit(&library);
+        for worn in &mut other_top.items {
+            if worn.id == DEFAULT_TOP {
+                *worn = WornItem::new("makehuman/polo-t-shirt");
+            }
+        }
+        let mut other_shoes = default_outfit(&library);
+        other_shoes
+            .items
+            .retain(|worn| worn.id != "makehuman/shoes01");
+        other_shoes.items.push(WornItem::new("makehuman/shoes02"));
+        let mut recoloured = default_outfit(&library);
+        for worn in &mut recoloured.items {
+            if worn.id == DEFAULT_TOP {
+                worn.materials
+                    .entry("MaleCasualsuit01".to_owned())
+                    .or_default()
+                    .insert("tint".to_owned(), MaterialValue::Colour(Colour([90, 0, 0])));
+            }
+        }
+        for mut own in [other_top, other_shoes, recoloured] {
+            let before = own.clone();
+            assert!(!wear_plain_top(&mut own, &library, ENEMY_COLOUR), "{own:?}");
+            assert_eq!(own, before);
+        }
+
         assert_ne!(player_colour(0), player_colour(1));
         assert_eq!(player_colour(0), player_colour(PLAYER_COLOURS.len()));
     }

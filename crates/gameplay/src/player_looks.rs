@@ -2,8 +2,9 @@
 //! still in the default navy shirt is put in a plain shirt of their own
 //! colour (`axcenity_avatar::looks`), by changing the AvatarLook kept in
 //! its Avatar, which every device then applies ([`crate::description`]'s
-//! sync). The first player, and a character dressed some other way, keep
-//! their look.
+//! sync). The first player, a player on a Team (their team's look wins)
+//! and a character not in just the default outfit (a player's own saved
+//! character, clothes the developer picked) keep their look.
 
 use axcenity_core::{ClassName, InstanceId, Value, World};
 use axcenity_script::ScriptRuntime;
@@ -32,6 +33,14 @@ pub fn step_server(runtime: &ScriptRuntime, world: &mut World) {
         .collect();
     let mut library = None;
     for (n, player) in players.into_iter().enumerate().skip(1) {
+        // A player on a team looks like their team.
+        let on_a_team = world
+            .get(player)
+            .and_then(|player| player.property("Team"))
+            .is_some_and(|team| matches!(team, Value::Instance(Some(_))));
+        if on_a_team {
+            continue;
+        }
         let Some(character) = world
             .get(player)
             .and_then(|player| player.property("Character"))
