@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Lamp shadows soften with distance, as a real bulb's do"
+details = "A lamp's shadow is now crisp where it meets what casts it and softer the further it falls, sized by the lamp's bulb: its Source Radius, or else the part the lamp sits in, so a lamp in a bulb or flame part softens with nothing to set. A rect light's shadows soften by its panel. Before, every lamp's shadow had the same razor-sharp edge however far it fell, such as a garden lantern's cage throwing hard spikes across a lawn."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

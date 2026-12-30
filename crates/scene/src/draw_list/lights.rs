@@ -369,7 +369,34 @@ pub(super) fn light_of(world: &World, instance: &Instance) -> Option<Light> {
         point_shadows,
         highlights: Default::default(),
         radius: number("SourceRadius").map_or(0.0, |radius| radius.max(0.0) as f32),
+        shadow_radius: bulb_radius(world, mount),
     })
+}
+
+/// The most a lamp's part is taken to be across, as a bulb or flame, in
+/// units (half of it the radius): a lamp inside a big part (a ceiling
+/// panel, a whole lantern) gives a soft edge, not a blur.
+const MOST_BULB: f32 = 0.3;
+
+/// How big the bulb or flame of a lamp on `mount` is, for its shadows'
+/// soft edge: half the narrowest side of the part it's in (at most
+/// [`MOST_BULB`]), or 0 outside a part. A lamp's `SourceRadius`, when it
+/// has one, is used instead (`render::Light::shadow_radius`).
+fn bulb_radius(world: &World, mount: Mount) -> f32 {
+    let Some((_, transform)) = mount
+        .part()
+        .and_then(|id| world.get(id))
+        .and_then(part_placement)
+    else {
+        return 0.0;
+    };
+    let size = transform.to_scale_rotation_translation().0.abs();
+    let narrowest = size.min_element();
+    if narrowest.is_finite() {
+        narrowest.min(MOST_BULB) * 0.5
+    } else {
+        0.0
+    }
 }
 
 /// The box a ReflectionProbe reflects in: its parent part's, with the bake

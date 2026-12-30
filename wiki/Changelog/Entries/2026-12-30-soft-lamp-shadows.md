@@ -1,0 +1,5 @@
+---
+date: 2026-12-30
+by: Claude
+---
+- **Soft lamp shadows** (`render` lighting.wgsl `lamp_shadow`, `lamp_plane_read`; `renderer/lighting.rs` `shadow_size`; `scene` `draw_list/lights.rs` `bulb_radius`): spot and point lamps' shadow maps took the same four-tap filter, about a texel wide, however far the shadow fell, so the architecture thread's garden lantern threw a dark square and four razor-edged spikes across the lawn. Now a blocker search and a filter as wide as the bulb makes it (percentage-closer soft shadows, as the sun's): crisp at the foot, wider further out. The size is a rect light's panel, a point or spot light's `SourceRadius`, or, new, `Light::shadow_radius` from the part the lamp sits in (half its narrowest side, at most 0.3 across), which changes only the shadows. The reads follow the surface's own plane, so a floor lit at a slant doesn't speckle. Phones and volumetric fog keep the four-tap filter. Tests: `a_sized_lamps_shadow_softens_by_its_size`, `a_lamps_shadow_size_is_its_bulb_or_its_part_or_its_panel`, `a_lamp_in_a_part_softens_its_shadows_by_the_parts_size`. `docs/rendering/lights.md`.

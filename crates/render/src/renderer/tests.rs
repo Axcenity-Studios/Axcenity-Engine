@@ -548,6 +548,7 @@ fn point_light(position: Vec3, range: f32) -> Light {
         point_shadows: None,
         highlights: Default::default(),
         radius: 0.0,
+        shadow_radius: 0.0,
     }
 }
 

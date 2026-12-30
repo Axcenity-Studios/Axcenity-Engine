@@ -2409,6 +2409,13 @@ pub struct Light {
     /// over the bulb's reflection and wraps its light a little round what
     /// it lights. Unused by a rect light, whose size is its rectangle.
     pub radius: f32,
+    /// How big a point or spot light's bulb or flame is, in units, for its
+    /// shadows' soft edge alone when it has no `radius` (it changes
+    /// nothing else of how it lights): a shadow is crisp where it meets
+    /// what casts it and widens with the distance past it, as by a real
+    /// bulb. 0 (with no `radius`) is a hard edge. A rect light's shadows
+    /// soften by its rectangle.
+    pub shadow_radius: f32,
     /// `Some` if a point light (or a rect light) casts shadows (a
     /// PointLight's `Shadows`), from `position`. Only the nearest few to
     /// the camera do, as the graphics settings allow. A spot light's

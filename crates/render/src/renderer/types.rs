@@ -437,6 +437,10 @@ pub(super) struct LightRaw {
     /// A rect light's half width along its right (the first three, that
     /// long), and its half height in the fourth.
     pub(super) rect: [f32; 4],
+    /// How big what gives its light is ([`crate::Light::shadow_radius`],
+    /// or a rect light's panel), for its shadows' soft edge, in the first
+    /// number; the rest unused.
+    pub(super) shadow_size: [f32; 4],
 }
 
 /// The most spot lights that cast shadows at once (Ultra's). The graphics
