@@ -283,6 +283,7 @@ mod voice_settings;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use debris::debris_model_in_memory;
+pub(crate) use place_plants::{garden_plant_bytes, garden_plant_model};
 pub(crate) use road_panel::{KIND_TILES_SHOWN, kind_tile};
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use roads::{railway_of, track_join_for};

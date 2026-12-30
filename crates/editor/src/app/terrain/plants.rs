@@ -2,7 +2,8 @@
 //! made by its `bake.py`): ferns, wood sorrel, oak seedlings, drifts of
 //! fallen leaves, moss and twigs; sedges, dune grass, cattails and
 //! duckweed; pine cones, bilberry and spruce seedlings; the edge weeds
-//! (dandelion, plantain, clover, meadow grass). The editor embeds
+//! (dandelion, plantain, clover, meadow grass); the garden plants the
+//! Place panel places (lavender, hostas, fountain grass). The editor embeds
 //! them and writes one into the project's `assets/plants/` when a rule
 //! names it and it isn't there; a project's own copy (repainted, say) is
 //! kept.
@@ -19,7 +20,7 @@ macro_rules! plants {
 }
 
 /// Every built-in plant, by its path in a project.
-pub(crate) const PLANT_BYTES: [(&str, &[u8]); 26] = plants!(
+pub(crate) const PLANT_BYTES: [(&str, &[u8]); 30] = plants!(
     "Fern",
     "FernSmall",
     "WoodSorrel",
@@ -46,6 +47,10 @@ pub(crate) const PLANT_BYTES: [(&str, &[u8]); 26] = plants!(
     "CloverPatch",
     "MeadowGrass",
     "SowThistle",
+    "Lavender",
+    "Hosta",
+    "HostaVariegated",
+    "FountainGrass",
 );
 
 /// The built-in plant a rule's `Models` entry names (such as
