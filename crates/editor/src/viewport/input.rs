@@ -620,6 +620,20 @@ impl Viewport {
         } else if body_drag
             && let Some(origin) = press_origin
             && let Some(hit) = self.pick_unlocked(world, screen.ray(origin))
+            && let Some(station) = axcenity_core::spline::generator_of(world, hit.part)
+                .filter(|&maker| {
+                    world
+                        .get(maker)
+                        .is_some_and(|m| m.class() == ClassName::Station)
+                })
+        {
+            // A station's platforms: it slides along a track, as its
+            // card's Move does, rather than its piece being carried off
+            // (it'd be made again where it was).
+            input.station = Some(station);
+        } else if body_drag
+            && let Some(origin) = press_origin
+            && let Some(hit) = self.pick_unlocked(world, screen.ray(origin))
             // Terrain is ground, not something to carry around.
             && world.get(hit.part).map(|i| i.class()) != Some(axcenity_core::ClassName::Terrain)
             // Nor a road's piece: a click on it picks the road.
@@ -910,7 +924,11 @@ impl Viewport {
         super::section::pick_kept(world, ray, self.section, |id| {
             skip(id) || made_by(id, ClassName::Station)
         })
-        .filter(|under| made_by(under.part, ClassName::TransitLine))
+        // A train, not a line's sign on the platform.
+        .filter(|under| {
+            made_by(under.part, ClassName::TransitLine)
+                && line_train_model(world, under.part).is_some()
+        })
         .unwrap_or(hit)
     }
 
@@ -1151,15 +1169,15 @@ fn parts_are_points(world: &World, parts: &[(InstanceId, Pose)]) -> bool {
             .all(|(id, _)| world.get(*id).map(|i| i.class()) == Some(ClassName::SplinePoint))
 }
 
-/// The train (the "Train N" Model a TransitLine makes) that `id` is part
-/// of, if it's part of one.
+/// The train or bus (the "Train N" or "Bus N" Model a TransitLine makes)
+/// that `id` is part of, if it's part of one.
 pub(crate) fn line_train_model(world: &World, id: InstanceId) -> Option<InstanceId> {
     let mut at = Some(id);
     while let Some(current) = at {
         let instance = world.get(current)?;
         let parent = instance.parent();
         if instance.class() == ClassName::Model
-            && instance.name().starts_with("Train ")
+            && (instance.name().starts_with("Train ") || instance.name().starts_with("Bus "))
             && parent
                 .and_then(|p| world.get(p))
                 .is_some_and(|p| p.class() == ClassName::TransitLine)

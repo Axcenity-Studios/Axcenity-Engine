@@ -1,5 +1,5 @@
 //! A line's train selected ("Train 1", a Model its TransitLine makes, or
-//! a car of it): a card at the top of Properties says what it is, in the
+//! a car of it), or a bus line's bus ("Bus 1"): a card at the top of Properties says what it is, in the
 //! line's terms, over the Model's own groups. It showed only Streaming,
 //! Pivot, Attributes and Tags before (2026-12-30 walk), with nothing to
 //! say it was a train, which line made it, or how to make it longer.
@@ -17,6 +17,12 @@ use eframe::egui;
 
 use super::*;
 use crate::widgets::Tip;
+
+/// What a line's vehicles are called: a bus line's "Bus 1", "Bus 2", …,
+/// any other line's "Train 1", ….
+pub(in crate::app) fn vehicle_prefix(mode: Mode) -> &'static str {
+    if mode == Mode::Bus { "Bus " } else { "Train " }
+}
 
 /// Where a line's train is now in its round, for its card.
 #[derive(Clone, Debug, PartialEq)]
@@ -66,12 +72,9 @@ impl EditorApp {
                 })
             {
                 let settings = LineSettings::of(&self.world, line)?;
-                if settings.mode == Mode::Bus {
-                    return None;
-                }
                 let k = instance
                     .name()
-                    .strip_prefix("Train ")
+                    .strip_prefix(vehicle_prefix(settings.mode))
                     .and_then(|n| n.trim().parse::<usize>().ok())?
                     .checked_sub(1)?;
                 return Some((line, current, k));
@@ -130,18 +133,35 @@ impl EditorApp {
         // to a tenth of a minute.
         let every = ((seconds / (trains - 1) as f64 / 60.0) * 10.0).ceil() / 10.0;
         let every = every.clamp(1.0, 60.0);
+        let bus = LineSettings::of(&self.world, line).is_some_and(|s| s.mode == Mode::Bus);
         self.history.seal();
         self.set_line_property(
             line,
             "Every",
             Value::Number(every),
-            tr("Remove a train from the line"),
+            if bus {
+                tr("Remove a bus from the line")
+            } else {
+                tr("Remove a train from the line")
+            },
         );
         self.history.seal();
         self.generate_frame();
         let name = LineSettings::of(&self.world, line).map_or_else(String::new, |s| s.name);
         let left = self.line_trains(line).map_or(trains - 1, |(n, _)| n);
-        self.toasts.success(if left == 1 {
+        self.toasts.success(if bus {
+            if left == 1 {
+                tr_args(
+                    "{line} now runs one bus, every {every} minutes",
+                    &[("line", &name), ("every", &every)],
+                )
+            } else {
+                tr_args(
+                    "{line} now runs {trains} buses, one every {every} minutes",
+                    &[("line", &name), ("trains", &left), ("every", &every)],
+                )
+            }
+        } else if left == 1 {
             tr_args(
                 "{line} now runs one train, every {every} minutes",
                 &[("line", &name), ("every", &every)],
@@ -285,7 +305,10 @@ impl EditorApp {
         {
             return;
         }
-        let name = format!("Train {}", k + 1);
+        let Some(mode) = LineSettings::of(&self.world, line).map(|s| s.mode) else {
+            return;
+        };
+        let name = format!("{}{}", vehicle_prefix(mode), k + 1);
         let again = self.world.get(line).and_then(|l| {
             l.children().iter().copied().find(|&c| {
                 self.world
@@ -315,6 +338,7 @@ impl EditorApp {
         let now = axcenity_procedural::signal_clock();
         let where_now = self.train_now(line, k, now);
         let trains = self.line_trains(line).map(|(n, _)| n);
+        let bus = settings.mode == Mode::Bus;
         let palette = theme::palette(ui.ctx());
         let mut open_line = false;
         let mut cars = None;
@@ -330,10 +354,15 @@ impl EditorApp {
                 ui.horizontal(|ui| {
                     super::transit_lines::badge(ui, settings.color, &settings.badge, 22.0);
                     ui.label(
-                        egui::RichText::new(tr_args(
-                            "Train {n} of {line}",
-                            &[("n", &(k + 1)), ("line", &settings.name)],
-                        ))
+                        egui::RichText::new({
+                            let args: [(&str, &dyn std::fmt::Display); 2] =
+                                [("n", &(k + 1)), ("line", &settings.name)];
+                            if bus {
+                                tr_args("Bus {n} of {line}", &args)
+                            } else {
+                                tr_args("Train {n} of {line}", &args)
+                            }
+                        })
                         .strong(),
                     );
                 });
@@ -349,10 +378,18 @@ impl EditorApp {
                         ui.label(tr_args("At {stop}, its doors open.", &[("stop", name)]));
                     }
                     Some(TrainNow::Next(name)) => {
-                        ui.label(tr_args("Next station: {stop}", &[("stop", name)]));
+                        ui.label(if bus {
+                            tr_args("Next stop: {stop}", &[("stop", name)])
+                        } else {
+                            tr_args("Next station: {stop}", &[("stop", name)])
+                        });
                     }
                     None => {
-                        ui.weak(tr("It runs once the line has two stations on its track."));
+                        ui.weak(if bus {
+                            tr("It runs once the line has two stops on its roads.")
+                        } else {
+                            tr("It runs once the line has two stations on its track.")
+                        });
                     }
                 }
                 ui.add_space(4.0);
@@ -360,10 +397,11 @@ impl EditorApp {
                     // Cars and speed are the line's: say so above them, so
                     // nobody slows a whole line thinking it's one train.
                     ui.label(
-                        egui::RichText::new(tr_args(
-                            "All trains on {line}",
-                            &[("line", &settings.name)],
-                        ))
+                        egui::RichText::new(if bus {
+                            tr_args("All buses on {line}", &[("line", &settings.name)])
+                        } else {
+                            tr_args("All trains on {line}", &[("line", &settings.name)])
+                        })
                         .small()
                         .strong(),
                     );
@@ -373,6 +411,7 @@ impl EditorApp {
                         .inner_margin(egui::Margin::same(6))
                         .show(ui, |ui| {
                     ui.set_width(ui.available_width());
+                    if !bus {
                     ui.horizontal(|ui| {
                         ui.label(tr("Cars"))
                             .tip(tr("Cars in each of the line's trains. Its platforms grow or shrink with them."));
@@ -392,9 +431,14 @@ impl EditorApp {
                             cars = Some(settings.cars + 1);
                         }
                     });
+                    }
                     ui.horizontal(|ui| {
                         ui.label(tr("Top speed"))
-                            .tip(tr("The fastest the line's trains go, where the railway allows."));
+                            .tip(if bus {
+                                tr("The fastest the line's buses go, where the roads allow.")
+                            } else {
+                                tr("The fastest the line's trains go, where the railway allows.")
+                            });
                         let mut speed = settings.speed_kmh;
                         let response = axcenity_editor_kit::numeric::slider(
                             ui,
@@ -428,9 +472,11 @@ impl EditorApp {
                                     &palette,
                                 ),
                             )
-                            .tip(tr(
-                                "Play, standing on the first platform as a train comes in: step aboard when the doors open.",
-                            ))
+                            .tip(if bus {
+                                tr("Play, standing at the first stop as a bus comes in: step aboard when the doors open.")
+                            } else {
+                                tr("Play, standing on the first platform as a train comes in: step aboard when the doors open.")
+                            })
                             .clicked()
                         {
                             ride = true;
@@ -444,14 +490,17 @@ impl EditorApp {
                                     tr("Remove from the line"),
                                 )),
                             )
-                            .tip(if can_remove {
-                                tr("The line runs one train fewer, so its trains come a little less often.")
+                            .tip(match (can_remove, bus) {
+                                (true, false) => tr("The line runs one train fewer, so its trains come a little less often."),
+                                (true, true) => tr("The line runs one bus fewer, so its buses come a little less often."),
+                                (false, false) => tr("A line runs at least one train. To take it away, delete the line."),
+                                (false, true) => tr("A line runs at least one bus. To take it away, delete the line."),
+                            })
+                            .on_disabled_hover_text(if bus {
+                                tr("A line runs at least one bus. To take it away, delete the line.")
                             } else {
                                 tr("A line runs at least one train. To take it away, delete the line.")
                             })
-                            .on_disabled_hover_text(tr(
-                                "A line runs at least one train. To take it away, delete the line.",
-                            ))
                             .clicked()
                         {
                             remove = true;

@@ -319,6 +319,9 @@ pub struct ViewportOutput {
     /// With a transit line's Add stops on: a stop clicked, or adding
     /// stopped (`line_tool.rs`).
     pub line_tool: Option<line_tool::LineToolAction>,
+    /// A Station's platforms dragged: move it along a track
+    /// (`app/transit_station_card.rs`).
+    pub station_drag: Option<InstanceId>,
     /// A Spline's curve or point clicked, or a point dragged or added.
     pub spline: Option<SplineAction>,
     /// With a road selected: one of its painted lines picked, or a picked
@@ -1141,6 +1144,10 @@ struct DragInput {
     in_use: bool,
     /// A part grabbed by its body this frame, to select.
     grabbed: Option<InstanceId>,
+    /// A Station's platforms grabbed this frame: it's moved along a track
+    /// as its card's Move does (`app/transit_station_card.rs`), not
+    /// carried off as a part.
+    station: Option<InstanceId>,
     edit: Option<DragEdit>,
     ui_edit: Option<UiDragEdit>,
     released: bool,
@@ -3545,6 +3552,7 @@ impl Viewport {
             road_tool: road_action,
             utility_line: utility_action,
             line_tool: line_action,
+            station_drag: drag.station,
             spline: spline.or(segment_bar).or(join_button),
             lane_line,
             plan,
