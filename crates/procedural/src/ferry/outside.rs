@@ -36,7 +36,7 @@ const DOOR_UNDER: f64 = 0.12;
 /// How far apart the plates' upright seams are along the ship.
 const SEAM_PITCH: f64 = 6.0;
 /// How thick a seam's weld bead is.
-const SEAM: f64 = 0.025;
+pub const SEAM: f64 = 0.025;
 /// How far the seams are seen from: past it the ferry's details model
 /// isn't drawn (units).
 pub const DETAILS_DRAWN_WITHIN: f32 = (90.0 / 0.35) as f32;
@@ -93,7 +93,7 @@ fn colour_band(body: &mut Body, deck: f64, s: f64) {
     };
     for w in xs.windows(2) {
         let (x0, x1) = (w[0], w[1]);
-        let low = |x: f64| casings::underside(x);
+        let low = |x: f64| casings::underside(x) - 0.03;
         let high = |x: f64| (casings::underside(x) + BAND_TALL).min(casings::top(x));
         let corners = [
             at(x0, low(x0)),
@@ -221,8 +221,8 @@ mod tests {
     fn the_details_drawn_only_near_are_few_draws() {
         let details = super::super::ferry_details();
         let triangles: usize = details.parts.iter().map(|p| p.body.indices.len() / 3).sum();
-        assert_eq!(details.parts.len(), 2);
-        assert!(triangles < 4_000, "{triangles}");
+        assert_eq!(details.parts.len(), 5);
+        assert!(triangles < 8_000, "{triangles}");
     }
 
     #[test]

@@ -262,6 +262,7 @@ fn model_part(
 ) -> Option<(InstanceId, Shape, String)> {
     let mut model = fixture.model()?;
     model.drawn_within = drawn_within;
+    let center = DVec3::from(model.center.map(f64::from));
     let shape = Shape {
         center: Vec3::from(model.center),
     };
@@ -284,6 +285,15 @@ fn model_part(
             ("CastShadow", Value::Bool(drawn_within == 0.0)),
         ],
     )?;
+    // Its lights, carried with it; none casts a shadow.
+    for light in &fixture.lights {
+        let (class, mut properties) =
+            crate::road_props::light_properties(light, |at| at - center, |toward| toward);
+        properties.push(("SitsOnPart", Value::Bool(false)));
+        properties.push(("Shadows", Value::Bool(false)));
+        properties.push(("ConeSoftness", Value::Number(1.0)));
+        let _ = crate::add_instance(world, part, class, "FerryLight", properties);
+    }
     Some((part, shape, model_id))
 }
 

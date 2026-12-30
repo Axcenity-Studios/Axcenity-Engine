@@ -19,10 +19,13 @@ pub(crate) mod run;
 pub mod slip;
 mod solid;
 pub mod sounds;
+mod topside;
 mod upper;
 
 pub use hull::{End, car_ferry, docked_ferry, ferry_details, ferry_ramp, ferry_with};
+pub use outside::SEAM;
 pub use slip::ferry_slip;
+pub use topside::{STAY, WHIP};
 
 /// The car ferry's length overall and its beam (its width), metres.
 pub const FERRY_LENGTH: f64 = 62.0;

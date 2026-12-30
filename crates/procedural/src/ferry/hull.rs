@@ -13,16 +13,23 @@ use glam::{DVec2, DVec3};
 
 use super::{
     FERRY_BEAM, FERRY_DEPTH, FERRY_DRAUGHT, FERRY_LENGTH, casings, deck as car_deck, lift, looks,
-    outside, upper,
+    outside, topside, upper,
 };
 use crate::street_kit::{Fixture, Part, m, put, shapes};
 
-const HULL: Color3 = Color3::new(0.06, 0.065, 0.075);
+const HULL: Color3 = Color3::new(0.1, 0.11, 0.14);
 /// The band of colour along the casings' feet: the ferry's own.
 const BAND: Color3 = Color3::new(0.0, 0.36, 0.42);
 /// The light seams on the white casings and the dark hull's.
 const WHITE_SEAM: Color3 = Color3::new(0.74, 0.75, 0.75);
-const DARK_SEAM: Color3 = Color3::new(0.2, 0.21, 0.23);
+const DARK_SEAM: Color3 = Color3::new(0.2, 0.21, 0.24);
+/// The navigation lights' red and green, a ring buoy's orange, the
+/// masts' stays and the whip antennas.
+const RED_LIGHT: Color3 = Color3::new(1.0, 0.1, 0.08);
+const GREEN_LIGHT: Color3 = Color3::new(0.1, 1.0, 0.35);
+const BUOY: Color3 = Color3::new(0.95, 0.36, 0.06);
+const STAY: Color3 = Color3::new(0.3, 0.3, 0.32);
+const WHIP: Color3 = Color3::new(0.82, 0.82, 0.8);
 const UPPER: Color3 = Color3::new(0.2, 0.23, 0.26);
 const RAMP: Color3 = Color3::new(0.3, 0.27, 0.24);
 const BOTTOM: Color3 = Color3::new(0.36, 0.1, 0.08);
@@ -379,20 +386,30 @@ pub fn ferry_ramp() -> Fixture {
 /// of its own, with the same origin as the ferry's (its keel's middle).
 pub fn ferry_details() -> Fixture {
     let seams = outside::seams(FERRY_DEPTH);
+    let top = topside::topside(FERRY_DEPTH);
     let mut parts = Vec::new();
-    put(
-        &mut parts,
-        Part::new(
+    // Seams, stays and whips are drawn as wires: never thinner than a
+    // pixel, fading as they get thinner than that, so they don't break
+    // into dashes.
+    for (name, body, material, color) in [
+        (
             "FerryWhiteSeams",
             seams.white,
             Material::SmoothPlastic,
             WHITE_SEAM,
         ),
-    );
-    put(
-        &mut parts,
-        Part::finished("FerryHullSeams", seams.dark, paint(DARK_SEAM, 0.6)),
-    );
+        (
+            "FerryHullSeams",
+            seams.dark,
+            Material::SmoothPlastic,
+            DARK_SEAM,
+        ),
+        ("FerryStays", top.stays, Material::Metal, STAY),
+        ("FerryWhips", top.whips, Material::SmoothPlastic, WHIP),
+        ("FerryRingBuoys", top.buoys, Material::SmoothPlastic, BUOY),
+    ] {
+        put(&mut parts, Part::new(name, body, material, color));
+    }
     Fixture {
         parts,
         ..Fixture::default()
@@ -444,6 +461,7 @@ pub fn ferry_with(ends: [End; 2]) -> Fixture {
     let deck = FERRY_DEPTH;
     let made = casings::casings(deck);
     let up = upper::upper(deck);
+    let top = topside::topside(deck);
     let walks = (up.rails.clone(), up.steps.clone());
     let fit = car_deck::deck_fittings(deck);
     let lifts = lift::lifts(deck);
@@ -481,6 +499,7 @@ pub fn ferry_with(ends: [End; 2]) -> Fixture {
     let mut white = made.white;
     shapes::add(&mut white, up.white);
     shapes::add(&mut white, finish.doors);
+    shapes::add(&mut white, top.white);
     add("FerryCasings", white, Material::SmoothPlastic, WHITE);
     finished.push(Part::finished(
         "FerryHullSides",
@@ -574,10 +593,14 @@ pub fn ferry_with(ends: [End; 2]) -> Fixture {
         lifts.pictograms,
         textured(looks::signs(), 0.6),
     ));
-    add("FerryUpperWorks", up.dark, Material::SmoothPlastic, UPPER);
+    let mut dark = up.dark;
+    shapes::add(&mut dark, top.dark);
+    add("FerryUpperWorks", dark, Material::SmoothPlastic, UPPER);
     add("FerryWindows", glass, Material::SmoothPlastic, GLASS);
     add("FerryWindowFrames", frames, Material::SmoothPlastic, WHITE);
-    add("FerryRailings", up.railings, Material::Metal, RAIL);
+    let mut railings = up.railings;
+    shapes::add(&mut railings, top.railings);
+    add("FerryRailings", railings, Material::Metal, RAIL);
     add("FerryStairs", up.stairs, Material::Metal, UPPER);
     add("FerryLaneLines", fit.paint, Material::SmoothPlastic, PAINT);
     add(
@@ -587,7 +610,11 @@ pub fn ferry_with(ends: [End; 2]) -> Fixture {
         WALKWAY,
     );
     add("FerryTieDowns", fit.ties, Material::Metal, SOOT);
-    add("FerryDeckLamps", fit.lamps, Material::Neon, LAMP);
+    let mut lamps = fit.lamps;
+    shapes::add(&mut lamps, top.lamps);
+    add("FerryDeckLamps", lamps, Material::Neon, LAMP);
+    add("FerryRedLights", top.red, Material::Neon, RED_LIGHT);
+    add("FerryGreenLights", top.green, Material::Neon, GREEN_LIGHT);
     add("FerryHandrails", fit.handrails, Material::Metal, RAIL);
 
     // A hinged ramp at each end of the car deck, raised as at sea: a
@@ -627,7 +654,8 @@ pub fn ferry_with(ends: [End; 2]) -> Fixture {
         }
     }
     add("FerryRamps", ramps, Material::SmoothPlastic, RAMP);
-    let mast = up.mast;
+    let mut mast = up.mast;
+    shapes::add(&mut mast, top.masts);
     add("FerryMast", mast, Material::SmoothPlastic, MAST);
     for part in finished {
         put(&mut parts, part);
@@ -649,6 +677,7 @@ pub fn ferry_with(ends: [End; 2]) -> Fixture {
     });
     Fixture {
         parts,
+        lights: topside::lights(deck),
         ..Fixture::default()
     }
 }
