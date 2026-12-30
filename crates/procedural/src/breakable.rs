@@ -103,6 +103,15 @@ pub(crate) fn left_out(
         .collect()
 }
 
+/// Whether `plan`'s `Breakable` is on.
+pub(crate) fn on(world: &World, plan: InstanceId) -> bool {
+    world
+        .get(plan)
+        .and_then(|plan| plan.property("Breakable"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
 /// Gives the breakable pieces among `results` (made from blocks with
 /// `keys`, in order) their Fractures, if `plan`'s `Breakable` is on.
 pub(crate) fn mark(
@@ -112,12 +121,7 @@ pub(crate) fn mark(
     results: &[InstanceId],
     keys: &[String],
 ) {
-    let on = world
-        .get(plan)
-        .and_then(|plan| plan.property("Breakable"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    if !on || results.len() != keys.len() {
+    if !on(world, plan) || results.len() != keys.len() {
         return;
     }
     let age = axcenity_core::weathering::governing(world, plan)

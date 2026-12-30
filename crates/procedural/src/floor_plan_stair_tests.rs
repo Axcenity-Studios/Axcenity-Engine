@@ -498,9 +498,8 @@ fn a_turning_landing_is_railed_round_its_outside() {
         .iter()
         .map(|(_, c, s, _)| c.y + s.y / 2.0)
         .fold(0.0, f32::max);
-    let rails = named(&made, "Handrail");
-    assert_eq!(rails.len(), 2, "{rails:?}");
     let paths = rail_paths(&crate::floor_plan::stair_blocks(&read.stairs[0]));
+    assert_eq!(paths.len(), 2, "{paths:?}");
     let round = paths.iter().find(|path| path.len() > 2).unwrap();
     let level = round
         .iter()
@@ -508,7 +507,11 @@ fn a_turning_landing_is_railed_round_its_outside() {
         .count();
     // Level from its flight's top on round the landing's corners.
     assert!(level >= 4, "{round:?}");
-    assert_eq!(named(&parts(&world, &[second]), "Handrail").len(), 2);
+    assert_eq!(
+        rail_paths(&crate::floor_plan::stair_blocks(&read.stairs[1])).len(),
+        2
+    );
+    assert!(!named(&parts(&world, &[second]), "Handrail").is_empty());
 }
 
 #[test]
@@ -529,11 +532,10 @@ fn l_u_and_spiral_stairs_get_railings_too() {
             ],
         );
         make(&mut world);
-        assert_eq!(
-            named(&parts(&world, &[id]), "Handrail").len(),
-            rails,
-            "{name}"
-        );
+        assert!(!named(&parts(&world, &[id]), "Handrail").is_empty());
+        let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+        let runs = rail_paths(&crate::floor_plan::stair_blocks(&read.stairs[0]));
+        assert_eq!(runs.len(), rails, "{name}: {runs:?}");
     }
     // A spiral winding left has its post on the left going up: its
     // railing is round the outside, on the right.
@@ -1060,18 +1062,9 @@ fn a_ramp_climbs_no_steeper_than_its_slope_with_rest_landings_and_railings() {
     assert!(slopes[0].0 >= slopes[0].1 * 12.0);
 }
 
-/// Each swept handrail's path in `blocks`, on the plan.
+/// Each swept handrail's run in `blocks` (its pieces joined), on the plan.
 fn rail_paths(blocks: &[crate::building::Block]) -> Vec<Vec<Vec3>> {
-    blocks
-        .iter()
-        .filter(|b| b.name == "Handrail")
-        .filter_map(|b| match &b.look {
-            crate::building::Look::Swept(swept) => {
-                Some(swept.path.iter().map(|&p| b.center + p).collect())
-            }
-            _ => None,
-        })
-        .collect()
+    crate::floor_plan_tests::rail_runs(blocks, "Handrail")
 }
 
 #[test]
@@ -1124,10 +1117,11 @@ fn stairs_beside_a_wall_get_a_handrail_on_it_that_returns_into_the_wall() {
             bracket.center
         );
     }
-    // Made, it's a MeshPart of its own.
+    // Made, it's MeshParts of its own: the rail along the wall, and each
+    // return into it (cut where it turns, so each collides as a rail).
     make(&mut world);
     let made = parts(&world, &[id]);
-    assert_eq!(named(&made, "Handrail").len(), 1);
+    assert_eq!(named(&made, "Handrail").len(), 3);
     // A railing on that side instead: no wall handrail there.
     set(&mut world, id, &[("Railing", railing("Right"))]);
     assert_eq!(rail_paths(&read(&world)).len(), 1);
