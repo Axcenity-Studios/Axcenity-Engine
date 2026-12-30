@@ -410,8 +410,7 @@ impl PavedBeside {
     }
 
     /// Most times its share of a point's height on its line a point beside
-    /// it keeps of its own height before it met the bigger roads, where
-    /// several blend into it.
+    /// it keeps of its own height before it met the bigger roads.
     const MOST_OWN: f32 = 4.0;
 
     /// Units to raise the road at world `at` (X, Z), whose own line's
@@ -425,18 +424,6 @@ impl PavedBeside {
     /// a step either side of where the line meets it (0.7 units at a
     /// corner 16 out on an 8% slope).
     pub fn grade(&self, at: Vec2, on_line: Vec2, line_y: f32) -> f32 {
-        let several = self
-            .bigger
-            .iter()
-            .filter(|bigger| {
-                !bigger.out_of_reach(on_line)
-                    && bigger
-                        .nearest(on_line)
-                        .is_some_and(|(away, ..)| bigger.weight(away) > 0.0)
-            })
-            .count()
-            > 1;
-        let most = if several { Self::MOST_OWN } else { f32::MAX };
         self.bigger
             .iter()
             .filter_map(|bigger| {
@@ -453,15 +440,18 @@ impl PavedBeside {
                 // stood from its height now (`line_weight` times its step
                 // over the bigger road's, over what's left of it), as much
                 // of it as is left at `at`: its share there over its share
-                // on the line. Where several bigger roads blend into the
-                // line, that share is held to [`Self::MOST_OWN`], since one
-                // alone can't take its height apart (a mouth's corner fell
-                // hundreds of units at a five-way crossing).
+                // on the line, held to [`Self::MOST_OWN`]. Where several
+                // bigger roads blend into the line one alone can't take its
+                // height apart (a mouth's corner fell hundreds of units at a
+                // five-way crossing), and just past a bigger road's edge its
+                // line is all but at its height, so what's left is a float's
+                // rounding and dividing by it lifted the ground 1.7 units
+                // through a T's asphalt.
                 let left = 1.0 - weight;
                 let share = if left <= 0.0 {
                     0.0
                 } else if line_weight < 1.0 {
-                    (left / (1.0 - line_weight)).min(most)
+                    (left / (1.0 - line_weight)).min(Self::MOST_OWN)
                 } else {
                     Self::MOST_OWN
                 };
