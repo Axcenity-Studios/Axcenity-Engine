@@ -1172,7 +1172,8 @@ impl Renderer {
     /// that draws them, even while background uploads are on: those an
     /// edit made (a host's scene says which). The item they replace stays
     /// on screen until they're drawn, where left to the upload thread it
-    /// showed nothing for a few frames.
+    /// showed nothing for a few frames. A frame spends at most about 8 ms
+    /// on them; what's left goes to the thread as before.
     pub fn upload_at_once(&mut self, keys: &[u64]) {
         self.scene.upload_at_once(keys);
     }
