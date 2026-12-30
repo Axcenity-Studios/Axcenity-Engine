@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Railways run level over small blocks"
+details = "A railway drawn over a small block, such as the sample scenes' red Block, no longer climbs onto it in a hump that looked like the rails jogging sideways. The block is buried under the ballast. A railway still lies on a block wide enough for its whole bed, such as a baseplate."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

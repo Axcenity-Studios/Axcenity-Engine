@@ -84,11 +84,15 @@ mod health_tests;
 #[cfg(test)]
 mod humanoid_tests;
 #[cfg(test)]
+mod balcony_walk_tests;
+#[cfg(test)]
 mod items_bench;
 #[cfg(test)]
 mod mechanism_tests;
 #[cfg(test)]
 mod path_tests;
+#[cfg(test)]
+mod railing_walk_tests;
 #[cfg(test)]
 mod stair_walk_tests;
 #[cfg(test)]

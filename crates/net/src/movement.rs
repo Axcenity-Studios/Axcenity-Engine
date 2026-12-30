@@ -93,6 +93,7 @@ pub fn wall_through(
         filter: skip,
         collision_group: group,
         respect_can_collide: true,
+        characters: true,
         ..QueryParams::default()
     };
     let enters = wall_hit(world, assets, &mut params, was, path, true)?;

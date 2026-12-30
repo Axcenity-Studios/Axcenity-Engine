@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Parked airliner"
+details = "Transport ▸ Planes ▸ Parked airliner puts a twin jet airliner of our own design on the ground where you look, side on, at its real size. People walk round it and under its wings, and boarding stairs climb to its front door. It's parked: it can't be flown yet."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

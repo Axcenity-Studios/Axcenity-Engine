@@ -1253,6 +1253,111 @@ fn awkward_and_new_jobs() {
             "selected at the end": selected,
         }));
     }
+    // Making a track longer, and two tracks end to end made one, from a
+    // plain goal (coordinator 2026-12-29: without knowing the button's
+    // name). A beginner looks in the line's steps for more track, and joins
+    // two tracks the way two roads join: by drawing from one's end to the
+    // other's start.
+    if wanted("16-make-a-track-longer") {
+        let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-track-longer")));
+        app.graphics = low();
+        let mut walk = Walk::new(&mut app, &dir, "16-make-a-track-longer");
+        walk.click_text(tr("Transport"), rail());
+        walk.click_text(tr("Trains"), top());
+        walk.click_text(tr("Train line"), top());
+        if !(walk.app.transit.drawing_track && walk.app.road_tool.is_some()) {
+            walk.click_text(tr("Draw track"), below_ribbon());
+        }
+        walk.app
+            .viewport
+            .look_at(Vec3::new(0.0, 700.0, 1.0), Vec3::ZERO);
+        walk.idle(4);
+        for (k, x) in [-220.0, 0.0].into_iter().enumerate() {
+            let at = walk.world_point(x, 0.0);
+            walk.click(at, &format!("track point {}", k + 1));
+        }
+        walk.key(egui::Key::Enter, "Enter");
+        if walk.app.road_tool.is_some() {
+            walk.key(egui::Key::Escape, "Escape");
+        }
+        walk.idle(6);
+        walk.shoot("short track");
+        let length = |app: &EditorApp| -> f32 {
+            app.world
+                .all_of(ClassName::Spline)
+                .map(|s| {
+                    let points: Vec<Vec3> = crate::splines::points(&app.world, s)
+                        .into_iter()
+                        .filter_map(|p| position_of(app, p))
+                        .collect();
+                    points.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>()
+                })
+                .fold(0.0, f32::max)
+                * 0.35
+        };
+        let before = length(walk.app);
+        walk.steps
+            .push(serde_json::json!({"longer": "starts here"}));
+        walk.click_text(tr("Draw more track"), None);
+        let at = walk.world_point(220.0, 0.0);
+        walk.click(at, "on to here");
+        walk.key(egui::Key::Enter, "Enter");
+        if walk.app.road_tool.is_some() {
+            walk.key(egui::Key::Escape, "Escape");
+        }
+        walk.idle(6);
+        walk.shoot("longer");
+        let after = length(walk.app);
+        let tracks = count(walk.app, ClassName::Spline);
+        walk.finish(serde_json::json!({
+            "metres before": before,
+            "longest track after": after,
+            "tracks": tracks,
+        }));
+    }
+    if wanted("16b-two-tracks-made-one") {
+        let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-tracks-one")));
+        app.graphics = low();
+        let mut walk = Walk::new(&mut app, &dir, "16b-two-tracks-made-one");
+        walk.click_text(tr("Transport"), rail());
+        walk.click_text(tr("Trains"), top());
+        walk.click_text(tr("Railway"), top());
+        walk.app
+            .viewport
+            .look_at(Vec3::new(0.0, 700.0, 1.0), Vec3::ZERO);
+        walk.idle(4);
+        for (what, xs) in [
+            ("first track", [-220.0, -40.0]),
+            ("second track", [40.0, 220.0]),
+        ] {
+            for (k, x) in xs.into_iter().enumerate() {
+                let at = walk.world_point(x, 0.0);
+                walk.click(at, &format!("{what} point {}", k + 1));
+            }
+            walk.key(egui::Key::Enter, "Enter");
+        }
+        walk.idle(6);
+        walk.shoot("two tracks");
+        let before = count(walk.app, ClassName::Spline);
+        walk.steps
+            .push(serde_json::json!({"make them one track": "starts here"}));
+        // As two roads join: from one's end to the other's start.
+        let end = walk.world_point(-40.0, 0.0);
+        walk.click(end, "the first track's end");
+        let start = walk.world_point(40.0, 0.0);
+        walk.hover(start);
+        walk.shoot("about to join");
+        walk.click(start, "the second track's start");
+        walk.key(egui::Key::Enter, "Enter");
+        walk.key(egui::Key::Escape, "Escape");
+        walk.idle(8);
+        walk.shoot("joined");
+        let after = count(walk.app, ClassName::Spline);
+        walk.finish(serde_json::json!({
+            "tracks before": before,
+            "tracks after": after,
+        }));
+    }
     if wanted("14-river-into-lake") {
         let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-river")));
         app.graphics = low();

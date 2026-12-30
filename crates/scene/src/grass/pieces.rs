@@ -6,9 +6,16 @@
 //! 2026-12-29). Each piece of a road's sweep is small and convex, so seen
 //! from above it's the road itself.
 //!
-//! Only runtime models (`:runtime/...`, made by a generator, already
-//! loaded) are looked at, so nothing waits on a file; a part with none of
-//! its own pieces stops grass under its box, as before.
+//! Any other model stops grass where it comes near the ground: its
+//! footprint ([`footprint`]), cut into cells seen from above, the cells
+//! within the lower half of its height kept. An inserted oak's box is 11 m
+//! across: every sample under it lost its grass, a bare square under each
+//! tree, where only its trunk stands on the ground (2026-12-29). A table
+//! keeps grass between its legs, a lamp post round its foot.
+//!
+//! Only models already loaded are looked at, so nothing waits on a file;
+//! until its model is loaded, and for a plain part, a part stops grass
+//! under its box, as before.
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
@@ -22,6 +29,12 @@ use axcenity_render::glam::{Vec2, Vec3};
 /// A part's pieces past this many stop grass under its box instead, so an
 /// imported model cut into thousands doesn't hold up a frame.
 const MOST_PIECES: usize = 20_000;
+/// Cells a side a model's footprint is cut into, seen from above.
+const FOOTPRINT_CELLS: usize = 48;
+/// Cells starting higher than this share of a model's height up from its
+/// foot are left out of its footprint: a crown, a table's top, a roof
+/// never stand on the ground (and grass grows up to them only).
+const FOOTPRINT_UP_TO: f32 = 0.5;
 
 /// One convex piece seen from above: its outline anticlockwise, the box of
 /// that and the heights it spans.
@@ -130,6 +143,100 @@ fn convex_hull(mut points: Vec<Vec2>) -> Vec<Vec2> {
     hull
 }
 
+/// One cell of a model's footprint, in the model's own 1×1×1 box (as its
+/// triangles are fitted, see `Model`): the box round its triangles' parts
+/// over the cell seen from above, low to high.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Cell {
+    pub(super) min: Vec3,
+    pub(super) max: Vec3,
+}
+
+/// Where `model`'s full triangles (not its simpler copies or its
+/// `_PROXY`) come near its foot, seen from above: [`FOOTPRINT_CELLS`] a
+/// side, each with the box of the triangles over it that start in the
+/// lower [`FOOTPRINT_UP_TO`] of its height (a model's triangles fill its
+/// box, -0.5 to 0.5). A triangle counts over each cell its box reaches.
+/// Cells, not one hull: roots spread round a trunk, a table's legs, don't
+/// clear a ring or a square between them.
+pub(super) fn footprint(model: &Model) -> Vec<Cell> {
+    let n = FOOTPRINT_CELLS;
+    let mut cells: Vec<Option<Cell>> = vec![None; n * n];
+    let index = |v: f32| (((v + 0.5) * n as f32).floor().max(0.0) as usize).min(n - 1);
+    let side = 1.0 / n as f32;
+    for primitive in &model.primitives {
+        let at = |i: u32| primitive.positions.get(i as usize).map(|&p| Vec3::from(p));
+        for corners in primitive.indices.chunks_exact(3) {
+            let (Some(a), Some(b), Some(c)) = (at(corners[0]), at(corners[1]), at(corners[2]))
+            else {
+                continue;
+            };
+            let (low, high) = (a.min(b).min(c), a.max(b).max(c));
+            if low.y > FOOTPRINT_UP_TO - 0.5 {
+                continue;
+            }
+            for z in index(low.z)..=index(high.z) {
+                for x in index(low.x)..=index(high.x) {
+                    let cell_min = Vec2::new(x as f32 * side - 0.5, z as f32 * side - 0.5);
+                    let Some((min, max)) = clipped_box([a, b, c], cell_min, cell_min + side) else {
+                        continue;
+                    };
+                    let cell = &mut cells[z * n + x];
+                    *cell = Some(match *cell {
+                        Some(kept) => Cell {
+                            min: kept.min.min(min),
+                            max: kept.max.max(max),
+                        },
+                        None => Cell { min, max },
+                    });
+                }
+            }
+        }
+    }
+    cells.into_iter().flatten().collect()
+}
+
+/// The box of the part of triangle `corners` over the square `min` to
+/// `max` seen from above (clipped to it edge by edge), or `None` where it
+/// isn't over it: a long root's triangle counts only where it lies, not
+/// over the whole box round it.
+fn clipped_box(corners: [Vec3; 3], min: Vec2, max: Vec2) -> Option<(Vec3, Vec3)> {
+    let mut points: Vec<Vec3> = corners.to_vec();
+    // Each side of the square: keep what's inside, cut where an edge crosses.
+    for (axis, bound, keep_below) in [
+        (0, min.x, false),
+        (0, max.x, true),
+        (2, min.y, false),
+        (2, max.y, true),
+    ] {
+        let inside = |p: Vec3| {
+            if keep_below {
+                p[axis] <= bound
+            } else {
+                p[axis] >= bound
+            }
+        };
+        let mut kept = Vec::with_capacity(points.len() + 2);
+        for i in 0..points.len() {
+            let (p, q) = (points[i], points[(i + 1) % points.len()]);
+            if inside(p) {
+                kept.push(p);
+            }
+            if inside(p) != inside(q) {
+                let t = (bound - p[axis]) / (q[axis] - p[axis]);
+                kept.push(p + (q - p) * t);
+            }
+        }
+        points = kept;
+        if points.is_empty() {
+            return None;
+        }
+    }
+    let low = points.iter().copied().fold(Vec3::INFINITY, Vec3::min);
+    let high = points.iter().copied().fold(Vec3::NEG_INFINITY, Vec3::max);
+    Some((low, high))
+}
+
 /// A part's pieces in the world, and the hash of its box
 /// ([`Obstacle::hash`]) so the box can be left out.
 pub(super) struct PartPieces {
@@ -139,15 +246,19 @@ pub(super) struct PartPieces {
     pub(super) outlines: Vec<Outline>,
 }
 
-/// The Workspace's anchored, colliding parts drawn as runtime models with
-/// collision pieces, kept between frames like [`Obstacles`](axcenity_procedural::obstacles::Obstacles).
+/// The Workspace's anchored, colliding parts drawn as models, by their
+/// collision pieces or their footprints, kept between frames like
+/// [`Obstacles`](axcenity_procedural::obstacles::Obstacles).
 #[derive(Default)]
 pub(super) struct PieceCovers {
     read_for: Option<(u64, u64)>,
     parts: Vec<InstanceId>,
-    /// Per part: the revision it was read at and its pieces (`None` for a
-    /// part with none of its own, or whose model isn't loaded yet).
-    kept: HashMap<InstanceId, (u64, Option<Arc<PartPieces>>)>,
+    /// Per part: the revision it was read at, its pieces (`None` for a
+    /// part with none, or whose model isn't loaded yet), and whether that
+    /// was settled (its model was loaded, or will never be).
+    kept: HashMap<InstanceId, (u64, Option<Arc<PartPieces>>, bool)>,
+    /// Each loaded model's footprint, by [`Model::key`].
+    footprints: HashMap<u64, Arc<Vec<Cell>>>,
 }
 
 impl PieceCovers {
@@ -158,6 +269,7 @@ impl PieceCovers {
         if self.read_for != Some(key) {
             if self.read_for.map(|(identity, _)| identity) != Some(key.0) {
                 self.kept.clear();
+                self.footprints.clear();
             }
             self.read_for = Some(key);
             self.parts = world.all_below(workspace, |class| {
@@ -168,7 +280,7 @@ impl PieceCovers {
                     .get(id)
                     .and_then(|part| part.property("MeshId"))
                     .and_then(Value::as_str)
-                    .is_some_and(|mesh| mesh.starts_with(":runtime/"))
+                    .is_some_and(|mesh| !mesh.trim().is_empty())
             });
             let parts: HashSet<InstanceId> = self.parts.iter().copied().collect();
             self.kept.retain(|id, _| parts.contains(id));
@@ -180,12 +292,13 @@ impl PieceCovers {
             };
             let revision = instance.revision();
             let fresh = match self.kept.get(&id) {
-                Some((seen, Some(pieces))) if *seen == revision => Some(pieces.clone()),
-                // Not loaded when last looked at: look again.
-                Some((seen, None)) if *seen == revision && !loading(assets, instance) => None,
+                Some((seen, pieces, true)) if *seen == revision => pieces.clone(),
+                // Not loaded when last looked at: look again once it is.
+                Some((seen, None, false)) if *seen == revision && loading(assets, instance) => None,
                 _ => {
-                    let pieces = pieces_of(instance, assets).map(Arc::new);
-                    self.kept.insert(id, (revision, pieces.clone()));
+                    let settled = !loading(assets, instance);
+                    let pieces = pieces_of(instance, assets, &mut self.footprints).map(Arc::new);
+                    self.kept.insert(id, (revision, pieces.clone(), settled));
                     pieces
                 }
             };
@@ -211,29 +324,63 @@ fn model_now(assets: &Assets, instance: &axcenity_core::Instance) -> Option<Arc<
 }
 
 /// Whether the part's model may still turn up (a runtime model is put in
-/// the assets as it's made, so this is rare).
+/// the assets as it's made, a file's is read on a thread).
 fn loading(assets: &Assets, instance: &axcenity_core::Instance) -> bool {
     matches!(assets.model_slot(mesh_id(instance)), Slot::Loading)
 }
 
-fn pieces_of(instance: &axcenity_core::Instance, assets: &Assets) -> Option<PartPieces> {
+/// The part's outlines: its model's collision pieces if it has them (a
+/// road's chunk), else its model's [`footprint`].
+fn pieces_of(
+    instance: &axcenity_core::Instance,
+    assets: &Assets,
+    footprints: &mut HashMap<u64, Arc<Vec<Cell>>>,
+) -> Option<PartPieces> {
     let obstacle = Obstacle::of(instance)?;
     let model = model_now(assets, instance)?;
-    if model.collision.is_empty() || model.collision.len() > MOST_PIECES {
-        return None;
-    }
     let size = obstacle.half * 2.0;
-    let outlines: Vec<Outline> = model
-        .collision
-        .iter()
-        .filter_map(|piece| {
-            let corners: Vec<Vec3> = piece
-                .iter()
-                .map(|&c| obstacle.center + obstacle.rotation * (Vec3::from(c) * size))
-                .collect();
-            Outline::of(&corners)
-        })
-        .collect();
+    let to_world = |c: Vec3| obstacle.center + obstacle.rotation * (c * size);
+    let outlines: Vec<Outline> = if !model.collision.is_empty() {
+        if model.collision.len() > MOST_PIECES {
+            return None;
+        }
+        model
+            .collision
+            .iter()
+            .filter_map(|piece| {
+                let corners: Vec<Vec3> = piece.iter().map(|&c| to_world(Vec3::from(c))).collect();
+                Outline::of(&corners)
+            })
+            .collect()
+    } else {
+        let cells = footprints
+            .entry(model.key())
+            .or_insert_with(|| Arc::new(footprint(&model)))
+            .clone();
+        cells
+            .iter()
+            .filter_map(|cell| {
+                let corners: Vec<Vec3> = (0..8)
+                    .map(|i| {
+                        let pick = |bit: usize, a: f32, b: f32| if i & bit == 0 { a } else { b };
+                        to_world(Vec3::new(
+                            pick(1, cell.min.x, cell.max.x),
+                            pick(2, cell.min.y, cell.max.y),
+                            pick(4, cell.min.z, cell.max.z),
+                        ))
+                    })
+                    .collect();
+                // Only what reaches up out of the ground: a root or a
+                // sunk trunk's foot just under it would clear a strip of
+                // grass over it (the column looked at starts `UNDER` the
+                // ground).
+                Outline::of(&corners).map(|mut outline| {
+                    outline.high -= super::UNDER;
+                    outline
+                })
+            })
+            .collect()
+    };
     if outlines.is_empty() {
         return None;
     }
@@ -250,6 +397,115 @@ fn pieces_of(instance: &axcenity_core::Instance, assets: &Assets) -> Option<Part
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axcenity_assets::{ModelMaterial, Primitive};
+    use axcenity_core::{ClassName, Vector3};
+
+    /// A box's triangles from `min` to `max`, added to `positions` and
+    /// `indices`.
+    fn cube(min: Vec3, max: Vec3, positions: &mut Vec<[f32; 3]>, indices: &mut Vec<u32>) {
+        let first = positions.len() as u32;
+        for i in 0..8 {
+            let pick = |bit: usize, a: f32, b: f32| if i & bit == 0 { a } else { b };
+            positions.push([
+                pick(1, min.x, max.x),
+                pick(2, min.y, max.y),
+                pick(4, min.z, max.z),
+            ]);
+        }
+        for face in [
+            [0, 2, 3, 1],
+            [4, 5, 7, 6],
+            [0, 1, 5, 4],
+            [2, 6, 7, 3],
+            [0, 4, 6, 2],
+            [1, 3, 7, 5],
+        ] {
+            let [a, b, c, d] = face.map(|k| first + k);
+            indices.extend([a, b, c, a, c, d]);
+        }
+    }
+
+    /// A tree's shape: a trunk 1 unit across and 10 high under a crown 10
+    /// across, its lowest boughs 4 units up.
+    fn tree() -> Model {
+        let (mut positions, mut indices) = (Vec::new(), Vec::new());
+        cube(
+            Vec3::new(-0.5, 0.0, -0.5),
+            Vec3::new(0.5, 10.0, 0.5),
+            &mut positions,
+            &mut indices,
+        );
+        cube(
+            Vec3::new(-5.0, 4.0, -5.0),
+            Vec3::new(5.0, 10.0, 5.0),
+            &mut positions,
+            &mut indices,
+        );
+        let normals = vec![[0.0, 1.0, 0.0]; positions.len()];
+        let primitive = Primitive::new(
+            positions,
+            normals,
+            Vec::new(),
+            indices,
+            ModelMaterial::default(),
+        );
+        Model::from_primitives(vec![primitive]).unwrap()
+    }
+
+    #[test]
+    fn a_model_s_footprint_is_where_it_stands_on_the_ground_not_its_box() {
+        let cells = footprint(&tree());
+        // The trunk is a tenth of the model across (-0.05 to 0.05): what
+        // comes down to its foot is over it alone. The crown's cells start
+        // 0.4 of its height up (-0.1), clear of the grass.
+        let side = 1.0 / FOOTPRINT_CELLS as f32;
+        let (low, high): (Vec<&Cell>, Vec<&Cell>) = cells.iter().partition(|c| c.min.y < -0.3);
+        assert!(!low.is_empty());
+        for cell in low {
+            assert!(
+                cell.min.x >= -0.05 - side && cell.max.x <= 0.05 + side,
+                "{cell:?}"
+            );
+            assert!(
+                cell.min.z >= -0.05 - side && cell.max.z <= 0.05 + side,
+                "{cell:?}"
+            );
+            assert!(cell.min.y <= -0.49, "{cell:?}: down to its foot");
+        }
+        assert!(high.iter().all(|c| c.min.y >= -0.11), "{high:?}");
+    }
+
+    #[test]
+    fn grass_under_a_tree_part_stops_only_round_its_trunk() {
+        let assets = Assets::default();
+        assets.insert("assets/trees/Test.glb", tree());
+        let mut world = World::new();
+        let part = world.create(ClassName::MeshPart).unwrap();
+        world.set_parent(part, Some(world.workspace())).unwrap();
+        for (name, value) in [
+            ("MeshId", Value::String("assets/trees/Test.glb".into())),
+            ("Size", Value::Vector3(Vector3::new(20.0, 20.0, 20.0))),
+            ("Position", Value::Vector3(Vector3::new(30.0, 10.0, 0.0))),
+            ("Anchored", Value::Bool(true)),
+            ("CanCollide", Value::Bool(true)),
+        ] {
+            world.set_property(part, name, value).unwrap();
+        }
+        let mut covers = PieceCovers::default();
+        let pieces = covers.update(&world, &assets);
+        assert_eq!(pieces.len(), 1, "the tree stops grass by its footprint");
+        let box_hash = Obstacle::of(world.get(part).unwrap()).unwrap().hash;
+        assert_eq!(pieces[0].box_hash, box_hash, "in place of its box");
+        // The trunk is 2 units across at the box's middle, on the ground
+        // (y 0): covered there, not 3 units out under the crown.
+        let column = (-0.25, 0.5);
+        let covered = |at: Vec2| pieces[0].outlines.iter().any(|o| o.covers(at, column, 0.0));
+        assert!(covered(Vec2::new(30.0, 0.0)));
+        assert!(!covered(Vec2::new(33.0, 0.0)));
+        assert!(!covered(Vec2::new(30.0, -8.0)));
+        // Read again only when it changes: the same pieces.
+        assert!(Arc::ptr_eq(&covers.update(&world, &assets)[0], &pieces[0]));
+    }
 
     #[test]
     fn a_convex_outline_covers_inside_and_its_margin_only() {

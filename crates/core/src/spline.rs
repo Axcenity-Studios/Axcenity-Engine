@@ -594,7 +594,7 @@ pub fn facing(direction: Vector3) -> Vector3 {
 /// (procedural worlds PW6), or a FloorPlan's PlanWall, PlanOpening or
 /// PlanRoom, PlanStair, PlanRoof, PlanRailing, PlanFence, PlanRamp, PlanColumn,
 /// PlanBeam, PlanSkylight, PlanChimney, PlanFixture, PlanCeilingLight,
-/// PlanPorch or PlanBay (world building), or a
+/// PlanPorch, PlanBay or PlanBalcony (world building), or a
 /// Sketch's Extrude, Sweep, Revolve or Loft (sketch modeling), or a
 /// TerrainPath's road surface, curbs, sidewalks and lane paint, or a
 /// StreetFixture's piece and lines: its
@@ -624,6 +624,7 @@ pub fn is_generator(class: ClassName) -> bool {
             | ClassName::PlanCeilingLight
             | ClassName::PlanPorch
             | ClassName::PlanBay
+            | ClassName::PlanBalcony
             | ClassName::Extrude
             | ClassName::Sweep
             | ClassName::Revolve
@@ -639,6 +640,7 @@ pub fn is_generator(class: ClassName) -> bool {
             | ClassName::Station
             | ClassName::Ferry
             | ClassName::FerrySlip
+            | ClassName::Airliner
     )
 }
 
