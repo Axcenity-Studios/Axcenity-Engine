@@ -934,6 +934,7 @@
 4057da4588215a15d0d24c89664228e9186b346b human/README.md
 40928c9fc2f74f1626adbcc51e687bb04afeab51 benchmarks/realistic-masculine-face-nostril-width-right-min.character.json
 40995c5cc69de30680c94e4728c690b6cdf2a65c realistic/face.py
+40ae5fa1b1cdd9e29a35cdd8917bec6ee7a73164 human/wardrobe/male-casualsuit01-shirt/MaleCasualsuit01Shirt.cover.png
 40b521b21567fa6f6bcb15656ba8eb1b6bd41084 human/README.md
 40d1ee3a82dc5fe1acb67bd06fc5468167164fd2 benchmarks/human-blend-body-lean-muscular.character.json
 40e6b9d3f57a02305143b82a921cc9bff173514c human/hair/long01/HairLong01.png
@@ -2201,6 +2202,7 @@
 996700dcc5ff1286170be556acaf1e8f7d3c5808 human/hair/afro01/HairAfro01.glb
 9969cc0e2d65895e651b29bce826b901cd05f898 realistic/RealisticParts.glb
 99756d26fb462c3245da04ab4ded16fbd87eb0ca benchmarks/stylized-feminine-cast-average.character.json
+997816c92e341689f81b4e132108a52223322c45 human/skin_cover.py
 9986309e9d7f7b8ccd13e68a8aa46fb4a748e603 benchmarks/human-blend-body-narrowest-hips.character.json
 99aec047bbf919378141a35e30210dd148bc1be1 human/hair/short03/HairShort03.groom
 99c8037782071596256cd3da16d16c5179c7aeed human/garment_room.py

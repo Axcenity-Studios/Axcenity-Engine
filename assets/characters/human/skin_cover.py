@@ -29,6 +29,10 @@ a few corners (the navy shirt, two T-shirts, the jeans); `MARGIN` keeps
 5 cm, so a cuff that rides up a raised arm, a hem lifted by bending
 forward or a collar pulled open doesn't show the skin missing under it.
 
+A garment whose own red hides skin no cloth stays over can have spots of
+it drawn (`DRAWN_IN`): the navy shirt under each armpit, where the arm
+hanging in the idle leaves the hidden skin 48 mm from the cloth.
+
 Plain Python (NumPy, Pillow):
 
     python -I skin_cover.py            (writes the red of each item below)
@@ -101,6 +105,16 @@ KEEP = (
 #: running (the slim, average and heavy men and the average woman,
 #: running, arms up and bent forward), hiding the skin let one see into the
 #: garment, past where the skin had been (2026-12-30).
+#: Spots of skin drawn under a garment whose own red (from its MakeHuman
+#: file) hides them, where the arm takes the cloth off the skin hidden
+#: there (`garment_checks` `holes`): any triangle with a corner within the
+#: reach.
+DRAWN_IN = {
+    # Under the armpit, where the arm hangs over the side (the light
+    # elder man's idle, 2026-12-30): eased 4 mm off the skin (PR 2031),
+    # the sleeve's side left the hidden skin 48 mm from any cloth.
+    "wardrobe/male-casualsuit01-shirt/MaleCasualsuit01Shirt.cover.png": (((0.194, 1.318, 0.018), 0.02),),
+}
 KEEP_IN = {
     # The front opening below the collar, which the run pulls open.
     "wardrobe/polo-t-shirt/PoloTShirt.cover.png": (
@@ -225,6 +239,36 @@ def hidden(points, around, uvs, triangles, ids, count, green, size, keep=KEEP):
     )
 
 
+def in_spots(points, triangles, spots):
+    """Which triangles have a corner within one of `spots` (each a place,
+    also mirrored across the middle, and a reach)."""
+    near = np.zeros(len(triangles), dtype=bool)
+    for (x, y, z), reach in spots:
+        for place in ((x, y, z), (-x, y, z)):
+            close = np.linalg.norm(points - np.asarray(place), axis=1) < reach
+            near |= close[triangles].any(axis=1)
+    return near
+
+
+def drawn_in(red, uvs, triangles, draw, size):
+    """A garment's own `red` with the triangles `draw` drawn: each cleared
+    over its texture coordinates, and every other triangle's middle pixel
+    left as it read."""
+    from PIL import Image, ImageDraw
+    width, height = size
+    y, x = pixel(uvs[triangles].mean(axis=1), size)
+    was = red[y, x].copy()
+    image = Image.new("L", size, 0)
+    paint = ImageDraw.Draw(image)
+    for triangle in triangles[draw]:
+        paint.polygon([(u * width, v * height) for u, v in uvs[triangle]], fill=255)
+    out = np.where(np.array(image) > 0, 0, red).astype(red.dtype)
+    keep = ~draw
+    out[y[keep], x[keep]] = was[keep]
+    out[y[draw], x[draw]] = 0
+    return out
+
+
 def red_of(uvs, triangles, hide, size, green):
     """The red channel hiding the triangles `hide`: each painted over its
     texture coordinates, and each triangle's middle pixel (what the engine
@@ -272,6 +316,20 @@ def main():
         pixels[..., 0] = red
         Image.fromarray(pixels).save(path, optimize=True)
         print(f"{item}: {int(hide.sum())} triangles hidden")
+    for item, spots in DRAWN_IN.items():
+        path = os.path.join(args.folder, item)
+        pixels = np.array(Image.open(path).convert("RGB"))
+        size = (pixels.shape[1], pixels.shape[0])
+        red = drawn_in(pixels[..., 0], uvs, triangles, in_spots(points, triangles, spots), size)
+        if np.array_equal(red, pixels[..., 0]):
+            print(f"{item}: spots drawn, up to date")
+            continue
+        if args.check:
+            stale.append(item)
+            continue
+        pixels[..., 0] = red
+        Image.fromarray(pixels).save(path, optimize=True)
+        print(f"{item}: spots drawn")
     if stale:
         raise SystemExit("out of date (run skin_cover.py): " + ", ".join(stale))
 
