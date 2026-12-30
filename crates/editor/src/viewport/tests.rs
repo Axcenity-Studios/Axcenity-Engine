@@ -517,11 +517,13 @@ fn drag_frame(
                     modes: Modes::default(),
                     edit_pivot: false,
                 };
+                let assets = Assets::new(env!("CARGO_MANIFEST_DIR"));
                 let drag = viewport.drag_input(
                     ui,
                     &response,
                     &screen,
                     world,
+                    &assets,
                     chosen,
                     Some(Tool::Select),
                     Snap::default(),
