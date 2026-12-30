@@ -16,6 +16,7 @@
 //! One undo step either way; Esc or the button again puts it away.
 //! Behavior: `docs/editor/transit-lines.md`.
 
+use axcenity_locale::{tr, tr_args};
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::rail::station::{END_CLEAR, STATION_LENGTH, TooClose};
 use axcenity_procedural::transit::{self, StationClick};
