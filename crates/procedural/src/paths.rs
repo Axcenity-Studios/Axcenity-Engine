@@ -108,6 +108,9 @@ pub struct PathSettings {
     pub railing: Railing,
     pub railing_posts: f32,
     pub plank_gap: f32,
+    /// Whether a path people walk lays steps where it's steep
+    /// ([`hill_steps`](crate::hill_steps)).
+    pub hill_steps: bool,
     /// Curb ramps with tactile pads at its curbed corners.
     pub curb_ramps: bool,
     /// Bike lanes along each edge ([`bikeways`](crate::bikeways)), and
@@ -137,6 +140,8 @@ pub struct PathSettings {
     /// Two ruts worn where the wheels run, with the ground's own turf
     /// left between them (`WheelTracks`, [`wheel_tracks`]): only
     /// on a road that lays nothing, only its paint.
+    /// What holds a painted path's edges (`path_edging`).
+    pub edging: Edging,
     pub wheel_tracks: bool,
     /// Percent its surface falls from the crown down to each edge, so rain
     /// runs off ([`roads`](crate::roads) `Crown`). 2 by default.
@@ -670,6 +675,8 @@ impl PathSettings {
             railing: Railing::from_name(item("BoardwalkRailing")),
             railing_posts: number("RailingPostSpacing", 5.0).clamp(2.0, 60.0),
             plank_gap: number("PlankGap", 0.05).clamp(0.0, 0.3),
+            hill_steps: instance.property("HillSteps") == Some(&Value::Bool(true)),
+            edging: Edging::from_name(item("PathEdging")),
             curb_ramps: instance.property("CurbRamps") != Some(&Value::Bool(false)),
             bike_lanes: BikeLane::from_name(item("BikeLanes")),
             bike_lane_green: on("BikeLaneGreen"),
@@ -714,6 +721,43 @@ impl PathSettings {
 
 /// What stands along a boardwalk's edges (only on a [`Surface::Planks`]
 /// path): nothing, low posts over an edge board, or a railing.
+/// What holds a painted path's edges crisp against the ground beside it
+/// (`PathEdging`, [`crate::path_edging`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Edging {
+    /// The paint's own ragged edge.
+    #[default]
+    None,
+    /// A thin weathering steel strip.
+    Steel,
+    /// A treated timber board on edge.
+    Timber,
+    /// A row of precast concrete edgings.
+    Concrete,
+}
+
+impl Edging {
+    pub const NAMES: [&'static str; 4] = ["None", "Steel", "Timber", "Concrete"];
+
+    pub fn from_name(name: &str) -> Edging {
+        match name {
+            "Steel" => Edging::Steel,
+            "Timber" => Edging::Timber,
+            "Concrete" => Edging::Concrete,
+            _ => Edging::None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Edging::None => "None",
+            Edging::Steel => "Steel",
+            Edging::Timber => "Timber",
+            Edging::Concrete => "Concrete",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Railing {
     /// Bare edges.
@@ -870,14 +914,24 @@ impl PathSettings {
     /// 1 - `edge_noise` to 1 + `edge_noise`, changing smoothly from place
     /// to place.
     pub fn edge_reach(&self, at: Vec2) -> f32 {
-        if self.edge_noise <= 0.0 {
+        if self.ragged() <= 0.0 {
             return 1.0;
         }
         let scale = self.noise_scale.max(0.5);
         // Fractal noise stays mostly within ±0.6.
         let n = (Noise::new(EDGE_NOISE_SEED).fbm(at.x / scale, at.y / scale, 3, 0.5, 2.0) / 0.6)
             .clamp(-1.0, 1.0);
-        1.0 + n * self.edge_noise
+        1.0 + n * self.ragged()
+    }
+
+    /// How ragged the paint's outer edge is: `edge_noise`, or none where
+    /// edging holds the edge ([`crate::path_edging::edged`]).
+    pub fn ragged(&self) -> f32 {
+        if crate::path_edging::edged(self) {
+            0.0
+        } else {
+            self.edge_noise
+        }
     }
 
     /// How much of each layer Apply paints `away` units from the curve at
@@ -897,6 +951,13 @@ impl PathSettings {
         let half = self.span();
         if away <= half {
             return (1.0, 1.0);
+        }
+        // Edging holds the path's own layer in: it fades out just past
+        // the edging, not over the whole falloff, so the grass comes up
+        // to it (but doesn't lean over it).
+        if crate::path_edging::edged(self) {
+            let fade = smoothstep(half, half + crate::path_edging::PAINT_PAST, away);
+            return (1.0 - fade, 0.0);
         }
         let band = self.falloff * self.edge_reach(at);
         let fade = |band: f32| 1.0 - smoothstep(half, half + band, away);
@@ -1983,7 +2044,7 @@ pub fn apply_line_held(
             }
             // Without edge noise every sample within reach counts, as it
             // always did; with it, only those the ragged edge reaches.
-            let counts = path.edge_noise <= 0.0 && away <= base_reach;
+            let counts = path.ragged() <= 0.0 && away <= base_reach;
             if counts || away <= level_reach || (height, weights) != was {
                 set.push((index, height, weights));
             }
@@ -2421,6 +2482,26 @@ impl PathPreset {
             ("RailRust", Value::Number(rust)),
             ("LineSpeed", Value::Number(speed)),
             ("BufferStops", Value::Bool(true)),
+            // A new footpath's gravel is held by timber edging.
+            (
+                "PathEdging",
+                enum_value(
+                    "TerrainPathEdging",
+                    if self == PathPreset::Footpath {
+                        "Timber"
+                    } else {
+                        "None"
+                    },
+                ),
+            ),
+            // New paths people walk lay steps where they're steep.
+            (
+                "HillSteps",
+                Value::Bool(matches!(
+                    self,
+                    PathPreset::Footpath | PathPreset::Trail | PathPreset::ConcretePath
+                )),
+            ),
         ]
     }
 

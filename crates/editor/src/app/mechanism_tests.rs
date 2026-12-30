@@ -241,3 +241,43 @@ fn the_assembly_inspector_draws_for_a_model_with_mechanisms_and_edits_nothing_al
     }
     assert!(edits.is_empty(), "drawing alone edits nothing: {edits:?}");
 }
+
+/// A bus line's Properties listed its bus's doors ("Moving parts",
+/// FrontDoorFore…) as if the line had doors (2026-12-30). The line makes
+/// its buses and opens their doors itself, so it shows none; the bus
+/// picked by itself still does.
+#[test]
+fn a_transit_lines_properties_leave_out_its_buses_doors() {
+    let mut app = EditorApp::new(None);
+    let (bus, _, _) = cabinet(&mut app);
+    let line = app.world.create(ClassName::TransitLine).unwrap();
+    app.world
+        .set_parent(line, Some(app.world.workspace()))
+        .unwrap();
+    app.world.set_parent(bus, Some(line)).unwrap();
+    let texts_for = |app: &EditorApp, id: InstanceId| {
+        let ctx = crate::theme::test_context();
+        let mut texts = Vec::new();
+        for _ in 0..2 {
+            let output = crate::theme::run(&ctx, Default::default(), |ui| {
+                let _ = crate::properties::show(
+                    ui,
+                    &app.world,
+                    &Default::default(),
+                    Some(id),
+                    false,
+                    &[],
+                    |_| {},
+                );
+            });
+            texts = super::tests::drawn_texts(&output)
+                .into_iter()
+                .map(|(text, _)| text)
+                .collect::<Vec<_>>();
+        }
+        texts
+    };
+    let has = |texts: &[String]| texts.iter().any(|t| t.contains("Moving parts"));
+    assert!(!has(&texts_for(&app, line)), "the line shows no doors");
+    assert!(has(&texts_for(&app, bus)), "its bus still does");
+}

@@ -4705,6 +4705,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "PathEdging",
+        "What holds a painted path's edges (one with no `Surface`, curbs or sidewalks, not `WheelTracks`): `Enum.TerrainPathEdging.None` (the default: the paint's own edge, ragged by `EdgeNoise`), `Steel` (a 5 mm weathering steel strip, its top 15 mm up), `Timber` (a 25 by 150 mm treated board on edge, 20 mm up) or `Concrete` (50 by 150 mm bullnosed precast edgings, 915 mm long, 25 mm up). With edging the path's layer stops just past it instead of fading over `Falloff`, and its edge isn't ragged. It's left out where the path meets another and up a flight of steps (`HillSteps`). The Footpath preset starts with Timber.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "HillSteps",
+        "Whether a path people walk (no wider than 8 units, without curbs or sidewalks, painted or `Concrete`, not `WheelTracks`) lays steps where it climbs steeper than 1 in 7 (off on a bare TerrainPath, so one saved before steps came keeps its slope; the Footpath, Trail and ConcretePath presets turn it on): even steps about 150 mm high, landscape timbers holding treads of its own gravel or earth on a painted path, cast concrete steps on a concrete one. They're walked on by an unseen slab along their front edges (`StepsRamp`), so a character goes up and down them in one smooth slope.",
+    ),
+    (
+        ClassName::TerrainPath,
         "StripBenches",
         "Whether a paver planting strip 1.2 m or wider holds benches: a backed bench of wooden slats on cast iron ends, facing the sidewalk, in every third gap between its trees (or every 30 m with none), clear of junctions and street lights. On by default.",
     ),

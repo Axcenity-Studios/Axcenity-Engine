@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Painted room walls no longer glow with outdoor haze"
+details = "A room's painted walls (a floor plan room's Paint Walls, or any part with Surface Paint) took the open air's haze and fog light even indoors, so they glowed a pale, washed-out colour while the floor and furniture stayed dark, and auto exposure set itself by the glowing walls. They now take the haze as open to the sky as the room is, like every other surface: the paint shows its real colour and the room's light is even. Outdoors nothing changes."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

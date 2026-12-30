@@ -20,7 +20,7 @@ pub(super) fn opened(test: &str) -> EditorApp {
     app
 }
 
-fn part(app: &mut EditorApp, name: &str, position: Vec3, size: Vec3) -> InstanceId {
+pub(super) fn part(app: &mut EditorApp, name: &str, position: Vec3, size: Vec3) -> InstanceId {
     let workspace = app.world.workspace();
     let id = app.world.create(ClassName::Part).unwrap();
     app.world.set_name(id, name).unwrap();
@@ -87,7 +87,7 @@ pub(super) fn bed_prefab(app: &mut EditorApp, front_turn: Option<f64>, headboard
     path
 }
 
-fn drop_at(
+pub(super) fn drop_at(
     app: &mut EditorApp,
     path: &str,
     point: Vec3,
@@ -343,4 +343,40 @@ fn a_piece_dropped_on_a_small_top_stays_under_the_mouse_off_the_grid() {
         (at.x - (AT.x - 4.0)).abs() < 0.01 && (at.z - AT.z).abs() < 0.01,
         "on the grid on the floor: {at}"
     );
+}
+
+#[test]
+fn a_piece_hung_over_a_cabinet_stays_where_its_hung_but_never_goes_into_the_floor() {
+    let mut app = opened("back-to-wall-hung-over");
+    let (floor, wall) = floor_and_wall(&mut app);
+    // A cabinet 3 units tall against the wall's face (at x 10).
+    let cabinet = part(
+        &mut app,
+        "Cabinet",
+        AT + Vec3::new(9.0, 1.5, 0.0),
+        Vec3::new(2.0, 3.0, 2.0),
+    );
+    let hood = part(&mut app, "Curtain", AT, Vec3::new(1.0, 4.0, 0.3));
+    app.selection = vec![hood];
+    app.save_prefab();
+    let path = app.world.get(hood).unwrap().prefab().unwrap().path.clone();
+    app.world.set_parent(hood, None).unwrap();
+    app.history.seal();
+    // Hung with its middle 3 up: its foot (1 up) is below the
+    // cabinet's top, in front of it. It stays there, not lifted onto it.
+    let face = AT + Vec3::new(10.0, 3.0, 0.0);
+    let hung = drop_at(&mut app, &path, face, Vec3::NEG_X, wall);
+    let at = middle(&app, hung);
+    assert!((at.y - (AT.y + 3.0)).abs() < 0.01, "where it's hung: {at}");
+    // Hung low, it stands on the floor.
+    let low = drop_at(
+        &mut app,
+        &path,
+        AT + Vec3::new(10.0, 1.0, 4.0),
+        Vec3::NEG_X,
+        wall,
+    );
+    let at = middle(&app, low);
+    assert!((at.y - (AT.y + 2.0)).abs() < 0.01, "on the floor: {at}");
+    let _ = (floor, cabinet);
 }

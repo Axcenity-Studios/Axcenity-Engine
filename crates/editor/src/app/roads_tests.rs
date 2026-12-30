@@ -1463,6 +1463,10 @@ fn paths_people_walk_are_offered_only_what_a_path_has() {
         ] {
             assert!(shown.iter().any(|t| t == name), "{kind:?} lacks {name}");
         }
+        // A path people walk can be kept a plain slope, for bikes and
+        // wheelchairs; a boardwalk lays no steps.
+        let steps = shown.iter().any(|t| t == "Steps on steep parts");
+        assert_eq!(steps, kind != PathPreset::Boardwalk, "{kind:?}");
         // With lengths in units, its width in metres beside it.
         let width = super::road_panel::RoadOptions::of(kind).width;
         let metres = format!(

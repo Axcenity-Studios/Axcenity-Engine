@@ -733,7 +733,7 @@ pub(crate) fn plant(
             // Put down where it is now: where the animation has it, or, still
             // easing away from a hold just let go, on the way from there, so
             // nothing jumps.
-            (true, Some(part), None) if hold.stepped || hold.weight == 0.0 => {
+            (true, Some(part), None) if !in_air && (hold.stepped || hold.weight == 0.0) => {
                 space(part).map(|space| {
                     hold.stepped = false;
                     let now = target + (hold.at - target) * Vec3::new(1.0, 0.0, 1.0) * hold.weight;
@@ -744,6 +744,7 @@ pub(crate) fn plant(
             }
             (true, Some(_), Some(put))
                 if !asked
+                    && !in_air
                     && (!both_down
                         || other_stepping
                         || Vec3::new(put.x - pivot.x, 0.0, put.z - pivot.z).length()

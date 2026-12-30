@@ -273,6 +273,19 @@ pub struct EnvironmentPreset {
         skip_serializing_if = "BTreeMap::is_empty"
     )]
     pub fog: PresetValues,
+    /// How high over the horizon the sun stands at the preset's time of
+    /// day, in degrees, on its way down: put into a world
+    /// ([`EnvironmentPreset::fitted_to`], [`apply_preset`]), its
+    /// `ClockTime` is when that world's own sun is that low, on its own day
+    /// and at its own place (`core::sun::evening_clock`); the preset's own
+    /// `ClockTime` only where the sun never is. The built-in Evening's, so
+    /// evening is a low, warm sun whatever the latitude, date or `SunMode`.
+    #[serde(
+        rename = "EveningSun",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub evening_sun: Option<f64>,
 }
 
 impl Default for EnvironmentPreset {
@@ -287,6 +300,7 @@ impl Default for EnvironmentPreset {
             workspace: PresetValues::new(),
             sun_rays: PresetValues::new(),
             fog: PresetValues::new(),
+            evening_sun: None,
         }
     }
 }
@@ -410,6 +424,27 @@ impl EnvironmentPreset {
         Self::default()
     }
 
+    /// This preset as it puts `world` (its [`evening_sun`](Self::evening_sun)
+    /// made into the `ClockTime` that world's sun is that low at, where it
+    /// ever is), with nothing left to fit.
+    pub fn fitted_to(&self, world: &World) -> EnvironmentPreset {
+        let mut fitted = self.clone();
+        let Some(elevation) = fitted.evening_sun.take() else {
+            return fitted;
+        };
+        let clock = world
+            .get(world.lighting())
+            .and_then(|lighting| axcenity_core::sun::evening_clock(lighting, elevation));
+        if let Some(clock) = clock {
+            fitted.set(
+                EnvironmentTarget::Lighting,
+                "ClockTime",
+                PresetValue::Number(clock),
+            );
+        }
+        fitted
+    }
+
     pub fn values(&self, target: EnvironmentTarget) -> &PresetValues {
         match target {
             EnvironmentTarget::Lighting => &self.lighting,
@@ -495,6 +530,13 @@ impl EnvironmentPreset {
                 )));
             }
         }
+        if let Some(elevation) = self.evening_sun
+            && !(-18.0..=60.0).contains(&elevation)
+        {
+            return Err(FileError(format!(
+                "EveningSun is {elevation}; it takes degrees over the horizon, -18 to 60"
+            )));
+        }
         Ok(())
     }
 
@@ -532,6 +574,11 @@ fn described(value: &PresetValue) -> String {
 /// The snow's thickness every built-in preset sets (`built_in`).
 const SNOW_THICKNESS: f64 = 0.3;
 
+/// How high the sun stands over the horizon at the built-in Evening, in
+/// degrees ([`EnvironmentPreset::evening_sun`]): low enough for a warm,
+/// long light, high enough to still light the ground.
+pub const EVENING_SUN: f64 = 4.0;
+
 /// The built-in preset called `name` (any case), if there is one.
 pub fn built_in(name: &str) -> Option<EnvironmentPreset> {
     use EnvironmentTarget::{Atmosphere, Clouds, ColorCorrection, Lighting, Weather, Workspace};
@@ -554,6 +601,7 @@ pub fn built_in(name: &str) -> Option<EnvironmentPreset> {
         snow_cover: f64,
         wind: [f32; 3],
         saturation: f64,
+        evening_sun: Option<f64>,
     }
     const WHITE: [f32; 3] = [1.0, 1.0, 1.0];
     const SNOW_CLOUD: [f32; 3] = [0.8, 0.82, 0.88];
@@ -568,9 +616,14 @@ pub fn built_in(name: &str) -> Option<EnvironmentPreset> {
             snow_cover: 0.0,
             wind: [4.0, 0.0, 1.5],
             saturation: 0.0,
+            evening_sun: None,
         },
+        // A low, warm sun before it sets: `EVENING_SUN` over the horizon on
+        // the world's own day and at its own place; 17:43 on a new world's
+        // default day (until 2026-12-30 a fixed 19:12, which there put the
+        // sun 17° under the horizon, in near night).
         "Evening" => Look {
-            clock: 19.2,
+            clock: 17.72,
             exposure: 1.0,
             air: (0.395, 0.5),
             clouds: (0.3, 0.7, WHITE, 20.0),
@@ -579,6 +632,7 @@ pub fn built_in(name: &str) -> Option<EnvironmentPreset> {
             snow_cover: 0.0,
             wind: [3.0, 0.0, 1.0],
             saturation: 0.0,
+            evening_sun: Some(EVENING_SUN),
         },
         "Overcast" => Look {
             clock: 13.4,
@@ -590,6 +644,7 @@ pub fn built_in(name: &str) -> Option<EnvironmentPreset> {
             snow_cover: 0.0,
             wind: [8.0, 0.0, 3.0],
             saturation: -0.15,
+            evening_sun: None,
         },
         // A storm's light is low: the sky's clouds are dark and the
         // exposure is lowered too, but less than the dusk it once gave.
@@ -603,6 +658,7 @@ pub fn built_in(name: &str) -> Option<EnvironmentPreset> {
             snow_cover: 0.0,
             wind: [16.0, 0.0, 6.0],
             saturation: -0.25,
+            evening_sun: None,
         },
         "SnowDay" => Look {
             clock: 13.0,
@@ -614,6 +670,7 @@ pub fn built_in(name: &str) -> Option<EnvironmentPreset> {
             snow_cover: 1.0,
             wind: [4.0, 0.0, 1.5],
             saturation: -0.15,
+            evening_sun: None,
         },
         _ => Look {
             clock: 19.3,
@@ -625,6 +682,7 @@ pub fn built_in(name: &str) -> Option<EnvironmentPreset> {
             snow_cover: 1.0,
             wind: [4.0, 0.0, 1.5],
             saturation: -0.15,
+            evening_sun: None,
         },
     };
     let number = PresetValue::Number;
@@ -653,6 +711,7 @@ pub fn built_in(name: &str) -> Option<EnvironmentPreset> {
     // covered most of each step's front.
     preset.set(Weather, "SnowThickness", number(SNOW_THICKNESS));
     preset.set(ColorCorrection, "Saturation", number(look.saturation));
+    preset.evening_sun = look.evening_sun;
     preset.set(Workspace, "GlobalWind", PresetValue::Triple(look.wind));
     Some(preset)
 }
@@ -865,6 +924,7 @@ pub fn apply_preset(
     preset: &EnvironmentPreset,
     skip: impl Fn(InstanceId, &str) -> bool,
 ) -> Vec<EnvironmentTarget> {
+    let preset = &preset.fitted_to(world);
     let mut missing = Vec::new();
     for target in EnvironmentTarget::ALL {
         let values = preset.values(target);
@@ -1036,7 +1096,14 @@ impl EnvironmentTrack {
             .iter()
             .map(|(key, preset)| Keyed {
                 key: key.clone(),
-                preset: preset.clone(),
+                // A track's keys blend into each other with no world to fit
+                // to, so an Evening key keeps the time it gives a new world's
+                // default day (`EnvironmentPreset::evening_sun`), and the
+                // clock runs on smoothly between keys.
+                preset: EnvironmentPreset {
+                    evening_sun: None,
+                    ..preset.clone()
+                },
                 clock: key.clock,
             })
             .collect();
@@ -1135,6 +1202,7 @@ impl EnvironmentTransition {
     /// Starts from `world` as it is now toward `to`, over `seconds` (0 or
     /// less gets there at the first step).
     pub fn start(world: &World, to: EnvironmentPreset, seconds: f64, turn: ClockTurn) -> Self {
+        let to = to.fitted_to(world);
         let missing = EnvironmentTarget::ALL
             .into_iter()
             .filter(|&target| !to.values(target).is_empty() && target.find(world).is_none())

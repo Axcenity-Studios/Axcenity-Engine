@@ -514,6 +514,9 @@ struct RunningMachine {
     speed: Option<f32>,
     /// The braking steps of each stop it has played (`steps::Brakes`).
     brakes: HashMap<usize, Option<Arc<crate::steps::Brakes>>>,
+    /// Whether a held stride (`AnimatorState::stride_hold`) has got to its
+    /// foot out ahead and plays on slowly from there.
+    stride_held: bool,
 }
 
 /// Something playing over the state machine this frame.
@@ -1380,6 +1383,7 @@ impl Animators {
                         motion: RootMotion::default(),
                         speed: None,
                         brakes: HashMap::new(),
+                        stride_held: false,
                     }
                 });
         }
@@ -2080,6 +2084,25 @@ impl Animators {
                 .filter(|hold| hold.phase.is_finite())
             {
                 running.machine.current.phase = f64::from(hold.phase.clamp(0.0, 0.999));
+            }
+            // Off an edge, a walk's or a run's stride plays on until a foot
+            // is out ahead, then holds there till it lands or falls
+            // (`AnimatorState::stride_hold`).
+            if running.machine.current.state == before.state
+                && world
+                    .animator(animator)
+                    .and_then(|live| live.stride_hold.as_deref())
+                    == Some(compiled.state_name(running.machine.current.state))
+            {
+                let (phase, held) = held_stride(
+                    before.phase,
+                    running.machine.current.phase,
+                    running.stride_held,
+                );
+                running.machine.current.phase = phase;
+                running.stride_held = held;
+            } else {
+                running.stride_held = false;
             }
             // A stop's feet glide as far as the body still goes.
             if let (Some(rig), Some(body)) = (rig, body)
@@ -3085,6 +3108,27 @@ fn in_step(
         );
     }
     Some(stepped)
+}
+
+/// How fast a held stride (`AnimatorState::stride_hold`) plays on once
+/// its foot is out ahead: the legs go on scissoring slowly rather than
+/// freezing.
+const HELD_STRIDE_RATE: f64 = 0.2;
+
+/// Where a held stride plays, gone on from `was` toward `now` (in passes),
+/// and whether it's held: on, up to the next half pass, where the default
+/// walk and run takes have a foot out ahead, and from there (`held`) on at
+/// [`HELD_STRIDE_RATE`].
+fn held_stride(was: f64, now: f64, held: bool) -> (f64, bool) {
+    if held {
+        return (was + (now - was).max(0.0) * HELD_STRIDE_RATE, true);
+    }
+    let next = ((was * 2.0).floor() + 1.0) * 0.5;
+    if now >= next {
+        (next, true)
+    } else {
+        (now, false)
+    }
 }
 
 #[cfg(test)]

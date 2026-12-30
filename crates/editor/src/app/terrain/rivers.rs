@@ -254,15 +254,21 @@ impl EditorApp {
         if water_looks::preset_if_default(&mut self.world, terrain, water_looks::INLAND) {
             self.output.info(water_looks::INLAND_NOTE);
         }
+        let planted = self.plant_banks(terrain);
+        let planting = !planted.is_empty();
         let after = history::snapshot(&self.world, terrain);
-        self.history.record_terrain(
+        self.history.record_terrain_and_tree(
             &mut self.world,
             terrain,
             "Dig River".to_owned(),
             TerrainChange::Stroke(edit),
             before,
             after,
+            planted,
         );
+        if planting {
+            self.generate_frame();
+        }
         self.output.info(format!(
             "River: {} long, falls {}, {} dug, {} built up.",
             length_label(made.length()),
