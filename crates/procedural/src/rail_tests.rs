@@ -571,6 +571,58 @@ fn each_end_of_the_track_has_a_buffer_stop_at_buffer_height() {
     );
 }
 
+/// Paul joins tracks by dragging one's end onto another's: where two
+/// railways meet end to end the line's trains run on from one into the
+/// other, so neither lays a buffer stop there; their far ends still do,
+/// and once one is pulled away again its stop is back.
+#[test]
+fn two_railways_meeting_end_to_end_lay_no_buffer_stop_where_they_meet() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let a = railway_through(
+        &mut world,
+        PathPreset::Railway,
+        &[(-120.0, 0.0), (0.0, 0.0)],
+    );
+    let b = railway_through(&mut world, PathPreset::Railway, &[(0.0, 0.0), (120.0, 0.0)]);
+    let mut generators = Generators::default();
+    // Where each railway's buffer beams stand along X.
+    let beams = |generators: &mut Generators, world: &mut World, path: InstanceId| {
+        let pieces = built(generators, world, &assets, path);
+        pieces
+            .iter()
+            .find(|(n, _)| n == "BufferBeams")
+            .map(|&(_, id)| {
+                clusters(
+                    world_corners(world, &assets, id)
+                        .iter()
+                        .map(|c| c[0])
+                        .collect(),
+                    3.0,
+                )
+            })
+            .unwrap_or_default()
+    };
+    let at_a = beams(&mut generators, &mut world, a);
+    let at_b = beams(&mut generators, &mut world, b);
+    assert!(at_a.len() == 1 && at_a[0] < -100.0, "{at_a:?}");
+    assert!(at_b.len() == 1 && at_b[0] > 100.0, "{at_b:?}");
+    // The second one's first point pulled 20 units away: both ends there
+    // are open again.
+    let spline = world.get(b).unwrap().parent().unwrap();
+    let first = world.get(spline).unwrap().children()[0];
+    set(
+        &mut world,
+        first,
+        "Position",
+        Value::Vector3(Vector3::new(20.0, 0.0, 0.0)),
+    );
+    let at_a = beams(&mut generators, &mut world, a);
+    let at_b = beams(&mut generators, &mut world, b);
+    assert!(at_a.len() == 2 && at_a[1] > -10.0, "{at_a:?}");
+    assert!(at_b.len() == 2 && at_b[0] < 30.0, "{at_b:?}");
+}
+
 /// Units of texture per unit across, up and down the bed's side, on the
 /// left (`left`) or right side near X = 0: how big its stones look.
 fn slope_density(

@@ -234,6 +234,14 @@ struct Span {
     to: f64,
 }
 
+/// Whether a railway's end at `a` meets another's at `b`: within [`JOIN`]
+/// seen from above and [`JOIN_RISE`] up or down. A line's trains run on
+/// from one into the other there, and neither lays a buffer stop
+/// ([`crate::rail_crossings::Crossed::joined`]).
+pub(crate) fn ends_meet(a: DVec3, b: DVec3) -> bool {
+    flat(a, b) <= JOIN && (a.y - b.y).abs() <= JOIN_RISE
+}
+
 /// The ends that meet: for each railway's two ends, the others' ends (and
 /// which end of them) within [`JOIN`].
 fn joins(pieces: &[RailPiece]) -> Vec<[Vec<(usize, usize)>; 2]> {
@@ -247,7 +255,7 @@ fn joins(pieces: &[RailPiece]) -> Vec<[Vec<(usize, usize)>; 2]> {
                     if a == b && ea == eb {
                         continue;
                     }
-                    if flat(pa, pb) <= JOIN && (pa.y - pb.y).abs() <= JOIN_RISE {
+                    if ends_meet(pa, pb) {
                         joined[a][ea].push((b, eb));
                     }
                 }
