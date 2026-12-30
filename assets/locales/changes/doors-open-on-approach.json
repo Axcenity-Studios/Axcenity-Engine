@@ -1,0 +1,57 @@
+{
+  "de": {
+    "Opens": "Öffnet sich",
+    "When you press E": "Wenn du E drückst",
+    "When you walk up": "Wenn du hingehst"
+  },
+  "es": {
+    "Opens": "Se abre",
+    "When you press E": "Al pulsar E",
+    "When you walk up": "Al acercarte"
+  },
+  "fr": {
+    "Opens": "S'ouvre",
+    "When you press E": "Quand vous appuyez sur E",
+    "When you walk up": "Quand vous approchez"
+  },
+  "it": {
+    "Opens": "Si apre",
+    "When you press E": "Quando premi E",
+    "When you walk up": "Quando ti avvicini"
+  },
+  "ja": {
+    "Opens": "開くとき",
+    "When you press E": "E キーを押したとき",
+    "When you walk up": "近づいたとき"
+  },
+  "ko": {
+    "Opens": "열리는 때",
+    "When you press E": "E 키를 누를 때",
+    "When you walk up": "다가갈 때"
+  },
+  "pl": {
+    "Opens": "Otwiera się",
+    "When you press E": "Po naciśnięciu E",
+    "When you walk up": "Gdy podejdziesz"
+  },
+  "pt-BR": {
+    "Opens": "Abre",
+    "When you press E": "Ao apertar E",
+    "When you walk up": "Ao se aproximar"
+  },
+  "ru": {
+    "Opens": "Открывается",
+    "When you press E": "По нажатию E",
+    "When you walk up": "Когда подходишь"
+  },
+  "tr": {
+    "Opens": "Açılır",
+    "When you press E": "E'ye bastığında",
+    "When you walk up": "Yaklaştığında"
+  },
+  "zh-Hans": {
+    "Opens": "打开方式",
+    "When you press E": "按 E 键时",
+    "When you walk up": "走近时"
+  }
+}

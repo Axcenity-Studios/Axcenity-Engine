@@ -6272,6 +6272,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanOpening,
+        "Opens",
+        "How an Interactive door or window opens for players: \"WhenUsed\" (the default) with its prompt, or \"WhenNear\" by itself as a player's character comes within 8 units of it, closing a second after the last one leaves. A WhenNear one has no prompt; a locked one opens only for a player near it holding its KeyItem.",
+    ),
+    (
+        ClassName::PlanOpening,
         "Flip",
         "Swaps its inside and outside: which way a door opens and which side a window's ledge is on. The inside is otherwise the side its wall closes a room on.",
     ),
@@ -9387,6 +9392,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Mechanism,
         "Interactive",
         "On, players open and close it with its Prompt during Play. Off, only scripts move it.",
+    ),
+    (
+        ClassName::Mechanism,
+        "Opens",
+        "How an Interactive one opens for players: \"WhenUsed\" (the default) with its Prompt, or \"WhenNear\" by itself as a player's character comes within 8 units of a part it moves, closing a second after the last one leaves. A WhenNear one makes no Prompt; a locked one opens only for a player near it holding its KeyItem.",
     ),
     (
         ClassName::Mechanism,
