@@ -2431,6 +2431,8 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     } else {
         Default::default()
     };
+    // A crossover on a banked curve is laid, and said.
+    let off_level = crate::rail::crossovers::off_level(&path, &open, &crossed);
     let made = pieces(
         &path,
         &line,
@@ -2628,7 +2630,15 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
                 cuts.laid.problems.join("; ")
             )
         })
-        .or(fence_problem);
+        .or(fence_problem)
+        .or_else(|| {
+            off_level.map(|metres| {
+                format!(
+                    "A crossover on `{name}` is on a banked curve, so its rails cross the other track's {:.0} cm off level: straighten the track there, or move the station it turns back at.",
+                    metres * 100.0
+                )
+            })
+        });
     (results, models, problem)
 }
 

@@ -59,6 +59,12 @@ fn ease_back(v: f64) -> f64 {
     (lo + hi) / 2.0
 }
 
+/// The most a crossover's tracks may tilt across (rise over run) for its
+/// rails to cross theirs level: each track turns about its own inner rail
+/// on a curve, so where they tilt more a crossover's rail crosses the
+/// other track's rail off its height (the route looks for a level place).
+pub const LEVEL_ACROSS: f64 = 0.005;
+
 /// How far apart (units) a crossover rail and the rail it leaves or joins
 /// are where its blade's tip lies against it.
 const TIP: f64 = 0.012 / 0.35;
@@ -201,6 +207,30 @@ pub(crate) fn make_way(
         }
         crossed.crossovers.push(*crossover);
     }
+}
+
+/// How far (metres) the worst of `crossed`'s crossovers on a railway laid
+/// as `path` along `open` crosses a rail off its height, where its tracks
+/// tilt past [`LEVEL_ACROSS`] (none: level enough).
+pub(crate) fn off_level(path: &PathSettings, open: &[DVec3], crossed: &Crossed) -> Option<f64> {
+    let tilts = super::line_tilts(path, open);
+    let alongs = super::cant::alongs(open);
+    let g = half_gauge();
+    let worst = crossed
+        .crossovers
+        .iter()
+        .filter_map(Crossover::blades)
+        .flat_map(|(a, b)| {
+            alongs
+                .iter()
+                .zip(&tilts)
+                .filter(move |&(&at, _)| at >= a && at <= b)
+                .map(|(_, tilt)| tilt.abs())
+        })
+        .fold(0.0_f64, f64::max);
+    // A crossover rail crossing the other track's rail stands as that
+    // track's outer rail would, the rail it crosses as its inner one.
+    (worst > LEVEL_ACROSS).then_some(worst * 2.0 * g * 0.35)
 }
 
 /// Lays the rails of `crossed`'s crossovers on a railway laid as `path`

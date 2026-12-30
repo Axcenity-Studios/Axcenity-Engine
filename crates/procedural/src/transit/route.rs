@@ -32,10 +32,8 @@ pub const CROSSOVER: f64 = 40.0 / 0.35;
 const CROSSOVER_CLEAR: f64 = 10.0 / 0.35;
 /// The shortest a crossover gets where the next station is near, units.
 const CROSSOVER_SHORTEST: f64 = 15.0 / 0.35;
-/// The most a crossover's tracks tilt across (rise over run): each track
-/// turns about its own inner rail on a curve, so where they tilt more a
-/// crossover's rail would cross the other track's rail off its height.
-const CROSSOVER_TILT: f64 = 0.005;
+/// The most a crossover's tracks tilt across ([`LEVEL_ACROSS`]).
+const CROSSOVER_TILT: f64 = crate::rail::crossovers::LEVEL_ACROSS;
 /// How far on a crossover is looked for at a time, units, where the
 /// tracks tilt past the platform's end.
 const CROSSOVER_STEP: f64 = 2.0 / 0.35;
@@ -420,30 +418,33 @@ fn arrives_forward(spans: &[Span]) -> bool {
 /// The first of `clear`, then every [`CROSSOVER_STEP`] on up to `latest`
 /// (units along `span` from its start), where a crossover `length` long
 /// would have its tracks level enough across ([`CROSSOVER_TILT`]); none
-/// level: `clear`.
+/// level: where they tilt least (the first of those).
 fn level_from(piece: &RailPiece, span: &Span, clear: f64, latest: f64, length: f64) -> f64 {
     if piece.tilts.is_empty() {
         return clear;
     }
     let alongs = piece.alongs();
     let way = if span.to >= span.from { 1.0 } else { -1.0 };
-    let level = |gone: f64| {
+    // The most its tracks tilt across a crossover starting `gone` along.
+    let tilt = |gone: f64| {
         let (a, b) = (span.from + way * gone, span.from + way * (gone + length));
         let (lo, hi) = (a.min(b) - CROSSOVER_STEP, a.max(b) + CROSSOVER_STEP);
         alongs
             .iter()
             .zip(&piece.tilts)
             .filter(|&(&at, _)| at >= lo && at <= hi)
-            .all(|(_, tilt)| tilt.abs() <= CROSSOVER_TILT)
+            .fold(0.0_f64, |most, (_, tilt)| most.max(tilt.abs()))
     };
+    let (mut best, mut least) = (clear, tilt(clear));
     let mut gone = clear;
-    while gone <= latest {
-        if level(gone) {
-            return gone;
+    while gone <= latest && least > CROSSOVER_TILT {
+        let here = tilt(gone);
+        if here < least - 1e-9 {
+            (best, least) = (gone, here);
         }
         gone += CROSSOVER_STEP;
     }
-    clear
+    best
 }
 
 /// One leg through `order` (indices into `stops`), each run after the

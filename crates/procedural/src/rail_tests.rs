@@ -1549,3 +1549,58 @@ fn nothing_but_its_door_leaves_stands_in_a_cars_doorway() {
         }
     }
 }
+
+#[test]
+fn a_crossover_with_no_level_place_before_the_next_station_says_so() {
+    // Two stations on one long banked curve: nowhere between them do the
+    // tracks lie level across, so the crossover's rails would cross the
+    // other track's off their height.
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let arc = |from: f32, to: f32| -> Vec<(f32, f32, f32)> {
+        (0..=6)
+            .map(|k| {
+                let a = (from + (to - from) * k as f32 / 6.0).to_radians();
+                (600.0 * a.sin(), 0.0, 600.0 - 600.0 * a.cos())
+            })
+            .collect()
+    };
+    let first = railway_at_heights(
+        &mut world,
+        PathPreset::DoubleTrack,
+        &arc(0.0, 90.0),
+        "Elm Park",
+        0.5,
+    );
+    let second = railway_at_heights(
+        &mut world,
+        PathPreset::DoubleTrack,
+        &arc(90.0, 180.0),
+        "Harbor Point",
+        0.5,
+    );
+    let line = world.create(ClassName::TransitLine).unwrap();
+    world.set_parent(line, Some(world.workspace())).unwrap();
+    for path in [first, second] {
+        let points = crate::paths::road_line(&world, path, crate::roads::SPACING).unwrap();
+        let middle = points[points.len() / 2];
+        let stop = world.create(ClassName::TransitStop).unwrap();
+        world.set_parent(stop, Some(line)).unwrap();
+        set(
+            &mut world,
+            stop,
+            "Position",
+            Value::Vector3(Vector3::new(middle.x, middle.y, middle.z)),
+        );
+    }
+    assert!(
+        !crate::transit::crossovers(&world).is_empty(),
+        "the line crosses over at its ends"
+    );
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(
+        problems.iter().any(|p| p.contains("banked curve")),
+        "{problems:?}"
+    );
+}
