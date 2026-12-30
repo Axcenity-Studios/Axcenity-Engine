@@ -296,6 +296,12 @@ pub(super) struct FrameUniform {
     /// without `Sky::world_ground` or the maps; lighting.wgsl's
     /// `sky_diffuse`), then unused.
     pub(super) ground_bounce: [f32; 4],
+    /// The light bounced round the rooms round the camera
+    /// (`DrawList::room_light`), kept in the weather field's buffer after
+    /// the shelter from the wind: its first entry (0 while there is none),
+    /// its side in cells, and world X and Z of its cell (0, 0)
+    /// (lighting.wgsl's `room_bounce`).
+    pub(super) room_light: [f32; 4],
 }
 
 /// One weather box. Must match `WeatherBox` in lighting.wgsl.
@@ -823,6 +829,10 @@ pub(super) struct MapsUniform {
     /// its largest covers (`cut_out_levels.rs`; set by the scene's
     /// material loop, all 1 in keys and for everything else).
     pub(super) coverage: [[f32; 4]; 3],
+    /// The inside of a mouth's shade ([`crate::MouthShade`]): its front,
+    /// where it starts to darken behind it, over how far (0: none), and
+    /// the darkest share of the light.
+    pub(super) mouth: [f32; 4],
 }
 
 /// [`MapsUniform::shading`]'s models, as shader.wgsl names them.
@@ -876,7 +886,7 @@ pub(super) const MATERIAL_TEXTURES: usize = 8;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct MaterialKey {
     pub(super) textures: [Option<u64>; MATERIAL_TEXTURES],
-    pub(super) maps: [[u32; 4]; 18 + SURFACE_PARAMETERS],
+    pub(super) maps: [[u32; 4]; 19 + SURFACE_PARAMETERS],
     /// A terrain chunk's binding (see `terrain::TerrainKey`), all 0 for
     /// everything else.
     pub(super) terrain: terrain::TerrainKey,
@@ -1358,6 +1368,75 @@ pub(super) struct DrawnCascade {
     pub(super) camera: glam::Vec3,
 }
 
+/// What the sun's far cascades cost, as last drawn: a few big casters (a
+/// 512-unit terrain at Ultra's 4096 texels) can cost more than thousands
+/// of small ones, so the far cascades take turns by their cost as well as
+/// by the caster count (2026-12-29: the owner's terrain project spent
+/// 7.6 ms a frame of GPU in cascades 3 and 4 with 1,190 items). The GPU
+/// time is used where it's measured (the editor, `--bench`, a shown fps);
+/// the triangles always, as a game nobody is measuring times nothing.
+#[derive(Clone, Copy, Default)]
+pub(super) struct FarCascadeCost {
+    /// Each cascade's GPU time when last measured drawn, in ms.
+    pub(super) ms: [Option<f32>; SHADOW_CASCADES],
+    /// Each cascade's shadow triangles when last drawn.
+    pub(super) triangles: [u64; SHADOW_CASCADES],
+    pub(super) costly: bool,
+}
+
+impl FarCascadeCost {
+    /// Takes in the triangles each cascade drew this frame (0 for one not
+    /// drawn, which keeps its last count).
+    pub(super) fn drew(&mut self, triangles: [u64; SHADOW_CASCADES]) {
+        for (kept, drawn) in self.triangles.iter_mut().zip(triangles) {
+            if drawn > 0 {
+                *kept = drawn;
+            }
+        }
+    }
+
+    /// Takes in the cascades the timer measured (`None` for those not
+    /// drawn that frame, which keep their last time) and works out whether
+    /// the two farthest of `cascades` are costly, with a gap between
+    /// turning it on and off so it doesn't flicker.
+    pub(super) fn update(
+        &mut self,
+        measured: [Option<std::time::Duration>; SHADOW_CASCADES],
+        cascades: usize,
+    ) -> bool {
+        for (kept, measured) in self.ms.iter_mut().zip(measured) {
+            if let Some(time) = measured {
+                *kept = Some(time.as_secs_f32() * 1000.0);
+            }
+        }
+        let cascades = cascades.min(SHADOW_CASCADES);
+        if cascades < 3 {
+            self.costly = false;
+            return false;
+        }
+        let far = cascades - 2..cascades;
+        let ms: f32 = self.ms[far.clone()]
+            .iter()
+            .map(|ms| ms.unwrap_or(0.0))
+            .sum();
+        let triangles: u64 = self.triangles[far].iter().sum();
+        self.costly = if self.costly {
+            ms > FAR_CASCADES_CHEAP_MS || triangles > FAR_CASCADES_CHEAP_TRIANGLES
+        } else {
+            ms > FAR_CASCADES_COSTLY_MS || triangles > FAR_CASCADES_COSTLY_TRIANGLES
+        };
+        self.costly
+    }
+}
+
+/// The two farthest cascades taking more GPU time than this together, in
+/// ms, or drawing more triangles, take turns ([`FarCascadeCost`]); they
+/// stop once under both of the lower lines.
+pub(super) const FAR_CASCADES_COSTLY_MS: f32 = 3.0;
+pub(super) const FAR_CASCADES_CHEAP_MS: f32 = 1.5;
+pub(super) const FAR_CASCADES_COSTLY_TRIANGLES: u64 = 2_000_000;
+pub(super) const FAR_CASCADES_CHEAP_TRIANGLES: u64 = 1_000_000;
+
 /// The pipelines that light solid items with no `discard`.
 ///
 /// A shader that can `discard` and writes depth is tested against the
@@ -1403,8 +1482,8 @@ pub(super) struct ScenePipeline {
     /// The lit pipelines for parts and models, each kind's built when it's
     /// first drawn with (renderer/lit_pipelines.rs).
     pub(super) lit_pipelines: super::lit_pipelines::LitPipelines,
-    /// Builds lit pipelines as a shown view does on a real GPU, in the
-    /// background, whatever the GPU (tests on a software one).
+    /// Builds lit pipelines and the grass's as a shown view does on a real
+    /// GPU, in the background, whatever the GPU (tests on a software one).
     #[cfg(test)]
     pub(super) lit_pipelines_as_shown: bool,
     pub(super) prefill_pipelines: PrefillPipelines,
@@ -1429,9 +1508,18 @@ pub(super) struct ScenePipeline {
     pub(super) cut_out_cascades: usize,
     /// Each sun cascade as last drawn, while the shadow map still holds it.
     pub(super) cascades_drawn: [Option<DrawnCascade>; SHADOW_CASCADES],
+    /// Whether a sun cascade with nothing in it changed or moving keeps
+    /// its layer (`lamp_shadows::sun_cascade_print`): on unless
+    /// `AXCENITY_NO_SUN_SHADOW_KEEP` asks otherwise. Tests that count what
+    /// the cascades draw frame by frame turn it off.
+    pub(super) keep_still_cascades: bool,
     /// How many shadow casters the last frame planned, whose far cascades
     /// take turns when it's many (see `ScenePipeline::schedule_cascades`).
     pub(super) casters_planned: usize,
+    /// Each sun cascade's GPU time when last measured drawn, in ms, and
+    /// whether the two farthest cost enough together that they take turns
+    /// whatever the caster count ([`FarCascadeCost`]).
+    pub(super) far_cascades: FarCascadeCost,
     /// Which of a frame's views the draw under way is: a headset's frame
     /// is two (`ScenePipeline::draw_eyes`).
     pub(super) eye: EyeTurn,
@@ -1513,9 +1601,13 @@ pub(super) struct ScenePipeline {
     /// The list's GPU particle emitters, while it has some and the device
     /// runs compute shaders; `None` otherwise.
     pub(super) gpu_particles: Option<Box<gpu_particles::GpuParticles>>,
-    /// Grass layers, placed and drawn on the GPU while the list has one
-    /// (renderer/grass.rs).
+    /// Grass layers, placed and drawn on the GPU (renderer/grass.rs): made
+    /// once the list has a terrain or grass, then kept with its pipelines
+    /// (its fields go once they're no longer drawn).
     pub(super) grass: Option<Box<grass::GrassPass>>,
+    /// The grass pass being made in the background, from the first frame
+    /// with a terrain in it.
+    pub(super) grass_warming: Option<grass::Warming>,
     pub(super) water: water::WaterPass,
     /// The frame bindings with water's copy of the scene in ambient
     /// occlusion's place, while there's a copy.
@@ -1749,6 +1841,9 @@ pub(super) struct ScenePipeline {
     /// Which shelter from the wind (key and version) is in the weather
     /// field buffer, and from which entry.
     pub(super) wind_shelter_uploaded: Option<(u64, u64, usize)>,
+    /// Which room light (`RoomLight::key`, `version`) is in the weather
+    /// field's buffer, and from which entry.
+    pub(super) room_light_uploaded: Option<(u64, u64, usize)>,
     /// How many bytes of print map have been written to `weather_field`
     /// since the renderer was made (tests read it).
     pub(super) weather_print_bytes: u64,
@@ -1837,6 +1932,7 @@ pub(super) struct FrameCounts {
     /// were kept from an earlier frame (renderer/lamp_shadows.rs).
     pub(super) lamp_shadow_draws: u32,
     pub(super) lamp_views_kept: u32,
+    pub(super) sun_cascades_kept: u32,
 }
 
 /// Turned UI text: glyphon only draws text upright, so each turned text is

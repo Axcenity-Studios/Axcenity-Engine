@@ -64,6 +64,74 @@
       "thumbnail": "human/hair/afro01_short_curls/HairAfro01ShortCurls.png"
     },
     {
+      "id": "axcenity/hair-long01-soft-hairline",
+      "manifest": "human/hair/long01_soft_hairline/HairLong01SoftHairline.item.json",
+      "label": "Long, lower hairline",
+      "kind": "groom",
+      "slot": "hair",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "long",
+        "straight",
+        "unisex"
+      ],
+      "thumbnail": "human/hair/long01_soft_hairline/HairLong01SoftHairline.png"
+    },
+    {
+      "id": "axcenity/hair-long01-wavy",
+      "manifest": "human/hair/long01_wavy/HairLong01Wavy.item.json",
+      "label": "Long and wavy",
+      "kind": "groom",
+      "slot": "hair",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "long",
+        "unisex",
+        "wavy"
+      ],
+      "thumbnail": "human/hair/long01_wavy/HairLong01Wavy.png"
+    },
+    {
+      "id": "axcenity/hair-long01-wavy-shoulder",
+      "manifest": "human/hair/long01_wavy_shoulder/HairLong01WavyShoulder.item.json",
+      "label": "Wavy, to the shoulders",
+      "kind": "groom",
+      "slot": "hair",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "medium",
+        "unisex",
+        "wavy"
+      ],
+      "thumbnail": "human/hair/long01_wavy_shoulder/HairLong01WavyShoulder.png"
+    },
+    {
+      "id": "axcenity/hair-ponytail01-bun",
+      "manifest": "human/hair/ponytail01_bun/HairPonytail01Bun.item.json",
+      "label": "Bun",
+      "kind": "groom",
+      "slot": "hair",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "bun",
+        "feminine",
+        "tied"
+      ],
+      "thumbnail": "human/hair/ponytail01_bun/HairPonytail01Bun.png"
+    },
+    {
       "id": "axcenity/hair-short01-bald-top",
       "manifest": "human/hair/short01_bald_top/HairShort01BaldTop.item.json",
       "label": "Short at the sides, bald on top",
@@ -256,7 +324,7 @@
     {
       "id": "makehuman/camisole-top",
       "manifest": "human/wardrobe/camisole_top/CamisoleTop.item.json",
-      "label": "Camisole top",
+      "label": "Cropped camisole",
       "kind": "garment",
       "slot": "top",
       "tier": "built_in",
@@ -1390,7 +1458,7 @@
     {
       "id": "makehuman/turtleneck-halter",
       "manifest": "human/wardrobe/turtleneck_halter/TurtleneckHalter.item.json",
-      "label": "Halter turtleneck",
+      "label": "Cropped halter turtleneck",
       "kind": "garment",
       "slot": "top",
       "tier": "built_in",

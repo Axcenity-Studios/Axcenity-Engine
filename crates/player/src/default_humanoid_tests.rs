@@ -67,8 +67,10 @@ fn the_default_humanoid_skeleton_maps_every_role_with_no_problems() {
     // Every starter animation is a take for the same skeleton.
     let takes = assets.takes(ANIMATIONS).unwrap();
     // The library's 84 takes, the walk's and the jog's root-motion
-    // versions, and the ones made from its own (`DEFAULT_HUMANOID_ANIMATIONS`).
-    assert_eq!(takes.len(), 112);
+    // versions, and the ones made from its own (`DEFAULT_HUMANOID_ANIMATIONS`;
+    // the last three: `BoxingBlocked` and `BoxingHitBody` from
+    // `contact_reactions.py`, `FightStanceEasy` from `stance_breath.py`).
+    assert_eq!(takes.len(), 115);
     for take in takes.iter() {
         let problems = check_pair(&take.skeleton, bones, &assets.rig_definitions());
         assert!(problems.is_empty(), "{}: {problems:?}", take.name);
@@ -1103,6 +1105,367 @@ fn turning_round_walks_round_without_stopping_or_backing_away() {
     game.no_errors();
 }
 
+/// Foot placement never snaps or hangs a planted foot (2026-12-29):
+/// walking and turning back, and jogging and stopping, no foot on the
+/// ground moves more than 12 cm in a frame, and no foot that stays where it
+/// is hangs more than 5 cm up (its heel, its ball or the tips of its toes,
+/// so a foot rising on its toes isn't hanging). It used to jump 22 to 33 cm
+/// in one frame in every such move (a foot let go while still down was put
+/// down again at once where the animation had gone on to), and a first fix
+/// held a foot out of its leg's reach 10 to 14 cm up at the turn.
+#[test]
+fn a_planted_foot_never_jumps_turning_back_or_stopping() {
+    for (name, plan) in [
+        (
+            "turn-back",
+            [
+                (40, MoveInput::default()),
+                (120, walk()),
+                (
+                    120,
+                    MoveInput {
+                        back: true,
+                        ..MoveInput::default()
+                    },
+                ),
+                (60, MoveInput::default()),
+            ],
+        ),
+        (
+            "jog-stop",
+            [
+                (40, MoveInput::default()),
+                (60, walk()),
+                (
+                    120,
+                    MoveInput {
+                        run: true,
+                        ..walk()
+                    },
+                ),
+                (120, MoveInput::default()),
+            ],
+        ),
+    ] {
+        let mut game = Game::new(&format!("planted-{name}"));
+        // Feet find the ground under them, as in the player.
+        game.animators = Animators::with_ground(axcenity_character::foot_ground);
+        game.frames(30, MoveInput::default());
+        // Off the spawn pad, onto flat ground.
+        for pad in game.world.all_below(game.world.workspace(), |c| {
+            c == axcenity_core::ClassName::SpawnLocation
+        }) {
+            game.world.destroy(pad).unwrap();
+        }
+        let ground = game
+            .world
+            .find_first_child(game.world.workspace(), "Ground")
+            .unwrap();
+        let floor = game.vector(ground, "Position").y + 0.5 * game.vector(ground, "Size").y;
+        assert!(game.characters.teleport(
+            &mut game.world,
+            axcenity_core::Vector3::new(0.0, floor, 0.0)
+        ));
+        let body = game
+            .world
+            .find_first_child(game.character(), "Body")
+            .unwrap();
+        let Some(Value::String(mesh)) = game.world.get(body).unwrap().property("MeshId").cloned()
+        else {
+            panic!("no mesh");
+        };
+        let points = ["LeftFoot", "LeftToes", "RightFoot", "RightToes"];
+        let at = |game: &Game| points.map(|bone| bone_world(game, body, &mesh, bone));
+        game.frames(20, MoveInput::default());
+        let rest = at(&game).map(|point| point.y - floor);
+        // The tips of the toes: along the toe bone (its +Y) from the ball, as
+        // far as the foot's ball is from its ankle, nearly half.
+        let rig = game
+            .assets
+            .model_blocking(&mesh)
+            .unwrap()
+            .rig
+            .clone()
+            .unwrap();
+        let toes_long = {
+            let stood = at(&game);
+            [0, 1].map(|side| {
+                let along = stood[2 * side + 1] - stood[2 * side];
+                0.45 * (along.x * along.x + along.z * along.z).sqrt()
+            })
+        };
+        let tips = |game: &Game| {
+            let posed = game.animators.poses().get(&body).cloned();
+            [0, 1].map(|side| {
+                let toe = rig.bone(points[2 * side + 1]).unwrap();
+                let toe = axcenity_anim::ragdoll::bone_in_world(
+                    &game.world,
+                    body,
+                    &rig,
+                    posed.as_deref(),
+                    toe,
+                )
+                .unwrap();
+                toe.w_axis.truncate().y + toe.y_axis.truncate().normalize().y * toes_long[side]
+            })
+        };
+        let rest_tips = tips(&game).map(|tip| tip - floor);
+        let mut was = at(&game);
+        let mut frame = 0;
+        for (count, input) in plan {
+            for _ in 0..count {
+                game.frames(1, input);
+                let now = at(&game);
+                let tips_now = tips(&game);
+                for side in 0..2 {
+                    // The heel or the ball on the ground in both frames,
+                    // whichever moved less.
+                    let moved = (2 * side..2 * side + 2)
+                        .filter(|&i| {
+                            [was[i], now[i]]
+                                .iter()
+                                .all(|point| point.y - floor - rest[i] < 0.06)
+                        })
+                        .map(|i| {
+                            let d = now[i] - was[i];
+                            (d.x * d.x + d.z * d.z).sqrt()
+                        })
+                        .reduce(f32::min);
+                    // (A jog's low swinging foot moves fast near the ground.)
+                    // A foot that stays where it is is on the ground, not
+                    // hanging in the air.
+                    let still = (2 * side..2 * side + 2)
+                        .map(|i| {
+                            let d = now[i] - was[i];
+                            (d.x * d.x + d.z * d.z).sqrt()
+                        })
+                        .all(|d| d < 0.3 / 35.0);
+                    let lowest = (2 * side..2 * side + 2)
+                        .map(|i| now[i].y - floor - rest[i])
+                        .fold(tips_now[side] - floor - rest_tips[side], f32::min);
+                    assert!(
+                        !still || input.run || lowest < 5.0 / 35.0,
+                        "{name}: the {} foot hangs {:.1} cm up at frame {frame}",
+                        points[2 * side],
+                        lowest * 35.0
+                    );
+                    if let Some(moved) = moved.filter(|_| !input.run) {
+                        assert!(
+                            moved < 12.0 / 35.0,
+                            "{name}: the {} foot jumped {:.1} cm on the ground at frame {frame}",
+                            points[2 * side],
+                            moved * 35.0
+                        );
+                    }
+                }
+                was = now;
+                frame += 1;
+            }
+        }
+        game.no_errors();
+    }
+}
+
+/// A foot held on a slope stays on it (2026-12-30): walking down a 15°
+/// slope, no heel or ball of the foot on the ground goes more than 5 cm
+/// into it. The ground was looked at where the animation had the foot,
+/// carried on with the body, not where it was held, and eased behind the
+/// box as it went down: a held foot sank up to 9 cm into the slope.
+#[test]
+fn a_foot_held_on_a_slope_stays_on_it() {
+    use axcenity_core::{ClassName, PartType, Vector3};
+    let mut game = Game::new("held-on-a-slope");
+    game.animators = Animators::with_ground(axcenity_character::foot_ground);
+    let ground = game
+        .world
+        .find_first_child(game.world.workspace(), "Ground")
+        .unwrap();
+    let floor = game.vector(ground, "Position").y + 0.5 * game.vector(ground, "Size").y;
+    // A platform 40 sin 15° high, and a 40-long slope down from it to -Z.
+    let angle = 15.0_f32;
+    let turn = angle.to_radians();
+    let high = 40.0 * turn.sin();
+    let mut solid = |size: Vector3, at: Vector3, tilt: f32| {
+        let part = game.world.create(ClassName::Part).unwrap();
+        for (key, value) in [
+            ("Anchored", Value::Bool(true)),
+            ("Shape", Value::PartType(PartType::Block)),
+            ("Size", Value::Vector3(size)),
+            ("Position", Value::Vector3(at)),
+            ("Orientation", Value::Vector3(Vector3::new(tilt, 0.0, 0.0))),
+        ] {
+            game.world.set_property(part, key, value).unwrap();
+        }
+        game.world
+            .set_parent(part, Some(game.world.workspace()))
+            .unwrap();
+    };
+    solid(
+        Vector3::new(12.0, 2.0, 40.0),
+        Vector3::new(
+            0.0,
+            floor - turn.cos() + 20.0 * turn.sin(),
+            -2.0 - 20.0 * turn.cos(),
+        ),
+        -angle,
+    );
+    solid(
+        Vector3::new(12.0, high, 12.6),
+        Vector3::new(0.0, floor + high / 2.0, 3.7),
+        0.0,
+    );
+    game.frames(30, MoveInput::default());
+    for pad in game
+        .world
+        .all_below(game.world.workspace(), |c| c == ClassName::SpawnLocation)
+    {
+        game.world.destroy(pad).unwrap();
+    }
+    assert!(
+        game.characters
+            .teleport(&mut game.world, Vector3::new(0.0, floor + high, 2.0))
+    );
+    let character = game.character();
+    let body = game.world.find_first_child(character, "Body").unwrap();
+    let Some(Value::String(mesh)) = game.world.get(body).unwrap().property("MeshId").cloned()
+    else {
+        panic!("no mesh");
+    };
+    let skip = game.world.all_below(character, |c| c.is_a("BasePart"));
+    let points = ["LeftFoot", "LeftToes", "RightFoot", "RightToes"];
+    // How high each point is over the ground under it.
+    let over = |game: &Game| {
+        points.map(|bone| {
+            let at = bone_world(game, body, &mesh, bone);
+            let hit = axcenity_character::foot_ground(
+                &game.world,
+                &game.assets,
+                Vector3::new(at.x, at.y + 1.5, at.z),
+                Vector3::new(0.0, -4.0, 0.0),
+                &skip,
+            )
+            .expect("ground under the foot");
+            at.y - hit.position.y
+        })
+    };
+    game.frames(30, MoveInput::default());
+    let rest = over(&game);
+    let mut deepest = 0.0f32;
+    for frame in 0..240 {
+        game.frames(1, walk());
+        // Past the first steps, on the slope.
+        if frame < 60 {
+            continue;
+        }
+        for (now, rest) in over(&game).into_iter().zip(rest) {
+            deepest = deepest.max(rest - now);
+        }
+    }
+    // 5 cm, at 0.35 m a unit.
+    assert!(
+        deepest * 0.35 < 0.05,
+        "a foot {} cm into the slope",
+        deepest * 35.0
+    );
+    game.no_errors();
+}
+
+/// Jogging up stairs, no foot goes into a step (2026-12-30): the box
+/// climbs a step every 0.05 s, faster than a foot's ground was eased
+/// (0.06 s), so the landing foot came down up to 20 cm inside the step
+/// for 0.2 s. Now no heel or ball of the foot goes more than 5 cm in.
+#[test]
+fn jogging_up_stairs_no_foot_goes_into_a_step() {
+    use axcenity_core::{ClassName, PartType, Vector3};
+    let mut game = Game::new("jog-up-stairs");
+    game.animators = Animators::with_ground(axcenity_character::foot_ground);
+    let ground = game
+        .world
+        .find_first_child(game.world.workspace(), "Ground")
+        .unwrap();
+    let floor = game.vector(ground, "Position").y + 0.5 * game.vector(ground, "Size").y;
+    // 8 steps up (rise 0.5, tread 0.8) from z -4, and a landing.
+    let mut solid = |size: Vector3, at: Vector3| {
+        let part = game.world.create(ClassName::Part).unwrap();
+        for (key, value) in [
+            ("Anchored", Value::Bool(true)),
+            ("Shape", Value::PartType(PartType::Block)),
+            ("Size", Value::Vector3(size)),
+            ("Position", Value::Vector3(at)),
+        ] {
+            game.world.set_property(part, key, value).unwrap();
+        }
+        game.world
+            .set_parent(part, Some(game.world.workspace()))
+            .unwrap();
+    };
+    for k in 0..8 {
+        let high = 0.5 * (k + 1) as f32;
+        solid(
+            Vector3::new(8.0, high, 0.8),
+            Vector3::new(0.0, floor + high / 2.0, -4.4 - 0.8 * k as f32),
+        );
+    }
+    solid(
+        Vector3::new(8.0, 4.0, 8.0),
+        Vector3::new(0.0, floor + 2.0, -10.4 - 4.0),
+    );
+    game.frames(30, MoveInput::default());
+    for pad in game
+        .world
+        .all_below(game.world.workspace(), |c| c == ClassName::SpawnLocation)
+    {
+        game.world.destroy(pad).unwrap();
+    }
+    assert!(
+        game.characters
+            .teleport(&mut game.world, Vector3::new(0.0, floor, 0.0))
+    );
+    let character = game.character();
+    let body = game.world.find_first_child(character, "Body").unwrap();
+    let Some(Value::String(mesh)) = game.world.get(body).unwrap().property("MeshId").cloned()
+    else {
+        panic!("no mesh");
+    };
+    let skip = game.world.all_below(character, |c| c.is_a("BasePart"));
+    let points = ["LeftFoot", "LeftToes", "RightFoot", "RightToes"];
+    let over = |game: &Game| {
+        points.map(|bone| {
+            let at = bone_world(game, body, &mesh, bone);
+            axcenity_character::foot_ground(
+                &game.world,
+                &game.assets,
+                Vector3::new(at.x, at.y + 1.5, at.z),
+                Vector3::new(0.0, -4.0, 0.0),
+                &skip,
+            )
+            .map(|hit| at.y - hit.position.y)
+        })
+    };
+    game.frames(30, MoveInput::default());
+    let rest = over(&game).map(|over| over.expect("ground under the foot"));
+    let jog = MoveInput {
+        run: true,
+        ..walk()
+    };
+    let mut deepest = 0.0f32;
+    for _ in 0..150 {
+        game.frames(1, jog);
+        for (now, rest) in over(&game).into_iter().zip(rest) {
+            // (A foot kicked up high behind has no ground within the ray.)
+            if let Some(now) = now {
+                deepest = deepest.max(rest - now);
+            }
+        }
+    }
+    assert!(
+        deepest * 0.35 < 0.05,
+        "a foot {} cm into a step",
+        deepest * 35.0
+    );
+    game.no_errors();
+}
+
 /// The review film of the character reactions (an ignored test).
 mod film;
 
@@ -1564,4 +1927,102 @@ fn pulling_up_from_a_hang_climbs_over_the_edge_clear_of_the_wall() {
         "standing on the top: {feet}"
     );
     game.no_errors();
+}
+
+/// A foot asked to step (`Animators::step_foot`, a punch's step-in) skims
+/// across to where the animation has it, and one foot steps at a time:
+/// with both asked at once, the foot leading the way the body moved goes
+/// first and the other waits for it to land (2026-12-29, for hand combat).
+#[test]
+fn feet_asked_to_step_skim_the_floor_one_at_a_time() {
+    use axcenity_anim::ragdoll::Side as Foot;
+    let mut game = Game::new("step-foot");
+    game.animators = Animators::with_ground(axcenity_character::foot_ground);
+    game.frames(30, MoveInput::default());
+    for pad in game.world.all_below(game.world.workspace(), |c| {
+        c == axcenity_core::ClassName::SpawnLocation
+    }) {
+        game.world.destroy(pad).unwrap();
+    }
+    let ground = game
+        .world
+        .find_first_child(game.world.workspace(), "Ground")
+        .unwrap();
+    let floor = game.vector(ground, "Position").y + 0.5 * game.vector(ground, "Size").y;
+    assert!(game.characters.teleport(
+        &mut game.world,
+        axcenity_core::Vector3::new(0.0, floor, 0.0)
+    ));
+    let body = game
+        .world
+        .find_first_child(game.character(), "Body")
+        .unwrap();
+    let Some(Value::String(mesh)) = game.world.get(body).unwrap().property("MeshId").cloned()
+    else {
+        panic!("no mesh");
+    };
+    let feet = ["LeftFoot", "RightFoot"];
+    let at = |game: &Game| feet.map(|bone| bone_world(game, body, &mesh, bone));
+    game.frames(40, MoveInput::default());
+    let rest = at(&game).map(|foot| foot.y - floor);
+    // Moved a little forward (not far enough to let the feet go): both are
+    // held behind where the standing animation has them.
+    let start = at(&game);
+    assert!(game.characters.teleport(
+        &mut game.world,
+        axcenity_core::Vector3::new(0.0, floor, -0.3)
+    ));
+    game.frames(1, MoveInput::default());
+    let held = at(&game);
+    for side in 0..2 {
+        let moved = (held[side] - start[side]).length();
+        assert!(moved < 0.05, "the {} foot is held ({moved:.3})", feet[side]);
+    }
+    game.animators.step_foot(body, Foot::Left);
+    game.animators.step_foot(body, Foot::Right);
+    let mut was = held;
+    let mut first_done: [Option<u32>; 2] = [None; 2];
+    let mut highest = [0.0f32; 2];
+    for frame in 0..60u32 {
+        game.frames(1, MoveInput::default());
+        let now = at(&game);
+        let moving = [0, 1].map(|side| {
+            let d = now[side] - was[side];
+            (d.x * d.x + d.z * d.z).sqrt() > 0.2 / 35.0
+        });
+        assert!(
+            !(moving[0] && moving[1]),
+            "both feet step at once at frame {frame}"
+        );
+        for side in 0..2 {
+            highest[side] = highest[side].max(now[side].y - floor - rest[side]);
+            if moving[side] {
+                first_done[side].get_or_insert(frame);
+            }
+        }
+        was = now;
+    }
+    let end = at(&game);
+    for side in 0..2 {
+        let moved = (end[side] - held[side]) * axcenity_render::glam::Vec3::new(1.0, 0.0, 1.0);
+        assert!(
+            moved.z < -0.2,
+            "the {} foot stepped across ({:.2})",
+            feet[side],
+            moved.z
+        );
+        assert!(
+            highest[side] * 35.0 < 3.5,
+            "the {} foot skims the floor ({:.1} cm up)",
+            feet[side],
+            highest[side] * 35.0
+        );
+    }
+    let (Some(left), Some(right)) = (first_done[0], first_done[1]) else {
+        panic!("both feet step: {first_done:?}");
+    };
+    assert!(
+        left.abs_diff(right) >= 10,
+        "one after the other: {left} and {right}"
+    );
 }

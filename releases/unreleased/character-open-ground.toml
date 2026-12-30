@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "A new character stands on open ground, in view"
+details = "A character added from the ribbon or the Insert menu no longer lands on top of the block the view is centred on: it stands on the nearest open ground beside it, and the camera slides to show it if it would be out of sight."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

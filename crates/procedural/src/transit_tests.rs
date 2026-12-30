@@ -86,6 +86,34 @@ fn a_line_on_one_double_track_runs_out_on_one_track_and_back_on_the_other() {
     assert!(biggest_step(&out.line) < 4.0 && biggest_step(&back.line) < 4.0);
 }
 
+/// The 2026-12-29 walk: two 2-car stations 250 units apart on a double
+/// track, and the drawn route wove from one track to the other between
+/// them. A crossover starts past the platform's end and is done before
+/// the next station's platforms.
+#[test]
+fn a_crossover_stays_clear_of_both_stations_platforms() {
+    let pieces = [piece((0.0, 0.0), (700.0, 0.0), 2)];
+    // 50 m platforms: 71 units each side of a stop's middle.
+    let half = 25.0 / 0.35;
+    let stop = |along| StopOn {
+        half,
+        ..at(0, along)
+    };
+    let stops = [stop(200.0), stop(450.0)];
+    let route = route::build(&pieces, &stops, false).unwrap();
+    let back = &route.legs[1];
+    let (a, b) = (DVec3::ZERO, DVec3::X);
+    let spacing = 4.1 / 0.35;
+    let side = |along: f64| right_of(a, b, route::point_at(&back.line, &back.alongs, along));
+    // Along the whole of the platform it stood at: the track it came in on.
+    let stood = side(0.0);
+    assert!((side(half) - stood).abs() < 0.01, "still on it at the platform's end");
+    // Along the whole of the next station's platforms: its own track.
+    let next = back.stops[1].along;
+    assert!((side(next - half) + spacing / 2.0).abs() < 0.01);
+    assert!((side(next) + spacing / 2.0).abs() < 0.01);
+}
+
 #[test]
 fn a_line_crosses_railways_that_join_end_to_end_either_way_round() {
     // The second railway is drawn from its far end back to the join.
@@ -378,6 +406,7 @@ fn a_click_calls_at_a_station_puts_a_new_one_or_says_why_not() {
             railway,
             along,
             footprint,
+            ..
         }) => {
             assert_eq!(railway, track);
             assert!((along - 2000.0).abs() < 1.0, "{along}");
@@ -401,5 +430,54 @@ fn a_click_calls_at_a_station_puts_a_new_one_or_says_why_not() {
         "{near:?}"
     );
     // Far from any railway: nothing.
-    assert_eq!(station_click(&world, DVec3::new(500.0, 0.0, 900.0), STATION_LENGTH), None);
+    assert_eq!(
+        station_click(&world, DVec3::new(500.0, 0.0, 900.0), STATION_LENGTH),
+        None
+    );
+}
+
+/// Paul's case (2026-12-29): a double track ending at buffer stops, the
+/// click 25 m from its end. It was refused, silently: a 6-car station
+/// needs 140 m of platform and 10 m past each end.
+#[test]
+fn a_click_near_a_tracks_end_puts_the_station_where_it_fits_or_says_the_track_is_too_short() {
+    use crate::rail::station::{TooClose, platform_for};
+    let mut world = World::new();
+    let long = platform_for(6);
+    // 400 m of track: the click 25 m from its end slides inward.
+    let track = railway(&mut world, &[(0.0, 0.0), (400.0 / 0.35, 0.0)], None);
+    let end = 400.0 / 0.35;
+    match station_click(&world, DVec3::new(end - 25.0 / 0.35, 0.0, 3.0), long) {
+        Some(StationClick::New {
+            railway,
+            along,
+            at,
+            footprint,
+        }) => {
+            assert_eq!(railway, track);
+            // As near the click as fits: its platforms end 10 m short.
+            assert!(
+                (footprint.to - (end - 10.0 / 0.35)).abs() < 0.5,
+                "{footprint:?}"
+            );
+            assert!((at.x - along).abs() < 0.5, "{at} {along}");
+        }
+        other => panic!("{other:?}"),
+    }
+    // 95 m of track: too short for six cars, long enough for fewer.
+    let mut world = World::new();
+    railway(&mut world, &[(0.0, 0.0), (95.0 / 0.35, 0.0)], None);
+    match station_click(&world, DVec3::new(70.0 / 0.35, 0.0, 0.0), long) {
+        Some(StationClick::Blocked {
+            why: TooClose::TooShort { metres, cars },
+            outline,
+        }) => {
+            assert!((metres - 95.0).abs() < 1.0, "{metres}");
+            assert!((1..6).contains(&cars), "{cars}");
+            assert!(platform_for(cars) + 2.0 * 10.0 / 0.35 <= 95.0 / 0.35);
+            assert!(platform_for(cars + 1) + 2.0 * 10.0 / 0.35 > 95.0 / 0.35);
+            assert!(!outline.is_empty());
+        }
+        other => panic!("{other:?}"),
+    }
 }

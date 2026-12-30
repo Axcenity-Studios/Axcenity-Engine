@@ -1,15 +1,20 @@
 -- START HERE: the sparring partner. A copy of the players' own character
 -- with a Fighter that this script fights with (PlayerControlled off): it
--- walks up to the nearest player, throws jabs, combos and now and then a
--- heavy blow, and sometimes raises its guard when you swing. Knock it out
+-- walks up to the nearest player and circles just out of their reach,
+-- steps in to throw jabs, combos and now and then a heavy blow (its
+-- Fighter steps it back out after), and sometimes raises its guard when
+-- you swing. Knock it out
 -- to win the round; a new one steps in. Change the numbers below to make
 -- it harder or easier.
 local Players = game:GetService("Players")
 local PlayerSetup = game:GetService("PlayerSetup")
 local RunService = game:GetService("RunService")
 
-local REACH = 5 -- units: close enough to punch (the default character is 5 tall)
+local REACH = 3.4 -- units apart it keeps: just out of a jab's reach (the default character is 5 tall)
+local CLOSE = 2.8 -- nearer than this, it steps back out
 local WALK_SCALE = 0.6 -- how fast it closes in, times its walk speed
+local CIRCLE_SCALE = 0.3 -- how fast it circles round you, times its walk speed
+local CIRCLE_TURN = { 0.8, 2.2 } -- seconds before it circles the other way, at random
 local PAUSE = { 0.9, 1.8 } -- seconds between its attacks, at random in this range
 local COMBO_CHANCE = 0.5 -- how often a jab goes on into the cross (and the hook)
 local HEAVY_CHANCE = 0.2 -- how often it throws a heavy blow instead
@@ -20,6 +25,7 @@ local start = world:WaitForChild("OpponentStart")
 local opponent, fighter, controller
 local cooldown = 0
 local guardFor = 0
+local circle, circleFor = 1, 0
 local sawSwing = false
 
 -- The round's score, on the World for every device's HUD to show.
@@ -59,6 +65,10 @@ local function spawnOpponent()
 	model.Parent = world
 	humanoid:ApplyDescription(RED)
 	controller = model:FindFirstChild("ThirdPersonController")
+	-- Its feet stay planted and step as it moves in to punch, like the
+	-- players' (PlayerSetup's CharacterFootPlacement), instead of
+	-- gliding along the floor.
+	controller.FootPlacement = true
 	opponent = model
 	cooldown = 1.5
 	model:FindFirstChildWhichIsA("Health").Died:Connect(function()
@@ -147,14 +157,26 @@ RunService.Update:Connect(function(dt)
 		controller.MoveDirection = Vector3.zero
 		return
 	end
-	if distance > REACH then
+	if distance > REACH + 1 then
 		controller.MoveDirection = offset.Unit * WALK_SCALE
-	else
-		controller.MoveDirection = Vector3.zero
-		if cooldown <= 0 then
-			attack()
-			cooldown = PAUSE[1] + math.random() * (PAUSE[2] - PAUSE[1])
-		end
+		return
+	end
+	-- In range: round you, a little in and out, now one way, now the other,
+	-- keeping just out of reach; it steps in only to punch.
+	circleFor -= dt
+	if circleFor <= 0 then
+		circle = -circle
+		circleFor = CIRCLE_TURN[1] + math.random() * (CIRCLE_TURN[2] - CIRCLE_TURN[1])
+	end
+	local round = Vector3.new(-offset.Unit.Z, 0, offset.Unit.X) * circle * CIRCLE_SCALE
+	local keep = offset.Unit * math.clamp((distance - REACH) * 0.5, -0.5, 0.5)
+	if distance < CLOSE then
+		keep = -offset.Unit * 0.5
+	end
+	controller.MoveDirection = round + keep
+	if cooldown <= 0 then
+		attack()
+		cooldown = PAUSE[1] + math.random() * (PAUSE[2] - PAUSE[1])
 	end
 end)
 

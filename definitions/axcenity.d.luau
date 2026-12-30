@@ -2031,6 +2031,18 @@ declare extern type EnumFighterMovesetItems with
 	function GetEnumItems(self): { EnumFighterMoveset }
 end
 
+--- One choice of `Enum.FighterControl`.
+declare extern type EnumFighterControl extends EnumItem with
+end
+
+--- The choices of `Enum.FighterControl`.
+declare extern type EnumFighterControlItems with
+	Player: EnumFighterControl
+	Computer: EnumFighterControl
+	Nothing: EnumFighterControl
+	function GetEnumItems(self): { EnumFighterControl }
+end
+
 --- One choice of `Enum.GearDirection`.
 declare extern type EnumGearDirection extends EnumItem with
 end
@@ -2486,6 +2498,7 @@ declare extern type EnumLibrary with
 	SweepJoins: EnumSweepJoinsItems
 	MechanismMotion: EnumMechanismMotionItems
 	FighterMoveset: EnumFighterMovesetItems
+	FighterControl: EnumFighterControlItems
 	GearDirection: EnumGearDirectionItems
 	RevolveAxis: EnumRevolveAxisItems
 	SunMode: EnumSunModeItems
@@ -2768,6 +2781,8 @@ declare extern type Players extends Instance with
 	CharacterAutoLoads: boolean
 	--- Seconds between a character's Avatar dying and its player getting a new character, while CharacterAutoLoads is on.
 	RespawnTime: number
+	--- The world height a character falls out of the world below: once every part of a Model with a Health is lower than this (or lower than 100 under the bottom of the lowest Terrain, if that's further down), its Health goes to 0, so a player's character respawns on a SpawnPoint after RespawnTime. -500 by default.
+	FallOutHeight: number
 	--- If false, the default leaderboard isn't drawn, for a game that makes its own. It shows each Player's `scoreboard` Folder of Value objects (a `leaderstats` Folder, its old name, works too), top right, and Tab shows and hides it.
 	LeaderboardEnabled: boolean
 	--- How many players a hosted game takes, the host's own player among them. A player who joins a full game is refused, and their `NetworkService.ConnectionFailed` says the game is full.
@@ -2811,6 +2826,8 @@ declare extern type Lighting extends Instance with
 	GroundColor: Color
 	--- If true, the light bounced up off the ground comes from the ground round the camera, what's really drawn there (grass, a road, sand), instead of GroundColor, so a wall in the shade over a lawn is lit as brightly and warmly as the lawn makes it. It changes over a couple of seconds as the camera moves from one ground to another. It needs SkyOcclusion's grid round the camera; without it, or until enough of the ground is known, GroundColor is used. Off for worlds made before it; new projects turn it on.
 	GroundFromWorld: boolean
+	--- If true (the default), the daylight that comes into a room through its windows and doors, and the light of the lamps in it, bounces round the room off its walls, floor and ceiling, as bright and as coloured as they're drawn, so a room with a window isn't black inside with ray traced GI off. It's worked out on SkyOcclusion's grid round the camera; ray traced GI and light probe volumes light a room in its place where they're on. Turn it off for the older, darker rooms.
+	RoomBounce: boolean
 	--- How strongly the sky lights and is reflected by parts. 0 turns it off.
 	EnvironmentIntensity: number
 	--- If true (the default), the sky's light is dimmed under roofs and floors, so rooms are darker than the open street instead of lit as if they had no ceiling. Lit rooms still get their light from lamps, light probe volumes and ray traced GI. Turn it off for the older look.
@@ -2901,6 +2918,8 @@ declare extern type PlayerSetup extends Instance with
 	CharacterFootPlacement: boolean
 	--- If true, each player's character spawns reacting to its surroundings: its controller's FootPlacement, LookAround and HandPlacement on and BodyLean at 1, and its face's Reactions at 1 (with a FaceControls added to the MeshPart its Animator is in, at Liveliness 0.7, if it has none). What a StarterCharacter prefab already turned on stays on. New projects start with it on; an older project keeps its characters as they were until it's turned on.
 	CharacterReactions: boolean
+	--- If true, every player can punch with left click (held for a heavy blow) and guard with F, and a knocked-out character falls. Off by default. Each player's character gets a Fighter (with FallWhenKnockedOut on) if it has none, and its controller's FootPlacement is turned on so its feet step as it moves in and out to punch; a Fighter a StarterCharacter prefab already has is left as it is.
+	CharacterFighting: boolean
 	[string]: any
 end
 
@@ -6200,7 +6219,7 @@ declare extern type WaterVolume extends Instance with
 	function GetMass(self): number
 	--- Gives this water one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, its SwellHeight and SwellLength with a SwellDirection turned from its WaveDirection (the seas have a swell; a lake and a river none), and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.
 	function ApplyWaterPreset(self, name: string): ()
-	--- The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean and Stormy Ocean.
+	--- The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean, Stormy Ocean and Pond.
 	function GetWaterPresetNames(self): { string }
 	--- @deprecated Use `Transform`.
 	CFrame: Transform
@@ -6511,6 +6530,8 @@ declare extern type SplinePoint extends Instance with
 	Elevation: any
 	--- When true, the curve runs in a straight line from this point to the next, and the stretches either side leave that line along it, so a road's straight and its curves meet smoothly. False (the default) bends through the point as its TangentMode says.
 	Straight: boolean
+	--- With TangentMode Auto: how far the curve rounds out on both sides of the point, its handles this many times as long as usual, from 0.25 to 3. 1 (the default) is the usual smooth curve. Dragging a road's point in the editor raises it where the bend would otherwise be too tight for the road.
+	Smoothing: number
 	[string]: any
 end
 
@@ -6572,6 +6593,10 @@ declare extern type SplineScatter extends Instance with
 	MaxSlope: number
 	--- If true (the default), the models it places collide.
 	CanCollide: boolean
+	--- Where the models taken away by hand grew, across the ground (X,Z), separated by spaces, such as "12,3 7.5,-1": in the editor, select one of its models in the Scene View and press Delete. When the layout is made again, the spot nearest each place within half the spacing stays empty, so it stays where it was taken away when the line gets longer or its spacing changes. Empty by default.
+	RemovedSpots: string
+	--- The models moved by hand, separated by `;`, each as where it grew and where it was put across the ground, its turn in degrees, its scale and its model file, such as "5,1>7,3 45 1 assets/models/tree.glb": in the editor, drag one of its models in the Scene View. When the layout is made again, the spot nearest where it grew within half the spacing is left out and it stands where it was put. Empty by default.
+	MovedSpots: string
 	[string]: any
 end
 
@@ -6714,7 +6739,7 @@ declare extern type Terrain extends Instance with
 	function IsUnderwater(self, position: Vector3): boolean
 	--- Gives this Terrain's water (its flood and painted water) one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, its SwellHeight and SwellLength with a SwellDirection turned from its WaveDirection (the seas have a swell; a lake and a river none), and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.
 	function ApplyWaterPreset(self, name: string): ()
-	--- The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean and Stormy Ocean.
+	--- The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean, Stormy Ocean and Pond.
 	function GetWaterPresetNames(self): { string }
 	--- Raises the ground round `position` (its X and Z) by `units` at the middle, fading out to `radius` units away: one stamp of the Terrain Studio's Raise brush. A negative `units` lowers it. Edits from server Scripts reach every player; a ClientScript's stay on its device.
 	function Raise(self, position: Vector3, radius: number, units: number): ()
@@ -6818,6 +6843,12 @@ declare extern type TerrainLayer extends Instance with
 	MaxSlope: number
 	--- Degrees over which the rule fades at its slopes.
 	SlopeFade: number
+	--- The rule's nearest to the terrain's water (its flood and painted water), in units across the ground: above 0 keeps the layer back from the shore. 0 by default.
+	MinWaterDistance: number
+	--- The rule's furthest from the terrain's water, in units across the ground (0 in it): mud along a lake's bank, wet sand by a river. 10000, the default, covers anywhere, with or without water.
+	MaxWaterDistance: number
+	--- Units over which the rule fades at MinWaterDistance and MaxWaterDistance. 2 by default.
+	WaterDistanceFade: number
 	--- 0 to 1: how fully the layer covers where its rule holds.
 	RuleStrength: number
 	--- 0 to 1: breaks the rule's edges up with noise.
@@ -7797,13 +7828,17 @@ declare extern type Mechanism extends Instance with
 	function Unlock(self): ()
 end
 
---- Inside a character's Model: makes it fight hand to hand. With PlayerControlled, Primary attacks (hold it for a heavy attack) and Block holds the guard up; scripts call Attack, HeavyAttack and Block, as an enemy's AI would. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked and Parried.
+--- Inside a character's Model: makes it fight hand to hand. ControlledBy Player: Primary attacks (hold it for a heavy attack) and Block holds the guard up. ControlledBy Computer: it fights by itself as an enemy, as well as its Skill says. Scripts call Attack, HeavyAttack and Block. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked and Parried.
 declare extern type Fighter extends Instance with
 	--- Off, it doesn't attack, block or react, and its character moves as it would without it.
 	Enabled: boolean
 	--- The attacks it plays. Unarmed: a jab, a cross and a hook that chain into each other (holding Primary through the jab finishes with the hook), and a shoulder charge from rest that knocks down. Sword (with a Tool in the right hand): three slashes and a heavy combo. Each plays its Animator state from the character's state machine, such as BoxingJab. With bare hands and AutoTarget on, the character stands in a fighting stance (FightStance) between blows, and holds Guard while the guard is up.
 	Moveset: EnumFighterMoveset | "Unarmed" | "Sword"
-	--- On, the player whose character it's in fights with their keys: Primary attacks (hold it for a heavy attack) and Block (F, or the left trigger) holds the guard up. Off, only scripts make it fight, as an enemy's would.
+	--- Who fights with it. Player (the default): the player whose character it's in, with their keys: Primary attacks (hold it for a heavy attack) and Block (F, or the left trigger) holds the guard up. Computer: the game itself, as an enemy, with no script: it walks up to the nearest player's fighter (or, with none, the nearest other fighter), circles just out of a jab's reach, steps in to throw a jab, a combo or a heavy blow, and sometimes raises its guard as the other swings, as its Skill says. It runs on the server in a multiplayer game. A character whose Fighter is the computer's never becomes a player's character, even placed in the World before Play. Nothing: only scripts make it fight (Attack, HeavyAttack, Block).
+	ControlledBy: EnumFighterControl | "Player" | "Computer" | "Nothing"
+	--- How well the computer fights with it (ControlledBy Computer), from 0 (easy) to 1 (hard): harder, it waits less between attacks, closes in faster, combos and throws heavy blows more often and guards more. 0.5 is the combat sample's opponent.
+	Skill: number
+	--- The older switch for ControlledBy, kept for games made before it: off, a Fighter ControlledBy Player is left to scripts, as Nothing is. New games set ControlledBy instead.
 	PlayerControlled: boolean
 	--- Times every blow's damage: 2 hits twice as hard. The damage goes through the struck character's Health.
 	DamageScale: number
@@ -7811,6 +7846,8 @@ declare extern type Fighter extends Instance with
 	AutoTarget: boolean
 	--- How far it looks for an opponent to turn to, in units (12 is about 4 m).
 	TargetRange: number
+	--- If true, its character falls to the floor as a ragdoll when its Health runs out, as an Avatar's RagdollOnDeath makes it, with or without an Avatar. A character with no Avatar that a script has already put down (a ragdoll on, or its controller's Movement "Dead") is left alone. False for a Fighter made by Instance.new, so a game that handles its own knockouts plays as before; true for one made by Insert > Fighter or PlayerSetup's CharacterFighting.
+	FallWhenKnockedOut: boolean
 	--- Read-only: "Ready", "Attacking", "Blocking" or "Stunned" (reeling from a hit, a blocked blow or a parry, or knocked down).
 	State: string
 	--- Read-only: the name of the attack playing, such as "Jab", or empty.
@@ -10043,6 +10080,37 @@ declare extern type PlanBay extends Instance with
 	[string]: any
 end
 
+--- Inside a FloorPlan: a balcony standing out from the outside of its Wall at the plan's floor, Offset along it: Width along the wall and Depth out. A cantilevered concrete slab with a drip groove under its edge, a deck hung on steel brackets, or a Juliet rail across the wall with no floor (Kind), railed round its open sides in one of the railing kit's styles (RailingStyle). Put a door in the wall behind it. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanBalcony extends Instance with
+	--- The PlanWall it stands out from, on the outside (on the side away from the room the wall closes; Flip: the other side).
+	Wall: Instance?
+	--- What it is (`PlanBalconyKind`): Slab (the default: a thin concrete slab out from the floor, 12 cm thick, its top a step below the floor inside, with a drip groove under its edge), Brackets (a deck of boards on a steel frame hung off the wall on brackets under it, see Brackets) or Juliet (no floor: a rail fixed into the reveal of the door behind it, or a little out from the wall where there's no opening).
+	Kind: any
+	--- A Brackets balcony's brackets (`PlanBalconyBrackets`): Welded (the default: triangles of square steel tube, an arm, a leg on a wall plate and a strut) or Scroll (wrought iron: an arm and a leg joined by a curved brace from the leg's foot out under the arm, curled up into it near the tip, and a little volute inside). Painted MetalColor.
+	Brackets: any
+	--- Units along its wall from the wall's Start to its middle (kept on the wall).
+	Offset: number
+	--- Units along the wall (8 by default), at most the wall's length less its ends.
+	Width: number
+	--- Units out from the wall's face (4 by default, 1.4 m); a Juliet rail stands 0.4 out whatever it is.
+	Depth: number
+	--- Its railing's style (`PlanRailingStyle`, Metal by default): any of the railing kit's, Porch, Turned and Modern in its Material.
+	RailingStyle: any
+	--- Its railing's top over its floor (3 by default, 1.05 m).
+	RailingHeight: number
+	--- Its slab's or deck's material (Concrete by default), and a wood railing's.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file drawn instead of Material, or "" for none.
+	MaterialVariant: string
+	--- Its slab's or deck's colour, and a wood railing's.
+	Color: Color
+	--- Its metal railing's and brackets' paint (near black by default).
+	MetalColor: Color
+	--- Stands out on the wall's other side.
+	Flip: boolean
+	[string]: any
+end
+
 --- Inside a FloorPlan: a 2D drawing, such as a DXF floor plan from a CAD program, laid faintly on the plan's ground to trace walls over. File names it in the project; Offset, Rotation and Scale place it on the plan; Opacity and HiddenLayers say what shows. Only the editor draws it (never a game), and wall corners snap to its lines while Snap is on. Floor Plan panel > Underlay imports one.
 declare extern type PlanUnderlay extends Instance with
 	--- The drawing to trace over, a project file such as "assets/drawings/ground-floor.dxf" (a DXF floor plan). Empty for none.
@@ -10592,6 +10660,17 @@ declare extern type FerrySlip extends Instance with
 	[string]: any
 end
 
+--- An airliner of our own design (transit planes), a twin jet with one aisle at its real size, 38 m long with a 35.8 m wingspan: parked on its wheels at its Position, its nose along its front (-Z), with boarding stairs at its front door on the left while Stairs is on. People walk round it and under its wings but not through it. An Attachment named FrontDoor marks where that door opens, for a stair or a jet bridge to meet. It's parked: it can't be flown yet. Its parts are made again whenever it changes and are never saved.
+declare extern type Airliner extends Instance with
+	--- Where it stands, in units: the ground under its middle, where its wheels stand.
+	Position: Vector3
+	--- Its turn in degrees: its nose faces its front (-Z), and its doors are on its left.
+	Orientation: Vector3
+	--- Whether a set of boarding stairs stands at its front door on the left, its platform level with the door's sill. On by default.
+	Stairs: boolean
+	[string]: any
+end
+
 --- A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. It puts up its stations' signs: a pylon naming each station and the lines calling there, and an arrival board over each platform (lines sharing a station share one set). In the editor, the Lines panel makes one: click its stations in the Scene view in order.
 declare extern type TransitLine extends Instance with
 	--- The name its signs show and its announcements read, such as "Copper Line". Copper Line by default.
@@ -10829,6 +10908,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanDownspout") -> PlanDownspout)
 		& ((className: "PlanPorch") -> PlanPorch)
 		& ((className: "PlanBay") -> PlanBay)
+		& ((className: "PlanBalcony") -> PlanBalcony)
 		& ((className: "PlanUnderlay") -> PlanUnderlay)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
@@ -10848,6 +10928,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Station") -> Station)
 		& ((className: "Ferry") -> Ferry)
 		& ((className: "FerrySlip") -> FerrySlip)
+		& ((className: "Airliner") -> Airliner)
 		& ((className: "TransitLine") -> TransitLine)
 		& ((className: "TransitStop") -> TransitStop)
 		& ((className: "CFrameValue") -> TransformValue)

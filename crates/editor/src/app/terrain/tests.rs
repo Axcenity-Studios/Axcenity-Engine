@@ -39,7 +39,7 @@ fn a_new_terrain_is_one_undo_step_with_square_cells_and_starter_layers() {
     let (mut app, folder) = app_with_project("create");
     let terrain = create(&mut app);
     assert_eq!(app.world.terrain(terrain).unwrap().size(), (65, 33));
-    assert_eq!(materials::layers(&app.world, terrain).len(), 3);
+    assert_eq!(materials::layers(&app.world, terrain).len(), 4);
     assert_eq!(app.selected, Some(terrain));
     assert_eq!(
         axcenity_project::data_folder(&app.world, terrain).as_deref(),
@@ -200,18 +200,18 @@ fn layers_move_past_each_other() {
             .map(|id| app.world.get(id).unwrap().name().to_string())
             .collect()
     };
-    assert_eq!(names(&app), ["Grass", "Dirt", "Rock"]);
+    assert_eq!(names(&app), ["Grass", "Dirt", "Rock", "Bank Mud"]);
     let rock = materials::layers(&app.world, terrain)[2];
     app.terrain_action(TerrainAction::MoveLayer(rock, true));
-    assert_eq!(names(&app), ["Grass", "Rock", "Dirt"]);
+    assert_eq!(names(&app), ["Grass", "Rock", "Dirt", "Bank Mud"]);
     app.terrain_action(TerrainAction::MoveLayer(rock, false));
-    assert_eq!(names(&app), ["Grass", "Dirt", "Rock"]);
+    assert_eq!(names(&app), ["Grass", "Dirt", "Rock", "Bank Mud"]);
     app.terrain_action(TerrainAction::AddLayer(
         crate::terrain_studio::LayerPreset {
             ..layers_for(Preset::Island)[0]
         },
     ));
-    assert_eq!(names(&app).len(), 4);
+    assert_eq!(names(&app).len(), 5);
     std::fs::remove_dir_all(folder).unwrap();
 }
 
@@ -367,6 +367,9 @@ fn the_water_brush_paints_a_pond_that_saves_undoes_and_shift_removes() {
     app.terrain_pointer(pointer(start, true, true, false));
     app.terrain_pointer(pointer(start, false, false, true));
     assert_eq!(app.history.undo_label(), Some("Paint Terrain Water"));
+    // The default look became a pond's, in the same undo step.
+    use super::water_looks::looks::{default_water_look, pond_look, water_look};
+    assert_eq!(water_look(&app, terrain), pond_look());
     let level = middle(&app).expect("the brush painted water");
     assert!((level - (ground + 2.0)).abs() < 0.01, "{level} vs {ground}");
     // It saves with the terrain.
@@ -378,8 +381,21 @@ fn the_water_brush_paints_a_pond_that_saves_undoes_and_shift_removes() {
         !app.world.terrain(terrain).unwrap().has_water(),
         "one undo takes it away"
     );
+    assert_eq!(water_look(&app, terrain), default_water_look());
     app.redo();
     assert!(middle(&app).is_some());
+    assert_eq!(water_look(&app, terrain), pond_look());
+    // A look set by hand is kept by the next stroke.
+    let mine = Value::Color3(axcenity_core::Color3::new(0.3, 0.1, 0.1));
+    app.world
+        .set_property(terrain, "WaterColor", mine.clone())
+        .unwrap();
+    app.terrain_pointer(pointer(start, true, true, false));
+    app.terrain_pointer(pointer(start, false, false, true));
+    assert_eq!(
+        app.world.get(terrain).unwrap().property("WaterColor"),
+        Some(&mine)
+    );
     // Alt+click picks a level of its own.
     app.terrain_pointer(TerrainPointer {
         picked: true,
@@ -484,11 +500,10 @@ fn a_tool_picked_by_key_ribbon_or_search_shows_its_studio_tab() {
         super::super::command_palette::Command::TerrainTool(TerrainTool::Raise),
     );
     assert_eq!(app.terrain.tab(), StudioTab::Land);
-    // Back on Ground, the last tool there is picked again.
+    // Another step shows with no tool held, so its cards can be read.
     app.terrain.switch_tab(StudioTab::Ground);
-    assert_eq!(app.terrain.tool, Some(TerrainTool::Paint));
-    app.terrain.switch_tab(StudioTab::Water);
-    assert_eq!(app.terrain.tool, Some(TerrainTool::Water));
+    assert_eq!(app.terrain.tool, None);
+    assert_eq!(app.terrain.tab(), StudioTab::Ground);
     std::fs::remove_dir_all(folder).unwrap();
 }
 
@@ -565,7 +580,7 @@ fn a_new_terrains_layers_are_drawn_with_the_built_in_ground_textures() {
     let terrain = create(&mut app);
     let folder = app.project.as_ref().unwrap().folder.clone();
     let layers = materials::layers(&app.world, terrain);
-    assert_eq!(layers.len(), 3);
+    assert_eq!(layers.len(), 4);
     for layer in layers {
         let instance = app.world.get(layer).unwrap();
         let map = |name: &str| {

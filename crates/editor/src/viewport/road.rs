@@ -39,7 +39,7 @@
 //! middle (a junction in one click), then a nearby road's heading, then
 //! whole turns, each as the panel's Snap to boxes allow.
 
-use axcenity_core::World;
+use axcenity_core::{ClassName, World};
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui::{self, Color32, Stroke};
 
@@ -96,6 +96,9 @@ pub enum Blocked {
     /// Passing over or under another road (or itself) `have` units from
     /// it: too far to join it, too close to pass with `need` between.
     Clearance { have: f32, need: f32 },
+    /// Past the edge of the ground: nothing under the point (no terrain
+    /// or part), so the road would hang in the air there.
+    NothingUnder,
 }
 
 impl Blocked {
@@ -135,18 +138,11 @@ impl Blocked {
                     said
                 }
             }
-            Blocked::Tight { radius, least } => axcenity_locale::tr_args(
-                "Too tight: a bend {radius} round, the least is {least}",
-                &[
-                    (
-                        "radius",
-                        &axcenity_editor_kit::lengths::text(f64::from(radius)),
-                    ),
-                    (
-                        "least",
-                        &axcenity_editor_kit::lengths::text(f64::from(least)),
-                    ),
-                ],
+            // In plain words, with a round number (the coordinator,
+            // 2026-12-29: "a bend 11.004 round" means nothing to a beginner).
+            Blocked::Tight { least, .. } => axcenity_locale::tr_args(
+                "The road can't bend tighter than {least} here",
+                &[("least", &whole(f64::from(least)))],
             ),
             Blocked::CrossesItself => axcenity_locale::tr("Crosses itself").to_owned(),
             Blocked::RunsAlong => axcenity_locale::tr("Runs along inside another road").to_owned(),
@@ -164,7 +160,24 @@ impl Blocked {
                     ("need", &tenths(f64::from(need))),
                 ],
             ),
+            Blocked::NothingUnder => {
+                axcenity_locale::tr("There's no ground under it").to_owned()
+            }
         }
+    }
+}
+
+/// `units` (a length in world units) as a round number a beginner reads at
+/// a glance: whole feet with feet or inches chosen, else whole metres
+/// (`6 m`), as plain units mean nothing on their own.
+fn whole(units: f64) -> String {
+    use axcenity_core::units::{LengthUnit, METRES_PER_UNIT};
+    let metres = units * METRES_PER_UNIT;
+    match axcenity_editor_kit::lengths::shown() {
+        LengthUnit::Inches | LengthUnit::Feet | LengthUnit::FeetAndInches => {
+            format!("{:.0} ft", metres / 0.3048)
+        }
+        _ => format!("{metres:.0} m"),
     }
 }
 
@@ -212,6 +225,12 @@ pub fn slope_text(slope: f32) -> String {
     }
 }
 
+/// Whether `next` is too near the `last` point for a leg (closer than
+/// half the road is wide, across the ground).
+pub fn too_close(last: Vec3, next: Vec3, limits: RoadLimits) -> bool {
+    Vec2::new(next.x - last.x, next.z - last.z).length() < (limits.width * 0.5).max(1e-3)
+}
+
 /// The climb from `a` to `b`, rise over run (up positive).
 pub fn slope(a: Vec3, b: Vec3) -> f32 {
     let run = Vec2::new(b.x - a.x, b.z - a.z).length();
@@ -219,10 +238,12 @@ pub fn slope(a: Vec3, b: Vec3) -> f32 {
 }
 
 /// Why a leg from the last of `points` to `next` can't be drawn, if it
-/// can't.
+/// can't. A leg shorter than half the road is wide isn't judged: the
+/// mouse is by the last point, where a small rise reads as a steep climb
+/// (and a click there places nothing, [`too_close`]).
 pub fn blocked(points: &[Vec3], next: Vec3, limits: RoadLimits) -> Option<Blocked> {
     let &last = points.last()?;
-    if Vec2::new(next.x - last.x, next.z - last.z).length() < 1e-3 {
+    if too_close(last, next, limits) {
         return None;
     }
     let climb = slope(last, next);
@@ -363,6 +384,8 @@ pub enum RoadAction {
     /// Alt+click with nothing drawn: draw like the road here (shared
     /// rule 17).
     Pick(Vec3),
+    /// A click where the next point can't go: why, for the status line.
+    Refused(Blocked),
 }
 
 /// How the road is being drawn this frame: what its kind allows, the
@@ -382,7 +405,35 @@ pub struct RoadDrawing<'a> {
     /// what's under it (lowered, below 0), which Page Up and Page Down
     /// change ([`RoadAction::Raise`]). `None`: always on the ground.
     pub raise: Option<f32>,
+    /// The ends of roads a leg starting or ending there carries on (the
+    /// same road made longer, not a second one), and what the mouse says
+    /// there in place of "End".
+    pub carry_on_ends: &'a [Vec3],
+    pub carry_on_words: &'static str,
 }
+
+impl RoadDrawing<'_> {
+    /// The words at the mouse for what `hover` snapped to: at an end that
+    /// a leg carries on, [`Self::carry_on_words`].
+    pub fn snap_words(&self, kind: Snapped, hover: Option<Vec3>) -> &'static str {
+        let carries_on = kind == Snapped::End
+            && hover.is_some_and(|at| {
+                self.carry_on_ends
+                    .iter()
+                    .any(|end| Vec2::new(end.x - at.x, end.z - at.z).length() <= CARRY_ON_NEAR)
+            });
+        if carries_on {
+            self.carry_on_words
+        } else {
+            kind.label()
+        }
+    }
+}
+
+/// How near (units, from above) the mouse's snapped spot must be to an end
+/// for its words to say the road is carried on: as near as laying it
+/// takes ([`crate::app`]'s carry on).
+const CARRY_ON_NEAR: f32 = 0.25;
 
 /// How near on screen (points) the mouse must come to a road's end, point,
 /// middle or junction to snap to it, whatever the zoom.
@@ -422,6 +473,12 @@ pub struct RoadToolInput {
     pub bend: Option<Vec3>,
     /// The mode the points so far were drawn in: changing it starts again.
     pub mode: DrawMode,
+    /// A track's end that drawing carries on from until the first click
+    /// (the Transit panel's Draw more track), and the way the track went
+    /// there. With the pointer behind it (a turn of more than a right
+    /// angle, which no track takes) the end is let go, so a click there
+    /// starts a new track beside it.
+    pub carry_on: Option<(Vec3, Vec3)>,
     /// Pressed and dragged up or down: the next point's height is being
     /// dragged, where it goes held still.
     lifting: Option<Lifting>,
@@ -441,6 +498,24 @@ impl RoadToolInput {
     /// Forgets the road being drawn.
     pub fn stop(&mut self) {
         *self = Self::default();
+    }
+
+    /// Until the first click, drawing starts at the end carried on from,
+    /// unless the pointer is behind it: then nowhere yet, so the click
+    /// starts a new track there.
+    pub fn follow_carry_on(&mut self) {
+        let Some((end, way)) = self.carry_on else {
+            return;
+        };
+        if self.points.len() > 1 || self.bend.is_some() {
+            self.carry_on = None;
+            return;
+        }
+        let behind = self.hover.is_some_and(|hover| {
+            let to = Vec3::new(hover.x - end.x, 0.0, hover.z - end.z);
+            to.length() > 0.5 && way.dot(to) < 0.0
+        });
+        self.points = if behind { Vec::new() } else { vec![end] };
     }
 
     /// Where the mouse puts the next point: on a road's end, point, middle
@@ -603,9 +678,13 @@ impl RoadToolInput {
         }
         let step = if step > 0.0 { step } else { TURN_STEP };
         let (pointer, free) = ui.input(|input| (input.pointer.latest_pos(), input.modifiers.shift));
-        let raw = pointer
+        let met = pointer
             .filter(|_| response.contains_pointer())
             .and_then(|pointer| surface_point(world, screen.ray(pointer)));
+        let raw = met.map(|(at, _)| at);
+        // Past the ground's edge (the plane under it, not a terrain or
+        // part), once there's ground in the world to draw on.
+        let nothing_under = met.is_some_and(|(_, on)| !on) && has_ground(world);
         let placed = raw.map(|at| {
             let reach = CATCH * screen.studs_per_point(at);
             self.place(world, at, free, step, reach, &drawing)
@@ -643,9 +722,14 @@ impl RoadToolInput {
             self.hover = Some(lift.foot + Vec3::Y * raise);
             self.snapped = None;
         }
-        self.blocked = self
-            .hover
-            .and_then(|hover| self.why_not(world, hover, &drawing));
+        self.follow_carry_on();
+        let on_a_road = self.snapped.is_some_and(Snapped::joins);
+        self.blocked = self.hover.and_then(|hover| {
+            if nothing_under && !on_a_road && self.lifting.is_none() {
+                return Some(Blocked::NothingUnder);
+            }
+            self.why_not(world, hover, &drawing)
+        });
         // A length (and an angle) typed for the next leg, as the floor
         // plan's walls take one: only once a road is started, and only
         // from a digit, so the camera's keys still fly.
@@ -741,6 +825,7 @@ impl RoadToolInput {
         let had = self.points.len();
         if back && self.bend.take().is_none() {
             self.points.pop();
+            self.carry_on = None;
         }
         if let (Some(line), Some(&last)) = (typed, self.points.last()) {
             let toward = self
@@ -861,7 +946,18 @@ impl RoadToolInput {
                         .points
                         .last()
                         .is_some_and(|last| last.distance(at) < 0.5);
-                    if !again && self.blocked.is_none() {
+                    let close = self
+                        .points
+                        .last()
+                        .is_some_and(|&last| too_close(last, at, drawing.limits));
+                    if let Some(why) = self.blocked.filter(|_| !again) {
+                        // Refused, and the status line says why.
+                        return Some(RoadAction::Refused(why));
+                    }
+                    if !again && !close {
+                        // The first point is placed: the end carried on
+                        // from (or not) is settled.
+                        self.carry_on = None;
                         match (self.mode, self.bend) {
                             (DrawMode::Curve, None) if !self.points.is_empty() => {
                                 self.bend = Some(at);
@@ -908,15 +1004,24 @@ impl RoadToolInput {
     }
 }
 
-/// Where `ray` first meets a part or the ground, or the plane at height 0.
-fn surface_point(world: &World, ray: axcenity_scene::Ray) -> Option<Vec3> {
+/// Where `ray` first meets a part or the ground (`true`), or the plane at
+/// height 0 (`false`).
+fn surface_point(world: &World, ray: axcenity_scene::Ray) -> Option<(Vec3, bool)> {
     if let Some(hit) = axcenity_scene::pick_hit(world, ray, None) {
-        return Some(ray.at(hit.distance));
+        return Some((ray.at(hit.distance), true));
     }
     (ray.direction.y.abs() > 1e-4)
         .then(|| -ray.origin.y / ray.direction.y)
         .filter(|&t| t > 0.0)
-        .map(|t| ray.origin + ray.direction * t)
+        .map(|t| (ray.origin + ray.direction * t, false))
+}
+
+/// Whether the world has a Terrain to draw roads on: in an empty world a
+/// road goes on the plane at height 0.
+fn has_ground(world: &World) -> bool {
+    !world
+        .all_below(world.workspace(), |class| class == ClassName::Terrain)
+        .is_empty()
 }
 
 /// The surface straight under `at` (X, Z), or `at` at height `y`.
@@ -1009,7 +1114,8 @@ pub fn paint(
     // snapped to (one label there, not two over each other).
     let plate = drawing.raise.is_some();
     if let (Some(kind), Some(at)) = (input.snapped, input.hover.and_then(|h| screen.point(h))) {
-        paint_snap_mark(painter, at, kind, !plate);
+        let words = drawing.snap_words(kind, input.hover);
+        paint_snap_mark(painter, at, kind, (!plate).then_some(words));
     }
     // The legs past the points placed are the ones the mouse would add.
     let placed = input.points.len().saturating_sub(1);
@@ -1054,9 +1160,12 @@ pub fn paint(
     {
         // Joining a road: its height, so only what it joins. Beside one:
         // that, then the height.
+        // Past the ground's edge there's no height over it to tell.
+        let nothing_under = matches!(input.blocked, Some(Blocked::NothingUnder));
         let mut text = match input.snapped {
-            Some(kind) if kind.joins() => kind.label().to_owned(),
+            Some(kind) if kind.joins() => drawing.snap_words(kind, input.hover).to_owned(),
             Some(kind) => format!("{}\n{}", kind.label(), raise_text(f64::from(raise))),
+            None if nothing_under => Blocked::NothingUnder.text(),
             None => raise_text(f64::from(raise)),
         };
         if input.points.is_empty() && !input.snapped.is_some_and(Snapped::joins) {
@@ -1208,6 +1317,11 @@ fn lift_knob(screen: &Screen, at: Vec3) -> Option<(egui::Pos2, egui::Pos2)> {
     Some((foot, knob))
 }
 
+/// Where the knob of the height handle on a point at `at` is on screen.
+pub fn lift_knob_at(screen: &Screen, at: Vec3) -> Option<egui::Pos2> {
+    lift_knob(screen, at).map(|(_, knob)| knob)
+}
+
 /// Whether `pointer` is on the knob of the height handle on a point at `at`.
 pub fn on_lift_knob(screen: &Screen, at: Vec3, pointer: egui::Pos2) -> bool {
     lift_knob(screen, at).is_some_and(|(_, knob)| knob.distance(pointer) <= LIFT_GRAB)
@@ -1255,6 +1369,15 @@ pub struct Reshaping {
     pub half: f32,
     pub point: Vec3,
     pub blocked: Option<Blocked>,
+}
+
+/// A road being made on a thread of its own: its outline, drawn as a
+/// dragged road's is, till its pieces are made, and its Spline's points
+/// when that was worked out.
+pub struct BeingMade {
+    pub path: axcenity_core::InstanceId,
+    pub points: Vec<Vec3>,
+    pub outline: Reshaping,
 }
 
 /// Draws `reshaping`: the strip its road will have, and why not, in the
@@ -1390,12 +1513,13 @@ fn paint_grid(
 
 /// The small mark at the mouse saying what it snapped to, and its name
 /// beside it ("End", "Point", "Middle", "Junction", "On road").
-/// Without `named`, only the mark: the plate at the cursor names it.
-fn paint_snap_mark(painter: &egui::Painter, at: egui::Pos2, kind: Snapped, named: bool) {
+/// Without `named` (the words), only the mark: the plate at the cursor
+/// names it.
+fn paint_snap_mark(painter: &egui::Painter, at: egui::Pos2, kind: Snapped, named: Option<&str>) {
     let stroke = Stroke::new(2.0, Color32::WHITE);
-    if named {
+    if let Some(words) = named {
         let font = egui::FontId::proportional(crate::theme::type_scale::SMALL);
-        let galley = painter.layout_no_wrap(kind.label().to_owned(), font, Color32::WHITE);
+        let galley = painter.layout_no_wrap(words.to_owned(), font, Color32::WHITE);
         let place = egui::Rect::from_min_size(at + egui::vec2(12.0, 6.0), galley.size())
             .expand2(egui::vec2(4.0, 2.0));
         painter.rect_filled(place, 3.0, Color32::from_black_alpha(170));
@@ -1525,6 +1649,8 @@ mod tests {
             block: 100.0,
             roads: &roads,
             lay_as_you_go: true,
+            carry_on_ends: &[],
+            carry_on_words: "",
             raise: None,
         };
         let mut input = RoadToolInput::default();
@@ -1567,6 +1693,8 @@ mod tests {
             block: 100.0,
             roads: &roads,
             lay_as_you_go: true,
+            carry_on_ends: &[],
+            carry_on_words: "",
             raise: Some(2.0),
         };
         let at = Vec3::new(0.5, 0.0, 0.5);
@@ -1628,7 +1756,10 @@ mod tests {
         // A short leg turning hard bends tighter than the road is wide.
         let tight = shape_blocked(&points, &[Vec3::new(32.0, 0.0, 3.0)], limits, &[]);
         assert!(matches!(tight, Some(Blocked::Tight { .. })), "{tight:?}");
-        assert!(tight.unwrap().text().contains("Too tight"));
+        assert_eq!(
+            tight.unwrap().text(),
+            "The road can't bend tighter than 2 m here"
+        );
         // A long gentle one doesn't.
         assert_eq!(
             shape_blocked(&points, &[Vec3::new(70.0, 0.0, 12.0)], limits, &[]),
@@ -1741,6 +1872,50 @@ mod tests {
             assert_eq!(lines[2], "Too steep: 15%, the most is 10%");
         }
         assert_eq!(slope_text(0.0), axcenity_locale::tr("Level"));
+    }
+
+    #[test]
+    fn a_leg_shorter_than_half_the_road_is_wide_is_not_judged() {
+        let limits = RoadLimits {
+            width: 12.0,
+            steepest: 0.12,
+            tightest: 0.0,
+        };
+        let points = [Vec3::new(190.0, 0.4, 0.0), Vec3::new(285.0, 0.0, 0.0)];
+        // The mouse 0.6 past the last point, a little higher (the walk's
+        // 85%): no card, and a click there places nothing.
+        let by_it = Vec3::new(285.6, 0.5, 0.0);
+        assert!(too_close(points[1], by_it, limits));
+        assert_eq!(blocked(&points, by_it, limits), None);
+        // Half the width on, the same rise is judged.
+        let on = Vec3::new(291.0, 5.0, 0.0);
+        assert!(!too_close(points[1], on, limits));
+        assert!(matches!(
+            blocked(&points, on, limits),
+            Some(Blocked::Steep { .. })
+        ));
+    }
+
+    #[test]
+    fn a_point_past_the_ground_meets_only_the_plane_and_says_so() {
+        let mut world = World::new();
+        let down = axcenity_scene::Ray {
+            origin: Vec3::new(300.0, 50.0, 0.0),
+            direction: Vec3::NEG_Y,
+        };
+        // An empty world: the plane at 0 is the ground.
+        assert!(!has_ground(&world));
+        assert_eq!(
+            surface_point(&world, down),
+            Some((Vec3::new(300.0, 0.0, 0.0), false))
+        );
+        let terrain = world.create(ClassName::Terrain).unwrap();
+        world.set_parent(terrain, Some(world.workspace())).unwrap();
+        assert!(has_ground(&world));
+        assert_eq!(
+            Blocked::NothingUnder.text(),
+            "There's no ground under it"
+        );
     }
 
     #[test]

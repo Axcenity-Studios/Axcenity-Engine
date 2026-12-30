@@ -214,9 +214,13 @@ fn a_railing_along_a_path_has_posts_at_its_ends_and_turns_but_bends_where_only_i
         );
     }
     // One handrail and one bottom rail, bending over the landing and
-    // turning at the post: the rail carries on.
-    assert_eq!(named(&blocks, "Handrail").len(), 1);
-    assert_eq!(named(&blocks, "BottomRail").len(), 1);
+    // turning at the post: the rail carries on, in two pieces mitred at
+    // the turn (each straight on the plan, so each collides as a rail).
+    for name in ["Handrail", "BottomRail"] {
+        assert_eq!(named(&blocks, name).len(), 2, "{name}");
+        let runs = crate::floor_plan_tests::rail_runs(&blocks, name);
+        assert_eq!(runs.len(), 1, "{name}: {runs:?}");
+    }
     // Every baluster stands on the bottom rail.
     let floating: Vec<_> = floating_feet(&blocks, 0.0)
         .into_iter()
@@ -261,4 +265,160 @@ fn turned_balusters_share_one_model_in_the_world() {
     }
     assert!(meshes.len() > 10, "{}", meshes.len());
     assert!(meshes.iter().all(|m| *m == meshes[0]), "{meshes:?}");
+}
+
+/// A swept piece collides as its model's hull: each rail piece of a
+/// railing round corners is straight on the plan (no point more than
+/// `sweeps::STRAY` off the line between its ends), the pieces of a run
+/// meeting end to end; and an unseen `RailGuard` stands under every
+/// stretch of handrail, from the floor to the rail.
+#[test]
+fn a_railing_round_corners_is_cut_into_straight_pieces_with_a_guard_under_each_stretch() {
+    // Round three sides of a porch, and a ring of 24 points (a spiral's
+    // outside, flattened), in every style.
+    let porch = [
+        Vec3::new(0.0, 0.0, 0.0),
+        Vec3::new(6.0, 0.0, 0.0),
+        Vec3::new(6.0, 0.0, 16.0),
+        Vec3::new(0.0, 0.0, 16.0),
+    ];
+    let ring: Vec<Vec3> = (0..=18)
+        .map(|k| {
+            let a = k as f32 / 24.0 * std::f32::consts::TAU;
+            Vec3::new(5.0 * a.cos(), 0.1 * k as f32, 5.0 * a.sin())
+        })
+        .collect();
+    for style in RailingStyle::ALL {
+        for path in [&porch[..], &ring[..]] {
+            let look = RailingLook {
+                style,
+                ..RailingLook::new(
+                    3.0,
+                    Material::Wood,
+                    axcenity_core::Color3::new(0.5, 0.4, 0.3),
+                )
+            };
+            let blocks = railing_along(path, &look);
+            for block in &blocks {
+                let Look::Swept(swept) = &block.look else {
+                    continue;
+                };
+                if !matches!(block.name, "Handrail" | "BottomRail" | "MidRail" | "Cable") {
+                    continue;
+                }
+                let flat = |p: Vec3| glam::Vec2::new(p.x, p.z);
+                let (a, b) = (flat(swept.path[0]), flat(*swept.path.last().unwrap()));
+                let along = (b - a).normalize_or_zero();
+                for &p in &swept.path {
+                    let off = flat(p) - a;
+                    let stray = (off - along * off.dot(along)).length();
+                    assert!(stray < 0.1 + 1e-4, "{style:?} {}: {stray}", block.name);
+                }
+            }
+            let rails = named(&blocks, "Handrail");
+            assert!(!rails.is_empty(), "{style:?}");
+            let runs = crate::floor_plan_tests::rail_runs(&blocks, "Handrail");
+            assert_eq!(runs.len(), 1, "{style:?}: one run, {} pieces", rails.len());
+            // A guard under each stretch of the path, as high as the rail.
+            let guards = named(&blocks, "RailGuard");
+            assert_eq!(guards.len(), path.len() - 1, "{style:?}");
+            for guard in guards {
+                assert!(
+                    (guard.size.y - 3.0).abs() < 1e-4,
+                    "{style:?} {:?}",
+                    guard.size
+                );
+                assert!(
+                    matches!(guard.look, Look::Part { transparency, .. } if transparency >= 1.0)
+                );
+            }
+        }
+    }
+}
+
+/// A breakable plan's railings give way to a running push: no guards.
+#[test]
+fn a_breakable_plans_railing_keeps_its_guard_until_its_handrail_breaks() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    world
+        .set_property(plan, "Breakable", Value::Bool(true))
+        .unwrap();
+    let id = world.create(ClassName::PlanRailing).unwrap();
+    world.set_parent(id, Some(plan)).unwrap();
+    let count = |world: &mut World, name: &str| {
+        crate::floor_plan_tests::make(world);
+        let made = crate::floor_plan_tests::parts(world, &[id]);
+        made.iter().filter(|(made, ..)| made == name).count()
+    };
+    assert_eq!(count(&mut world, "RailGuard"), 1, "a guard while it stands");
+    // A broken baluster leaves the handrail, and the guard under it.
+    let broken = |world: &mut World, keys: &str| {
+        world
+            .set_attribute(
+                id,
+                axcenity_core::breakable::BROKEN_PIECES,
+                Some(Value::String(keys.to_owned())),
+            )
+            .unwrap();
+    };
+    broken(&mut world, "Baluster#3");
+    assert_eq!(count(&mut world, "RailGuard"), 1, "a baluster broke");
+    broken(&mut world, "Baluster#3;Handrail#0");
+    assert_eq!(count(&mut world, "Handrail"), 0);
+    assert_eq!(count(&mut world, "RailGuard"), 0, "its handrail broke");
+    assert!(count(&mut world, "Baluster") > 0, "the rest stands");
+}
+
+#[test]
+fn only_the_guards_under_a_broken_handrail_piece_go() {
+    // Round three sides of a porch: a handrail piece and a guard each.
+    let porch = [
+        Vec3::new(0.0, 0.0, 0.0),
+        Vec3::new(6.0, 0.0, 0.0),
+        Vec3::new(6.0, 0.0, 16.0),
+        Vec3::new(0.0, 0.0, 16.0),
+    ];
+    let look = RailingLook::new(
+        3.0,
+        Material::Wood,
+        axcenity_core::Color3::new(0.5, 0.4, 0.3),
+    );
+    let blocks = railing_along(&porch, &look);
+    let keys = crate::breakable::keys(&blocks);
+    let key_of = |name: &str, near: Vec3| -> String {
+        blocks
+            .iter()
+            .zip(&keys)
+            .filter(|(block, _)| block.name == name)
+            .min_by(|(a, _), (b, _)| {
+                let off = |block: &Block| {
+                    let mid = match &block.look {
+                        Look::Swept(swept) => {
+                            let (first, last) = (swept.path[0], *swept.path.last().unwrap());
+                            block.center + block.rotation * ((first + last) / 2.0)
+                        }
+                        _ => block.center,
+                    };
+                    glam::Vec2::new(mid.x - near.x, mid.z - near.z).length()
+                };
+                off(a).total_cmp(&off(b))
+            })
+            .map(|(_, key)| key.clone())
+            .unwrap()
+    };
+    // The porch's front, along x 6.
+    let front = Vec3::new(6.0, 0.0, 8.0);
+    let mut world = World::new();
+    let item = world.create(ClassName::PlanRailing).unwrap();
+    let fallen = |world: &World| crate::breakable::fallen_guards(world, item, &blocks);
+    assert!(fallen(&world).is_empty());
+    world
+        .set_attribute(
+            item,
+            axcenity_core::breakable::BROKEN_PIECES,
+            Some(Value::String(key_of("Handrail", front))),
+        )
+        .unwrap();
+    assert_eq!(fallen(&world), vec![key_of("RailGuard", front)]);
 }

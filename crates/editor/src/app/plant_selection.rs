@@ -55,9 +55,9 @@ pub(crate) struct PlantSelection {
     /// The single pieces of tree lines and scatters selected
     /// (`plant_selection/pieces.rs`).
     pub pieces: Vec<ScatterPiece>,
-    /// Each line a pieces drag moves, the spots of it dragged and its
-    /// MovedSpots when the drag started.
-    piece_drag: Option<Vec<pieces::DraggedLine>>,
+    /// The pieces drag under way: the pieces selected when it started, and
+    /// each line it moves (`pieces::DraggedLine`).
+    piece_drag: Option<pieces::PieceDragState>,
 }
 
 impl PlantSelection {
@@ -133,9 +133,6 @@ impl EditorApp {
             self.plants.drag = None;
             self.plants.piece_drag = None;
             return;
-        }
-        if self.plants.piece_drag.is_none() {
-            self.keep_standing_pieces();
         }
         // Only a small selection is checked every frame; a box over a
         // forest is checked as it's used.
@@ -220,7 +217,7 @@ impl EditorApp {
     /// Takes the selected plants away, as one undo step: painted ones from
     /// the terrain's list, ones the scatter rules placed from their spots,
     /// which the rules leave empty from then on, single trees of tree lines
-    /// from their lines' spots (`RemovedSpots`), and the grass on the
+    /// by where they grew on their lines (`RemovedSpots`), and the grass on the
     /// ground a Remove an area box reached (thinned to nothing, which
     /// regrowing never undoes). Returns false when nothing is selected.
     pub(super) fn delete_plants(&mut self) -> bool {
@@ -289,7 +286,12 @@ impl EditorApp {
             },
             before,
         );
-        if from_rules > 0 {
+        if from_rules == 1 {
+            self.output.info(tr(
+                "Deleted a plant a scatter rule placed: the rule leaves that spot empty from \
+                 now on. Undo puts it back.",
+            ));
+        } else if from_rules > 1 {
             self.output.info(tr_args(
                 "Deleted {count} plants the scatter rules placed: the rules leave those spots \
                  empty from now on. Undo puts them back.",
@@ -382,12 +384,13 @@ impl EditorApp {
     }
 
     /// The selected plants dragged along the ground by one of them: each
-    /// keeps its place beside the one grabbed. The drag is one undo step.
+    /// goes as far as the mouse has gone on the ground, keeping its place
+    /// beside the one grabbed. The drag is one undo step.
     pub(super) fn drag_plants(&mut self, drag: PlantDrag) {
         if self.playing() {
             return;
         }
-        let to = Vec2::new(drag.to.x, drag.to.z);
+        let moved = Vec2::new(drag.to.x - drag.from.x, drag.to.z - drag.from.z);
         if self.plants.drag.is_none() {
             self.begin_plant_step("Move Plants");
             self.own_plants();
@@ -410,7 +413,7 @@ impl EditorApp {
                         && plant.instance.z.to_bits() == drag.grabbed.instance.z.to_bits()
                 })
                 .and_then(|plant| world_xz(&self.world, plant))
-                .unwrap_or(to);
+                .unwrap_or(Vec2::new(drag.from.x, drag.from.z));
             let offsets = self
                 .plants
                 .picked
@@ -419,7 +422,7 @@ impl EditorApp {
                 .collect();
             self.plants.drag = Some((grabbed, offsets));
         }
-        let Some((_, offsets)) = self.plants.drag.clone() else {
+        let Some((grabbed, offsets)) = self.plants.drag.clone() else {
             return;
         };
         for (index, offset) in offsets.into_iter().enumerate() {
@@ -442,7 +445,7 @@ impl EditorApp {
             let Some(at) = data.foliage().iter().position(|known| *known == instance) else {
                 continue;
             };
-            let target = to + offset;
+            let target = grabbed + moved + offset;
             let (size_x, size_z) = data.size();
             let grid = placement.to_grid(data, target.x, target.y);
             let (x, z) = (
@@ -512,8 +515,10 @@ impl EditorApp {
             .iter()
             .filter(|plant| !plant.painted)
             .count();
-        let note = if from_rules == 0 {
+        let note = if from_rules == 0 && count == 1 {
             tr("Painted on the terrain. Drag it to move it along the ground, or press Delete.")
+        } else if from_rules == 0 {
+            tr("Painted on the terrain. Drag them to move them along the ground, or press Delete.")
         } else if count == 1 {
             tr(
                 "Placed by a scatter rule. Changing, moving or deleting it makes it the terrain's \
@@ -543,62 +548,112 @@ impl EditorApp {
                 return;
             }
         }
+        // Where the selected plants differ, a box says Mixed until a value
+        // is typed, which every one of them then takes (2026-12-29 review:
+        // 44 plants showed one plant's size as if it were all of theirs).
+        let mixed = self.mixed_plant_values(&instance);
+        if count > 1 {
+            ui.label(
+                egui::RichText::new(tr_args(
+                    "A value typed or a slider moved here is given to all {count} plants.",
+                    &[("count", &count)],
+                ))
+                .color(palette.text_weak)
+                .small(),
+            );
+        }
         ui.add_space(theme::space::XS);
         let mut edits = Vec::new();
         crate::responsive::form(ui, "plant panel", |ui| {
-            let mut scale = instance.scale;
             ui.label(tr("Size"));
-            if axcenity_editor_kit::numeric::slider(ui, "plant size", &mut scale, 0.05..=5.0, "×")
-                .changed()
-            {
-                edits.push(PlantEdit::Scale(scale));
+            if mixed.scale {
+                if let Some(scale) = mixed_number(ui, "plant size", "×") {
+                    edits.push(PlantEdit::Scale(scale.clamp(0.05, 5.0)));
+                }
+            } else {
+                let mut scale = instance.scale;
+                // By how many times: 60 points is 1.5 times bigger, however
+                // big it is (the plant walk: 60 points took 1 to 3.7).
+                let spec = axcenity_editor_kit::numeric::Scrub {
+                    range: [0.05, 5.0],
+                    unit: "×",
+                    default: Some(1.0),
+                    scale: axcenity_editor_kit::numeric::Scale::Times,
+                };
+                if axcenity_editor_kit::numeric::scrub_with(ui, "plant size", &mut scale, &spec)
+                    .changed()
+                {
+                    edits.push(PlantEdit::Scale(scale));
+                }
             }
             ui.end_row();
-            let mut degrees = instance.yaw.to_degrees().rem_euclid(360.0);
             ui.label(tr("Turn"));
-            if axcenity_editor_kit::numeric::slider(
-                ui,
-                "plant turn",
-                &mut degrees,
-                0.0..=360.0,
-                "°",
-            )
-            .changed()
-            {
-                edits.push(PlantEdit::Yaw(degrees.to_radians()));
-            }
-            ui.end_row();
-            let mut lean = instance.lean * 100.0;
-            ui.label(tr("Align to slope"));
-            if axcenity_editor_kit::numeric::slider(ui, "plant lean", &mut lean, 0.0..=100.0, "%")
+            if mixed.yaw {
+                if let Some(degrees) = mixed_number(ui, "plant turn", "°") {
+                    edits.push(PlantEdit::Yaw(degrees.rem_euclid(360.0).to_radians()));
+                }
+            } else {
+                let mut degrees = instance.yaw.to_degrees().rem_euclid(360.0);
+                if axcenity_editor_kit::numeric::slider(
+                    ui,
+                    "plant turn",
+                    &mut degrees,
+                    0.0..=360.0,
+                    "°",
+                )
                 .changed()
-            {
-                edits.push(PlantEdit::Lean(lean / 100.0));
+                {
+                    edits.push(PlantEdit::Yaw(degrees.to_radians()));
+                }
             }
             ui.end_row();
-            let mut sink = instance.sink;
+            ui.label(tr("Align to slope"));
+            if mixed.lean {
+                if let Some(lean) = mixed_number(ui, "plant lean", "%") {
+                    edits.push(PlantEdit::Lean(lean.clamp(0.0, 100.0) / 100.0));
+                }
+            } else {
+                let mut lean = instance.lean * 100.0;
+                if axcenity_editor_kit::numeric::slider(
+                    ui,
+                    "plant lean",
+                    &mut lean,
+                    0.0..=100.0,
+                    "%",
+                )
+                .changed()
+                {
+                    edits.push(PlantEdit::Lean(lean / 100.0));
+                }
+            }
+            ui.end_row();
             ui.label(tr("Sink"));
-            if axcenity_editor_kit::numeric::slider(
-                ui,
-                "plant sink",
-                &mut sink,
-                -2.0..=5.0,
-                "units",
-            )
-            .changed()
-            {
-                edits.push(PlantEdit::Sink(sink));
+            if mixed.sink {
+                if let Some(sink) = mixed_number(ui, "plant sink", "units") {
+                    edits.push(PlantEdit::Sink(sink.clamp(-2.0, 5.0)));
+                }
+            } else {
+                let mut sink = instance.sink;
+                if axcenity_editor_kit::numeric::slider(
+                    ui,
+                    "plant sink",
+                    &mut sink,
+                    -2.0..=5.0,
+                    "units",
+                )
+                .changed()
+                {
+                    edits.push(PlantEdit::Sink(sink));
+                }
             }
             ui.end_row();
-            let mut collide = instance.collide;
             ui.label(tr("Solid"));
-            if crate::widgets::toggle(ui, &mut collide).changed() {
+            if let Some(collide) = mixed_toggle(ui, instance.collide, mixed.collide) {
                 edits.push(PlantEdit::Collide(collide));
             }
             ui.end_row();
-            let mut shadow = instance.shadow;
             ui.label(tr("Casts shadow"));
-            if crate::widgets::toggle(ui, &mut shadow).changed() {
+            if let Some(shadow) = mixed_toggle(ui, instance.shadow, mixed.shadow) {
                 edits.push(PlantEdit::Shadow(shadow));
             }
             ui.end_row();
@@ -631,4 +686,85 @@ impl EditorApp {
             self.delete_plants();
         }
     }
+}
+
+/// Which of the Plant panel's values differ among the selected plants.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct MixedPlants {
+    pub scale: bool,
+    pub yaw: bool,
+    pub lean: bool,
+    pub sink: bool,
+    pub collide: bool,
+    pub shadow: bool,
+}
+
+impl EditorApp {
+    /// Which values the selected plants don't share with `shown` (the one
+    /// the panel shows), looking at up to [`CHECKED_EACH_FRAME`] of them.
+    pub(crate) fn mixed_plant_values(&self, shown: &FoliageInstance) -> MixedPlants {
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
+        let mut mixed = MixedPlants::default();
+        for plant in self.plants.picked.iter().take(CHECKED_EACH_FRAME) {
+            let Some(other) = find_plant(&self.world, plant) else {
+                continue;
+            };
+            mixed.scale |= !near(other.scale, shown.scale);
+            mixed.yaw |= !near(
+                other.yaw.to_degrees().rem_euclid(360.0),
+                shown.yaw.to_degrees().rem_euclid(360.0),
+            );
+            mixed.lean |= !near(other.lean, shown.lean);
+            mixed.sink |= !near(other.sink, shown.sink);
+            mixed.collide |= other.collide != shown.collide;
+            mixed.shadow |= other.shadow != shown.shadow;
+        }
+        mixed
+    }
+}
+
+/// A box saying Mixed, for a value the selected plants don't share: a
+/// number typed into it (Enter, or leaving it) is returned for all of them.
+fn mixed_number(ui: &mut egui::Ui, id_salt: &str, suffix: &str) -> Option<f32> {
+    let id = ui.make_persistent_id(("mixed plant value", id_salt));
+    let mut text = ui
+        .data_mut(|data| data.get_temp::<String>(id))
+        .unwrap_or_default();
+    let response = ui
+        .add(
+            egui::TextEdit::singleline(&mut text)
+                .hint_text(tr("Mixed"))
+                .desired_width(f32::INFINITY),
+        )
+        .on_hover_text(tr(
+            "The selected plants differ here. Type a value to give it to all of them.",
+        ));
+    if response.lost_focus() && !text.trim().is_empty() {
+        let typed = text
+            .trim()
+            .trim_end_matches(suffix)
+            .trim()
+            .parse::<f32>()
+            .ok();
+        ui.data_mut(|data| data.remove::<String>(id));
+        return typed.filter(|value| value.is_finite());
+    }
+    ui.data_mut(|data| data.insert_temp(id, text));
+    None
+}
+
+/// A switch, or for a setting the selected plants don't share, a switch
+/// that's off with Mixed beside it: switching it gives all of them the
+/// new setting.
+fn mixed_toggle(ui: &mut egui::Ui, value: bool, mixed: bool) -> Option<bool> {
+    let mut on = value && !mixed;
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        changed = crate::widgets::toggle(ui, &mut on).changed();
+        if mixed {
+            let palette = theme::palette(ui.ctx());
+            ui.label(egui::RichText::new(tr("Mixed")).color(palette.text_weak));
+        }
+    });
+    changed.then_some(on)
 }

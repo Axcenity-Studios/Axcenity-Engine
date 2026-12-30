@@ -729,7 +729,9 @@ pub(crate) fn plank_noise(seed: u64) -> f64 {
 /// The street trees its planting strips hold go into `trees`, kept clear
 /// of the street lights at `lights` (along the line, right side first).
 /// Its curbs (right, then left) are left out over `drains`, where storm
-/// drains take their place ([`storm_drains::spans`]).
+/// drains take their place ([`storm_drains::spans`]), and its curbs and
+/// sidewalks over `ramps` (from, to, middle), where curb ramps do
+/// ([`straight_ramps`]).
 #[allow(clippy::too_many_arguments)]
 fn pieces(
     path: &PathSettings,
@@ -739,6 +741,7 @@ fn pieces(
     meetings: &[Meeting],
     lights: &[Vec<f64>; 2],
     drains: &[Vec<(f64, f64)>; 2],
+    ramps: &[Vec<(f64, f64, f64)>; 2],
     trees: &mut Vec<TreeSpot>,
 ) -> Result<Vec<Piece>, String> {
     // Cut anywhere, a ring is laid as a line from its first point round
@@ -766,6 +769,9 @@ fn pieces(
             .collect()
     };
     let mut pieces: Vec<Piece> = Vec::new();
+    // A ramp down to each end of each crosswalk that ends on its own
+    // straight curbs ([`straight_ramps`]), where its curb and sidewalk
+    // make way for it.
     for (name, outline, flip) in outlines(path) {
         if name == "Surface" || name == "Bank" {
             let surface_runs = if closed {
@@ -856,11 +862,15 @@ fn pieces(
             continue;
         }
         let curb = name == "Curbs" && !closed;
-        let out: Vec<&[(f64, f64)]> = if curb {
+        let ramped: Vec<(f64, f64)> = ramps[side].iter().map(|&(a, b, _)| (a, b)).collect();
+        let mut out: Vec<&[(f64, f64)]> = if curb {
             vec![&cuts.kerb[side], &drains[side]]
         } else {
             vec![&cuts.kerb[side]]
         };
+        if name == "Curbs" || name == "Sidewalks" {
+            out.push(&ramped);
+        }
         for run in runs(&out) {
             if name == "Sidewalks" {
                 let tones = streetscape::slabs(&outline, &run, closed, &how(flip), None)?;
@@ -869,6 +879,11 @@ fn pieces(
                 let part = profile::sweep(&outline, &run, &how(flip))?;
                 put(&mut pieces, name, part, || solid_piece(path, name));
             }
+        }
+    }
+    for (side, ramps) in ramps.iter().enumerate() {
+        for &(a, b, _) in ramps {
+            straight_ramp(path, &open, side, (a, b), &mut pieces);
         }
     }
     if path.surface == Surface::Planks {
@@ -1037,7 +1052,7 @@ fn pieces(
     }
     let _ = meetings;
     for laid in &cuts.laid.corners {
-        corner_pieces(path, &open, laid, &mut pieces)?;
+        corner_pieces(path, &open, laid, &cuts.laid.stops, &mut pieces)?;
     }
     for stop in &cuts.laid.stops {
         arm_stop_pieces(path, &open, stop, &mut pieces)?;
@@ -1094,6 +1109,7 @@ fn corner_pieces(
     path: &PathSettings,
     line: &[DVec3],
     laid: &junctions::LaidCorner,
+    stops: &[junctions::ArmStop],
     pieces: &mut Vec<Piece>,
 ) -> Result<(), String> {
     let major = &laid.other;
@@ -1111,19 +1127,65 @@ fn corner_pieces(
         let corner = laid.corner;
         // The surface between the two roads' surfaces and the arc.
         let inner = surface_corner(laid.out, laid.side, &corner, gutter);
-        let arc = corner.arc(gutter, 1.0);
-        let body = corner_fill(inner, &arc, |at| height(at) + top, |at| height(at) - BURY);
+        // The pan's inner edge as the curb lays it, or with none, the arc.
+        let arc = if curbed && gutter > 0.0 {
+            pan_edge(laid, gutter)
+        } else {
+            corner.arc(gutter, 1.0)
+        };
+        // From where the two surfaces' edges meet along the road's own
+        // edge to the arc, round it, and back along the other road's, each
+        // edge as the road lays it, bending with it (`LaidCorner::backs`).
+        // They meet where they really cross, which a bend in either road
+        // moves off where their straight edges would.
+        let (first, last) = (arc[0], arc[arc.len() - 1]);
+        let mut own = surface_edge(&laid.backs[0], corner.minor_tangent, first, gutter);
+        let mut theirs = surface_edge(&laid.backs[1], corner.major_tangent, last, gutter);
+        let inner = match edges_meet(&own, &theirs) {
+            Some((at, i, j)) => {
+                own.truncate(i);
+                theirs.truncate(j);
+                at
+            }
+            None => {
+                own.truncate(1);
+                theirs.truncate(1);
+                inner
+            }
+        };
+        let mut edge: Vec<DVec2> = own.into_iter().skip(1).rev().collect();
+        let skirt = edge.len()..edge.len() + arc.len() - 1;
+        edge.extend(&arc);
+        edge.extend(theirs.into_iter().skip(1));
+        let body = corner_fill(
+            inner,
+            &edge,
+            skirt,
+            |at| height(at) + top,
+            |at| height(at) - BURY,
+        );
         put(pieces, "Corners", body, || solid_piece(path, "Corners"));
         if curbed {
-            // Round the arc with the block (the arc's middle) on the right.
+            // Round the arc with the block (the arc's middle) on the right,
+            // and on straight past each end along its road's edge as far
+            // as the corner lays the curb there (`LaidCorner::runs`: room
+            // for the ramp at a crosswalk ending there).
             let mut round = corner.arc(0.0, 1.0);
+            let mut runs = laid.runs;
+            let mut straights = laid.straights.clone();
             let ahead = round[1] - round[0];
             if right(ahead).dot(corner.center - round[0]) < 0.0 {
                 round.reverse();
+                runs.reverse();
+                straights.reverse();
             }
-            let round: Vec<DVec3> = round
-                .iter()
-                .map(|&p| DVec3::new(p.x, height(p), p.y))
+            let [mut before, after] = straights;
+            before.reverse();
+            let round: Vec<DVec3> = before
+                .into_iter()
+                .chain(round)
+                .chain(after)
+                .map(|p| DVec3::new(p.x, height(p), p.y))
                 .collect();
             let curb_top = top + f64::from(path.curb_height);
             let curb = curb_profile(path, 0.0, gutter);
@@ -1135,45 +1197,125 @@ fn corner_pieces(
             let walk = f64::from(path.walk_width().max(major.walk_width()));
             let walked = walk > 0.0 && corner.radius > f64::from(CURB_WIDTH) + walk;
             let arc_length: f64 = round.windows(2).map(|p| flat(p[0], p[1])).sum();
-            // A ramp down to the crossings at the arc's middle, where
-            // there's room for it and its flares.
-            let ramp = (walked && path.curb_ramps && major.curb_ramps)
-                .then(|| streetscape::ramp_stretch(arc_length))
-                .flatten();
-            let arcs = match ramp {
-                Some((a, b)) => vec![cut(&round, 0.0, a), cut(&round, b, arc_length)],
-                None => vec![round.clone()],
+            // A ramp down to each crosswalk by the corner whose end lands
+            // on the arc (across the road's own arm, and across the other
+            // road's beside its mouth), facing it, where there's room for
+            // it and its flares.
+            let own = stops
+                .iter()
+                .filter(|stop| stop.out.dot(laid.out) > 0.9)
+                .min_by(|a, b| {
+                    let off =
+                        |stop: &&junctions::ArmStop| stop.point.distance(corner.minor_tangent);
+                    off(a).total_cmp(&off(b))
+                })
+                .and_then(|stop| crosswalk_middle(path, line, stop))
+                .map(|(at, out, _)| (at, out));
+            let flat_round: Vec<DVec2> = round.iter().map(|p| DVec2::new(p.x, p.z)).collect();
+            let crossings: Vec<streetscape::Crossing> = [own, laid.other_crosswalk]
+                .into_iter()
+                .flatten()
+                .filter_map(|(at, out)| {
+                    // Its pad leans along the arc as far as the crosswalk
+                    // runs off square to it there.
+                    let lean_at = |along: f64| {
+                        let (_, way) = streetscape::at_along(&round, along);
+                        let (way, square) =
+                            (DVec2::new(way.x, way.z), right(DVec2::new(way.x, way.z)));
+                        let across = right(out);
+                        let into = across * across.dot(square).signum();
+                        into.dot(way) / into.dot(square).max(1e-3)
+                    };
+                    // Where the curb is squarest to it inside the
+                    // crosswalk (towards its own road's end of the arc),
+                    // so the pad faces it rather than leaning to it from
+                    // the arc's middle; nearest its middle on the straight
+                    // past the arc, where any place is square to it.
+                    let middle = meets(&flat_round, at, out)?;
+                    let reach = junctions::CROSSWALK_REACH;
+                    // (Along an arc slanting off the crosswalk, further
+                    // than `reach` round it is still inside.)
+                    let steps = (4.0 * reach / 0.1).ceil() as usize;
+                    let along = (0..=steps)
+                        .map(|i| middle - 2.0 * reach + 4.0 * reach * i as f64 / steps as f64)
+                        .filter(|&along| (0.0..=arc_length).contains(&along))
+                        .filter(|&along| {
+                            let p = streetscape::at_along(&round, along).0;
+                            (DVec2::new(p.x, p.z) - at).dot(out).abs() <= reach
+                        })
+                        .map(|along| {
+                            (
+                                along,
+                                (lean_at(along).abs() * 50.0).round(),
+                                (along - middle).abs(),
+                            )
+                        })
+                        .min_by(|a, b| a.1.total_cmp(&b.1).then(a.2.total_cmp(&b.2)))
+                        .map_or(middle, |(along, ..)| along);
+                    Some(streetscape::Crossing {
+                        along,
+                        lean: lean_at(along).clamp(-streetscape::MOST_LEAN, streetscape::MOST_LEAN),
+                    })
+                })
+                .collect();
+            // A crosswalk by the corner that ends past its arc has its ramp
+            // on that road's straight curb ([`straight_ramps`]); with none
+            // by it, one at the arc's middle.
+            let crosswalked = own.is_some() || laid.other_crosswalk.is_some();
+            let ramps = if walked
+                && path.curb_ramps
+                && major.curb_ramps
+                && (!crosswalked || !crossings.is_empty())
+            {
+                streetscape::ramps_on(&round, &crossings, 1.0)
+            } else {
+                Vec::new()
             };
+            // The curb between and past them.
+            let mut arcs = Vec::new();
+            let mut was = 0.0;
+            for ramp in &ramps {
+                arcs.push((was, ramp.from));
+                was = ramp.to;
+            }
+            arcs.push((was, arc_length));
             let from = f64::from(CURB_WIDTH);
             let outline = rectangle(from, from + walk, -BURY, curb_top);
-            // The arc's ends are cut square to the circle (to the straight
-            // curbs it meets), not to its first and last short stretches,
-            // so a wide sidewalk meets the straight one without a gap; and
-            // beside a ramp, on the ramp's own slant.
+            // Its ends are cut square to the straight curbs it meets (to
+            // the circle where it ends with the arc), not to its first and
+            // last short stretches, so a wide sidewalk meets the straight
+            // one without a gap; and beside a ramp, on the ramp's own
+            // slant.
             let circle_way =
                 |p: DVec3| DVec3::new(corner.center.y - p.z, 0.0, p.x - corner.center.x);
             let (first, last) = (round[0], round[round.len() - 1]);
-            for (k, arc) in arcs.iter().enumerate().filter(|(_, arc)| arc.len() >= 2) {
-                let ends = match ramp {
-                    None => [circle_way(first), circle_way(last)],
-                    Some((a, _)) if k == 0 => {
-                        [circle_way(first), streetscape::at_along(&round, a).1]
-                    }
-                    Some((_, b)) => [streetscape::at_along(&round, b).1, circle_way(last)],
-                };
-                let ends = Some(ends);
+            let way_at = |along: f64| {
+                if along <= 1e-9 && runs[0] <= 0.0 {
+                    circle_way(first)
+                } else if along >= arc_length - 1e-9 && runs[1] <= 0.0 {
+                    circle_way(last)
+                } else {
+                    streetscape::at_along(&round, along).1
+                }
+            };
+            for &(from, to) in &arcs {
+                let arc = cut(&round, from, to);
+                if arc.len() < 2 || to - from < 1e-6 {
+                    continue;
+                }
+                let ends = Some([way_at(from), way_at(to)]);
                 let how = Sweep { ends, ..how };
-                let part = profile::sweep(&curb, arc, &how)?;
+                let part = profile::sweep(&curb, &arc, &how)?;
                 put(pieces, "Curbs", part, || solid_piece(path, "Curbs"));
                 if walked {
-                    let tones = streetscape::slabs(&outline, arc, false, &how, ends)?;
+                    let tones = streetscape::slabs(&outline, &arc, false, &how, ends)?;
                     put_slabs(pieces, path, tones);
                 }
             }
-            if let Some(stretch) = ramp {
+            for ramp in &ramps {
                 streetscape::corner_ramp(
                     &round,
-                    stretch,
+                    ramp,
                     &curb,
                     top - f64::from(GUTTER_FALL),
                     curb_top,
@@ -1214,7 +1356,195 @@ fn arm_stop_pieces(
             StopPaint::Stop
         }
     };
-    give_way(path, stop.point, stop.out, 0.0, own, paint, pieces)
+    give_way(path, &arm_frame(line, stop), 0.0, own, paint, pieces)
+}
+
+/// The stretches (from, to and the middle, along `open`) of `path`'s right
+/// then left curb that a curb ramp takes: one at each end of each of its
+/// crosswalks that lies on a straight curb it lays (one past a corner, or
+/// across the road from a smaller road's mouth), with room for it and its
+/// flares, clear of what `cuts` and `drains` leave out there. With a
+/// planting strip between the curb and the sidewalk, none.
+fn straight_ramps(
+    path: &PathSettings,
+    open: &[DVec3],
+    length: f64,
+    closed: bool,
+    cuts: &Cuts,
+    drains: &[Vec<(f64, f64)>; 2],
+) -> [Vec<(f64, f64, f64)>; 2] {
+    let mut ramps: [Vec<(f64, f64, f64)>; 2] = Default::default();
+    if closed || !path.curbs || !path.curb_ramps || path.sidewalk <= 0.0 || path.verge > 0.0 {
+        return ramps;
+    }
+    let half = streetscape::ramp_half();
+    for stop in &cuts.laid.stops {
+        let Some((at, _, wide)) = crosswalk_middle(path, open, stop) else {
+            continue;
+        };
+        let Some(middle) = nearest_along(open, at) else {
+            continue;
+        };
+        // Its level foot within the crosswalk, as near its middle as
+        // leaves room for the flares on the curb there (a crosswalk just
+        // past a corner has its middle closer to the corner's arc than a
+        // flare is long).
+        let reach = (wide - streetscape::RAMP_WIDTH / 2.0).max(0.0);
+        for (side, ramps) in ramps.iter_mut().enumerate() {
+            let placed = kept(length, &[&cuts.kerb[side], &drains[side]])
+                .into_iter()
+                .filter_map(|(from, to)| {
+                    let (lo, hi) = (from + half + 1.0, to - half - 1.0);
+                    let at = middle.clamp(lo.min(hi), hi);
+                    // (One whose middle lies on a corner's arc gets its
+                    // ramp there.)
+                    let on = middle >= from && middle <= to;
+                    (on && lo <= hi && (at - middle).abs() <= reach).then_some(at)
+                })
+                .min_by(|a, b| (a - middle).abs().total_cmp(&(b - middle).abs()));
+            let Some(at) = placed else {
+                continue;
+            };
+            let (a, b) = (at - half, at + half);
+            if ramps.iter().all(|&(c, d, _)| b + 1.0 < c || a - 1.0 > d) {
+                ramps.push((a, b, at));
+            }
+        }
+    }
+    ramps
+}
+
+/// How far along `line` (open, flat) the point of it nearest `at` is.
+fn nearest_along(line: &[DVec3], at: DVec2) -> Option<f64> {
+    let mut best: Option<(f64, f64)> = None;
+    let mut walked = 0.0;
+    for pair in line.windows(2) {
+        let (a, b) = (
+            DVec2::new(pair[0].x, pair[0].z),
+            DVec2::new(pair[1].x, pair[1].z),
+        );
+        let length = a.distance(b);
+        let t = if length > 0.0 {
+            ((at - a).dot(b - a) / (length * length)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let off = at.distance(a.lerp(b, t));
+        if best.is_none_or(|(_, o)| off < o) {
+            best = Some((walked + length * t, off));
+        }
+        walked += length;
+    }
+    best.map(|(along, _)| along)
+}
+
+/// A curb ramp in `path`'s `side` curb (0 right, 1 left) between `from`
+/// and `to` along `open`: the curb's face along there, the block on its
+/// right, straight across it down to its crosswalk.
+fn straight_ramp(
+    path: &PathSettings,
+    open: &[DVec3],
+    side: usize,
+    (from, to): (f64, f64),
+    pieces: &mut Vec<Piece>,
+) {
+    let half = f64::from(path.width) / 2.0;
+    let sign = if side == 0 { 1.0 } else { -1.0 };
+    let run = cut(open, from, to);
+    let mut walked = 0.0;
+    let mut face = Vec::with_capacity(run.len());
+    for (i, &p) in run.iter().enumerate() {
+        if i > 0 {
+            walked += flat(run[i - 1], p);
+        }
+        let way = streetscape::at_along(&run, walked).1;
+        face.push(p + streetscape::right_of(way) * (half * sign));
+    }
+    if side == 1 {
+        face.reverse();
+    }
+    let length: f64 = face.windows(2).map(|p| flat(p[0], p[1])).sum();
+    if length <= 0.0 {
+        return;
+    }
+    let top = f64::from(SURFACE_RISE);
+    let curb = curb_profile(path, 0.0, f64::from(GUTTER).min(half));
+    let Some(ramp) = streetscape::ramp_filling(length) else {
+        return;
+    };
+    streetscape::corner_ramp(
+        &face,
+        &ramp,
+        &curb,
+        top - f64::from(GUTTER_FALL),
+        top + f64::from(path.curb_height),
+        f64::from(path.sidewalk),
+        -BURY,
+        pieces,
+        |name| solid_piece(path, name),
+    );
+}
+
+/// Where the middle of the crosswalk painted where the road of `stop`
+/// (`path`, along `line`, open) comes into its crossing crosses the road's
+/// line, the way out there and half its width along the road; `None`
+/// without one.
+fn crosswalk_middle(
+    path: &PathSettings,
+    line: &[DVec3],
+    stop: &junctions::ArmStop,
+) -> Option<(DVec2, DVec2, f64)> {
+    if path.surface == Surface::None {
+        return None;
+    }
+    let path = &stop.settings(path);
+    if stop.paint == junctions::StopKind::None && !path.crosswalks {
+        return None;
+    }
+    let usable = f64::from(path.width) / 2.0 - if path.curbs { f64::from(GUTTER) } else { 0.0 };
+    let roundabout = stop.paint == junctions::StopKind::GiveWay;
+    let (near, far) = junctions::crosswalk_reach(path, roundabout)?;
+    let (at, out) = arm_frame(line, stop)((near + far) / 2.0);
+    (usable > STRIPE).then_some((at, out, (far - near) / 2.0))
+}
+
+/// How far along `points` (flat) it first crosses the line through `at`
+/// square to `out`, if it does.
+fn meets(points: &[DVec2], at: DVec2, out: DVec2) -> Option<f64> {
+    let mut walked = 0.0;
+    for pair in points.windows(2) {
+        let (a, b) = ((pair[0] - at).dot(out), (pair[1] - at).dot(out));
+        let length = pair[0].distance(pair[1]);
+        if (a <= 0.0) != (b <= 0.0) {
+            return Some(walked + length * a / (a - b));
+        }
+        walked += length;
+    }
+    None
+}
+
+/// Where the road of `stop` (along `line`, open) is `reach` units out of
+/// its crossing, and the way out there: its own line, so what's painted
+/// across it (a stop line, a crosswalk's bars) lies square across it and
+/// follows it round a bend. Past the line's end, straight on from it.
+fn arm_frame<'a>(
+    line: &'a [DVec3],
+    stop: &'a junctions::ArmStop,
+) -> impl Fn(f64) -> (DVec2, DVec2) + 'a {
+    let sign = if stop.forward { 1.0 } else { -1.0 };
+    move |reach: f64| {
+        let along = stop.along + sign * reach;
+        let length: f64 = line.windows(2).map(|pair| flat(pair[0], pair[1])).sum();
+        match plan_along(line, along.clamp(0.0, length)) {
+            Some((point, way)) if way != DVec2::ZERO => {
+                let out = way * sign;
+                // Past an end, on along its last way.
+                let over = (along - along.clamp(0.0, length)).abs();
+                (point + out * over, out)
+            }
+            _ => (stop.point + stop.out * reach, stop.out),
+        }
+    }
 }
 
 /// The crossing's core: its `outline` filled a little under the roads'
@@ -1359,8 +1689,11 @@ impl CoreRoad {
 
 /// Units apart a crossing core's corners are at most.
 const CORE_STEP: f64 = 2.0;
-/// Units a crossing's core lies under the roads' surfaces.
-const CORE_SINK: f64 = 0.08;
+/// Units a crossing's core lies under the roads' surfaces: under a
+/// curb's gutter pan too, which falls [`GUTTER_FALL`] below the surface
+/// at the curb's face. At 0.08 the core stood over the pan's foot along
+/// the curb round a corner, a dark strip there (2026-12-30).
+const CORE_SINK: f64 = GUTTER_FALL as f64 + 0.02;
 
 /// The line a road has where it comes up to a junction.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1383,8 +1716,7 @@ enum StopPaint {
 /// is the road's height `reach` units out.
 fn give_way(
     path: &PathSettings,
-    point: DVec2,
-    out: DVec2,
+    frame: &dyn Fn(f64) -> (DVec2, DVec2),
     clear: f64,
     height: impl Fn(f64) -> f64,
     line: StopPaint,
@@ -1393,17 +1725,16 @@ fn give_way(
     let top = f64::from(SURFACE_RISE);
     let usable = f64::from(path.width) / 2.0 - if path.curbs { f64::from(GUTTER) } else { 0.0 };
     let paint = |from: f64, to: f64| rectangle(from, to, top - 0.05, top + LINE_RISE);
-    let across = right(out);
     let painted = path.stop_lines
         && match line {
             StopPaint::Stop => path.center_line != Line::None,
             StopPaint::GiveWay | StopPaint::Yield => true,
         };
     let roundabout = line == StopPaint::GiveWay;
-    if painted && let Some((reach, ends)) = stop_ends(path, point, out, clear, roundabout) {
+    if painted && let Some((reach, ends)) = stop_ends(path, frame, clear, roundabout) {
         let strokes = match line {
             StopPaint::Stop => vec![(reach, ends, STOP_WIDTH)],
-            StopPaint::GiveWay | StopPaint::Yield => give_way_dashes(ends, out, reach),
+            StopPaint::GiveWay | StopPaint::Yield => give_way_dashes(ends, frame(reach).1, reach),
         };
         for (reach, ends, depth) in strokes {
             let part = profile::sweep(
@@ -1422,15 +1753,27 @@ fn give_way(
         let count = ((2.0 * usable + STRIPE) / (2.0 * STRIPE)).floor().max(1.0) as usize;
         let total = (2 * count - 1) as f64 * STRIPE;
         let (near, far) = (clear + near, clear + far);
+        // Each bar along the road's own line, with a corner every
+        // `BAR_STEP` or less, so it rides the surface's crown (which rises
+        // from a bigger road's edge, and with only its ends the bar sank
+        // into it between them) and follows a bend.
+        let steps = ((far - near) / BAR_STEP).ceil().max(1.0) as usize;
+        let reaches: Vec<f64> = (0..=steps)
+            .map(|i| near + (far - near) * i as f64 / steps as f64)
+            .collect();
         for k in 0..count {
             let middle = -total / 2.0 + STRIPE / 2.0 + 2.0 * STRIPE * k as f64;
-            let ends = [
-                point + out * near + across * middle,
-                point + out * far + across * middle,
-            ];
+            let along: Vec<DVec3> = reaches
+                .iter()
+                .map(|&reach| {
+                    let (at, out) = frame(reach);
+                    let p = at + right(out) * middle;
+                    DVec3::new(p.x, height(reach), p.y)
+                })
+                .collect();
             let part = profile::sweep(
                 &paint(-STRIPE / 2.0, STRIPE / 2.0),
-                &level(&ends, height((near + far) / 2.0)),
+                &along,
                 &Sweep::default(),
             )?;
             put(pieces, "Crosswalks", part, || {
@@ -1440,6 +1783,9 @@ fn give_way(
     }
     Ok(())
 }
+
+/// Units at most between a crosswalk bar's corners along it (about 35 cm).
+const BAR_STEP: f64 = 1.0;
 
 /// A give-way line where a road comes into a roundabout: two rows of
 /// dashes, each dash about 60 cm across the lanes and 20 cm deep, 30 cm
@@ -1574,20 +1920,116 @@ fn up(corners: [DVec3; 3]) -> DVec3 {
     if normal.y < 0.0 { -normal } else { normal }
 }
 
+/// A road's surface edge by a corner: `curb`, the points of its curb's
+/// face from the arc's end (`tangent`, the surface's edge there at
+/// `start`) back towards the other road, each moved `gutter` in (the way
+/// `start` is from `tangent`), square to the edge there. Starts with
+/// `start`.
+fn surface_edge(curb: &[DVec2], tangent: DVec2, start: DVec2, gutter: f64) -> Vec<DVec2> {
+    let inset = start - tangent;
+    let mut was = tangent;
+    let mut edge = vec![start];
+    for &p in curb {
+        let mut across = right(p - was).normalize_or_zero();
+        if across.dot(inset) < 0.0 {
+            across = -across;
+        }
+        was = p;
+        edge.push(p + across * gutter);
+    }
+    edge
+}
+
+/// The inner edge of the gutter pan the curb round `laid`'s corner lays,
+/// `gutter` out from its face, from the smaller road's end of the arc to
+/// the bigger one's: the curb's line (the arc, with its runs on past each
+/// end) moved out square to each stretch and mitred at each point, as it's
+/// swept, and at an end of it, out along the arc's radius (the curb's end
+/// there is cut square to the circle). Laid on the arc's own
+/// `Corner::arc` at the pan's radius, its points fell between the curb's
+/// and left slivers of seam between the corner's surface and the pan.
+fn pan_edge(laid: &junctions::LaidCorner, gutter: f64) -> Vec<DVec2> {
+    let corner = &laid.corner;
+    let arc = corner.arc(0.0, 1.0);
+    let before: Vec<DVec2> = laid.straights[0].iter().rev().copied().collect();
+    let line: Vec<DVec2> = before
+        .iter()
+        .copied()
+        .chain(arc.iter().copied())
+        .chain(laid.straights[1].iter().copied())
+        .collect();
+    // Out of stretch `s`, away from the arc's middle.
+    let out = |s: usize| {
+        let (a, b) = (line[s], line[s + 1]);
+        let n = right(b - a).normalize_or_zero();
+        if n.dot((a + b) / 2.0 - corner.center) < 0.0 {
+            -n
+        } else {
+            n
+        }
+    };
+    let last = line.len() - 1;
+    (before.len()..before.len() + arc.len())
+        .map(|k| {
+            let p = line[k];
+            if k == 0 || k == last {
+                let n = out(if k == 0 { 0 } else { last - 1 });
+                let radial = (p - corner.center).normalize_or_zero();
+                let lean = radial.dot(n);
+                return if lean > 0.5 {
+                    p + radial * gutter / lean
+                } else {
+                    p + n * gutter
+                };
+            }
+            let (n0, n1) = (out(k - 1), out(k));
+            let mitre = (n0 + n1).normalize_or_zero();
+            let lean = mitre.dot(n0);
+            if lean > 0.1 {
+                p + mitre * gutter / lean
+            } else {
+                p + n0 * gutter
+            }
+        })
+        .collect()
+}
+
+/// Where the edges `a` and `b` first cross (going out from their
+/// starts), and how many of each one's points come before it.
+fn edges_meet(a: &[DVec2], b: &[DVec2]) -> Option<(DVec2, usize, usize)> {
+    for (i, p) in a.windows(2).enumerate() {
+        for (j, q) in b.windows(2).enumerate() {
+            let (r, s) = (p[1] - p[0], q[1] - q[0]);
+            let det = r.perp_dot(s);
+            if det.abs() < 1e-12 {
+                continue;
+            }
+            let t = (q[0] - p[0]).perp_dot(s) / det;
+            let u = (q[0] - p[0]).perp_dot(r) / det;
+            if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u) {
+                return Some((p[0] + r * t, i + 1, j + 1));
+            }
+        }
+    }
+    None
+}
+
 /// A fan from `inner` (where the two roads' surfaces' edges meet) across
-/// to `arc`, its top at `top` (the height at a point, X and Z), with a
-/// skirt down to `bottom` round the arc; each wedge collides as its own
-/// piece.
+/// to `edge` (along one road's surface edge, round the arc and back along
+/// the other's), its top at `top` (the height at a point, X and Z), with
+/// a skirt down to `bottom` round the arc (`edge`'s stretches `skirt`);
+/// each wedge collides as its own piece.
 fn corner_fill(
     inner: DVec2,
-    arc: &[DVec2],
+    edge: &[DVec2],
+    skirt: std::ops::Range<usize>,
     top: impl Fn(DVec2) -> f64,
     bottom: impl Fn(DVec2) -> f64,
 ) -> Body {
     let mut body = Body::default();
     let at = |p: DVec2, y: &dyn Fn(DVec2) -> f64| DVec3::new(p.x, y(p), p.y);
     let ground = |q: DVec3| [(q.x / TILE) as f32, (q.z / TILE) as f32];
-    for pair in arc.windows(2) {
+    for (i, pair) in edge.windows(2).enumerate() {
         let (a, b) = (pair[0], pair[1]);
         // In strips about a unit deep out from `inner`, so its top follows
         // `top` where that bends (a long wedge laid flat between its
@@ -1607,24 +2049,26 @@ fn corner_fill(
             }
         }
         // The skirt under the arc's edge, facing away from `inner`.
-        let mut out = right(b - a).normalize_or_zero();
-        if out.dot((a + b) / 2.0 - inner) < 0.0 {
-            out = -out;
+        if skirt.contains(&i) {
+            let mut out = right(b - a).normalize_or_zero();
+            if out.dot((a + b) / 2.0 - inner) < 0.0 {
+                out = -out;
+            }
+            let normal = DVec3::new(out.x, 0.0, out.y);
+            let side = |q: DVec3| [(q.x + q.z) as f32 / TILE as f32, q.y as f32 / TILE as f32];
+            triangle(
+                &mut body,
+                [at(a, &top), at(b, &top), at(b, &bottom)],
+                normal,
+                side,
+            );
+            triangle(
+                &mut body,
+                [at(a, &top), at(b, &bottom), at(a, &bottom)],
+                normal,
+                side,
+            );
         }
-        let normal = DVec3::new(out.x, 0.0, out.y);
-        let side = |q: DVec3| [(q.x + q.z) as f32 / TILE as f32, q.y as f32 / TILE as f32];
-        triangle(
-            &mut body,
-            [at(a, &top), at(b, &top), at(b, &bottom)],
-            normal,
-            side,
-        );
-        triangle(
-            &mut body,
-            [at(a, &top), at(b, &bottom), at(a, &bottom)],
-            normal,
-            side,
-        );
         body.pieces.push(
             [inner, a, b]
                 .into_iter()
@@ -1697,7 +2141,13 @@ pub(crate) fn stop_lines(world: &World, id: InstanceId) -> Vec<StopLine> {
             _ if path.crosswalks || stop.paint == junctions::StopKind::Stop => None,
             _ => continue,
         };
-        stops.extend(stop_line(&path, stop.point, stop.out, 0.0, height, paint));
+        stops.extend(stop_line(
+            &path,
+            &arm_frame(&open, stop),
+            0.0,
+            height,
+            paint,
+        ));
     }
     stops
 }
@@ -1708,14 +2158,14 @@ pub(crate) fn stop_lines(world: &World, id: InstanceId) -> Vec<StopLine> {
 /// where it only stops for a crossing.
 fn stop_line(
     path: &PathSettings,
-    point: DVec2,
-    out: DVec2,
+    frame: &dyn Fn(f64) -> (DVec2, DVec2),
     clear: f64,
     height: impl Fn(f64) -> f64,
     gives_way: Option<StopPaint>,
 ) -> Option<StopLine> {
     let roundabout = gives_way == Some(StopPaint::GiveWay);
-    let (reach, [a, b]) = stop_ends(path, point, out, clear, roundabout)?;
+    let (reach, [a, b]) = stop_ends(path, frame, clear, roundabout)?;
+    let out = frame(reach).1;
     let middle = (a + b) / 2.0;
     let y = height(reach) + f64::from(SURFACE_RISE) + LINE_RISE;
     Some(StopLine {
@@ -1734,8 +2184,7 @@ fn stop_line(
 /// narrow for one.
 fn stop_ends(
     path: &PathSettings,
-    point: DVec2,
-    out: DVec2,
+    frame: &dyn Fn(f64) -> (DVec2, DVec2),
     clear: f64,
     roundabout: bool,
 ) -> Option<(f64, [DVec2; 2])> {
@@ -1743,9 +2192,11 @@ fn stop_ends(
     if usable <= 1.0 {
         return None;
     }
-    let across = right(out);
     let reach = junctions::stop_reach(path, roundabout) + clear;
-    let at = point + out * reach;
+    // Square across the lane where it stands, not where the road left the
+    // crossing (on a bend the two differ).
+    let (at, out) = frame(reach);
+    let across = right(out);
     Some((reach, [at - across * 0.2, at - across * (usable - 0.2)]))
 }
 
@@ -1833,7 +2284,28 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     let mut trees = Vec::new();
     // Storm drains, where the curbs make way for them. A ring cut by no
     // road is laid closed and has none.
-    let drains = storm_drains::places(&path, &open, closed && cuts.is_empty(), &cuts, &held);
+    // Curb ramps at its crosswalks' ends on its straight curbs, and the
+    // drains kept clear of them.
+    let length: f64 = open.windows(2).map(|p| flat(p[0], p[1])).sum();
+    let ramps = straight_ramps(
+        &path,
+        &open,
+        length,
+        closed && cuts.is_empty(),
+        &cuts,
+        &Default::default(),
+    );
+    let ramp_spans = ramps
+        .clone()
+        .map(|side| side.into_iter().map(|(a, b, _)| (a, b)).collect());
+    let drains = storm_drains::places_clear_of(
+        &path,
+        &open,
+        closed && cuts.is_empty(),
+        &cuts,
+        &held,
+        &ramp_spans,
+    );
     let drain_spans = storm_drains::spans(&drains);
     let made = pieces(
         &path,
@@ -1843,6 +2315,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         &meetings,
         &lights,
         &drain_spans,
+        &ramps,
         &mut trees,
     )
     .and_then(
@@ -1962,7 +2435,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             ":runtime/road{}.glb",
             NEXT_MODEL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         );
-        let (center, size) = (Vec3::from(model.center), Vec3::from(model.size));
+        let (center, size) = (Vec3::from(model.center), drawn_size(Vec3::from(model.size)));
         assets.insert(&model_id, model);
         let mut properties = vec![
             ("Anchored", Value::Bool(true)),
@@ -2182,17 +2655,25 @@ impl Bend {
     /// upward faces tip with the slope.
     fn lay(&self, body: &mut Body) {
         const STEP: f32 = 0.25;
+        // A corner shared by several faces, and the spots beside each read
+        // for its slope, are worked out once.
+        let mut seen: std::collections::HashMap<[u32; 2], f32> = Default::default();
+        let mut rise = |at: Vec2| {
+            *seen
+                .entry([at.x.to_bits(), at.y.to_bits()])
+                .or_insert_with(|| self.rise(at))
+        };
         for (position, normal) in body.positions.iter_mut().zip(&mut body.normals) {
             let at = Vec2::new(position[0], position[2]);
-            let rise = self.rise(at);
-            if rise == 0.0 && self.rise(at + Vec2::X * STEP) == 0.0 {
+            let here = rise(at);
+            if here == 0.0 && rise(at + Vec2::X * STEP) == 0.0 {
                 continue;
             }
-            position[1] += rise;
+            position[1] += here;
             if normal[1] > 0.5 {
                 let slope = Vec2::new(
-                    self.rise(at + Vec2::X * STEP) - self.rise(at - Vec2::X * STEP),
-                    self.rise(at + Vec2::Y * STEP) - self.rise(at - Vec2::Y * STEP),
+                    rise(at + Vec2::X * STEP) - rise(at - Vec2::X * STEP),
+                    rise(at + Vec2::Y * STEP) - rise(at - Vec2::Y * STEP),
                 ) / (2.0 * STEP);
                 let n = Vec3::from(*normal) - Vec3::new(slope.x, 0.0, slope.y) * normal[1];
                 *normal = n.normalize_or(Vec3::Y).to_array();
@@ -2200,7 +2681,7 @@ impl Bend {
         }
         for piece in &mut body.pieces {
             for corner in piece.iter_mut() {
-                corner[1] += self.rise(Vec2::new(corner[0], corner[2]));
+                corner[1] += rise(Vec2::new(corner[0], corner[2]));
             }
         }
     }
@@ -2406,9 +2887,15 @@ impl<'a> Crown<'a> {
         } else if !Self::ON_SURFACE.contains(&name) {
             return;
         }
-        let flat = |p: &[f32; 3]| DVec2::new(f64::from(p[0]), f64::from(p[2]));
+        // A corner shared by several faces is worked out once.
+        let mut seen: std::collections::HashMap<[u32; 2], (f64, DVec2)> = Default::default();
+        let mut flat_rise = |p: &[f32; 3]| {
+            *seen
+                .entry([p[0].to_bits(), p[2].to_bits()])
+                .or_insert_with(|| self.rise(DVec2::new(f64::from(p[0]), f64::from(p[2]))))
+        };
         for (p, n) in body.positions.iter_mut().zip(body.normals.iter_mut()) {
-            let (rise, fall) = self.rise(flat(p));
+            let (rise, fall) = flat_rise(p);
             p[1] += rise as f32;
             if n[1] > 0.5 && fall != DVec2::ZERO {
                 // Up, less the way the slope falls: square to the slope.
@@ -2422,7 +2909,7 @@ impl<'a> Crown<'a> {
             }
         }
         for corner in body.pieces.iter_mut().flatten() {
-            corner[1] += self.rise(flat(corner)).0 as f32;
+            corner[1] += flat_rise(corner).0 as f32;
         }
     }
 
@@ -2679,6 +3166,16 @@ fn cut_away_inside(body: &mut Body, major: &Paved) {
         0.0
     };
     let flat = |p: [f32; 3]| DVec2::new(f64::from(p[0]), f64::from(p[2]));
+    // The bigger road's nearest point to each corner, worked out once (a
+    // corner is read for each triangle it's in, and again as they're cut).
+    let seen: std::cell::RefCell<std::collections::HashMap<[u32; 2], Option<junctions::Near>>> =
+        Default::default();
+    let near = |p: [f32; 3]| {
+        *seen
+            .borrow_mut()
+            .entry([p[0].to_bits(), p[2].to_bits()])
+            .or_insert_with(|| major.near(flat(p)))
+    };
     // How far past either of its ends (square across its line) a point
     // is, below 0 between them; a ring has none.
     let past_end = |at: DVec2| -> f64 {
@@ -2698,43 +3195,22 @@ fn cut_away_inside(body: &mut Body, major: &Paved) {
     // at the bigger road's middle, and a cut placed between two corners on
     // either side of it would land short of the edge.)
     let inside = |p: [f32; 3], towards: f64| -> f64 {
-        let at = flat(p);
-        let Some(near) = major.near(at) else {
+        let Some(near) = near(p) else {
             return f64::MIN;
         };
-        (half - gutter - near.offset * towards).min(-past_end(at))
+        (half - gutter - near.offset * towards).min(-past_end(flat(p)))
     };
     // Which side of the bigger road a point is on.
     let side = |p: [f32; 3]| -> f64 {
-        major
-            .near(flat(p))
-            .map_or(1.0, |near| if near.offset < 0.0 { -1.0 } else { 1.0 })
+        near(p).map_or(1.0, |near| if near.offset < 0.0 { -1.0 } else { 1.0 })
     };
     // A long triangle of a straight stretch can run right across the
     // bigger road, in at one side and out at the other, or round its end,
     // where how far inside it a point is doesn't change straight across
     // it: first cut each across its middle, then near it into pieces at
     // most `CUT_PIECE` long, so each is measured nearly straight across.
-    let indices = std::mem::take(&mut body.indices);
-    let mut split = Vec::with_capacity(indices.len());
-    for triangle in indices.chunks(3) {
-        let triangle = [triangle[0], triangle[1], triangle[2]];
-        let d = triangle.map(|i| {
-            major
-                .near(flat(body.positions[i as usize]))
-                .filter(|near| near.beside)
-                .map(|near| near.offset)
-        });
-        let [Some(a), Some(b), Some(c)] = d else {
-            split.extend(triangle);
-            continue;
-        };
-        match split_triangle(body, triangle, [a, b, c]) {
-            Some([one, other]) => split.extend(one.into_iter().chain(other).flatten()),
-            None => split.extend(triangle),
-        }
-    }
-    body.indices = split;
+    // Only triangles that come near it can be cut (a road's surface may
+    // run on for hundreds of units past it).
     let (lo, hi) = major.plan.iter().fold(
         (DVec2::splat(f64::MAX), DVec2::splat(f64::MIN)),
         |(lo, hi), &q| (lo.min(q), hi.max(q)),
@@ -2748,6 +3224,29 @@ fn cut_away_inside(body: &mut Body, major: &Paved) {
         );
         a.x <= hi.x && lo.x <= b.x && a.y <= hi.y && lo.y <= b.y
     };
+    let indices = std::mem::take(&mut body.indices);
+    let mut split = Vec::with_capacity(indices.len());
+    for triangle in indices.chunks(3) {
+        let triangle = [triangle[0], triangle[1], triangle[2]];
+        if !near_it(body, triangle) {
+            split.extend(triangle);
+            continue;
+        }
+        let d = triangle.map(|i| {
+            near(body.positions[i as usize])
+                .filter(|near| near.beside)
+                .map(|near| near.offset)
+        });
+        let [Some(a), Some(b), Some(c)] = d else {
+            split.extend(triangle);
+            continue;
+        };
+        match split_triangle(body, triangle, [a, b, c]) {
+            Some([one, other]) => split.extend(one.into_iter().chain(other).flatten()),
+            None => split.extend(triangle),
+        }
+    }
+    body.indices = split;
     let mut work: Vec<[u32; 3]> = std::mem::take(&mut body.indices)
         .chunks(3)
         .map(|t| [t[0], t[1], t[2]])
@@ -2780,6 +3279,10 @@ fn cut_away_inside(body: &mut Body, major: &Paved) {
     let mut kept = Vec::with_capacity(indices.len());
     for triangle in indices.chunks(3) {
         let triangle = [triangle[0], triangle[1], triangle[2]];
+        if !near_it(body, triangle) {
+            kept.extend(triangle);
+            continue;
+        }
         // Its corner farthest out says which side it comes in on.
         let unsigned = triangle.map(|i| {
             let p = body.positions[i as usize];
@@ -2965,11 +3468,17 @@ pub(crate) fn chunks(piece: Piece, line: &[DVec3]) -> Vec<Piece> {
     let step = length / count as f64;
     let flat_of = |p: [f32; 3]| DVec2::new(f64::from(p[0]), f64::from(p[2]));
     let mut body = piece.body.clone();
-    // How far along the line each vertex is, worked out once.
+    // How far along the line each vertex is, worked out once (and once
+    // for corners several faces share).
+    let mut seen: std::collections::HashMap<[u32; 2], f64> = Default::default();
     let mut along: Vec<f64> = body
         .positions
         .iter()
-        .map(|&p| index.along(flat_of(p)))
+        .map(|&p| {
+            *seen
+                .entry([p[0].to_bits(), p[2].to_bits()])
+                .or_insert_with(|| index.along(flat_of(p)))
+        })
         .collect();
     // The first stretch end strictly between `low` and `high`, if any.
     let end_between = |low: f64, high: f64| {
@@ -3418,4 +3927,12 @@ fn add_wear(world: &mut World, generator: InstanceId, placed: &PlacedWear) -> Ve
         ));
     }
     added
+}
+
+/// A piece's Size, never quite flat: a piece that lies in one plane
+/// (the faces of signs that all stand at the same place along a road,
+/// say) keeps that axis at a hair, as the renderer skips a part
+/// squashed flat.
+pub(crate) fn drawn_size(size: Vec3) -> Vec3 {
+    size.max(Vec3::splat(0.001))
 }

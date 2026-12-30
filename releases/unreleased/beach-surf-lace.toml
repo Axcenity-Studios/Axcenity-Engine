@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Beach surf is a thin, moving line of lacy foam"
+details = "Where the sea meets a beach, the foam is now a thin broken line that runs up the sand and draws back every few seconds, with see-through lace behind it, instead of a solid white band with hard-edged holes."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

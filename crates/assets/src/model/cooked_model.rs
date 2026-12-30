@@ -24,8 +24,8 @@ use glam::{Mat4, Quat, Vec3};
 use super::stamped::Cache;
 use super::{
     AlphaMode, Anisotropy, Bone, BoneTransform, Channel, ChannelTexture, ClearCoat, Image,
-    ImageOrigin, Joint, Model, ModelMaterial, ModelShading, MorphTarget, Primitive, PrimitiveMorph,
-    Rig, Sheen, new_key,
+    ImageOrigin, Joint, Model, ModelMaterial, ModelShading, ModelWrinkles, MorphTarget, MouthShade,
+    Primitive, PrimitiveMorph, Rig, Sheen, WrinkleTerm, new_key,
 };
 use crate::cooked::{self, SourceStamp, content_hash};
 
@@ -350,6 +350,8 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
         height_texture,
         parallax_depth,
         retroreflection,
+        mouth_shade,
+        wrinkles,
     } = material;
     out.text(name);
     out.floats(base_color);
@@ -429,6 +431,38 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
     images.write_channel(out, height_texture.as_ref());
     out.floats(&[*parallax_depth, *draw_distance, *retroreflection]);
     out.u8(u8::from(*lowness_data));
+    out.u8(u8::from(mouth_shade.is_some()));
+    if let Some(MouthShade {
+        darkest,
+        front,
+        from,
+        to,
+    }) = mouth_shade
+    {
+        out.floats(&[*darkest, *front, *from, *to]);
+    }
+    out.u8(u8::from(wrinkles.is_some()));
+    if let Some(ModelWrinkles {
+        map,
+        slope,
+        regions,
+    }) = wrinkles
+    {
+        images.write(out, Some(map));
+        out.floats(&[*slope]);
+        out.u8(regions.len() as u8);
+        for terms in regions {
+            out.u8(terms.len() as u8);
+            for WrinkleTerm { gain, shapes } in terms {
+                out.floats(&[*gain]);
+                out.u8(shapes.len() as u8);
+                for (shape, power) in shapes {
+                    out.text(shape);
+                    out.floats(&[*power]);
+                }
+            }
+        }
+    }
     Some(())
 }
 
@@ -975,6 +1009,43 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
     let height_texture = channel(input)?;
     let [parallax_depth, draw_distance, retroreflection] = input.floats()?;
     let lowness_data = input.bool()?;
+    let mouth_shade = if input.bool()? {
+        let [darkest, front, from, to] = input.floats()?;
+        Some(MouthShade {
+            darkest,
+            front,
+            from,
+            to,
+        })
+    } else {
+        None
+    };
+    let wrinkles = if input.bool()? {
+        let map = image(input)??;
+        let [slope] = input.floats()?;
+        let mut regions = Vec::new();
+        for _ in 0..input.u8()? {
+            let mut terms = Vec::new();
+            for _ in 0..input.u8()? {
+                let [gain] = input.floats()?;
+                let mut shapes = Vec::new();
+                for _ in 0..input.u8()? {
+                    let shape = input.text()?;
+                    let [power] = input.floats()?;
+                    shapes.push((shape, power));
+                }
+                terms.push(WrinkleTerm { gain, shapes });
+            }
+            regions.push(terms);
+        }
+        Some(ModelWrinkles {
+            map,
+            slope,
+            regions,
+        })
+    } else {
+        None
+    };
     Some(ModelMaterial {
         name,
         base_color,
@@ -1022,6 +1093,8 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
         height_texture,
         parallax_depth,
         retroreflection,
+        mouth_shade,
+        wrinkles,
     })
 }
 
@@ -1518,6 +1591,92 @@ mod tests {
         for loaded in [&first, &again] {
             assert_eq!(loaded.primitives[0].material.retroreflection, 0.8);
         }
+        let _ = fs::remove_dir_all(project);
+    }
+
+    #[test]
+    fn a_cooked_model_keeps_its_mouth_shade() {
+        // A mouth's inside: read from the material's extras and fitted, and
+        // the same read back from the cache.
+        let project = std::env::temp_dir().join(format!(
+            "axcenity-cooked-model-mouth-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = fs::remove_dir_all(&project);
+        let folder = project.join("assets/models");
+        fs::create_dir_all(&folder).unwrap();
+        let mut file: serde_json::Value = serde_json::from_str(&crate::model::tests::pyramid_with(
+            r#"{"axcenity_mouth_shade": {"darkest": 0.25, "from": 0.5, "to": 1.0}}"#,
+            "",
+        ))
+        .unwrap();
+        file["materials"][0]["pbrMetallicRoughness"]
+            .as_object_mut()
+            .unwrap()
+            .remove("baseColorTexture");
+        fs::write(folder.join("teeth.gltf"), file.to_string()).unwrap();
+        let model = "assets/models/teeth.gltf";
+        let first = Assets::new(&project).model_blocking(model).unwrap();
+        assert!(read(&project, model, "").is_some());
+        let again = Assets::new(&project).model_blocking(model).unwrap();
+        let shade = first.primitives[0]
+            .material
+            .mouth_shade
+            .expect("a mouth shade");
+        assert_eq!(shade.darkest, 0.25);
+        assert!(shade.to > shade.from && shade.from > 0.0);
+        assert_eq!(again.primitives[0].material.mouth_shade, Some(shade));
+        let _ = fs::remove_dir_all(project);
+    }
+
+    #[test]
+    fn a_cooked_model_keeps_a_faces_wrinkles() {
+        let project = std::env::temp_dir().join(format!(
+            "axcenity-cooked-model-wrinkles-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = fs::remove_dir_all(&project);
+        let folder = project.join("assets/models");
+        fs::create_dir_all(&folder).unwrap();
+        let file = crate::model::tests::pyramid_with(
+            r#"{"axcenity_shading": "skin", "axcenity_wrinkles": {"index": 0, "slope": 1.5,
+                "regions": [[{"gain": 0.9, "of": [["Brow_Inward_Left", 1]]}],
+                            [{"gain": 1.0, "of": [["Brow_Lower_Left", 1.6]]}]]}}"#,
+            "",
+        );
+        // Its map as a file of its own: a model with embedded maps isn't
+        // kept until they're cooked.
+        let mut file: serde_json::Value = serde_json::from_str(&file).unwrap();
+        let uri = file["images"][0]["uri"].as_str().unwrap().to_owned();
+        fs::write(
+            folder.join("face.png"),
+            crate::model::data_uri(&uri).unwrap(),
+        )
+        .unwrap();
+        file["images"][0] = serde_json::json!({ "uri": "face.png" });
+        fs::write(folder.join("face.gltf"), file.to_string()).unwrap();
+        let model = "assets/models/face.gltf";
+        let first = Assets::new(&project).model_blocking(model).unwrap();
+        assert!(read(&project, model, "").is_some());
+        let again = Assets::new(&project).model_blocking(model).unwrap();
+        let (first, again) = (
+            first.primitives[0]
+                .material
+                .wrinkles
+                .as_ref()
+                .expect("wrinkles"),
+            again.primitives[0]
+                .material
+                .wrinkles
+                .as_ref()
+                .expect("wrinkles kept"),
+        );
+        assert_eq!(again.slope, first.slope);
+        assert_eq!(again.regions, first.regions);
+        assert_eq!(
+            (again.map.width, again.map.height),
+            (first.map.width, first.map.height)
+        );
         let _ = fs::remove_dir_all(project);
     }
 

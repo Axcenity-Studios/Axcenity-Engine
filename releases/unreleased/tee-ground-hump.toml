@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "No patch of ground pokes through the asphalt in the middle of a T junction"
+details = "Where a street came out of another, a patch of grass could rise through the asphalt just past the side street's crosswalk. Apply roads again to lay the ground back under them."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

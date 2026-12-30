@@ -140,6 +140,7 @@ mod project_upgrade;
 mod point_keys;
 mod road_ground;
 mod road_ghost;
+mod road_laying;
 mod road_reshape;
 mod road_segments;
 mod pull;
@@ -158,6 +159,9 @@ mod session;
 pub(crate) mod settings;
 mod shaping;
 mod status_bar;
+mod inside_cutaway;
+mod quick_house_menu;
+mod quick_houses;
 mod studios;
 mod style_pictures;
 mod update_scripts;
@@ -213,8 +217,10 @@ mod plan_print;
 mod plan_sheet;
 mod porch_options;
 mod wall_fixtures;
+mod building_lamps;
 mod ceiling_lights;
 mod bay_windows;
+mod balconies;
 mod intersections;
 mod road_kinds;
 mod road_panel;
@@ -251,6 +257,7 @@ mod utility_line;
 mod transit_ferry;
 mod transit_land;
 mod transit_lines;
+mod transit_pill;
 mod transit_steps;
 mod transit_voices;
 mod vehicles;
@@ -725,8 +732,17 @@ pub struct EditorApp {
     laying_road: Option<InstanceId>,
     /// Where the drawing laying it began, and the road it carries on.
     laying_run: Option<roads::LayingRun>,
-    /// When the road tool's ghost was last made (`app/road_ghost.rs`).
-    road_ghost_pace: road_ghost::RoadGhostPace,
+    /// The road tool's ghost being made on its own thread
+    /// (`app/road_ghost.rs`).
+    road_ghost_job: road_ghost::RoadGhostJob,
+    /// The ground a let go road point's road leaves, being put back on a
+    /// thread of its own (`road_ground::GroundJob`).
+    ground_job: Option<road_ground::GroundJob>,
+    /// The ground the worlds kept by undo steps still need put back.
+    ground_owed: road_ground::Owed,
+    /// Whether this test lays roads in the background, as the editor does
+    /// (`road_laying`).
+    lay_roads_in_tests: bool,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
     /// A junction clicked in the Scene view that has no Intersection yet
@@ -770,6 +786,8 @@ pub struct EditorApp {
     /// How the Scene view is cut open (Model > Measure > Section), if it
     /// is. Not saved: a project always opens whole.
     section: Option<crate::viewport::section::SectionCut>,
+    /// The cut placing something inside made ([`inside_cutaway`]).
+    inside_cut: Option<inside_cutaway::InsideCut>,
     /// The Quantities panel's tab, scope and takeoff (`app/quantities.rs`).
     quantities: quantities::QuantitiesPanel,
     /// The Variant being recorded in the Layers panel (`app/variants.rs`).
@@ -1732,7 +1750,10 @@ impl EditorApp {
             transit: transit_lines::TransitLines::default(),
             laying_road: None,
             laying_run: None,
-            road_ghost_pace: Default::default(),
+            road_ghost_job: Default::default(),
+            ground_job: None,
+            ground_owed: road_ground::Owed::default(),
+            lay_roads_in_tests: false,
             road_options: road_panel::RoadOptions::default(),
             picked_junction: None,
             copied_intersection: None,
@@ -1751,6 +1772,7 @@ impl EditorApp {
             lane_lines: lane_lines::LanePicker::default(),
             clearances: None,
             section: None,
+            inside_cut: None,
             quantities: Default::default(),
             variant_recording: None,
             importing: None,
@@ -2618,7 +2640,12 @@ impl EditorApp {
         let ctx = &ui.ctx().clone();
         color_palette::install(ctx, &self.colors);
         style_pictures::keep_gpu(ctx, render_state);
+        // First, so whatever this frame's clicks and keys do sees the
+        // ground a let go road left put back.
+        self.ground_frame(ctx);
         self.plants_frame();
+        // Fill the low ground's preview goes once the Water step isn't shown.
+        self.settle_fill_preview();
         // The Assets panel draws its 3D tiles' pictures and live views on it.
         if self.asset_browser.render_state.is_none() {
             self.asset_browser.render_state = render_state.cloned();
@@ -2739,6 +2766,8 @@ impl EditorApp {
             ctx.request_repaint_after(every);
         }
         self.generate_frame();
+        // Single trees of lines selected are looked for in what was made.
+        self.keep_standing_pieces();
         // Draw again when a traffic signal's lamp changes.
         if self.play.is_none()
             && let Some(wait) = self
@@ -3190,6 +3219,12 @@ impl EditorApp {
             self.aim_light(aim);
             ctx.request_repaint();
         }
+        if output.clicked_grass {
+            self.output.info(axcenity_locale::tr(
+                "Grass grows here as a layer, so it isn't picked blade by blade. Right-click \
+                 it to thin it or take it away here.",
+            ));
+        }
         if let Some(pick) = output.grass.take() {
             self.grass_picked(pick);
             ctx.request_repaint();
@@ -3261,7 +3296,7 @@ impl EditorApp {
                 // with Record on.
                 let objects = self.selection_roots();
                 self.sequence_edit(edit.parts, &objects);
-            } else {
+            } else if !self.drag_point_handles(&edit.parts) {
                 self.apply_drag(edit);
             }
             // The viewport was drawn before this change, so draw it again.
@@ -3272,13 +3307,21 @@ impl EditorApp {
             ctx.request_repaint();
         }
         if output.drag_cancelled {
-            self.cancel_drag();
+            if self.cancel_point_handles() {
+                self.dragged_parts.clear();
+            } else {
+                self.cancel_drag();
+            }
             ctx.request_repaint();
+        }
+        if output.drag_released {
+            self.let_go_point_handles();
         }
         if let Some(rect) = self.viewport_rect {
             self.tool_panel(ctx, rect);
             self.floor_plan_panel(ctx, rect);
             self.terrain_pill(ctx, rect);
+            self.transit_pill(ctx, rect);
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
             self.section_panel(ctx, rect);
@@ -3608,7 +3651,11 @@ mod intersections_tests;
 #[cfg(test)]
 mod road_ground_tests;
 #[cfg(test)]
+mod road_laying_tests;
+#[cfg(test)]
 mod road_segments_tests;
+#[cfg(test)]
+mod road_edit_buttons_tests;
 #[cfg(test)]
 mod point_keys_tests;
 #[cfg(test)]
@@ -3652,9 +3699,17 @@ mod utility_line_tests;
 #[cfg(test)]
 mod transit_lines_tests;
 #[cfg(test)]
+mod transit_pill_tests;
+#[cfg(test)]
 mod transit_land_tests;
 #[cfg(test)]
+mod transit_extend_tests;
+#[cfg(test)]
 mod transit_ferry_tests;
+#[cfg(test)]
+mod airliner_tests;
+#[cfg(test)]
+mod quick_house_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]
@@ -3765,6 +3820,10 @@ mod version_history_tests;
 #[cfg(test)]
 mod wall_fixtures_tests;
 #[cfg(test)]
+mod building_lamps_tests;
+#[cfg(test)]
 mod ceiling_lights_tests;
 #[cfg(test)]
 mod bay_windows_tests;
+#[cfg(test)]
+mod balconies_tests;

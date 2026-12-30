@@ -295,6 +295,62 @@ pub enum TooClose {
     },
     /// No railway there to stand on.
     NoRailway,
+    /// The whole track is too short for these platforms: it's `metres`
+    /// long, and takes platforms for trains of `cars` cars at most (0:
+    /// none at all).
+    TooShort {
+        metres: f64,
+        cars: usize,
+    },
+}
+
+/// The most cars (up to [`MOST_CARS`]) a train may have for a station
+/// of their platforms, [`END_CLEAR`] past each end, to fit a track
+/// `length` units long; 0 if not even one.
+pub fn most_cars(length: f64) -> usize {
+    (1..=MOST_CARS)
+        .rev()
+        .find(|&cars| platform_for(cars) + 2.0 * u(END_CLEAR) <= length)
+        .unwrap_or(0)
+}
+
+/// The longest metro train a line runs.
+pub const MOST_CARS: usize = 8;
+
+/// The nearest place to `along` the railway `railway` that a station of
+/// platforms `long` units long keeps [`END_CLEAR`] from both its ends,
+/// or why there's none: the track is too short.
+pub fn clear_of_the_ends(
+    world: &World,
+    railway: InstanceId,
+    along: f64,
+    long: f64,
+) -> Result<f64, TooClose> {
+    let line = RailLine::of(world, railway).ok_or(TooClose::NoRailway)?;
+    let length = line.length();
+    let half = long / 2.0 + u(END_CLEAR);
+    if length < 2.0 * half + 1e-5 {
+        return Err(TooClose::TooShort {
+            metres: length * 0.35,
+            cars: most_cars(length),
+        });
+    }
+    // A hair inside, so the ends' own check doesn't refuse it by rounding.
+    let hair = 1e-6;
+    Ok(along.clamp(half + hair, length - half - hair))
+}
+
+/// Where `along` the railway `railway` is, in the world (units).
+pub fn point_along(world: &World, railway: InstanceId, along: f64) -> Option<DVec3> {
+    let line = RailLine::of(world, railway)?;
+    let k = line
+        .alongs
+        .windows(2)
+        .position(|w| along <= w[1])
+        .unwrap_or(line.alongs.len().saturating_sub(2));
+    let (a0, a1) = (line.alongs[k], line.alongs[k + 1]);
+    let t = ((along - a0) / (a1 - a0).max(1e-9)).clamp(0.0, 1.0);
+    Some(line.line[k].lerp(line.line[k + 1], t))
 }
 
 /// Where a Station with platforms `long` units long both sides would
@@ -476,7 +532,7 @@ pub(crate) fn make_station(world: &mut World, assets: &Assets, id: InstanceId) -
             TooClose::NearStation { name: other, metres } => Some(format!(
                 "The Station `{name}` is {metres:.0} m from `{other}` on the same railway: move one, so their platforms are at least {STATION_GAP:.0} m apart."
             )),
-            TooClose::NearEnd { .. } | TooClose::NoRailway => None,
+            TooClose::NearEnd { .. } | TooClose::NoRailway | TooClose::TooShort { .. } => None,
         });
     let (results, models) = add_pieces(
         world,
@@ -525,7 +581,10 @@ fn add_pieces(
             ":runtime/station{}.glb",
             NEXT_MODEL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         );
-        let (center, size) = (Vec3::from(model.center), Vec3::from(model.size));
+        let (center, size) = (
+            Vec3::from(model.center),
+            roads::drawn_size(Vec3::from(model.size)),
+        );
         assets.insert(&model_id, model);
         let mut properties = vec![
             ("Anchored", Value::Bool(true)),

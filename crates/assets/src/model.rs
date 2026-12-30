@@ -18,6 +18,7 @@ mod fbx;
 mod gltf_takes;
 pub mod groom;
 mod hide;
+pub(crate) use hide::SkinNear;
 mod identity;
 mod lod;
 mod lod_cache;
@@ -46,7 +47,9 @@ pub use lod::simplify_triangles;
 pub use lod_report::{LevelReport, LodReport, LodWarning, PrimitiveReport};
 pub use look_report::{LookReport, MaterialLook, srgb_to_linear};
 pub use maps::{MapSlot, TextureRole, texture_pack_name, texture_roles};
-pub use morph::{MorphTarget, PrimitiveMorph, apply as apply_morphs};
+pub use morph::{
+    MorphTarget, PrimitiveMorph, apply as apply_morphs, drawn_normals as drawn_morph_normals,
+};
 pub use objects::{ModelObject, Pick};
 pub use rig::{
     Blend, Bone, BoneTransform, Joint, Keys, Pose, Posed, PosedBone, PosedPrimitive, Rig, Take,
@@ -182,6 +185,14 @@ pub struct Model {
 pub const RUNTIME_COPIES_MOST: usize = 32_768;
 
 impl Model {
+    /// What fitting into the 1×1×1 cube multiplied its normals by before
+    /// making them unit length again: its size, 1 on a flat axis (drawing
+    /// turns them back by its inverse; [`drawn_morph_normals`]).
+    pub fn normal_scale(&self) -> Vec3 {
+        let size = Vec3::from(self.size);
+        Vec3::select(size.cmpgt(Vec3::splat(FLAT)), size, Vec3::ONE)
+    }
+
     /// Whether it's a plant with leaves ([`ModelMaterial::is_leaf`]): a
     /// tree's or a bush's crown, which rain and snow fall partly through.
     pub fn has_leaves(&self) -> bool {
@@ -462,7 +473,8 @@ impl Primitive {
         ]
         .into_iter()
         .flatten()
-        .chain(&material.skin_masks);
+        .chain(&material.skin_masks)
+        .chain(material.wrinkles.as_ref().map(|wrinkles| &wrinkles.map));
         let channels = [
             &material.metalness_texture,
             &material.roughness_texture,
@@ -743,6 +755,54 @@ fn retroreflection_of(extras: &gltf::json::Extras) -> f32 {
         .map(|v| v as f32)
         .filter(|v| v.is_finite())
         .map_or(0.0, |v| v.clamp(0.0, 1.0))
+}
+
+/// How a mouth's inside darkens, from a material's `extras`
+/// (`axcenity_mouth_shade`), its front still to be measured
+/// ([`mouth_fronts`]); none when they don't say, or say something that
+/// isn't three finite numbers with `from` before `to`. See
+/// [`ModelMaterial::mouth_shade`].
+fn mouth_shade_of(extras: &gltf::json::Extras) -> Option<MouthShade> {
+    #[derive(serde::Deserialize)]
+    struct Mouth {
+        axcenity_mouth_shade: Option<Shade>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Shade {
+        darkest: f32,
+        from: f32,
+        to: f32,
+    }
+    let Shade { darkest, from, to } = serde_json::from_str::<Mouth>(extras.as_ref()?.get())
+        .ok()?
+        .axcenity_mouth_shade?;
+    let finite = darkest.is_finite() && from.is_finite() && to.is_finite();
+    (finite && from >= 0.0 && to > from).then(|| MouthShade {
+        darkest: darkest.clamp(0.0, 1.0),
+        front: 0.0,
+        from,
+        to,
+    })
+}
+
+/// Fits the mouth shades of a model's primitives ([`MouthShade`]): their
+/// distances along +Z scaled by `scale`, and their front the frontmost
+/// fitted corner of any of them, so they all darken from the same front.
+fn mouth_fronts(primitives: &mut [Primitive], scale: f32) {
+    let shaded = |primitive: &&mut Primitive| primitive.material.mouth_shade.is_some();
+    let front = primitives
+        .iter_mut()
+        .filter(shaded)
+        .flat_map(|primitive| primitive.positions.iter().map(|p| p[2]))
+        .filter(|z| z.is_finite())
+        .fold(f32::MIN, f32::max);
+    for primitive in primitives.iter_mut() {
+        if let Some(shade) = primitive.material.mouth_shade.as_mut() {
+            shade.front = front;
+            shade.from *= scale;
+            shade.to *= scale;
+        }
+    }
 }
 
 /// A material's built-in look and how its coordinates are scaled, from its
@@ -1069,6 +1129,128 @@ pub struct ModelMaterial {
     /// and look ordinary by day (`docs/rendering/retroreflection.md`).
     /// From glTF `extras`: `axcenity_retroreflection`.
     pub retroreflection: f32,
+    /// The inside of a mouth (teeth, gums, tongue): darker the deeper it
+    /// lies behind the lips, where the lips and cheeks keep the light out
+    /// (the renderer's `Material::mouth_shade`). From glTF `extras`:
+    /// `axcenity_mouth_shade: {"darkest": d, "from": a, "to": b}`, the
+    /// share of light kept from `b` behind the front on (0 to 1), darkening
+    /// from `a` behind it, in the file's units along +Z. The front is the
+    /// frontmost corner of every mouth-shaded primitive of the model, so
+    /// a tongue in one model with its teeth darkens from the teeth's front
+    /// ([`MouthShade`]).
+    pub mouth_shade: Option<MouthShade>,
+    /// A [`ModelShading::Skin`] face's wrinkles (`docs/rendering/skin.md`,
+    /// wrinkles): a map placed like the base colour map and how each of
+    /// its regions' strength follows the model's blend shapes. From glTF
+    /// `extras`: `axcenity_wrinkles: {"index": <texture>, "slope": s,
+    /// "regions": [[{"gain": g, "of": [["<shape>", power], …]}, …], …]}`;
+    /// see [`ModelWrinkles`].
+    pub wrinkles: Option<ModelWrinkles>,
+}
+
+/// How a mouth's inside darkens with depth ([`ModelMaterial::mouth_shade`]):
+/// behind `front` along the model's forward axis (+Z), as bright as it is
+/// to `from` behind it, then darker to `darkest` of the light from `to`
+/// behind it on. Read from the file in its units; once fitted, in the
+/// fitted model's (the 1×1×1 cube's), `front` measured on its corners.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MouthShade {
+    pub darkest: f32,
+    pub front: f32,
+    pub from: f32,
+    pub to: f32,
+}
+
+/// A face's wrinkles ([`ModelMaterial::wrinkles`]): fine folds that show
+/// as its expression moves the skin, region by region.
+#[derive(Clone, Debug)]
+pub struct ModelWrinkles {
+    /// Red and green: each fold's slope at full strength in tangent space
+    /// (0.5 flat, 0 and 1 `slope` either way); blue: which region a texel
+    /// is in (`15 × (region + 1)`, 0 for none: far enough apart to survive
+    /// BC7 compression); alpha: how much of the light its crease takes at
+    /// full strength. Placed like the base colour map.
+    pub map: Arc<Image>,
+    /// The slope red and green 0 and 1 stand for.
+    pub slope: f32,
+    /// How strongly each region shows (at most [`WRINKLE_REGIONS`]): its
+    /// terms added up, at most 1.
+    pub regions: Vec<Vec<WrinkleTerm>>,
+}
+
+/// How many wrinkle regions a face can have ([`ModelWrinkles::regions`]).
+pub const WRINKLE_REGIONS: usize = 16;
+
+/// One term of a wrinkle region's strength: `gain` times each named blend
+/// shape's weight (held to 0 to 1) raised to its power, multiplied
+/// together. A shape the model doesn't have counts as 0.
+#[derive(Clone, Debug, PartialEq, serde::Deserialize)]
+pub struct WrinkleTerm {
+    pub gain: f32,
+    #[serde(rename = "of")]
+    pub shapes: Vec<(String, f32)>,
+}
+
+impl ModelWrinkles {
+    /// Each region's strength, 0 to 1, for blend shape weights `weight`
+    /// (by name; 0 for a shape it doesn't know).
+    pub fn strengths(&self, weight: impl Fn(&str) -> f32) -> [f32; WRINKLE_REGIONS] {
+        let mut strengths = [0.0; WRINKLE_REGIONS];
+        for (strength, terms) in strengths.iter_mut().zip(&self.regions) {
+            let sum: f32 = terms
+                .iter()
+                .map(|term| {
+                    term.shapes
+                        .iter()
+                        .fold(term.gain, |product, (shape, power)| {
+                            product * weight(shape).clamp(0.0, 1.0).powf(*power)
+                        })
+                })
+                .sum();
+            *strength = if sum.is_finite() {
+                sum.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+        }
+        strengths
+    }
+}
+
+/// A face's wrinkles from a material's `extras` (`axcenity_wrinkles`):
+/// its map's texture index, slope and regions; none when they don't say,
+/// or say something it can't use (no regions, more than
+/// [`WRINKLE_REGIONS`], or a slope that isn't a positive number).
+fn wrinkles_of(extras: &gltf::json::Extras) -> Option<(usize, f32, Vec<Vec<WrinkleTerm>>)> {
+    #[derive(serde::Deserialize)]
+    struct Marked {
+        axcenity_wrinkles: Option<Wrinkles>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Wrinkles {
+        index: usize,
+        slope: f32,
+        regions: Vec<Vec<WrinkleTerm>>,
+    }
+    let Wrinkles {
+        index,
+        slope,
+        regions,
+    } = serde_json::from_str::<Marked>(extras.as_ref()?.get())
+        .ok()?
+        .axcenity_wrinkles?;
+    let usable = slope.is_finite()
+        && slope > 0.0
+        && !regions.is_empty()
+        && regions.len() <= WRINKLE_REGIONS
+        && regions.iter().flatten().all(|term| {
+            term.gain.is_finite()
+                && term
+                    .shapes
+                    .iter()
+                    .all(|(_, power)| power.is_finite() && *power > 0.0)
+        });
+    usable.then_some((index, slope, regions))
 }
 
 /// glTF `KHR_materials_sheen`: the sheen's colour (linear) and roughness,
@@ -1160,6 +1342,8 @@ impl Default for ModelMaterial {
             hair_shell: false,
             surface: String::new(),
             retroreflection: 0.0,
+            mouth_shade: None,
+            wrinkles: None,
         }
     }
 }
@@ -1194,6 +1378,7 @@ impl ModelMaterial {
             || self.specular_texture.is_some()
             || self.defined_normal_texture.is_some()
             || !self.skin_masks.is_empty()
+            || self.wrinkles.is_some()
             || self.hair_data_texture.is_some()
             || self.hair_flow_texture.is_some()
             || !self.surface.is_empty()
@@ -1218,6 +1403,7 @@ impl ModelMaterial {
         self.specular_texture = None;
         self.defined_normal_texture = None;
         self.skin_masks.clear();
+        self.wrinkles = None;
         self.hair_data_texture = None;
         self.hair_flow_texture = None;
     }
@@ -2766,6 +2952,19 @@ impl Reader<'_> {
                 }
             }
         }
+        // A face's wrinkles: placed like the base colour map, on skin.
+        let mut wrinkles = None;
+        if base_color_texture.is_some()
+            && shading == ModelShading::Skin
+            && let Some((index, slope, regions)) = wrinkles_of(material.extras())
+            && let Some(source) = self.texture_images.get(index)
+        {
+            wrinkles = Some(ModelWrinkles {
+                map: self.image(&source.clone())?,
+                slope,
+                regions,
+            });
+        }
         // A hair card atlas's data and flow maps: placed like the base
         // colour map, so read only where it is.
         let (hair_data, hair_flow) = hair_maps_of(material.extras());
@@ -2833,6 +3032,8 @@ impl Reader<'_> {
             clear_coat: extensions.clear_coat,
             hair_shell: hair_shell_of(material.extras()),
             retroreflection: retroreflection_of(material.extras()),
+            mouth_shade: mouth_shade_of(material.extras()),
+            wrinkles,
             ..wind_of(material.extras())
         };
         let material = match look {
@@ -3354,6 +3555,8 @@ fn fit_in_order(
             );
         }
     }
+    // How deep a mouth's corners lie, on the fitted corners too.
+    mouth_fronts(&mut primitives, scale.z);
     // The stand-in, placed as the rest, kept apart.
     let (mut proxy, primitives): (Vec<Primitive>, Vec<Primitive>) = primitives
         .into_iter()

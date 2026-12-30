@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A line's trains fit a short track, so its second station goes in"
+details = "On a short track the first station took platforms for 6-car trains, and the second was refused as too near it. Now a line whose train length wasn't picked by hand fits its trains to the track at the first station, so two stations fit with a ride between them. A later station too near another on a track with no room left offers shorter trains and shortens the line's stations in the same click, one undo step, and says so. A length picked by hand only changes when that offer is clicked."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

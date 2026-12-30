@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "No thin dark seams across the asphalt where junction pieces meet"
+details = "Where a street bends through a junction, a thin dark line showed across the asphalt where the corner's surface met the road, and a dark strip ran along the curb at the foot of the gutter. Both are closed: lay the roads again to see it."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

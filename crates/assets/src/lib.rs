@@ -103,7 +103,7 @@ pub use fracture_graph::{
     FRACTURE_GRAPH_VERSION, FractureGraph, GraphLink, GraphPiece, fracture_graph_path,
 };
 pub use headless::{leave_out_model_images, model_images_left_out};
-pub use hidden::{COVERED, RegionHiding, hidden_mesh_id, split_hidden};
+pub use hidden::{COVERED, RegionHiding, TUCKED_IN_SHAPE, hidden_mesh_id, split_hidden};
 pub use import::{
     AUDIO_EXTENSIONS, ImportError, MESH_EDIT_FOLDER_SUFFIX, MESH_EDIT_SUFFIX, MODELS_FOLDER,
     PROJECT_AUDIO_FOLDER, PROJECT_SKY_FOLDER, PROJECT_TEXTURES_FOLDER, TEXTURE_EXTENSIONS,
@@ -140,13 +140,15 @@ pub use model::{
     Channel, ChannelTexture, ClearCoat, Identity, IdentityLayer, Image, Joint, Keys, LevelReport,
     LiveIdentity, LodReport, LodWarning, LookReport, MESH_CACHE_FOLDER, MODEL_CACHE_FOLDER,
     MODEL_EXTENSIONS, MapLeftOut, MapSlot, MapsFound, MaterialLook, Model, ModelError, ModelFormat,
-    ModelMaterial, ModelObject, ModelShading, MorphTarget, NO_ANCHOR, Pick, Pose, Posed, PosedBone,
-    PosedPrimitive, Primitive, PrimitiveMorph, PrimitiveReport, Rig, SKIN_UV_ATTRIBUTE, Sheen,
-    Take, TakeClip, TakeEvent, TextureRole, Track, apply_morphs, cached_meshes, cooked_models,
-    derived_mesh_id, embedded_files, is_collision_piece, list_objects, load_model, load_models,
-    load_takes, lod_level, simplify_triangles, split_derived, srgb_to_linear, strip_tags, tangents,
-    texture_pack_name, texture_roles, without_cooked_images,
+    ModelMaterial, ModelObject, ModelShading, MorphTarget, MouthShade, NO_ANCHOR, Pick, Pose,
+    Posed, PosedBone, PosedPrimitive, Primitive, PrimitiveMorph, PrimitiveReport, Rig,
+    SKIN_UV_ATTRIBUTE, Sheen, Take, TakeClip, TakeEvent, TextureRole, Track, apply_morphs,
+    cached_meshes, cooked_models, derived_mesh_id, drawn_morph_normals, embedded_files,
+    is_collision_piece, list_objects, load_model, load_models, load_takes, lod_level,
+    simplify_triangles, split_derived, srgb_to_linear, strip_tags, tangents, texture_pack_name,
+    texture_roles, without_cooked_images,
 };
+pub use model::{ModelWrinkles, WRINKLE_REGIONS, WrinkleTerm};
 pub use model_presets::{
     BringIn, DEFAULT_MODEL_PRESET, ImportCollision, LAST_MODEL_PRESET_FILE, ModelSettings, UpAxis,
     built_in_model_presets, last_model_preset, presets_file_with_model_preset,
@@ -507,6 +509,12 @@ impl Assets {
             |folder| read_texture(folder, path),
             |shared, read| store_texture(shared, path, read),
         )
+    }
+
+    /// Whether the texture at `path` is held already (read, or put by
+    /// [`put_texture`](Self::put_texture)), without reading it.
+    pub fn has_texture(&self, path: &str) -> bool {
+        self.lock().textures.get(path).is_some_and(Option::is_some)
     }
 
     /// Uses `image` as the texture at `path` from now on, without reading

@@ -55,6 +55,9 @@ pub(in crate::app) struct TransitLines {
     pub drawing_track: bool,
     /// Play has been seen with a line, so step 3 offers riding next.
     pub played: bool,
+    /// Play to watch it run was pressed: the game's first frame moves
+    /// the shared clock so a train comes in soon (`play_to_watch`).
+    pub watching: bool,
     /// The panel's More options are open.
     pub more_options: bool,
     /// The ferry route the panel is on instead of a line
@@ -134,6 +137,16 @@ fn problem_lines(ui: &mut egui::Ui, problems: &[transit::Problem]) {
     let red = theme::palette(ui.ctx()).error;
     for problem in problems {
         ui.add(egui::Label::new(egui::RichText::new(&problem.text).color(red)).wrap());
+    }
+}
+
+/// How many cars a new line's trains have: a 6-car metro, a 4-car train
+/// (a bus is one).
+pub(in crate::app) fn new_line_cars(mode: Mode) -> usize {
+    match mode {
+        Mode::Metro => 6,
+        Mode::Train => 4,
+        Mode::Bus => 1,
     }
 }
 
@@ -320,6 +333,7 @@ impl EditorApp {
                 view.tracks
                     .push(piece.line.iter().map(|p| p.as_vec3()).collect());
                 let alongs = transit::route::alongs_of(&piece.line);
+                let last = super::transit_steps::last_station(&self.world, line);
                 // Its own platforms and each Station on it.
                 for station in
                     axcenity_procedural::rail::station::stations_on(&self.world, *railway)
@@ -327,6 +341,7 @@ impl EditorApp {
                     let p = transit::route::point_at(&piece.line, &alongs, station.middle());
                     view.stations.push(StationSpot {
                         at: p.as_vec3() + Vec3::Y * piece.rail_top as f32,
+                        last: last == Some(station.id),
                         name: station.name,
                     });
                 }
@@ -354,11 +369,12 @@ impl EditorApp {
             .find(|(n, ..)| !taken.iter().any(|t| t == n))
             .unwrap_or(NEW_LINES[count % NEW_LINES.len()]);
         let route_number = (40 + 2 * count).to_string();
-        let (badge, every, cars, speed, stop_time) = match mode {
-            Mode::Metro => (letter.to_owned(), 4.0, 6.0, 90.0, 20.0),
-            Mode::Train => (letter.to_owned(), 20.0, 4.0, 120.0, 40.0),
-            Mode::Bus => (route_number.clone(), 10.0, 1.0, 50.0, 15.0),
+        let (badge, every, speed, stop_time) = match mode {
+            Mode::Metro => (letter.to_owned(), 4.0, 90.0, 20.0),
+            Mode::Train => (letter.to_owned(), 20.0, 120.0, 40.0),
+            Mode::Bus => (route_number.clone(), 10.0, 50.0, 15.0),
         };
+        let cars = new_line_cars(mode) as f64;
         let line_name = match mode {
             Mode::Bus => format!("Route {route_number}"),
             _ => name.to_owned(),
@@ -455,19 +471,65 @@ impl EditorApp {
         // view's ghost already says).
         let mut station = None;
         let mut new_station = None;
+        // The world before the line's trains were fitted for this click,
+        // so the fit and the station are one undo step.
+        let mut fitted = None;
         if settings.mode.on_rails() {
-            match transit::station_click(&self.world, at.as_dvec3(), self.line_platform()) {
+            let (mut click, fewer) = match self.planned_station_click(at.as_dvec3()) {
+                Some((click, fewer)) => (Some(click), fewer),
+                None => (None, None),
+            };
+            // Fewer cars first (the ghost said so): the line's first
+            // station on a short track, a track too short for its trains,
+            // or a station too near another; then the station.
+            if let Some(cars) = fewer
+                && let Some(edits) = self.trains_edits(cars, None)
+            {
+                fitted = Some((self.world.clone(), cars));
+                for (id, edits) in edits {
+                    for edit in edits {
+                        if let Err(err) = super::edits::set(&mut self.world, id, edit) {
+                            self.output.error(format!("Could not change that: {err:#}"));
+                        }
+                    }
+                }
+                click = transit::station_click(&self.world, at.as_dvec3(), self.line_platform());
+            }
+            match click {
+                // Never the same station twice in a row (a double-click).
+                Some(transit::StationClick::At(on))
+                    if super::transit_steps::last_station(&self.world, line) == Some(on.id) =>
+                {
+                    return None;
+                }
                 Some(transit::StationClick::At(on)) => station = Some(on.id),
-                Some(transit::StationClick::New { railway, .. }) => {
-                    let id = self.new_station(railway, at)?;
+                Some(transit::StationClick::New { railway, at, .. }) => {
+                    let id = self.new_station(railway, at.as_vec3())?;
                     station = Some(id);
                     new_station = Some(id);
                 }
-                Some(transit::StationClick::Blocked { .. }) => return None,
-                None => {}
+                // Never silently: the click says why, as the ghost does.
+                Some(transit::StationClick::Blocked { why, .. }) => {
+                    let words = super::transit_steps::refusal_words(why, self.line_platform());
+                    self.toasts.warning(words);
+                    if let Some((before, _)) = fitted {
+                        self.world = before;
+                    }
+                    return None;
+                }
+                // Open ground: no track near enough to put a station on.
+                None => {
+                    self.toasts.warning(tr("Click on a track to add a station"));
+                    return None;
+                }
             }
         }
-        let id = make(&mut self.world, here, &format!("Stop{number}"))?;
+        let Some(id) = make(&mut self.world, here, &format!("Stop{number}")) else {
+            if let Some((before, _)) = fitted {
+                self.world = before;
+            }
+            return None;
+        };
         if let Some(station) = station {
             let _ = self
                 .world
@@ -517,7 +579,23 @@ impl EditorApp {
         } else {
             tr("Add stop")
         };
-        if !self.put_all(places, label.to_owned()) {
+        if let Some((before, cars)) = fitted {
+            // The fit and the station: one step, and it says so.
+            for (stop, place) in places {
+                if let Err(err) = crate::history::put(&mut self.world, stop, place) {
+                    self.output.error(format!("Could not do that: {err}"));
+                }
+            }
+            self.history.seal();
+            self.history
+                .record_world(&mut self.world, label.to_owned(), before);
+            self.history.seal();
+            self.toasts.success(tr_args(
+                "Trains on this line are now {cars} cars, so the stations fit",
+                &[("cars", &cars)],
+            ));
+            self.generate_frame();
+        } else if !self.put_all(places, label.to_owned()) {
             return None;
         }
         self.selected = Some(line);

@@ -294,6 +294,8 @@ pub(super) enum Command {
     Snap(SnapSwitch),
     CollisionGroups,
     Insert(Insertable),
+    /// Quick Building's house (an index into `quick_houses::HOUSES`).
+    QuickHouse(usize),
     BakeProbes,
     /// Fill with Probes (roadmap R18.4).
     FillProbes,
@@ -392,6 +394,9 @@ pub(super) enum Command {
     PlanTool(crate::viewport::floor_plan::PlanTool),
     /// A roof over the floor plan being edited.
     AddPlanRoof,
+    /// A ceiling or wall lamp in the floor plan the view is on (the
+    /// Lights menu's lamp rows).
+    PlaceLamp(super::building_lamps::Lamp),
     TerrainTool(TerrainTool),
     /// A button on a plugin's toolbar.
     PluginButton {
@@ -1487,6 +1492,22 @@ impl EditorApp {
                 ),
             );
         }
+        for lamp in super::building_lamps::Lamp::ALL {
+            add(
+                Command::PlaceLamp(lamp),
+                lamp.label(),
+                &ribbon(tr_key("Lights")),
+                lamp.words(),
+                None,
+                if playing {
+                    Err(tr_key("Press Stop to edit."))
+                } else if self.plan_for_lamp().is_none() {
+                    Err(super::building_lamps::NO_PLAN)
+                } else {
+                    Ok(())
+                },
+            );
+        }
         add(
             Command::RemovePartLights,
             tr_key("Remove lights from the selected parts"),
@@ -1589,6 +1610,8 @@ impl EditorApp {
                 match what {
                     Insertable::ParticleEmitter => aliases.push("Particles"),
                     Insertable::ScreenGui => aliases.push("Screen"),
+                    // Its button in Transport ▸ Planes.
+                    Insertable::Airliner => aliases.push("Parked airliner"),
                     // Its button beside Floor Plan, and its class.
                     Insertable::BuildingGenerator => {
                         aliases.extend(["Quick Building", "Building Generator"]);
@@ -2404,6 +2427,7 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Fixture,
             crate::viewport::floor_plan::PlanTool::CeilingLight,
             crate::viewport::floor_plan::PlanTool::Bay,
+            crate::viewport::floor_plan::PlanTool::Balcony,
             crate::viewport::floor_plan::PlanTool::Stairs,
             crate::viewport::floor_plan::PlanTool::Ramp,
             crate::viewport::floor_plan::PlanTool::Railing,
@@ -2429,6 +2453,22 @@ impl EditorApp {
                 label,
                 &ribbon("Architecture"),
                 &[label, step, "Floor plan", "Architecture", "Building"],
+                None,
+                when(editing, tr_key("Open a project, and press Stop to edit.")),
+            );
+        }
+        for (index, house) in super::quick_houses::HOUSES.iter().enumerate() {
+            add(
+                Command::QuickHouse(index),
+                house.name,
+                &ribbon("Architecture"),
+                &[
+                    house.name,
+                    "Quick Building",
+                    "House",
+                    "Architecture",
+                    "Building",
+                ],
                 None,
                 when(editing, tr_key("Open a project, and press Stop to edit.")),
             );
@@ -2832,6 +2872,8 @@ impl EditorApp {
             Command::Scatter => self.open_scatter(),
             Command::PlanTool(tool) if !playing => self.pick_plan_tool(tool),
             Command::AddPlanRoof if !playing => self.search_roof(ctx),
+            Command::QuickHouse(index) if !playing => self.insert_quick_house(index),
+            Command::PlaceLamp(lamp) if !playing => self.place_lamp(lamp),
             Command::TerrainTool(tool) if !playing => self.pick_terrain_tool(tool),
             Command::PluginButton { plugin, button } if !playing => {
                 self.click_plugin_button(plugin, button);
@@ -2884,6 +2926,8 @@ impl EditorApp {
             | Command::TerrainTool(_)
             | Command::PlanTool(_)
             | Command::AddPlanRoof
+            | Command::QuickHouse(_)
+            | Command::PlaceLamp(_)
             | Command::PluginButton { .. }
             | Command::PluginAction { .. } => {
                 self.output.error("Press Stop to edit.");

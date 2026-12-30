@@ -57,6 +57,10 @@ pub(crate) enum Situation {
     Road {
         started: bool,
     },
+    /// The Transit panel's step 2: clicks add stations (a bus line: stops).
+    AddStops {
+        bus: bool,
+    },
     SurfaceBrush,
     Scatter,
     Terrain(TerrainTool),
@@ -69,6 +73,11 @@ pub(crate) enum Situation {
     FloorPlan {
         tool: PlanTool,
         drawing: bool,
+    },
+    /// A road selected with the Select tool, or one of its points
+    /// (`point`): how its points and the buttons along it edit it.
+    RoadEditing {
+        point: bool,
     },
     /// One of the toolbar's tools, with how much is selected.
     Tool {
@@ -173,9 +182,21 @@ pub(crate) fn sentence(situation: &Situation, keys: &Keys) -> String {
         } => tr(
             "Click a corner, then click again to set the angle, or type degrees and press Enter.",
         ),
+        S::RoadEditing { point: false } => tr(
+            "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.",
+        ),
+        S::RoadEditing { point: true } => tr(
+            "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.",
+        ),
         S::Road { started: false } => tr("Click where the road starts."),
         S::Road { started: true } => tr(
             "Click the next point. Enter finishes the road, Backspace takes the last point back, Escape stops.",
+        ),
+        S::AddStops { bus: false } => {
+            tr("Click the track to add a station. Press Esc or Done adding to finish.")
+        }
+        S::AddStops { bus: true } => tr(
+            "Click beside a road to add a stop. Press Esc or Done adding stops to finish.",
         ),
         S::SurfaceBrush => crate::surface_brush::hint(),
         S::Scatter => {
@@ -273,6 +294,9 @@ fn floor_plan(tool: PlanTool, drawing: bool) -> &'static str {
         PlanTool::Bay => {
             tr("Pick a bay under the tools, then click an outside wall to stand it out from there.")
         }
+        PlanTool::Balcony => tr(
+            "Pick a balcony under the tools, then click a door on an upper floor to put it in front of the door.",
+        ),
         PlanTool::Chimney => tr(
             "Click inside the walls for a chimney through the roof, or outside one to stand it there.",
         ),
@@ -326,7 +350,7 @@ fn toolbar(tool: Tool, selected: usize, keys: &Keys) -> String {
             tr("Pick a material, then click a surface to apply it. Alt+click picks one up.")
         }
         Tool::Lighting => {
-            tr("Click where the light should go, then drag its handles. Escape puts the tool down.")
+            tr("Click where the light goes, then drag its handles. Page Up or Down: another floor of a house. Escape puts the tool down.")
         }
         Tool::Angular if none => tr("Click a part to place copies of it round a bend."),
         Tool::Angular => {
@@ -406,6 +430,11 @@ impl EditorApp {
                 started: !self.viewport.road_tool.points.is_empty(),
             });
         }
+        if self.transit.adding && self.edited_line().is_some() {
+            return Some(S::AddStops {
+                bus: self.edited_line_is_bus(),
+            });
+        }
         if self.surface_brush.painting {
             return Some(S::SurfaceBrush);
         }
@@ -429,6 +458,17 @@ impl EditorApp {
                 tool: self.viewport.plan.tool,
                 drawing: self.viewport.plan.drawing(),
             });
+        }
+        if self.tool == Tool::Select
+            && self
+                .spline_editing()
+                .is_some_and(|spline| crate::splines::is_road(&self.world, spline))
+        {
+            let point = self
+                .selected
+                .and_then(|id| self.world.get(id))
+                .is_some_and(|i| i.class() == axcenity_core::ClassName::SplinePoint);
+            return Some(S::RoadEditing { point });
         }
         Some(S::Tool {
             tool: self.tool,

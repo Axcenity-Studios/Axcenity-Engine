@@ -1430,3 +1430,92 @@ fn a_model_made_at_runtime_gets_simpler_copies_when_asked() {
     let copied = Model::from_primitives_with_copies(many, Vec::new()).unwrap();
     assert!(copied.primitives.iter().all(|p| p.lods.is_empty()));
 }
+
+#[test]
+fn a_mouths_shade_is_read_from_extras_and_fitted_from_its_front() {
+    let file = pyramid_with(
+        r#"{"axcenity_mouth_shade": {"darkest": 0.2, "from": 0.4, "to": 1.2}}"#,
+        "",
+    );
+    let model = load_model(file.as_bytes(), &example_folder(), ModelFormat::Gltf).unwrap();
+    let shade = model.primitives[0]
+        .material
+        .mouth_shade
+        .expect("a mouth shade");
+    assert_eq!(shade.darkest, 0.2);
+    // Its front is its frontmost fitted corner, its distances in the
+    // fitted model's units.
+    let front = model.primitives[0]
+        .positions
+        .iter()
+        .map(|p| p[2])
+        .fold(f32::MIN, f32::max);
+    assert_eq!(shade.front, front);
+    assert!((shade.from - 0.4 / model.size[2]).abs() < 1e-6);
+    assert!((shade.to - 1.2 / model.size[2]).abs() < 1e-6);
+    // Broken or missing values: none.
+    let of = |text: &str| {
+        let raw = serde_json::value::RawValue::from_string(text.to_owned()).unwrap();
+        super::mouth_shade_of(&Some(raw))
+    };
+    assert_eq!(of(r#"{"axcenity_mouth_shade": 0.2}"#), None);
+    assert_eq!(
+        of(r#"{"axcenity_mouth_shade": {"darkest": 0.2, "from": 0.3, "to": 0.1}}"#),
+        None
+    );
+    assert_eq!(of(r#"{"axcenity_sway": 0.1}"#), None);
+    assert_eq!(super::mouth_shade_of(&None), None);
+    let clamped = of(r#"{"axcenity_mouth_shade": {"darkest": 3, "from": 0, "to": 0.1}}"#);
+    assert_eq!(clamped.map(|shade| shade.darkest), Some(1.0));
+}
+
+#[test]
+fn a_faces_wrinkles_are_read_from_extras_and_follow_its_shapes() {
+    let extras = r#"{"axcenity_shading": "skin", "axcenity_wrinkles": {"index": 0, "slope": 1.25,
+        "regions": [[{"gain": 0.5, "of": [["Smile", 1]]}, {"gain": 1.4, "of": [["Smile", 1], ["Jaw", 1]]}],
+                    [{"gain": 1, "of": [["Lower", 2]]}]]}}"#;
+    let file = pyramid_with(extras, "");
+    let model = load_model(file.as_bytes(), &example_folder(), ModelFormat::Gltf).unwrap();
+    let material = &model.primitives[0].material;
+    let wrinkles = material.wrinkles.as_ref().expect("wrinkles");
+    assert_eq!(wrinkles.slope, 1.25);
+    assert_eq!(wrinkles.regions.len(), 2);
+    // Placed like the base colour map: the same image.
+    assert!(Arc::ptr_eq(
+        &wrinkles.map,
+        material.base_color_texture.as_ref().unwrap()
+    ));
+    assert!(
+        model.primitives[0]
+            .images()
+            .any(|image| Arc::ptr_eq(image, &wrinkles.map))
+    );
+    // Terms add up (products of powers), at most 1; unknown shapes are 0.
+    let weight = |shape: &str| match shape {
+        "Smile" => 0.5,
+        "Jaw" => 0.5,
+        "Lower" => 0.5,
+        _ => 0.0,
+    };
+    let strengths = wrinkles.strengths(weight);
+    assert!((strengths[0] - (0.25 + 0.35)).abs() < 1e-6, "{strengths:?}");
+    assert!((strengths[1] - 0.25).abs() < 1e-6);
+    assert_eq!(strengths[2..], [0.0; WRINKLE_REGIONS - 2]);
+    assert_eq!(wrinkles.strengths(|_| 1.0)[0], 1.0);
+    assert_eq!(wrinkles.strengths(|_| 0.0), [0.0; WRINKLE_REGIONS]);
+
+    // Only on skin, and only when they make sense.
+    for odd in [
+        r#"{"axcenity_wrinkles": {"index": 0, "slope": 1, "regions": [[]]}}"#,
+        r#"{"axcenity_shading": "skin", "axcenity_wrinkles": {"index": 0, "slope": 0, "regions": [[]]}}"#,
+        r#"{"axcenity_shading": "skin", "axcenity_wrinkles": {"index": 0, "slope": 1, "regions": []}}"#,
+        r#"{"axcenity_shading": "skin", "axcenity_wrinkles": {"index": 0, "slope": 1,
+            "regions": [[{"gain": 1, "of": [["A", 0]]}]]}}"#,
+        r#"{"axcenity_shading": "skin", "axcenity_wrinkles": {"index": 9, "slope": 1, "regions": [[]]}}"#,
+        r#"{"axcenity_shading": "skin", "axcenity_wrinkles": 3}"#,
+    ] {
+        let file = pyramid_with(odd, "");
+        let model = load_model(file.as_bytes(), &example_folder(), ModelFormat::Gltf).unwrap();
+        assert!(model.primitives[0].material.wrinkles.is_none(), "{odd}");
+    }
+}

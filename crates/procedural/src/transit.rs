@@ -265,11 +265,12 @@ fn stop_on(
                 })
                 .min_by(|a, b| gap(a).total_cmp(&gap(b))),
         };
-        let (mut left, mut right, mut name) = (false, false, String::new());
+        let (mut left, mut right, mut name, mut half) = (false, false, String::new(), 0.0);
         if let Some(station) = station {
             along = station.middle();
             (left, right) = station.sides();
             name = station.name.clone();
+            half = (station.to - station.from).abs() / 2.0;
         }
         let on = StopOn {
             railway: k,
@@ -277,6 +278,7 @@ fn stop_on(
             left,
             right,
             island: false,
+            half,
         };
         if best.as_ref().is_none_or(|(b, ..)| away < *b) {
             best = Some((away, on, name));
@@ -295,6 +297,9 @@ pub enum StationClick {
     New {
         railway: InstanceId,
         along: f64,
+        /// Where its middle goes, in the world (units): where it was
+        /// clicked, or the nearest place clear of the track's ends.
+        at: DVec3,
         footprint: crate::rail::station::Footprint,
     },
     /// No station fits there, why, and where its platforms would have
@@ -310,7 +315,9 @@ pub enum StationClick {
 /// line's cars) on the railway nearest within [`STOP_REACH`], or why none
 /// fits. None when no railway is that near.
 pub fn station_click(world: &World, p: DVec3, long: f64) -> Option<StationClick> {
-    use crate::rail::station::{railway_near, station_footprint, stations_on};
+    use crate::rail::station::{
+        clear_of_the_ends, point_along, railway_near, station_footprint, stations_on,
+    };
     let (railway, line, along) = railway_near(world, None, p)?;
     if line.nearest(p).1 > STOP_REACH {
         return None;
@@ -321,16 +328,69 @@ pub fn station_click(world: &World, p: DVec3, long: f64) -> Option<StationClick>
     {
         return Some(StationClick::At(station));
     }
+    // Too near an end, it goes as near the click as it fits, if the
+    // track is long enough at all.
+    let blocked = |why| StationClick::Blocked {
+        why,
+        outline: crate::rail::station::refused_outline(world, railway, along, long),
+    };
+    let along = match clear_of_the_ends(world, railway, along, long) {
+        Ok(along) => along,
+        Err(why) => return Some(blocked(why)),
+    };
     Some(match station_footprint(world, railway, along, long) {
         Ok(footprint) => StationClick::New {
             railway,
             along,
+            at: point_along(world, railway, along).unwrap_or(p),
             footprint,
         },
-        Err(why) => StationClick::Blocked {
-            why,
-            outline: crate::rail::station::refused_outline(world, railway, along, long),
-        },
+        Err(why) => blocked(why),
+    })
+}
+
+/// The railway nearest `p` (within [`STOP_REACH`]) and how long it is,
+/// metres seen from above: what a line's first station there fits.
+pub fn railway_metres_at(world: &World, p: DVec3) -> Option<(InstanceId, f64)> {
+    let (railway, line, _) = crate::rail::station::railway_near(world, None, p)?;
+    if line.nearest(p).1 > STOP_REACH {
+        return None;
+    }
+    let length = crate::rail::station::RailLine::of(world, railway)?.length();
+    Some((railway, length * 0.35))
+}
+
+/// The most cars, fewer than `cars`, whose new station fits at `p` when
+/// the stations `shortened` (the line's own) are shortened to the same
+/// platforms round their middles: what a click refused for being too near
+/// another station offers. None when no shorter train makes it fit.
+pub fn fewer_cars_fit(
+    world: &World,
+    p: DVec3,
+    cars: usize,
+    shortened: &[InstanceId],
+) -> Option<usize> {
+    use crate::rail::station::{STATION_GAP, clear_of_the_ends, platform_for, railway_near};
+    let (railway, line, along) = railway_near(world, None, p)?;
+    if line.nearest(p).1 > STOP_REACH {
+        return None;
+    }
+    let others = crate::rail::station::stations_on(world, railway);
+    (1..cars).rev().find(|&c| {
+        let long = platform_for(c);
+        let Ok(along) = clear_of_the_ends(world, railway, along, long) else {
+            return false;
+        };
+        let (from, to) = (along - long / 2.0, along + long / 2.0);
+        others.iter().all(|other| {
+            let (a, b) = if shortened.contains(&other.id) {
+                let middle = other.middle();
+                (middle - long / 2.0, middle + long / 2.0)
+            } else {
+                (other.from, other.to)
+            };
+            (a - to).max(from - b) >= STATION_GAP / 0.35
+        })
     })
 }
 
@@ -564,6 +624,7 @@ fn stop_on_road(roads: &[(InstanceId, RoadPiece)], p: DVec3) -> Option<StopOn> {
             left: beside && side < 0.0,
             right: beside && side > 0.0,
             island: false,
+            half: 0.0,
         };
         best = Some((away, on));
     }

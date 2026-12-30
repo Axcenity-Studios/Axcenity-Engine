@@ -232,6 +232,7 @@ fn path(points: &[PathPoint]) -> Vec<DVec2> {
             in_tangent: on_plane(p.in_tangent),
             out_tangent: on_plane(p.out_tangent),
             straight: false,
+            smoothing: 1.0,
         })
         .collect();
     let mut out = Vec::new();

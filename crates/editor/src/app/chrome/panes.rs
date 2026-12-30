@@ -80,6 +80,11 @@ impl EditorApp {
         // A tool in use: its options first (`app/tool_panel.rs`).
         self.tool_options_section(ui);
         let editing = !self.playing();
+        // The Terrain Studio's terrain selected: its own rows folded to a
+        // line, so the studio has the room.
+        if self.terrain_properties_foldable(ui.ctx()) && !self.terrain_properties_line(ui) {
+            return;
+        }
         // In Collaborate, who else has this selected: their changes may
         // land while you edit (the later one wins).
         if editing && let Some(selected) = self.selected {
@@ -134,14 +139,16 @@ impl EditorApp {
             && self.selection.is_empty()
             && !(self.plants.picked.is_empty() && self.plants.pieces.is_empty())
         {
-            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                self.plant_panel(ui);
-                // Single trees of tree lines and scatters.
-                if !self.plants.picked.is_empty() && !self.plants.pieces.is_empty() {
-                    ui.separator();
-                }
-                self.piece_panel(ui);
-            });
+            egui::ScrollArea::vertical()
+                .auto_shrink(false)
+                .show(ui, |ui| {
+                    self.plant_panel(ui);
+                    // Single trees of tree lines and scatters.
+                    if !self.plants.picked.is_empty() && !self.plants.pieces.is_empty() {
+                        ui.separator();
+                    }
+                    self.piece_panel(ui);
+                });
             return;
         }
         let intersection_card = junction
@@ -1466,6 +1473,10 @@ impl EditorApp {
             }
             self.road_lines.refresh(&self.world, self.laying_road);
         }
+        if let Some(preset) = self.road_tool {
+            self.road_lines
+                .refresh_carry_on(&self.world, preset, self.laying_road);
+        }
         self.refresh_utility_line();
         self.follow_transit_steps();
         self.refresh_transit_view();
@@ -1483,6 +1494,10 @@ impl EditorApp {
         } else {
             self.junction_corner_handles()
         };
+        // Placing something inside: the building under the pointer cut
+        // open to its storey (`app/inside_cutaway.rs`).
+        self.inside_cutaway_keys(&ctx);
+        self.update_inside_cutaway();
         // What a Floor Plan tool's click would add, see-through.
         self.update_plan_ghost();
         // What a Scatter Single click would place, or Fill's outline.
@@ -1490,6 +1505,10 @@ impl EditorApp {
         // The road the Draw Road tool would lay, or one being reshaped.
         self.viewport.lift_handle = self.road_lift_handle();
         if let Some(wait) = self.update_road_ghost() {
+            ctx.request_repaint_after(wait);
+        }
+        // The roads being made on their own threads, outlined.
+        if let Some(wait) = self.update_roads_being_made() {
             ctx.request_repaint_after(wait);
         }
         // What a click with a piece armed in the Place panel would place.
@@ -1588,7 +1607,12 @@ impl EditorApp {
         };
         let spline_editing = self.spline_editing();
         self.viewport.spline_segments = self.live_segments(spline_editing);
-        let floor_plan = self.floor_plan_editing();
+        // A ceiling light or wall fixture goes in the storey a house is
+        // opened to (`app/inside_cutaway.rs`), else the plan selected.
+        let floor_plan = self
+            .inside_level()
+            .filter(|_| self.plan_tool_places_inside() && !self.playing())
+            .or(self.floor_plan_editing());
         let sketch = self.sketch_editing();
         let others = self.team_selections();
         let has_sequence = sequence.is_some();

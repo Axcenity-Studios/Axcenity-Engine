@@ -13,9 +13,9 @@ use super::{Mesh, SeatSpot, Vehicle, WheelSpot, cabin, trim, wheel};
 /// Where the axles are (Z) and the wheels' middles across (X), metres.
 pub const FRONT_AXLE: f64 = -1.41;
 pub const REAR_AXLE: f64 = 1.41;
-pub const TRACK: f64 = 0.80;
+pub const TRACK: f64 = 0.765;
 /// The tyre's radius and width.
-pub const TYRE_RADIUS: f64 = 0.35;
+pub const TYRE_RADIUS: f64 = 0.36;
 pub const TYRE_WIDTH: f64 = 0.245;
 
 /// The body's plan: its half width at the bumpers' height, its nose and
@@ -28,8 +28,8 @@ const FLOOR: f64 = 0.215;
 /// The sills' bottom edge.
 const SILL: f64 = 0.235;
 /// The wheel arches: their radius and the height of their middle.
-const ARCH: f64 = 0.382;
-const ARCH_MIDDLE: f64 = 0.358;
+const ARCH: f64 = 0.38;
+const ARCH_MIDDLE: f64 = 0.362;
 
 /// Where the roof ends over the back glass.
 const ROOF_BACK: f64 = 0.95;
@@ -37,7 +37,7 @@ const ROOF_BACK: f64 = 0.95;
 /// edge, and where the side glass stops at the C-pillar.
 const B_PILLAR: (f64, f64) = (-0.03, 0.05);
 const DOOR_BACK: f64 = 1.0;
-const GLASS_BACK: f64 = 1.55;
+const GLASS_BACK: f64 = 1.33;
 /// The rear door's window frame, between its glass and the quarter glass.
 const DOOR_FRAME: (f64, f64) = (DOOR_BACK - 0.02, DOOR_BACK + 0.008);
 
@@ -46,7 +46,9 @@ const DOOR_FRAME: (f64, f64) = (DOOR_BACK - 0.02, DOOR_BACK + 0.008);
 pub const GRILLE_HALF: f64 = 0.36;
 
 pub mod cage_body;
-pub(super) use cage_body::{GRILLE_FOOT, GRILLE_TOP, HEADLAMP_FOOT, HEADLAMP_TOP};
+pub(super) use cage_body::{
+    GRILLE_FOOT, GRILLE_TOP, HEADLAMP_FOOT, HEADLAMP_TOP, SIDE_END, TAIL_LAMP_TIP,
+};
 
 /// The panels, for gaps between them.
 mod panel {
@@ -56,9 +58,7 @@ mod panel {
     pub const FRONT_DOOR: u16 = 4;
     pub const REAR_DOOR: u16 = 5;
     pub const QUARTER: u16 = 6;
-    pub const ROOF: u16 = 7;
     pub const TRUNK: u16 = 8;
-    pub const REAR_BUMPER: u16 = 9;
     pub const ROCKER: u16 = 10;
     pub const UNDER: u16 = 11;
     pub const TRIM: u16 = 13;
@@ -95,7 +95,11 @@ fn side_half_width(z: f64) -> f64 {
     let d = z - 0.05;
     let past = (d.abs() - 1.3).max(0.0) / 0.6;
     let tail = ((z - 1.6) / 0.8).max(0.0);
-    HALF_WIDTH - 0.025 * (d / 1.8).powi(2) - 0.065 * past * past - 0.01 * tail * tail
+    // Less toward the tail, so the rear bumper's corner is about as wide
+    // as the quarter over the wheel: narrower, the arch stood out past it
+    // from behind.
+    let narrowing = if d > 0.0 { 0.045 } else { 0.065 };
+    HALF_WIDTH - 0.025 * (d / 1.8).powi(2) - narrowing * past * past - 0.01 * tail * tail
 }
 
 /// A point on the body's outside at `zone`, `v` rows up its cage (a

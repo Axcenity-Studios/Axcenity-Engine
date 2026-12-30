@@ -1,7 +1,7 @@
 use super::*;
 use crate::ToneMapping;
 use crate::draw_list::{
-    Aging, AmbientLight, Camera, Channel, Cone, DrawItem, Light, Material, NormalMap,
+    Aging, AmbientLight, Camera, Channel, Cone, DrawItem, Light, Material, MouthShade, NormalMap,
     PostProcessing, RectArea, Shadows, Sky, Sun,
 };
 use crate::graphics::ShadowQuality;
@@ -56,6 +56,7 @@ mod light_probe_volumes;
 mod light_upscale;
 mod lit_pipelines;
 mod long_hall;
+mod mouth_shade;
 mod night_sky;
 mod outlines;
 mod painted;
@@ -103,6 +104,7 @@ mod weather;
 mod wet_scenery;
 mod wind;
 mod wires;
+mod wrinkles;
 
 /// The default settings as these tests drew them before High and Ultra
 /// picked TAA (2026-12-06): MSAA 4×, so a frame compared with another
@@ -224,6 +226,7 @@ pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
         water_ripples: Vec::new(),
         water_wakes: Vec::new(),
         plant_touches: Vec::new(),
+        room_light: None,
         season: crate::Season::default(),
         camera: Camera {
             position: Vec3::ZERO,
@@ -1459,6 +1462,9 @@ fn stats_time_each_pass_the_frame_draws() {
     }))
     .unwrap();
     let mut renderer = TextureRenderer::new(&device, &queue, 64, 32);
+    // Times the cascades each frame: none kept for standing still
+    // (`keep_still_cascades`).
+    renderer.scene.keep_still_cascades = false;
     let draw = |renderer: &mut TextureRenderer, list: &DrawList| {
         for _ in 0..10 {
             renderer.render(list).unwrap();

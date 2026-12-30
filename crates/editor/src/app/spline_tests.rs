@@ -112,7 +112,9 @@ fn deleting_a_dragged_road_point_deletes_the_road_with_its_line() {
     }
     app.spline_action(SplineAction::Moved(ids[1]));
     app.history.seal();
-    assert_eq!(app.selected, Some(spline));
+    // The road itself, so its kinds stay in Properties (the layout walk,
+    // 2026-12-29: it was its Spline, and the kinds went).
+    assert_eq!(app.selected, Some(path));
     assert_eq!(app.spline_editing(), Some(spline), "its points still show");
     app.delete_selected();
     assert!(
@@ -227,4 +229,52 @@ fn a_spline_follower_inserted_into_a_part_follows_the_first_spline() {
     );
     // With the follower selected, no Spline is being edited.
     assert_eq!(app.spline_editing(), None);
+}
+
+#[test]
+fn a_click_on_an_older_roads_piece_selects_the_spline_its_drawn_as() {
+    // The layout walk, 2026-12-29: the "roads" sample's Spline "Road"
+    // with its SplineMesh "Asphalt", made of MeshParts Piece1, Piece2, ...
+    let folder = super::tests::copy_of_example("roads", "click-older-road");
+    let mut app = EditorApp::new(Some(&folder));
+    app.generate_frame();
+    let world = &app.world;
+    let road = world
+        .all_of(ClassName::Spline)
+        .into_iter()
+        .find(|&s| world.get(s).is_some_and(|s| s.name() == "Road"))
+        .expect("the sample's road");
+    let asphalt = world
+        .get(road)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&c| {
+            world
+                .get(c)
+                .is_some_and(|c| c.class() == ClassName::SplineMesh)
+        });
+    let pieces = axcenity_core::spline::made_children(world, asphalt.expect("its SplineMesh"));
+    assert!(!pieces.is_empty(), "the asphalt is made");
+    for piece in pieces {
+        assert_eq!(crate::splines::drawn_of(world, piece), road);
+        assert!(crate::splines::made_by_a_line(world, piece));
+    }
+    // Selected, its points show and can be dragged, and Delete leaves
+    // nothing of it behind.
+    app.select_from_viewport(Some(road));
+    assert_eq!(app.spline_editing(), Some(road));
+    app.delete_selected();
+    assert!(gone(&app, road));
+    let left = app
+        .world
+        .descendants(app.world.workspace())
+        .into_iter()
+        .any(|id| {
+            app.world
+                .get(id)
+                .is_some_and(|i| i.class() == ClassName::MeshPart && i.name().starts_with("Piece"))
+        });
+    assert!(!left, "a piece of the road was left");
 }

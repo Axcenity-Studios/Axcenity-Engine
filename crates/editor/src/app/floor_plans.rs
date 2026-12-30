@@ -109,16 +109,7 @@ impl EditorApp {
             // A house made for you, beside the one you draw (coordinator
             // 2026-12-29: it was a Building Generator in World's Splines
             // menu, where nobody making a house looked).
-            let quick = RibbonButton::new(icons::BUILDINGS, "Quick Building")
-                .picture(super::ribbon_pictures::draw_quick_building);
-            if ui
-                .add_enabled(can, quick)
-                .tip("Put a whole building in front of the camera, made for you: its floors, walls, windows and roof come from a few settings in Properties (a Building Generator). Drag its handles to size its footprint, or select a Spline first to build along it. Floor Plan is for drawing one yourself.")
-                .on_disabled_hover_text(why)
-                .clicked()
-            {
-                self.insert_building(self.selected);
-            }
+            self.quick_building_button(ui, can, why);
         });
     }
 
@@ -205,6 +196,7 @@ impl EditorApp {
             action @ (PlanAction::AddOpening { .. }
             | PlanAction::AddFixture { .. }
             | PlanAction::AddBay { .. }
+            | PlanAction::AddBalcony { .. }
             | PlanAction::AddStair { .. }
             | PlanAction::AddColumn { .. }
             | PlanAction::AddSkylight { .. }
@@ -621,6 +613,37 @@ impl EditorApp {
                     properties,
                 )
             }
+            PlanAction::AddBalcony {
+                plan,
+                wall,
+                offset,
+                door,
+            } => {
+                use axcenity_procedural::floor_plan::BalconyKind;
+                let kind = BalconyKind::ALL[self
+                    .viewport
+                    .plan
+                    .balcony_kind
+                    .min(BalconyKind::ALL.len() - 1)];
+                // As wide as the door's hole, plus a bit each side.
+                let width = door.and_then(|door| {
+                    let read = axcenity_procedural::floor_plan::Plan::of(&self.world, plan)?;
+                    let item = read.openings.iter().find(|o| o.id == door)?;
+                    let hole = read.hole(item)?;
+                    Some(hole.to - hole.from)
+                });
+                let mut properties = vec![
+                    ("Wall", Value::Instance(Some(wall))),
+                    ("Offset", Value::Number(f64::from(tidy(offset)))),
+                ];
+                properties.extend(super::balconies::kind_properties(kind, width));
+                one(
+                    plan,
+                    ClassName::PlanBalcony,
+                    super::balconies::kind_label(kind),
+                    properties,
+                )
+            }
             PlanAction::AddStair { plan, start, end } => one(
                 plan,
                 ClassName::PlanStair,
@@ -651,10 +674,12 @@ impl EditorApp {
                     .plan
                     .ceiling_kind
                     .min(CeilingKind::ALL.len() - 1)];
+                // One name for it everywhere ("Ceiling Light"), whatever
+                // its Kind; lights named before keep theirs.
                 one(
                     plan,
                     ClassName::PlanCeilingLight,
-                    super::ceiling_lights::kind_label(kind),
+                    "Ceiling Light",
                     vec![
                         ("Point", point(at)),
                         (
@@ -1262,6 +1287,21 @@ impl EditorApp {
                 }
             }
         }
+        // Wear stains' pictures are made in memory too: they're written
+        // into the project, and the baked stains drawn from those files.
+        let stains = runtime_stains(&self.world, plan);
+        if !stains.is_empty() {
+            let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
+                self.output.warning(
+                    "Open or save a project first: the wear stains' pictures are saved in it.",
+                );
+                return;
+            };
+            if let Err(problem) = save_stain_pictures(&folder, &stains) {
+                self.output.warning(problem);
+                return;
+            }
+        }
         // So do the pieces of what can break (a breakable plan's glass,
         // doors and railings), cut in memory.
         let pieces = super::bake_breakable::pieces_in_memory(&self.world, plan);
@@ -1280,6 +1320,10 @@ impl EditorApp {
             }
         }
         super::bake_breakable::own_groups(&mut self.world, plan);
+        for (id, texture) in &stains {
+            let file = Value::String(stain_file(texture));
+            let _ = self.world.set_property(*id, "Texture", file);
+        }
         if let Some(file) = &trims_file {
             for (i, (id, _)) in trims.iter().enumerate() {
                 let mesh = Value::String(format!("{file}#Piece{}", i + 1));
@@ -1441,12 +1485,12 @@ impl EditorApp {
             let Some(instance) = self.world.get(id) else {
                 continue;
             };
-            let list: Vec<Edit> = style
-                .settings_of(instance)
-                .into_iter()
-                .filter(|(name, value)| instance.property(name) != Some(value))
-                .map(|(name, value)| Edit::Property(name, value))
-                .collect();
+            let list: Vec<Edit> =
+                super::style_pictures::settings_in_building(&self.world, id, style)
+                    .into_iter()
+                    .filter(|(name, value)| instance.property(name) != Some(value))
+                    .map(|(name, value)| Edit::Property(name, value))
+                    .collect();
             if !list.is_empty() {
                 edits.push((id, list));
             }
@@ -1546,6 +1590,73 @@ fn runtime_trims(world: &World, plan: InstanceId) -> Vec<(InstanceId, String)> {
         }
     }
     out
+}
+
+/// Every wear stain (a ProjectedDecal) `plan`'s items (and the levels
+/// above's) made with a picture made in memory, and that picture.
+fn runtime_stains(world: &World, plan: InstanceId) -> Vec<(InstanceId, String)> {
+    let Some(instance) = world.get(plan) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for &item in instance.children() {
+        let Some(child) = world.get(item) else {
+            continue;
+        };
+        if child.class() == ClassName::FloorPlan {
+            out.extend(runtime_stains(world, item));
+            continue;
+        }
+        for &id in child.children() {
+            if let Some(decal) = world.get(id)
+                && decal.class() == ClassName::ProjectedDecal
+                && let Some(Value::String(texture)) = decal.property("Texture")
+                && texture.starts_with(":runtime/wear/")
+            {
+                out.push((id, texture.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// Where a baked wear stain's picture `texture` (`:runtime/wear/<name>`)
+/// is kept in the project.
+fn stain_file(texture: &str) -> String {
+    let name = texture.rsplit('/').next().unwrap_or(texture);
+    format!("assets/decals/wear/{name}")
+}
+
+/// Writes each of `stains`' pictures into the project's `folder` (made
+/// again from its kind and number, as the floor plan made it); one
+/// already there is kept.
+fn save_stain_pictures(
+    folder: &std::path::Path,
+    stains: &[(InstanceId, String)],
+) -> Result<(), String> {
+    use axcenity_procedural::floor_plan::{
+        STAIN_PICTURES, StainKind, stain_picture, stain_texture,
+    };
+    for kind in StainKind::ALL {
+        for index in 0..STAIN_PICTURES {
+            let texture = stain_texture(kind, index);
+            if !stains.iter().any(|(_, t)| *t == texture) {
+                continue;
+            }
+            let path = folder.join(stain_file(&texture));
+            if path.is_file() {
+                continue;
+            }
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            let (w, h, pixels) = stain_picture(kind, index);
+            let picture =
+                image::RgbaImage::from_raw(w, h, pixels).ok_or("a wear picture's size")?;
+            picture.save(&path).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
 }
 
 fn made_count(world: &World, plan: InstanceId) -> usize {

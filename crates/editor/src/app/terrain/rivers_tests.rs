@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::terrain::water_looks::looks::{default_water_look, pond_look, water_look};
 
 /// A terrain 256 units square falling 1 in 20 along +X, with the River
 /// tool picked.
@@ -99,9 +100,16 @@ fn clicks_then_a_double_click_dig_a_river_shown_first_and_undone_as_one_step() {
     let dug = ground_point(&app, terrain, 30.0, -5.0).y;
     assert!(dug < before - 2.0, "the bed is dug in: {before} -> {dug}");
     assert_eq!(app.history.undo_label(), Some("Dig River"));
+    // Its water took a pond's look, as the look was the default.
+    assert_eq!(water_look(&app, terrain), pond_look());
     app.undo();
     assert_eq!(water_cells(&app, terrain), 0);
     assert!((ground_point(&app, terrain, 30.0, -5.0).y - before).abs() < 1e-3);
+    assert_eq!(
+        water_look(&app, terrain),
+        default_water_look(),
+        "undone with it"
+    );
     std::fs::remove_dir_all(folder).unwrap();
 }
 
@@ -125,13 +133,13 @@ fn into_the_terrains_flood_it_spreads_and_its_edge_takes_a_sand_layer() {
     app.terrain.river.points.push(start);
     let made = app.river_on(terrain, Some(end));
     assert_eq!(made.flood, Some(level));
-    // No layer is named for sand yet, so Automatic paints nothing.
+    // No layer is named for sand yet, and the Bank Mud lays itself along
+    // the water by its rule, so Automatic paints nothing.
     assert_eq!(made.edge, None);
     let layers = axcenity_terrain::materials::layers(&app.world, terrain);
-    let last = *layers.last().expect("a new terrain has layers");
-    app.world.set_name(last, "River Sand").unwrap();
+    app.world.set_name(layers[1], "River Sand").unwrap();
     let made = app.river_on(terrain, Some(end));
-    assert_eq!(made.edge, Some(layers.len() - 1));
+    assert_eq!(made.edge, Some(1));
     std::fs::remove_dir_all(folder).unwrap();
 }
 
@@ -166,5 +174,141 @@ fn a_river_off_the_terrain_shows_red_and_digs_nothing() {
     app.finish_river(terrain);
     assert_eq!(water_cells(&app, terrain), 0);
     assert_ne!(app.history.undo_label(), Some("Dig River"));
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+/// The Water step's Fill the low ground floods about a fifth of a terrain
+/// whose level (0) is under all its ground, and Remove all painted water
+/// takes a river's water away (its bed stays): each one undo step.
+#[test]
+fn fill_the_low_ground_and_remove_painted_water_are_one_step_each() {
+    let (mut app, terrain, folder) = app_with_slope("fill");
+    let before = app.history.undo_label().map(str::to_owned);
+    // First a preview: the flood shows, but no undo step yet, and Cancel
+    // puts it back (coordinator 2026-12-29).
+    app.terrain_action(TerrainAction::FillLowGround(terrain));
+    let previewed = flood_of(&app.world, terrain).expect("the preview shows the flood");
+    assert_eq!(app.history.undo_label().map(str::to_owned), before);
+    app.terrain_action(TerrainAction::CancelFill);
+    assert_eq!(flood_of(&app.world, terrain), None);
+    // Fill it keeps it, as one step.
+    app.terrain_action(TerrainAction::FillLowGround(terrain));
+    app.terrain_action(TerrainAction::KeepFill);
+    let level = flood_of(&app.world, terrain).expect("the flood is on");
+    assert_eq!(level, previewed);
+    let cover = crate::terrain_studio::water_cover(&app.world, terrain, Some(level));
+    assert!((0.15..0.3).contains(&cover.flooded), "{cover:?}");
+    assert!(
+        app.history
+            .undo_label()
+            .is_some_and(|label| label.starts_with("Fill the Low Ground")),
+        "{:?}",
+        app.history.undo_label()
+    );
+    app.undo();
+    assert_eq!(flood_of(&app.world, terrain), None);
+    // A river, then its water taken away.
+    for (x, z) in [(-90.0, 10.0), (-20.0, -10.0), (60.0, 0.0)] {
+        let point = ground_point(&app, terrain, x, z);
+        app.terrain_pointer(pointer(point, true));
+        app.terrain_pointer(pointer(point, false));
+    }
+    // The double-click's second click on the last point digs it.
+    let end = ground_point(&app, terrain, 60.0, 0.0);
+    app.terrain_pointer(pointer(end, true));
+    let cells = water_cells(&app, terrain);
+    assert!(cells > 100, "{cells}");
+    let dug = ground_point(&app, terrain, 30.0, -5.0).y;
+    app.terrain_action(TerrainAction::ClearPaintedWater(terrain));
+    assert_eq!(water_cells(&app, terrain), 0);
+    assert!((ground_point(&app, terrain, 30.0, -5.0).y - dug).abs() < 1e-3);
+    assert_eq!(app.history.undo_label(), Some("Remove Painted Water"));
+    app.undo();
+    assert_eq!(water_cells(&app, terrain), cells);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+/// A new terrain's flat plain with a hill raised on it: Fill the low ground
+/// puts the plain under shallow water, the hill an island, rather than
+/// turning the flood on at the plain's own height, where it covered nothing
+/// (2026-12-29 beginner's pass).
+#[test]
+fn filling_a_plain_with_a_hill_on_it_puts_the_plain_under_water() {
+    let (mut app, terrain, folder) = app_with_slope("fill-plain");
+    let data = app.world.terrain_mut(terrain).unwrap();
+    let (size_x, size_z) = data.size();
+    let heights = data.heights_mut_in(axcenity_core::SampleRect::new(0, 0, size_x, size_z));
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let (dx, dz) = (x as f32 - 64.0, z as f32 - 64.0);
+            heights[z * size_x + x] = (0.3 - (dx * dx + dz * dz).sqrt() / 60.0).max(0.0);
+        }
+    }
+    app.terrain_action(TerrainAction::FillLowGround(terrain));
+    app.terrain_action(TerrainAction::KeepFill);
+    let level = flood_of(&app.world, terrain).expect("the flood is on");
+    let cover = crate::terrain_studio::water_cover(&app.world, terrain, Some(level));
+    assert!(cover.flooded > 0.3 && cover.flooded < 1.0, "{cover:?}");
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+/// On a plain with small bumps, Fill the low ground doesn't stop in among
+/// them, a film of water with the bumps out of it (it drew as a wide white
+/// rim with dark blots in it, 2026-12-29): it goes over the plain.
+#[test]
+fn filling_a_bumpy_plain_puts_it_under_water_not_a_film_over_it() {
+    let (mut app, terrain, folder) = app_with_slope("fill-bumps");
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let data = app.world.terrain_mut(terrain).unwrap();
+    let (size_x, size_z) = data.size();
+    let heights = data.heights_mut_in(axcenity_core::SampleRect::new(0, 0, size_x, size_z));
+    // Bumps about a fifth of a unit high, and a hill.
+    let bump = 0.2 / placement.size.y;
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let (dx, dz) = (x as f32 - 64.0, z as f32 - 64.0);
+            let hill = (0.3 - (dx * dx + dz * dz).sqrt() / 60.0).max(0.0);
+            let bumps = bump * (x as f32 * 0.7).sin() * (z as f32 * 0.5).cos();
+            heights[z * size_x + x] = 0.1 + hill + bumps;
+        }
+    }
+    let plain = placement.world_y(0.1);
+    app.terrain_action(TerrainAction::FillLowGround(terrain));
+    app.terrain_action(TerrainAction::KeepFill);
+    let level = flood_of(&app.world, terrain).expect("the flood is on");
+    assert!(level > plain + 0.2 + 0.4, "{level} over a plain at {plain}");
+    let cover = crate::terrain_studio::water_cover(&app.world, terrain, Some(level));
+    assert!(cover.flooded > 0.3 && cover.flooded < 1.0, "{cover:?}");
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+/// Fill the low ground's preview goes back once the Water step isn't
+/// shown: another step, a tool picked or the studio put away, and isn't
+/// saved.
+#[test]
+fn fill_the_low_grounds_preview_goes_back_when_the_water_step_is_left() {
+    let (mut app, terrain, folder) = app_with_slope("fill-leave");
+    app.terrain.pick(None);
+    app.show_terrain_studio();
+    app.terrain.target = Some(terrain);
+    app.terrain
+        .switch_tab(crate::terrain_studio::StudioTab::Water);
+    app.terrain_action(TerrainAction::FillLowGround(terrain));
+    app.settle_fill_preview();
+    assert!(
+        flood_of(&app.world, terrain).is_some(),
+        "shown on the Water step"
+    );
+    app.terrain
+        .switch_tab(crate::terrain_studio::StudioTab::Land);
+    app.settle_fill_preview();
+    assert_eq!(flood_of(&app.world, terrain), None);
+    assert_eq!(app.terrain.fill_preview, None);
+    // Saving while it waits saves the terrain as it was.
+    app.terrain
+        .switch_tab(crate::terrain_studio::StudioTab::Water);
+    app.terrain_action(TerrainAction::FillLowGround(terrain));
+    assert!(app.save());
+    assert_eq!(flood_of(&app.world, terrain), None);
     std::fs::remove_dir_all(folder).unwrap();
 }

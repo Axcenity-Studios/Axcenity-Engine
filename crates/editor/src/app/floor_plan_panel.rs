@@ -127,6 +127,7 @@ impl Step {
                 PlanTool::Fixture,
                 PlanTool::CeilingLight,
                 PlanTool::Bay,
+                PlanTool::Balcony,
             ],
             Step::Stairs => &[
                 PlanTool::Select,
@@ -167,7 +168,8 @@ impl Step {
             ClassName::PlanOpening
             | ClassName::PlanFixture
             | ClassName::PlanCeilingLight
-            | ClassName::PlanBay => Some(Step::Openings),
+            | ClassName::PlanBay
+            | ClassName::PlanBalcony => Some(Step::Openings),
             ClassName::PlanStair | ClassName::PlanRamp | ClassName::PlanRailing => {
                 Some(Step::Stairs)
             }
@@ -291,6 +293,7 @@ struct Asks {
     ceiling: Option<super::ceiling_lights::CeilingAsk>,
     // Bay windows:
     bay: Option<super::bay_windows::BayAsk>,
+    balcony: Option<super::balconies::BalconyAsk>,
 }
 
 impl EditorApp {
@@ -413,7 +416,8 @@ impl EditorApp {
         ui.horizontal(|ui| {
             let (select, tools) = step.tools().split_at(1);
             let mut tool_card = |ui: &mut egui::Ui, tool: PlanTool| {
-                if super::plan_tool_icons::tool_button(ui, input.tool == tool, tool)
+                let name = super::wall_fixtures::tool_name(tool, input.fixture_kind);
+                if super::plan_tool_icons::tool_button(ui, input.tool == tool, tool, name)
                     .tip(tool.hint())
                     .clicked()
                 {
@@ -527,6 +531,7 @@ impl EditorApp {
             asks.fixture = self.fixture_options(ui, plan);
             asks.ceiling = self.ceiling_light_options(ui, plan);
             asks.bay = self.bay_options(ui, plan);
+            asks.balcony = self.balcony_options(ui, plan);
         }
         let input = &mut self.viewport.plan;
         match step {
@@ -1073,6 +1078,9 @@ impl EditorApp {
         }
         if let Some(ask) = asks.bay {
             self.do_bay_ask(ask);
+        }
+        if let Some(ask) = asks.balcony {
+            self.do_balcony_ask(ask);
         }
         if let (Some(ask), Some(roof)) = (asks.gutter_pieces, roof) {
             self.do_piece_ask(roof.id, ask);

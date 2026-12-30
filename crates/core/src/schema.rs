@@ -295,7 +295,14 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // The fence or wall along a TerrainPath's right of way.
     PropertyEnum {
         name: "TerrainPathRoadsideFence",
-        items: &["None", "WovenWire", "ChainLink", "Ranch", "SplitRail", "NoiseWall"],
+        items: &[
+            "None",
+            "WovenWire",
+            "ChainLink",
+            "Ranch",
+            "SplitRail",
+            "NoiseWall",
+        ],
     },
     // What holds a road up from a SplinePoint to the next.
     PropertyEnum {
@@ -549,6 +556,16 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanBayRoof",
         items: &["Hip", "Bell", "Flat", "None"],
     },
+    // What a PlanBalcony is (balconies).
+    PropertyEnum {
+        name: "PlanBalconyKind",
+        items: &["Slab", "Brackets", "Juliet"],
+    },
+    // How a bracketed PlanBalcony's brackets are made (balconies).
+    PropertyEnum {
+        name: "PlanBalconyBrackets",
+        items: &["Welded", "Scroll"],
+    },
     // A PlanPorch's roof shape (simple porches).
     PropertyEnum {
         name: "PlanPorchRoof",
@@ -713,6 +730,12 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "FighterMoveset",
         items: &["Unarmed", "Sword"],
+    },
+    // Who fights with a Fighter: the player whose character it's in, the
+    // computer (an enemy), or nothing but scripts.
+    PropertyEnum {
+        name: "FighterControl",
+        items: &["Player", "Computer", "Nothing"],
     },
     // How a Mechanism moves (interactive props).
     PropertyEnum {

@@ -5,7 +5,7 @@ use super::*;
 
 use axcenity_assets::ModelShading;
 use axcenity_render::{
-    ClothShading, DetailMap, HairShading, Shading, SkinLayers, SkinShading, Spots,
+    ClothShading, DetailMap, HairShading, Shading, SkinLayers, SkinShading, Spots, Wrinkles,
 };
 
 /// A Part's material from its Material preset and properties, with
@@ -283,9 +283,10 @@ pub(super) fn surface_material(
     // which the appearance has just replaced (with its own, or none).
     if let Shading::Skin(skin) = &mut material.shading {
         skin.defined_normal = None;
-        // And its makeup and marking masks are placed like the file's
-        // colour map, which the appearance replaces too.
+        // And its makeup and marking masks and its wrinkles are placed
+        // like the file's colour map, which the appearance replaces too.
         skin.layers = None;
+        skin.wrinkles = None;
     }
     // A hair card atlas's data and flow maps go with the file's colour
     // map, which the appearance replaces.
@@ -375,6 +376,15 @@ pub(super) fn model_material(material: &ModelMaterial) -> Material {
         clear_coat_roughness: material.clear_coat.map_or(0.05, |coat| coat.roughness),
         wire_radius: material.wire_radius,
         retroreflection: material.retroreflection.clamp(0.0, 1.0),
+        // The inside of a mouth darkens with depth (`docs/rendering/skin.md`).
+        mouth_shade: material
+            .mouth_shade
+            .map(|shade| axcenity_render::MouthShade {
+                darkest: shade.darkest,
+                front: shade.front,
+                from: shade.from,
+                to: shade.to,
+            }),
         terrain: None,
         shading: match material.shading {
             ModelShading::Standard => Shading::Standard,
@@ -383,6 +393,12 @@ pub(super) fn model_material(material: &ModelMaterial) -> Material {
             // the material values (`material::modulate`) blend them.
             ModelShading::Skin => Shading::Skin(SkinShading {
                 defined_normal: material.defined_normal_texture.as_ref().map(normal_texture),
+                // Its wrinkles, each region shown by the pose
+                // (`Skin::set_wrinkles`, from `mesh_cache::Skins`).
+                wrinkles: material.wrinkles.as_ref().map(|wrinkles| Wrinkles {
+                    map: texture(&wrinkles.map),
+                    slope: wrinkles.slope,
+                }),
                 // Its makeup and marking masks (ADR-0042), every layer
                 // off until the material values turn one on.
                 layers: skin_masks(material).map(|masks| {

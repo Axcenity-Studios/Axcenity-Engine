@@ -9,6 +9,7 @@ use axcenity_terrain::coast::{self, Coast, CoastPlan, Shore};
 
 use super::grading::{length_label, volume_label};
 use super::rivers::{flood_of, strip_outline, thinned};
+use super::water_looks;
 use super::*;
 use crate::terrain_studio::{CoastTool, TerrainStudio, shore_label};
 use crate::viewport::TerrainGhost;
@@ -223,6 +224,14 @@ impl EditorApp {
                     super::coast_rocks::CLIFF_ROCKS
                 ));
             }
+        }
+        // Beside photographs of a beach, the default's shallows went from
+        // sand to a brown-purple, where a sea's go pale green, then deep
+        // green (2026-12-29).
+        if water_looks::preset_if_default(&mut self.world, terrain, water_looks::COASTAL) {
+            self.output.info(
+                "Gave the sea the Coastal Sea preset's green-blue colour and depth tint (it had the default look).",
+            );
         }
         // One step that undoes the shaping and the new layer together.
         let label = self
