@@ -1690,7 +1690,7 @@ impl EditorApp {
     /// Lays a road set up as `preset` through `points` (round to the first
     /// again when `closed`), outside the history: its TerrainPath, its
     /// Spline's name and whether the ground under it was shaped.
-    fn lay_road(
+    pub(super) fn lay_road(
         &mut self,
         preset: PathPreset,
         points: &[Vec3],

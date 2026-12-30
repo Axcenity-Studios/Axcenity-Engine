@@ -1,0 +1,112 @@
+{
+  "de": {
+    "Click on a track where the station goes, or anywhere else for a station with a track of its own. Esc stops.": "Klicke auf ein Gleis, wo der Bahnhof hin soll, oder woanders hin für einen Bahnhof mit eigenem Gleis. Esc beendet.",
+    "Click on the selected track where the station goes. Esc stops.": "Klicke auf das ausgewählte Gleis, wo der Bahnhof hin soll. Esc beendet.",
+    "Click to put {name} here": "Klicken, um {name} hier zu platzieren",
+    "Click to put {name} here, with a track of its own": "Klicken, um {name} hier mit eigenem Gleis zu platzieren",
+    "Point at the ground to put the station there.": "Zeige auf den Boden, um den Bahnhof dort zu platzieren.",
+    "There's no room for another station on this track beside {name}. Draw more track for it.": "Auf diesem Gleis ist neben {name} kein Platz für einen weiteren Bahnhof. Zeichne mehr Gleis dafür.",
+    "This track is too short for a station's platforms. Draw more track for it.": "Dieses Gleis ist zu kurz für die Bahnsteige eines Bahnhofs. Zeichne mehr Gleis dafür.",
+    "Too close to another track for a track of its own: click on that track to put the station on it.": "Zu nah an einem anderen Gleis für ein eigenes Gleis: Klicke auf dieses Gleis, um den Bahnhof darauf zu setzen."
+  },
+  "es": {
+    "Click on a track where the station goes, or anywhere else for a station with a track of its own. Esc stops.": "Haz clic en una vía donde va la estación, o en cualquier otro sitio para una estación con vía propia. Esc para terminar.",
+    "Click on the selected track where the station goes. Esc stops.": "Haz clic en la vía seleccionada donde va la estación. Esc para terminar.",
+    "Click to put {name} here": "Haz clic para poner {name} aquí",
+    "Click to put {name} here, with a track of its own": "Haz clic para poner {name} aquí, con una vía propia",
+    "Point at the ground to put the station there.": "Apunta al suelo para poner la estación ahí.",
+    "There's no room for another station on this track beside {name}. Draw more track for it.": "No hay sitio para otra estación en esta vía junto a {name}. Dibuja más vía para ella.",
+    "This track is too short for a station's platforms. Draw more track for it.": "Esta vía es demasiado corta para los andenes de una estación. Dibuja más vía para ella.",
+    "Too close to another track for a track of its own: click on that track to put the station on it.": "Demasiado cerca de otra vía para una vía propia: haz clic en esa vía para poner la estación en ella."
+  },
+  "fr": {
+    "Click on a track where the station goes, or anywhere else for a station with a track of its own. Esc stops.": "Cliquez sur une voie à l'endroit de la gare, ou ailleurs pour une gare avec sa propre voie. Échap pour arrêter.",
+    "Click on the selected track where the station goes. Esc stops.": "Cliquez sur la voie sélectionnée à l'endroit de la gare. Échap pour arrêter.",
+    "Click to put {name} here": "Cliquez pour placer {name} ici",
+    "Click to put {name} here, with a track of its own": "Cliquez pour placer {name} ici, avec sa propre voie",
+    "Point at the ground to put the station there.": "Visez le sol pour y placer la gare.",
+    "There's no room for another station on this track beside {name}. Draw more track for it.": "Il n'y a pas de place pour une autre gare sur cette voie à côté de {name}. Dessinez plus de voie pour elle.",
+    "This track is too short for a station's platforms. Draw more track for it.": "Cette voie est trop courte pour les quais d'une gare. Dessinez plus de voie pour elle.",
+    "Too close to another track for a track of its own: click on that track to put the station on it.": "Trop près d'une autre voie pour une voie propre : cliquez sur cette voie pour y placer la gare."
+  },
+  "it": {
+    "Click on a track where the station goes, or anywhere else for a station with a track of its own. Esc stops.": "Fai clic su un binario dove va la stazione, o altrove per una stazione con un binario tutto suo. Esc per smettere.",
+    "Click on the selected track where the station goes. Esc stops.": "Fai clic sul binario selezionato dove va la stazione. Esc per smettere.",
+    "Click to put {name} here": "Fai clic per mettere qui {name}",
+    "Click to put {name} here, with a track of its own": "Fai clic per mettere qui {name}, con un binario tutto suo",
+    "Point at the ground to put the station there.": "Punta al terreno per mettere lì la stazione.",
+    "There's no room for another station on this track beside {name}. Draw more track for it.": "Non c'è spazio per un'altra stazione su questo binario accanto a {name}. Disegna altro binario.",
+    "This track is too short for a station's platforms. Draw more track for it.": "Questo binario è troppo corto per i marciapiedi di una stazione. Disegna altro binario.",
+    "Too close to another track for a track of its own: click on that track to put the station on it.": "Troppo vicino a un altro binario per averne uno proprio: fai clic su quel binario per mettervi la stazione."
+  },
+  "ja": {
+    "Click on a track where the station goes, or anywhere else for a station with a track of its own. Esc stops.": "駅を置く線路の位置をクリックするか、線路のない場所をクリックして専用の線路付きの駅を置きます。Esc で終了。",
+    "Click on the selected track where the station goes. Esc stops.": "選択した線路の駅を置く位置をクリックします。Esc で終了。",
+    "Click to put {name} here": "クリックで {name} をここに置く",
+    "Click to put {name} here, with a track of its own": "クリックで {name} を専用の線路ごとここに置く",
+    "Point at the ground to put the station there.": "駅を置く地面を指してください。",
+    "There's no room for another station on this track beside {name}. Draw more track for it.": "この線路の {name} の隣には別の駅を置く余地がありません。線路を延ばしてください。",
+    "This track is too short for a station's platforms. Draw more track for it.": "この線路は駅のホームには短すぎます。線路を延ばしてください。",
+    "Too close to another track for a track of its own: click on that track to put the station on it.": "専用の線路を引くには別の線路に近すぎます。その線路をクリックして駅を置いてください。"
+  },
+  "ko": {
+    "Click on a track where the station goes, or anywhere else for a station with a track of its own. Esc stops.": "역이 들어갈 선로를 클릭하거나, 다른 곳을 클릭하면 전용 선로가 있는 역을 놓습니다. Esc로 멈춥니다.",
+    "Click on the selected track where the station goes. Esc stops.": "선택한 선로에서 역이 들어갈 곳을 클릭하세요. Esc로 멈춥니다.",
+    "Click to put {name} here": "클릭하여 {name}을(를) 여기에 놓기",
+    "Click to put {name} here, with a track of its own": "클릭하여 {name}을(를) 전용 선로와 함께 여기에 놓기",
+    "Point at the ground to put the station there.": "역을 놓을 땅을 가리키세요.",
+    "There's no room for another station on this track beside {name}. Draw more track for it.": "이 선로의 {name} 옆에는 다른 역을 놓을 자리가 없습니다. 선로를 더 그리세요.",
+    "This track is too short for a station's platforms. Draw more track for it.": "이 선로는 역 승강장에 비해 너무 짧습니다. 선로를 더 그리세요.",
+    "Too close to another track for a track of its own: click on that track to put the station on it.": "다른 선로에 너무 가까워 전용 선로를 놓을 수 없습니다. 그 선로를 클릭해 역을 놓으세요."
+  },
+  "pl": {
+    "Click on a track where the station goes, or anywhere else for a station with a track of its own. Esc stops.": "Kliknij na torze, gdzie ma stanąć stacja, albo gdzie indziej, aby postawić stację z własnym torem. Esc kończy.",
+    "Click on the selected track where the station goes. Esc stops.": "Kliknij na zaznaczonym torze, gdzie ma stanąć stacja. Esc kończy.",
+    "Click to put {name} here": "Kliknij, aby postawić tu {name}",
+    "Click to put {name} here, with a track of its own": "Kliknij, aby postawić tu {name} z własnym torem",
+    "Point at the ground to put the station there.": "Wskaż ziemię, aby postawić tam stację.",
+    "There's no room for another station on this track beside {name}. Draw more track for it.": "Na tym torze obok {name} nie ma miejsca na kolejną stację. Narysuj dla niej więcej toru.",
+    "This track is too short for a station's platforms. Draw more track for it.": "Ten tor jest za krótki na perony stacji. Narysuj dla niej więcej toru.",
+    "Too close to another track for a track of its own: click on that track to put the station on it.": "Za blisko innego toru na własny tor: kliknij ten tor, aby postawić na nim stację."
+  },
+  "pt-BR": {
+    "Click on a track where the station goes, or anywhere else for a station with a track of its own. Esc stops.": "Clique numa via onde a estação vai ficar, ou em outro lugar para uma estação com via própria. Esc para parar.",
+    "Click on the selected track where the station goes. Esc stops.": "Clique na via selecionada onde a estação vai ficar. Esc para parar.",
+    "Click to put {name} here": "Clique para colocar {name} aqui",
+    "Click to put {name} here, with a track of its own": "Clique para colocar {name} aqui, com uma via própria",
+    "Point at the ground to put the station there.": "Aponte para o chão para colocar a estação ali.",
+    "There's no room for another station on this track beside {name}. Draw more track for it.": "Não há espaço para outra estação nesta via ao lado de {name}. Desenhe mais via para ela.",
+    "This track is too short for a station's platforms. Draw more track for it.": "Esta via é curta demais para as plataformas de uma estação. Desenhe mais via para ela.",
+    "Too close to another track for a track of its own: click on that track to put the station on it.": "Perto demais de outra via para ter uma via própria: clique nessa via para colocar a estação nela."
+  },
+  "ru": {
+    "Click on a track where the station goes, or anywhere else for a station with a track of its own. Esc stops.": "Нажмите на путь там, где будет станция, или в другом месте, чтобы поставить станцию с собственным путём. Esc — закончить.",
+    "Click on the selected track where the station goes. Esc stops.": "Нажмите на выбранный путь там, где будет станция. Esc — закончить.",
+    "Click to put {name} here": "Нажмите, чтобы поставить {name} здесь",
+    "Click to put {name} here, with a track of its own": "Нажмите, чтобы поставить {name} здесь вместе с собственным путём",
+    "Point at the ground to put the station there.": "Наведите на землю, чтобы поставить там станцию.",
+    "There's no room for another station on this track beside {name}. Draw more track for it.": "На этом пути рядом с {name} нет места для ещё одной станции. Нарисуйте для неё больше пути.",
+    "This track is too short for a station's platforms. Draw more track for it.": "Этот путь слишком короток для платформ станции. Нарисуйте для неё больше пути.",
+    "Too close to another track for a track of its own: click on that track to put the station on it.": "Слишком близко к другому пути для собственного пути: нажмите на тот путь, чтобы поставить станцию на нём."
+  },
+  "tr": {
+    "Click on a track where the station goes, or anywhere else for a station with a track of its own. Esc stops.": "İstasyonun konacağı raya tıklayın ya da kendi rayı olan bir istasyon için başka bir yere tıklayın. Esc bitirir.",
+    "Click on the selected track where the station goes. Esc stops.": "Seçili rayda istasyonun konacağı yere tıklayın. Esc bitirir.",
+    "Click to put {name} here": "{name} istasyonunu buraya koymak için tıklayın",
+    "Click to put {name} here, with a track of its own": "{name} istasyonunu kendi rayıyla buraya koymak için tıklayın",
+    "Point at the ground to put the station there.": "İstasyonu koymak için zemini gösterin.",
+    "There's no room for another station on this track beside {name}. Draw more track for it.": "Bu rayda {name} yanında başka bir istasyona yer yok. Onun için daha fazla ray çizin.",
+    "This track is too short for a station's platforms. Draw more track for it.": "Bu ray bir istasyonun peronları için çok kısa. Onun için daha fazla ray çizin.",
+    "Too close to another track for a track of its own: click on that track to put the station on it.": "Kendi rayı için başka bir raya çok yakın: istasyonu o raya koymak için o raya tıklayın."
+  },
+  "zh-Hans": {
+    "Click on a track where the station goes, or anywhere else for a station with a track of its own. Esc stops.": "点击车站要放的轨道位置，或点击别处放一个带自己轨道的车站。按 Esc 停止。",
+    "Click on the selected track where the station goes. Esc stops.": "在所选轨道上点击车站要放的位置。按 Esc 停止。",
+    "Click to put {name} here": "点击将 {name} 放在这里",
+    "Click to put {name} here, with a track of its own": "点击将 {name} 连同自己的轨道放在这里",
+    "Point at the ground to put the station there.": "指向地面，把车站放在那里。",
+    "There's no room for another station on this track beside {name}. Draw more track for it.": "这条轨道上 {name} 旁边没有空间再放一个车站。请为它画更多轨道。",
+    "This track is too short for a station's platforms. Draw more track for it.": "这条轨道太短，放不下车站的站台。请为它画更多轨道。",
+    "Too close to another track for a track of its own: click on that track to put the station on it.": "离另一条轨道太近，无法铺设自己的轨道：点击那条轨道，把车站放在上面。"
+  }
+}

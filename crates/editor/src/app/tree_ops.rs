@@ -303,6 +303,11 @@ impl EditorApp {
             self.insert_building(near.or(self.selected));
             return;
         }
+        // Placed with a click where it fits (`app/station_place.rs`).
+        if what == Insertable::Station {
+            self.arm_station(axcenity_procedural::PathPreset::Railway);
+            return;
+        }
         if matches!(
             what,
             Insertable::RoadSign
@@ -311,7 +316,6 @@ impl EditorApp {
                 | Insertable::SignalCabinet
                 | Insertable::WorkZoneDevice
                 | Insertable::Train
-                | Insertable::Station
                 | Insertable::Ferry
                 | Insertable::FerrySlip
                 | Insertable::Airliner

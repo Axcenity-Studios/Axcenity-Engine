@@ -296,6 +296,34 @@ fn label(painter: &egui::Painter, at: egui::Pos2, text: &str, fill: Color32) {
     painter.galley(rect.min + egui::vec2(5.0, 3.0), galley, Color32::WHITE);
 }
 
+/// Insert ▸ Station being placed (`app/station_place.rs`): its platforms
+/// where a click puts it (blue, or faint orange where it can't go), a
+/// dot at the pointer and what a click does.
+pub fn paint_station_place(painter: &egui::Painter, screen: &Screen, ghost: &StationGhost) {
+    let lift = Vec3::Y * 0.6;
+    let color = if ghost.fits {
+        super::ghost::FITS
+    } else {
+        super::ghost::BLOCKED
+    };
+    for quad in &ghost.outline {
+        let corners: Option<Vec<egui::Pos2>> =
+            quad.iter().map(|&c| screen.point(c + lift)).collect();
+        if let Some(corners) = corners {
+            painter.add(egui::Shape::convex_polygon(
+                corners,
+                color.gamma_multiply(if ghost.fits { 0.55 } else { 0.3 }),
+                Stroke::NONE,
+            ));
+        }
+    }
+    if let Some(at) = screen.point(ghost.spot + lift) {
+        painter.circle_filled(at, 8.0, color);
+        painter.circle_stroke(at, 8.0, Stroke::new(2.0, Color32::WHITE));
+        label(painter, at, &ghost.words, Color32::from_black_alpha(190));
+    }
+}
+
 pub fn paint(painter: &egui::Painter, screen: &Screen, input: &LineToolInput, view: &LineView) {
     let lift = Vec3::Y * 0.6;
     // The route: a dark edge under the line's colour, so it reads on any
