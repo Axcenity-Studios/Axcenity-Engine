@@ -166,7 +166,8 @@ pub struct MoveFrame {
     pub phase: Option<f32>,
     /// Seconds since this kind began.
     pub time: f32,
-    /// How the body moved this step, units a second.
+    /// How the body moved itself this step, units a second: a part it
+    /// stands on carrying it (a train, a lift) doesn't count.
     pub velocity: Vector3,
     pub grounded: bool,
     /// What the hands hold or go over, while [`MoveKind::holds_on`].
