@@ -1929,6 +1929,94 @@ fn pulling_up_from_a_hang_climbs_over_the_edge_clear_of_the_wall() {
     game.no_errors();
 }
 
+/// Over a wall and down its far side (2026-12-30): a player who pulls up
+/// onto a wall's top, walks on across it and drops off the back lands with
+/// the hands by the sides. They held the near edge on the way up, and the
+/// far side is behind that edge's face, so they used to go on being kept
+/// "out of the wall" there: up over the head, for good.
+#[test]
+fn down_the_far_side_of_a_climbed_wall_the_hands_come_down() {
+    let mut game = Game::new("over-the-wall");
+    game.animators = Animators::with_ground(axcenity_character::foot_ground);
+    let ground = game
+        .world
+        .find_first_child(game.world.workspace(), "Ground")
+        .unwrap();
+    game.world
+        .set_property(
+            ground,
+            "Size",
+            Value::Vector3(axcenity_core::Vector3::new(600.0, 1.0, 600.0)),
+        )
+        .unwrap();
+    let floor = game.vector(ground, "Position").y + 0.5;
+    let (top, face, deep) = (floor + 7.0, -3.0_f32, 4.0_f32);
+    let wall = game.world.create(ClassName::Part).unwrap();
+    for (name, value) in [
+        ("Anchored", Value::Bool(true)),
+        (
+            "Size",
+            Value::Vector3(axcenity_core::Vector3::new(20.0, 7.0, deep)),
+        ),
+        (
+            "Position",
+            Value::Vector3(axcenity_core::Vector3::new(
+                0.0,
+                floor + 3.5,
+                face - deep / 2.0,
+            )),
+        ),
+    ] {
+        game.world.set_property(wall, name, value).unwrap();
+    }
+    game.world
+        .set_parent(wall, Some(game.world.workspace()))
+        .unwrap();
+    game.frames(30, MoveInput::default());
+    let character = game.character();
+    let body = game.world.find_first_child(character, "Body").unwrap();
+    let root = game
+        .world
+        .find_first_child(character, "HumanoidRootPart")
+        .unwrap();
+    let controller = game
+        .world
+        .find_first_child(character, "ThirdPersonController")
+        .unwrap();
+    game.world
+        .set_property(controller, "HandPlacement", Value::Bool(true))
+        .unwrap();
+    assert!(game.characters.teleport(
+        &mut game.world,
+        axcenity_core::Vector3::new(0.0, top - 4.2, face + 0.6)
+    ));
+    let ahead = MoveInput {
+        forward: true,
+        ..MoveInput::default()
+    };
+    game.frames(1, ahead);
+    game.frames(40, MoveInput::default());
+    assert_eq!(
+        game.characters.hold(controller),
+        Some(axcenity_character::climb::HoldKind::Hang)
+    );
+    // Up, across the top and off the back, then standing a while.
+    let mut frames = 0;
+    while game.vector(root, "Position").y > floor + 3.0 {
+        game.frames(1, ahead);
+        frames += 1;
+        assert!(frames < 600, "never got down the far side");
+    }
+    assert!(game.vector(root, "Position").z < face - deep);
+    game.frames(120, MoveInput::default());
+    let chest = bone_world(&game, body, MODEL, "UpperChest").y;
+    for hand in ["LeftHand", "RightHand"] {
+        let at = bone_world(&game, body, MODEL, hand).y;
+        assert!(at < chest - 1.0, "{hand} {at} up by the chest {chest}");
+    }
+    game.no_errors();
+}
+
 /// A foot asked to step (`Animators::step_foot`, a punch's step-in) skims
 /// across to where the animation has it, and one foot steps at a time:
 /// with both asked at once, the foot leading the way the body moved goes
