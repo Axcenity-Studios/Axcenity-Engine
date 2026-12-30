@@ -13,7 +13,7 @@ use axcenity_character::Controllers;
 use axcenity_core::{ClassName, InstanceId, World};
 use axcenity_nav::SharedNavMesh;
 use axcenity_script::system::{self, GameSystem};
-use axcenity_script::{LuaInstance, ScriptRuntime, Side, lent_world};
+use axcenity_script::{LuaInstance, ScriptRuntime, Side, lent_world, lent_world_mut};
 use mlua::{Function, Lua};
 
 use crate::health::{self, HealthEvent, Healths, SharedHealthEvents};
@@ -50,6 +50,18 @@ pub struct CharacterSystem {
 }
 
 impl GameSystem for CharacterSystem {
+    /// Each device fills the health bars bound to nothing with its own
+    /// player's Health (`health::follow_local_player`).
+    fn step(&self, lua: &Lua) {
+        if system::side(lua) != Side::Client {
+            return;
+        }
+        let player = system::local_player(lua);
+        if let Ok(mut world) = lent_world_mut(lua) {
+            health::follow_local_player(&mut world, player);
+        }
+    }
+
     fn added(&self, lua: &Lua) {
         let humanoids = self.humanoids.borrow();
         lua.set_app_data(self.events.clone());

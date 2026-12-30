@@ -310,6 +310,16 @@ fn draw_head(painter: &Painter, window: Rect, head: OpeningHead) {
                 ));
             }
         }
+        OpeningHead::Cap => {
+            // A narrow board as wide as the casing under a thin cornice.
+            let board = over(1.0, 2.0);
+            outlined(painter, board, TRIM);
+            let cornice = Rect::from_min_max(
+                pos2(board.min.x - 1.0, board.min.y - 1.5),
+                pos2(board.max.x + 1.0, board.min.y),
+            );
+            outlined(painter, cornice, TRIM_SHADE);
+        }
     }
 }
 

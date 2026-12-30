@@ -395,9 +395,25 @@ impl House<'_> {
 
     /// A front door in `style` (a `PlanDoorStyle`), full height (the
     /// Panel Door preset's size, no sill), with a lantern by it and a
-    /// stoop down to the ground where there's no porch.
-    fn front_door(&mut self, wall: InstanceId, offset: f32, style: &str) {
+    /// stoop down to the ground where there's no porch. With `surround`,
+    /// a Colonial door's: a transom over it, flat casing round it and a
+    /// Cap over that (a style's taller crown wouldn't fit under a 2.7 m
+    /// storey's top).
+    fn front_door(&mut self, wall: InstanceId, offset: f32, style: &str, surround: bool) {
         let mut own = preset("Panel Door").properties();
+        if surround {
+            let door = preset("Panel Door");
+            own.retain(|(name, _)| *name != "Height");
+            own.push((
+                "Height",
+                Value::Number(f64::from(
+                    door.height + axcenity_procedural::floor_plan::TRANSOM,
+                )),
+            ));
+            own.push(("Transom", Value::Number(super::floor_plans::NEW_TRANSOM)));
+            own.push(("Casing", enum_item("PlanCasing", "Flat")));
+            own.push(("HeadStyle", enum_item("PlanOpeningHead", "Cap")));
+        }
         own.push(("DoorStyle", enum_item("PlanDoorStyle", style)));
         own.push(("PorchLight", enum_item("PlanPorchLight", "Lantern")));
         own.push(("Stoop", Value::Bool(true)));
@@ -552,7 +568,7 @@ fn brick_cottage(house: &mut House) {
     let walls = house.outside(width, depth);
     house.wall((21.0, 0.0), (21.0, depth));
     house.window(walls.front, front(width, 3.0), 3.5);
-    house.front_door(walls.front, front(width, 9.5), "Craftsman");
+    house.front_door(walls.front, front(width, 9.5), "Craftsman", false);
     house.porch(depth, 13.0, 6.0, 5.0);
     // Far enough from the porch's post that the post, a porch's depth
     // in front of the wall, doesn't stand in front of it from the street.
@@ -585,7 +601,7 @@ fn farmhouse(house: &mut House) {
     for x in bays {
         house.window(walls.front, front(width, x), 4.0);
     }
-    house.front_door(walls.front, front(width, 18.0), "SixPanel");
+    house.front_door(walls.front, front(width, 18.0), "SixPanel", true);
     house.porch(depth, width - 0.5, 0.5, 8.0);
     for offset in [7.0, 17.0] {
         house.window(walls.left, offset, 4.0);
@@ -624,7 +640,7 @@ fn classic(house: &mut House) {
     for x in sides {
         house.window(walls.front, front(width, x), 3.5);
     }
-    house.front_door(walls.front, front(width, 17.0), "SixPanel");
+    house.front_door(walls.front, front(width, 17.0), "SixPanel", true);
     house.porch(depth, 20.5, 13.5, 5.0);
     for offset in [7.0, 17.0] {
         house.window(walls.left, offset, 3.5);
@@ -665,7 +681,7 @@ fn modern(house: &mut House) {
     let walls = house.outside(width, depth);
     house.wall((24.0, 0.0), (24.0, depth));
     house.window(walls.front, front(width, 8.0), 9.0);
-    house.front_door(walls.front, front(width, 19.5), "Flush");
+    house.front_door(walls.front, front(width, 19.5), "Flush", false);
     house.porch(depth, 23.0, 16.0, 5.0);
     house.garage_door(walls.front, front(width, 30.0), false);
     house.window(walls.left, 11.0, 9.0);
@@ -702,7 +718,7 @@ fn stone_lodge(house: &mut House) {
     for x in [10.2, 31.8] {
         house.window(walls.front, front(width, x), 5.0);
     }
-    house.front_door(walls.front, front(width, 20.0), "Shaker");
+    house.front_door(walls.front, front(width, 20.0), "Shaker", false);
     house.porch(depth, 36.5, 3.5, 7.0);
     house.window(walls.left, 6.0, 3.5);
     house.window(walls.left, 16.0, 3.5);
