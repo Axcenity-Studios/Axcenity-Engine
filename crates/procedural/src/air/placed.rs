@@ -74,6 +74,19 @@ pub fn parked_seats() -> Vec<(Fixture, Vec<DVec3>)> {
         .collect()
 }
 
+/// How near the airliner's inside is drawn (units): past it, its
+/// windows show only dark.
+pub const INSIDE_DRAWN_WITHIN: f32 = 45.0 / 0.35;
+
+/// The cockpit's furniture, a model of its own in the airliner's own
+/// space (units), drawn only within [`INSIDE_DRAWN_WITHIN`].
+pub fn parked_cockpit() -> Fixture {
+    Fixture {
+        parts: super::cockpit_desk::cockpit_inside(),
+        ..Fixture::default()
+    }
+}
+
 /// The cabin's lights, in units in the airliner's own space.
 pub fn parked_lights() -> Vec<KitLight> {
     super::cabin_build::cabin_lights()
@@ -175,12 +188,45 @@ pub(crate) fn make_airliner(world: &mut World, assets: &Assets, id: InstanceId) 
     }
     let mut parts = vec![part];
     let mut models = vec![model_id];
+    // The cockpit's furniture, near only, not colliding (the airliner's
+    // own pieces do).
+    if let Some(mut cockpit) = parked_cockpit().model() {
+        cockpit.drawn_within = INSIDE_DRAWN_WITHIN;
+        let cockpit_center = DVec3::from(cockpit.center.map(f64::from));
+        let cockpit_size = Vec3::from(cockpit.size);
+        let cockpit_id = format!(
+            ":runtime/airliner{}-cockpit.glb",
+            NEXT_MODEL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        );
+        assets.insert(&cockpit_id, cockpit);
+        let middle = position + turn * cockpit_center;
+        if let Some(inside) = add_result(
+            world,
+            id,
+            "AirlinerCockpit",
+            vec![
+                ("Anchored", Value::Bool(true)),
+                ("MeshId", Value::String(cockpit_id.clone())),
+                ("Size", Value::Vector3(vector3(cockpit_size))),
+                ("CanCollide", Value::Bool(false)),
+                ("Position", Value::Vector3(vector3(middle.as_vec3()))),
+                (
+                    "Orientation",
+                    Value::Vector3(orientation_from_rotation(turn.as_quat())),
+                ),
+            ],
+        ) {
+            parts.push(inside);
+            models.push(cockpit_id);
+        }
+    }
     // The seats, every row a copy of one of their models; they don't
     // collide (the airliner's own pieces do).
     for (k, (fixture, at)) in parked_seats().into_iter().enumerate() {
-        let Some(seats) = fixture.model() else {
+        let Some(mut seats) = fixture.model() else {
             continue;
         };
+        seats.drawn_within = INSIDE_DRAWN_WITHIN;
         let seat_center = DVec3::from(seats.center.map(f64::from));
         let seat_size = Vec3::from(seats.size);
         let seat_id = format!(

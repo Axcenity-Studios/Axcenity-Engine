@@ -197,6 +197,7 @@ impl TerrainStudio {
                     .response
                     .on_hover_text(&takes);
                 ui.end_row();
+                TerrainStudio::plant_banks_row(ui, world, terrain, &mut self.plant_banks);
             });
             let next = match river.points.len() {
                 0 => tr("Click where the river starts."),

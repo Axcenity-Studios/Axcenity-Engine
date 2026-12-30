@@ -5,7 +5,7 @@
 //! size sets those (`core::water::sizes`). A look set by hand is kept.
 
 use axcenity_core::water::presets::water_preset;
-use axcenity_core::{ClassName, Color3, InstanceId, Value, World};
+use axcenity_core::{ClassName, InstanceId, World};
 
 /// The preset for a terrain's painted lakes and rivers.
 pub(super) const INLAND: &str = "Pond";
@@ -34,20 +34,34 @@ pub(super) fn preset_if_default(world: &mut World, terrain: InstanceId, name: &s
     if !unchanged {
         return false;
     }
-    let [r, g, b] = preset.color;
-    let [tr, tg, tb] = preset.turbidity_color;
-    for (name, value) in [
-        ("WaterColor", Value::Color3(Color3::new(r, g, b))),
-        ("TurbidityColor", Value::Color3(Color3::new(tr, tg, tb))),
-        ("WaterClarity", Value::Number(preset.clarity)),
-        ("WaterTurbidity", Value::Number(preset.turbidity)),
-        ("DepthTint", Value::Number(preset.depth_tint)),
-    ] {
+    for (name, value) in preset.look() {
         if world.set_property(terrain, name, value).is_err() {
             return false;
         }
     }
     true
+}
+
+impl crate::app::EditorApp {
+    /// Gives `terrain`'s water the look of the preset `name`, as one undo
+    /// step: the Coast and water tools' offer when the look the terrain's
+    /// other water gave it doesn't suit (`TerrainStudio::water_look_hint`).
+    pub(super) fn water_look(&mut self, terrain: InstanceId, name: &'static str) {
+        let Some(preset) = water_preset(name) else {
+            return;
+        };
+        let edits = preset
+            .look()
+            .into_iter()
+            .map(|(property, value)| crate::app::Edit::Property(property, value))
+            .collect();
+        self.change(
+            terrain,
+            crate::history::Field::Property("WaterColor"),
+            format!("Give the Water the {name} Look"),
+            edits,
+        );
+    }
 }
 
 /// The line the Output panel shows when painted water or a river took

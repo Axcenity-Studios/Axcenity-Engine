@@ -291,6 +291,7 @@ impl EditorApp {
         // A prefab that fits faces takes the face it's dropped on.
         if !self.fit_to_face(&ids, spot.part, spot.normal) {
             self.rest_on(&ids, spot);
+            self.back_to_wall(&ids, spot);
         }
         self.place_new(workspace, ids, label);
     }
@@ -303,7 +304,10 @@ impl EditorApp {
         let position = Vector3::new(spot.point.x, spot.point.y, spot.point.z);
         let id = self.new_mesh_part(entry.path.clone(), &model, position);
         let _ = self.world.set_name(id, display_name(&entry.path));
+        // A lamp lights up (`bulbs.rs`).
+        super::bulbs::light_its_bulb(&mut self.world, id, &model);
         self.rest_on(&[id], spot);
+        self.back_to_wall(&[id], spot);
         let workspace = self.world.workspace();
         self.place_new(workspace, vec![id], format!("Place {}", entry.name));
     }
@@ -461,13 +465,28 @@ impl EditorApp {
         let normal = spot.normal.normalize_or(Vec3::Y);
         let reach = normal.abs().dot(half);
         let mut wanted = spot.point + normal * reach;
-        // Snap across the surface, never off it.
+        // Snap across the surface, never off it, and not on a small top.
+        let grid = super::back_to_wall::grid_holds(&self.world, spot.part);
         for axis in 0..3 {
-            if normal[axis].abs() < 0.5 {
+            if grid && normal[axis].abs() < 0.5 {
                 wanted[axis] = self.snap.units(wanted[axis]);
             }
         }
         shift(&mut self.world, ids, wanted - center);
+    }
+
+    /// After [`Self::rest_on`]: near a wall, `ids` turn their back to it
+    /// and sit flush, out of every wall (`back_to_wall.rs`); dropped on a
+    /// wall's face, they hang there with their back to it.
+    fn back_to_wall(&mut self, ids: &[InstanceId], spot: Spot) {
+        super::back_to_wall::settle_dropped(
+            &mut self.world,
+            &self.assets,
+            ids,
+            spot.part,
+            spot.point,
+            spot.normal,
+        );
     }
 
     /// Saves the selected parts and Models (and what's inside them) as a

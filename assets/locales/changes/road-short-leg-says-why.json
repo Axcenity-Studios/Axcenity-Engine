@@ -1,0 +1,46 @@
+{
+  "de": {
+    "A road needs at least two points. Click where it goes next, then press Enter.": "Eine Straße braucht mindestens zwei Punkte. Klicke, wo sie weitergeht, und drücke dann die Eingabetaste.",
+    "It's too close to the last point: a leg needs at least {least}": "Er ist zu nah am letzten Punkt: ein Abschnitt braucht mindestens {least}"
+  },
+  "es": {
+    "A road needs at least two points. Click where it goes next, then press Enter.": "Una carretera necesita al menos dos puntos. Haz clic donde sigue y pulsa Intro.",
+    "It's too close to the last point: a leg needs at least {least}": "Está demasiado cerca del último punto: un tramo necesita al menos {least}"
+  },
+  "fr": {
+    "A road needs at least two points. Click where it goes next, then press Enter.": "Une route a besoin d'au moins deux points. Cliquez là où elle continue, puis appuyez sur Entrée.",
+    "It's too close to the last point: a leg needs at least {least}": "Il est trop près du dernier point : un tronçon doit mesurer au moins {least}"
+  },
+  "it": {
+    "A road needs at least two points. Click where it goes next, then press Enter.": "Una strada ha bisogno di almeno due punti. Fai clic dove prosegue, poi premi Invio.",
+    "It's too close to the last point: a leg needs at least {least}": "È troppo vicino all'ultimo punto: un tratto deve essere lungo almeno {least}"
+  },
+  "ja": {
+    "A road needs at least two points. Click where it goes next, then press Enter.": "道路には少なくとも2つの点が必要です。次に通る場所をクリックしてから Enter を押してください。",
+    "It's too close to the last point: a leg needs at least {least}": "最後の点に近すぎます。区間には少なくとも {least} 必要です"
+  },
+  "ko": {
+    "A road needs at least two points. Click where it goes next, then press Enter.": "도로에는 점이 두 개 이상 필요합니다. 다음으로 이어질 곳을 클릭한 뒤 Enter를 누르세요.",
+    "It's too close to the last point: a leg needs at least {least}": "마지막 점에 너무 가깝습니다. 구간은 최소 {least}이어야 합니다"
+  },
+  "pl": {
+    "A road needs at least two points. Click where it goes next, then press Enter.": "Droga potrzebuje co najmniej dwóch punktów. Kliknij, gdzie ma biec dalej, a potem naciśnij Enter.",
+    "It's too close to the last point: a leg needs at least {least}": "Jest za blisko ostatniego punktu: odcinek musi mieć co najmniej {least}"
+  },
+  "pt-BR": {
+    "A road needs at least two points. Click where it goes next, then press Enter.": "Uma estrada precisa de pelo menos dois pontos. Clique onde ela continua e pressione Enter.",
+    "It's too close to the last point: a leg needs at least {least}": "Está perto demais do último ponto: um trecho precisa de pelo menos {least}"
+  },
+  "ru": {
+    "A road needs at least two points. Click where it goes next, then press Enter.": "Дороге нужны хотя бы две точки. Щёлкните, куда она идёт дальше, и нажмите Enter.",
+    "It's too close to the last point: a leg needs at least {least}": "Слишком близко к последней точке: участок должен быть не короче {least}"
+  },
+  "tr": {
+    "A road needs at least two points. Click where it goes next, then press Enter.": "Bir yolun en az iki noktası olmalı. Nereden devam edeceğine tıklayın, sonra Enter'a basın.",
+    "It's too close to the last point: a leg needs at least {least}": "Son noktaya çok yakın: bir bölüm en az {least} olmalı"
+  },
+  "zh-Hans": {
+    "A road needs at least two points. Click where it goes next, then press Enter.": "道路至少需要两个点。点击它接下来经过的位置，然后按 Enter。",
+    "It's too close to the last point: a leg needs at least {least}": "离上一个点太近：一段至少需要 {least}"
+  }
+}

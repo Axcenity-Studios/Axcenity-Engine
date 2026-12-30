@@ -66,6 +66,14 @@ pub(in crate::app) enum Card {
     Later,
 }
 
+/// Where the panel's line was when the Console last spoke of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::app) enum Said {
+    Drawing,
+    Adding,
+    Idle,
+}
+
 /// One step's card: its number (a tick when done), its title, a short
 /// summary on the right, and what's inside.
 pub(in crate::app) fn card(
@@ -457,6 +465,9 @@ impl EditorApp {
     /// ghost: call at the station there, put a new one (its platforms
     /// drawn blue), or why none fits (orange).
     pub(in crate::app) fn follow_station_ghost(&mut self) {
+        if self.transit.moving_station.is_some() {
+            return;
+        }
         let spot = self.viewport.line_tool.track_spot();
         let Some(view) = self.transit.view.as_ref() else {
             return;
@@ -561,6 +572,66 @@ impl EditorApp {
         Some((eye.as_vec3(), target.as_vec3()))
     }
 
+    /// When the panel's line goes from one step to the next, the Console
+    /// says what to do now, so the status bar's message follows the step
+    /// (it kept "Draw Double Track: click where the track starts…" after
+    /// Done adding). Drawing says its own words (`toggle_road_tool`).
+    fn say_transit_step(&mut self) {
+        let Some(line) = self.edited_line() else {
+            self.transit.said_step = None;
+            return;
+        };
+        let bus = self.edited_line_is_bus();
+        let now = if self.transit.drawing_track && self.road_tool.is_some() {
+            Said::Drawing
+        } else if self.transit.adding {
+            Said::Adding
+        } else {
+            Said::Idle
+        };
+        let before = self.transit.said_step.replace((line, now));
+        if before.is_none_or(|(was, _)| was != line) {
+            return;
+        }
+        if before.map(|(_, said)| said) == Some(now) {
+            return;
+        }
+        let name = LineSettings::of(&self.world, line)
+            .map(|s| s.name)
+            .unwrap_or_default();
+        // What keeps it from running, if anything: its first problem, or
+        // too few stops.
+        let (ready, problem, stops) = self.edited_route().map_or((false, None, 0), |(_, found)| {
+            (
+                found.route.is_some() && found.problems.is_empty(),
+                found.problems.first().map(|p| p.text.clone()),
+                found.stops.len(),
+            )
+        });
+        let words = match now {
+            Said::Drawing => return,
+            Said::Adding if bus => tr_args(
+                "{line}: click beside a road where each stop goes, in the order buses call there.",
+                &[("line", &name)],
+            ),
+            Said::Adding => tr_args(
+                "{line}: click on the track where each station goes, in the order trains call there.",
+                &[("line", &name)],
+            ),
+            Said::Idle if ready => tr_args(
+                "{line} is ready: press Play to watch it run.",
+                &[("line", &name)],
+            ),
+            Said::Idle => match problem {
+                Some(problem) => problem,
+                None if stops >= 2 => return,
+                None if bus => tr("One more stop first.").to_owned(),
+                None => tr("One more station first.").to_owned(),
+            },
+        };
+        self.output.info(words);
+    }
+
     /// Each frame: when drawing the track ends with a railway made, step 2
     /// starts by itself; Play once seen offers riding next.
     pub(in crate::app) fn follow_transit_steps(&mut self) {
@@ -590,6 +661,7 @@ impl EditorApp {
                 }
             }
         }
+        self.say_transit_step();
     }
 
     /// The guided steps for `line` (None: no line yet, so step 1 makes
@@ -630,6 +702,8 @@ impl EditorApp {
         };
         let summary = if railways > 0 && !bus {
             tr_args("{metres} m", &[("metres", &self.track_metres().round())])
+        } else if railways == 1 {
+            tr("1 road").to_owned()
         } else if railways > 0 {
             tr_args("{count} roads", &[("count", &railways)])
         } else {
@@ -641,7 +715,6 @@ impl EditorApp {
         } else {
             tr("Draw the track")
         };
-        let land_note = !bus && (railways == 0 || drawing) && self.land_too_small();
         // Railways drawn apart whose ends meet, or nearly: one click
         // joins them (the selected track's first).
         let meeting = if bus || railways < 2 {
@@ -686,9 +759,7 @@ impl EditorApp {
                     "Click on the ground where it starts, then at each bend. Double-click or press Enter to finish.",
                 ));
             }
-            // The land note takes the height keys' place, so its buttons
-            // stay in view in the Properties frame.
-            if state == Card::Now && !land_note {
+            if state == Card::Now {
                 ui.label(
                     egui::RichText::new(tr(
                         "Page Up and Page Down raise or lower the next point (with Shift, five steps). A click on another track's end joins it.",
@@ -723,22 +794,26 @@ impl EditorApp {
                     draw = true;
                 }
             });
-            // Under the button, so it stays in view: whether two stations
-            // fit the land, and a curve too tight for the line's speed
-            // (`transit_land.rs`).
-            if land_note {
-                self.land_note(ui, playing);
-            }
+            // Under the button, so it stays in view: a curve too tight for
+            // the line's speed (`transit_land.rs`).
             if !bus && drawing {
                 self.curve_note(ui, playing);
             }
             if !bus && let Some(meet) = meeting {
-                let words = if meet.metres() < 1.0 {
-                    tr("Two tracks meet end to end but are separate, so trains stop at buffer stops there.").to_owned()
+                let (one, other) = meet.names(&self.world);
+                let words = if meet.touching() {
+                    tr_args(
+                        "{one} touches {other}, but they're two tracks, so trains stop at buffer stops there.",
+                        &[("one", &one), ("other", &other)],
+                    )
                 } else {
                     tr_args(
-                        "Two tracks end {metres} m apart but are separate, so trains stop at buffer stops there.",
-                        &[("metres", &meet.metres().round())],
+                        "{one} ends {metres} m from {other}, but they're two tracks, so trains stop at buffer stops there.",
+                        &[
+                            ("one", &one),
+                            ("metres", &meet.metres().round()),
+                            ("other", &other),
+                        ],
                     )
                 };
                 ui.label(egui::RichText::new(words).weak());
@@ -851,7 +926,11 @@ impl EditorApp {
                     }
                 });
             }
-            if adding {
+            // A track with no room for the next station says so, with the
+            // way to make room, rather than "click again" to be refused.
+            if adding && !bus && stops > 0 && self.no_room_for_next_station() {
+                self.room_note(ui, playing, stops + 1);
+            } else if adding {
                 ui.label(
                     egui::RichText::new(if bus {
                         tr_args("{n}  Click beside a road again…", &[("n", &(stops + 1))])
@@ -860,6 +939,9 @@ impl EditorApp {
                     })
                     .weak(),
                 );
+            }
+            if !bus {
+                self.longer_trains_note(ui, playing);
             }
             if adding {
                 // Ending it is in the bar along the Scene View's bottom,

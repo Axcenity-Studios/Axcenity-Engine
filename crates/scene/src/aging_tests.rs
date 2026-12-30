@@ -268,3 +268,29 @@ fn paint_peels_to_what_a_parts_under_paint_names() {
     let along = aging_of(&list, 10.0).unwrap().grain.expect("a grain");
     assert!((along[2].abs() - 3.0).abs() < 0.01, "{along:?}");
 }
+
+#[test]
+fn painted_steel_keeps_its_paint_and_rusts_a_little() {
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let house = child(&mut world, workspace, ClassName::Model);
+    // An air conditioner's casing: SmoothPlastic paint over sheet steel.
+    let casing = part_at(&mut world, house, 1.0, PartMaterial::SmoothPlastic);
+    world
+        .set_attribute(
+            casing,
+            axcenity_core::weathering::UNDER_PAINT,
+            Some(Value::String("Steel".into())),
+        )
+        .unwrap();
+    part_at(&mut world, house, 4.0, PartMaterial::SmoothPlastic);
+    let weathering = child(&mut world, house, ClassName::Weathering);
+    set(&mut world, weathering, "Age", Value::Number(1.0));
+    let list = draw(&world, &mut TerrainCache::for_one_frame());
+    let steel = aging_of(&list, 1.0).unwrap();
+    assert!(steel.steel_under && !steel.wood_under, "{steel:?}");
+    assert_eq!(steel.peel, 0.0, "its paint holds");
+    assert!(steel.rust > 0.0 && steel.grime > 0.0, "{steel:?}");
+    let plain = aging_of(&list, 4.0).unwrap();
+    assert!(plain.peel > 0.0 && !plain.steel_under && plain.rust == 0.0);
+}

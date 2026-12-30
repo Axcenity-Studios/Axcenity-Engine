@@ -301,7 +301,10 @@ pub fn show(
             }
             if !playing && instance.class() == ClassName::Mechanism {
                 mechanism::rows(ui, instance, &mut edit);
-            } else if !playing {
+            } else if !playing && instance.class() != ClassName::TransitLine {
+                // Not a transit line's: the doors inside are its buses',
+                // which it makes and opens at each stop itself (they read
+                // as the line's own doors, 2026-12-30).
                 mechanism::assembly(ui, world, id, &mut edit);
             }
             if !playing
@@ -416,19 +419,12 @@ pub fn show(
                 && let Some(join) = crate::app::railway_of(world, id)
                     .and_then(|path| crate::app::track_join_for(world, path))
             {
-                let name = world
-                    .get(join.other)
-                    .and_then(|o| o.parent())
-                    .and_then(|s| world.get(s))
-                    .map_or_else(String::new, |s| s.name().to_owned());
-                let words = if join.metres() < 1.0 {
-                    axcenity_locale::tr_args(
-                        "Its end meets {name}'s, but they're separate tracks: join them into one.",
-                        &[("name", &name)],
-                    )
+                let (_, name) = join.names(world);
+                let words = if join.touching() {
+                    axcenity_locale::tr_args("This track touches {name}.", &[("name", &name)])
                 } else {
                     axcenity_locale::tr_args(
-                        "Its end is {metres} m from {name}'s: join them into one track.",
+                        "This track ends {metres} m from {name}.",
                         &[("metres", &join.metres().round()), ("name", &name)],
                     )
                 };

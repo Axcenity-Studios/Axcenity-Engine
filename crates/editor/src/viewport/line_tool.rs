@@ -47,6 +47,9 @@ pub struct LineView {
     pub badge: String,
     /// The route's legs, each a line along the track it runs on.
     pub legs: Vec<Vec<Vec3>>,
+    /// Where trains cross over to the other track to turn back, each a
+    /// line along the route: drawn with a turn-back mark that says so.
+    pub crossovers: Vec<Vec<Vec3>>,
     pub stops: Vec<StopMark>,
     /// Straight lines between stops nothing joins.
     pub gaps: Vec<(Vec3, Vec3)>,
@@ -64,6 +67,9 @@ pub struct LineView {
     /// On a rail line, what a click at the track spot under the pointer
     /// would do (the app works it out from [`LineToolInput::track_spot`]).
     pub ghost: Option<StationGhost>,
+    /// Said by the pointer off any track, in place of what Add stops says
+    /// (a station being moved: `app/transit_station_card.rs`).
+    pub hint: Option<String>,
 }
 
 /// The station a click would make or call at, under the pointer.
@@ -148,6 +154,16 @@ impl LineToolInput {
         if alt {
             self.hover = None;
             return None;
+        }
+        // A station dragged by its platforms (`view.hint` is a station
+        // being moved): let go on a track puts it there, anywhere else
+        // keeps it where it was.
+        if view.hint.is_some() && response.drag_stopped_by(egui::PointerButton::Primary) {
+            self.hover = self.pointer.and_then(|p| hover_at(screen, view, p));
+            return Some(match self.hover {
+                Some(Hover::Track(at, _)) => LineToolAction::AddStop(at),
+                _ => LineToolAction::Done,
+            });
         }
         // A stop dragged moves: it's dropped where the mouse lets go.
         if response.drag_started_by(egui::PointerButton::Primary)
@@ -251,6 +267,24 @@ fn nearest_on(line: &[Vec3], p: Vec3) -> Option<(Vec3, f32)> {
         .min_by(|a, b| a.1.total_cmp(&b.1))
 }
 
+/// How near (screen points) the pointer must be to a crossover's mark
+/// for it to say what it is.
+const CROSSOVER_REACH: f32 = 16.0;
+
+/// The point halfway along a crossover's line.
+pub fn crossover_middle(line: &[Vec3]) -> Option<Vec3> {
+    let length: f32 = line.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let mut left = length / 2.0;
+    for w in line.windows(2) {
+        let d = w[0].distance(w[1]);
+        if d >= left && d > 0.0 {
+            return Some(w[0].lerp(w[1], left / d));
+        }
+        left -= d;
+    }
+    line.last().copied()
+}
+
 fn label(painter: &egui::Painter, at: egui::Pos2, text: &str, fill: Color32) {
     let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
     let galley = painter.layout_no_wrap(text.to_owned(), font, Color32::WHITE);
@@ -273,6 +307,43 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &LineToolInput, vi
             Stroke::new(6.0, Color32::from_black_alpha(140)),
         ));
         painter.add(egui::Shape::line(points, Stroke::new(3.5, view.color)));
+    }
+    // Each crossover: dashed white over the line, a turn-back mark at its
+    // middle, and what it is when the pointer is near the mark.
+    for crossover in &view.crossovers {
+        let points: Vec<egui::Pos2> = crossover
+            .iter()
+            .filter_map(|&p| screen.point(p + lift))
+            .collect();
+        painter.add(egui::Shape::dashed_line(
+            &points,
+            Stroke::new(1.5, Color32::WHITE),
+            6.0,
+            5.0,
+        ));
+        let Some(middle) = crossover_middle(crossover).and_then(|p| screen.point(p + lift)) else {
+            continue;
+        };
+        painter.circle_filled(middle, 10.0, Color32::from_black_alpha(190));
+        painter.circle_stroke(middle, 10.0, Stroke::new(2.0, view.color));
+        painter.text(
+            middle,
+            egui::Align2::CENTER_CENTER,
+            crate::theme::icons::ARROW_U_LEFT_DOWN,
+            egui::FontId::proportional(crate::theme::type_scale::SMALL),
+            Color32::WHITE,
+        );
+        if input
+            .pointer
+            .is_some_and(|p| p.distance(middle) <= CROSSOVER_REACH)
+        {
+            label(
+                painter,
+                middle,
+                axcenity_locale::tr("Trains cross to the other track here to turn back."),
+                Color32::from_black_alpha(190),
+            );
+        }
     }
     for &(a, b) in &view.gaps {
         if let (Some(a), Some(b)) = (screen.point(a + lift), screen.point(b + lift)) {
@@ -402,7 +473,9 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &LineToolInput, vi
         }
         None => {
             if let Some(at) = input.pointer {
-                let hint = if view.bus {
+                let hint = if let Some(hint) = &view.hint {
+                    hint.as_str()
+                } else if view.bus {
                     axcenity_locale::tr("Click by roads in the order the bus calls at them")
                 } else {
                     // Off the track a click adds nothing: say where to.

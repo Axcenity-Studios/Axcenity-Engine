@@ -2487,6 +2487,10 @@ impl App {
                     "software GI scattered triangles",
                     stats.gi.scattered_triangles,
                 ),
+                (
+                    "software GI plants left out",
+                    u64::from(stats.gi.small_plants),
+                ),
                 ("command buffers", u64::from(stats.command_buffers)),
                 ("triangles", stats.triangles),
                 // Virtual geometry (docs/rendering/virtual-geometry.md).

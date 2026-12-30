@@ -3084,6 +3084,11 @@ pub(super) fn aging_values(aging: &crate::Aging) -> ([f32; 4], [f32; 4]) {
         }
     };
     let ground = aging.ground.filter(|y| y.is_finite()).unwrap_or(-1.0e9);
+    let under = if aging.steel_under {
+        2.0
+    } else {
+        f32::from(aging.wood_under)
+    };
     // Seeds 0, 1, 2… spread over 0 to 1 (the golden ratio's steps).
     let seed = if aging.seed.is_finite() {
         (aging.seed * 0.618_034).rem_euclid(1.0)
@@ -3102,7 +3107,9 @@ pub(super) fn aging_values(aging: &crate::Aging) -> ([f32; 4], [f32; 4]) {
             share(aging.grime).max(1.0e-6),
             ground,
             aging.damp_height.clamp(0.0, 50.0),
-            f32::from(aging.wood_under) + seed.min(0.999),
+            // What's under the paint, in its whole part: 0 plaster, 1 wood,
+            // 2 painted steel.
+            under + seed.min(0.999),
         ],
     )
 }

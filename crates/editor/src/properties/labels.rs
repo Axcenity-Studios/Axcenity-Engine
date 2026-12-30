@@ -371,6 +371,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Doorbell", tr_key("Doorbell")),
                     ("HouseNumber", tr_key("House number")),
                     ("Mailbox", tr_key("Mailbox")),
+                    ("Stoop", tr_key("Stoop")),
                     ("FixtureColor", tr_key("Fixture color")),
                 ],
             ),
@@ -390,6 +391,8 @@ pub const LAYOUTS: &[Layout] = &[
                 &[
                     ("WindowType", tr_key("Window type")),
                     ("Stool", tr_key("Inside sill and apron")),
+                    ("Dressing", tr_key("Curtains or blind")),
+                    ("DressingColor", tr_key("Curtain color")),
                     ("Shutters", tr_key("Shutter model")),
                     ("ShutterColor", tr_key("Shutter color")),
                 ],

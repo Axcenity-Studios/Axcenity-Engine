@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Chairs and place settings face the table when dropped"
+details = "A chair dropped beside a table turns to face it and is pulled in a little under the edge. At the end of a table it moves to the middle of that end. A plate or place setting dropped near a table's edge faces out over that edge, and a table runner lies along the middle of the table. A setting dropped on a runner goes by the table under it, and a bowl set near the middle stays where it's put. Counters and sideboards aren't tables, so chairs and things on them aren't moved. The Place panel's furniture preview does the same."
+features = ["editor.asset-browser", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

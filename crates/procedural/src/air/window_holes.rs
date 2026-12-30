@@ -64,7 +64,8 @@ pub(super) fn skin_holes() -> Vec<Hole> {
 }
 
 /// `rows` (Z, rising) with none inside a hole and each hole's ends
-/// added.
+/// added. (The cockpit's band keeps the rows inside it: see
+/// [`with_rows_at`].)
 pub(super) fn rows_round(rows: &[f64], holes: &[Hole]) -> Vec<f64> {
     let mut out: Vec<f64> = rows
         .iter()
@@ -236,4 +237,123 @@ pub(super) fn rim(
             .extend([2 * k, 2 * j, 2 * j + 1, 2 * k, 2 * j + 1, 2 * k + 1]);
     }
     super::airliner_skin::wound_to_normals(body)
+}
+
+/// `rows` (Z, rising) with `more` added among them.
+pub(super) fn with_rows_at(rows: &[f64], more: &[f64]) -> Vec<f64> {
+    let mut out = rows.to_vec();
+    out.extend_from_slice(more);
+    out.sort_by(f64::total_cmp);
+    out.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    out
+}
+
+/// A stretch along the body (Z from, to) whose columns are moved onto
+/// bands round, `bands(z)` the bands at `z` within it: the right side's
+/// first (between the +X side and the top), then the left's (between the
+/// top and the -X side).
+pub(super) type Zone<'a> = (f64, f64, &'a dyn Fn(f64) -> Vec<(f64, f64)>);
+
+/// The columns `even(z)` gives at `z` (angles round, rising), moved onto
+/// each zone's bands in it and eased back to even over half a metre
+/// beyond its ends. The same columns land on a band's ends all along a
+/// zone (picked at its middle), and those either side are spread evenly
+/// between it and the fixed +X side, top and -X side, so a band can move
+/// round as the body narrows without a column jumping from row to row.
+pub(super) fn eased(even: impl Fn(f64) -> Vec<f64>, z: f64, zones: &[Zone]) -> Vec<f64> {
+    let pi = std::f64::consts::PI;
+    let mut columns = even(z);
+    for &(first, last, bands) in zones {
+        let w = (1.0 - 2.0 * (first - z).max(z - last).max(0.0)).clamp(0.0, 1.0);
+        if w <= 0.0 {
+            continue;
+        }
+        let middle = (first + last) / 2.0;
+        let at_middle = even(middle);
+        let nearest = |a: f64| {
+            (0..at_middle.len())
+                .min_by(|&i, &j| {
+                    (at_middle[i] - a)
+                        .abs()
+                        .total_cmp(&(at_middle[j] - a).abs())
+                })
+                .unwrap_or(0)
+        };
+        let (top, far) = (nearest(pi / 2.0), nearest(pi));
+        let ends = [(0, top), (top, far)];
+        let mut moved = columns.clone();
+        for (&(lo, hi), (&(start, end), &(lo_m, hi_m))) in bands(z.clamp(first, last))
+            .iter()
+            .zip(ends.iter().zip(&bands(middle)))
+        {
+            let i = nearest(lo_m).clamp(start + 1, end - 1);
+            let j = nearest(hi_m).clamp(i + 1, end);
+            let spread = |from: usize, to: usize, a: f64, b: f64, moved: &mut Vec<f64>| {
+                let steps = (to - from).max(1) as f64;
+                for (n, slot) in moved[from..=to].iter_mut().enumerate() {
+                    *slot = a + (b - a) * n as f64 / steps;
+                }
+            };
+            let (a0, a1) = (columns[start], columns[end]);
+            spread(start, i, a0, lo, &mut moved);
+            spread(i, j, lo, hi, &mut moved);
+            spread(j, end, hi, a1, &mut moved);
+        }
+        columns = columns
+            .iter()
+            .zip(&moved)
+            .map(|(a, b)| a + (b - a) * w)
+            .collect();
+    }
+    columns
+}
+
+/// The cockpit's band on `side` as a hole through a sheet (see
+/// `airliner_skin::COCKPIT_BAND`).
+pub(super) fn cockpit_hole(side: f64) -> Hole {
+    let (d0, d1) = super::airliner_skin::cockpit_span();
+    let (h0, h1) = super::airliner_skin::COCKPIT_BAND;
+    let (nose, body_y) = (super::airliner::NOSE, super::airliner::BODY_Y);
+    Hole {
+        side,
+        z0: nose + d0,
+        z1: nose + d1,
+        y0: body_y + h0,
+        y1: body_y + h1,
+    }
+}
+
+/// What of the cockpit's band on `side` isn't window, filled back in on
+/// a sheet laid by `at(z, angle)`, `edge(z, y, side)` its angle round at
+/// `y` high: a fine grid over the band, the cells in a window left out.
+/// Faces as [`holed_sheet`] does.
+pub(super) fn cockpit_fill(
+    side: f64,
+    at: impl Fn(f64, f64) -> DVec3,
+    edge: impl Fn(f64, f64, f64) -> f64,
+) -> Body {
+    let hole = cockpit_hole(side);
+    let (nose, body_y) = (super::airliner::NOSE, super::airliner::BODY_Y);
+    let step = 0.012;
+    let along = ((hole.z1 - hole.z0) / step).ceil() as usize;
+    let up = ((hole.y1 - hole.y0) / step).ceil() as usize;
+    let rows: Vec<f64> = (0..=along)
+        .map(|k| hole.z0 + (hole.z1 - hole.z0) * k as f64 / along as f64)
+        .collect();
+    let columns = |z: f64| {
+        let mut angles: Vec<f64> = (0..=up)
+            .map(|k| {
+                edge(
+                    z,
+                    hole.y0 + (hole.y1 - hole.y0) * k as f64 / up as f64,
+                    side,
+                )
+            })
+            .collect();
+        angles.sort_by(f64::total_cmp);
+        angles
+    };
+    holed_sheet(&rows, columns, &at, |z, a| {
+        super::airliner_skin::in_cockpit_window(z - nose, at(z, a).y - body_y)
+    })
 }
