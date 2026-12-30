@@ -1449,4 +1449,5 @@ fn awkward_and_new_jobs() {
     }
 }
 
+mod game_jobs;
 mod plants;
