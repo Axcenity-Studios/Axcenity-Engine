@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Water's reflections of what's on the screen fade into the sky instead of breaking off"
+details = "At High and Ultra, water reflects what's on the screen. Where a wave's reflection only just missed a bank, a reed or a post, it switched straight to the sky, so on a rippled lake the bank's reflection broke into hard-edged specks that flickered as the ripples moved. Far off, where the ripples are only a few pixels across, the reflection now follows the water's calmer average slope, and each reflection that finds something also looks a little above and below itself and fades as those looks find the sky, so a bank's reflection fades smoothly into the sky's."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

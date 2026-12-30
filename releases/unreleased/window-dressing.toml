@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Curtains and blinds in floor plan windows"
+details = "A floor plan window's new Curtains or blind setting hangs curtains either side in soft folds, a roller blind part way down, or with Mixed gives each window curtains, a thin sheer, a blind, a mix or nothing, so a house looks lived in from the street. They hang just behind the glass with a pale lining toward the street, and the cloth lets light through, so from inside by day they glow a little. Each window's are drawn a little differently, the same every time the house is made, and far off each is one flat piece, not drawn past 120 m. Windows you place in an outside wall and Quick Building's windows get Mixed; saved windows have none."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
