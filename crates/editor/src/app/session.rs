@@ -546,6 +546,8 @@ impl EditorApp {
         self.recover_team_session();
         // Work an editor that stopped without saving left behind.
         self.autorecover_opened();
+        // What Play's character is made of, read before Play is pressed.
+        self.warm_up_play();
     }
     /// Puts `world` in place of the world being edited, with nothing
     /// selected and a new undo history (its steps belong to the old world).
@@ -667,6 +669,14 @@ impl EditorApp {
         self.cancel_fill_preview();
         // And with a house opened for placing inside closed again.
         self.close_inside_cut();
+        // An offer about the scene being edited (the health bar a Damage
+        // Zone brought) would sit over the game.
+        if matches!(
+            self.toasts.offer.as_ref().map(|offer| offer.action),
+            Some(crate::toast::OfferAction::UndoHealthBar { .. })
+        ) {
+            self.toasts.offer = None;
+        }
         // Play ▸ VR Headset: the headset is looked for first, and Play
         // starts in it when it answers (`headset_play.rs`). Run has no
         // player to wear one.

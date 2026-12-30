@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Topiary and pots: clipped box and yew shapes, pots and potted plants"
+details = "The Place panel's Plants group has two more sections. Topiary: box balls 40 and 70 cm across, a box cone, a box spiral round its bare stem, a tall yew cone and a box ball on a stem (a lollipop), clipped from the same leaves as the hedges and grown into the project the first time one is placed. Pots: a terracotta pot, a square grey planter, scarlet geraniums in a pot, a box ball in a pot and a box lollipop in a planter. A potted plant is placed as a model holding its pot and its plant, so they move together. Click a tile and click the ground to stand one; it stays armed for the next."
+features = ["editor.asset-browser", "renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

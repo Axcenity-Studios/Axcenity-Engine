@@ -391,6 +391,14 @@ pub const FACE_CONTROLS: &[FaceControl] = &[
         Mouth,
         "Brings the upper lip's edge down to meet the lower lip at the right corner of an open smile, 0 to 1, so the opening ends in a point; Laughing drives it fully.",
     ),
+    // Added 2026-12-30, after the others: speech raises the lips with it
+    // (the facial expressions thread's face film showed a talking mouth's
+    // lower teeth and none of its upper ones).
+    control(
+        "Lips_Up",
+        Mouth,
+        "Raises both lips together over the teeth, 2.5 mm at 1, so a talking mouth shows its upper teeth and hides its lower ones; speech drives it fully while a line plays.",
+    ),
 ];
 
 /// The index of the control named `name` in [`FACE_CONTROLS`].
@@ -749,7 +757,7 @@ mod tests {
                 Some(*control)
             );
         }
-        assert_eq!(FACE_CONTROLS.len(), 72);
+        assert_eq!(FACE_CONTROLS.len(), 73);
         assert_eq!(face_control("Blink"), None);
     }
 

@@ -396,6 +396,12 @@ The choices of `Enum.SunMode`.
 
 Items: `Simple`, `Geographic`
 
+## Enum.Moonlight
+
+The choices of `Enum.Moonlight`.
+
+Items: `Bright`, `Natural`, `Moonless`
+
 ## Enum.LightUnits
 
 The choices of `Enum.LightUnits`.

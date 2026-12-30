@@ -198,6 +198,13 @@ impl EditorApp {
     /// UI elements only show inside a ScreenGui, so inserting one where
     /// there's none makes a ScreenGui for it first.
     pub(super) fn insert(&mut self, what: Insertable, near: Option<InstanceId>) {
+        let hurting_before = player_health_bar::hurting(&self.world);
+        self.insert_one(what, near);
+        self.bring_a_health_bar(what, hurting_before);
+    }
+
+    /// [`Self::insert`] itself, before what follows an insert.
+    fn insert_one(&mut self, what: Insertable, near: Option<InstanceId>) {
         // A light or emitter with no part to go in stands on its own at the
         // camera's focus point, as in Unreal: no lamp or holder part.
         // (A Camera is placed where the editor's camera is, below.)
@@ -294,13 +301,27 @@ impl EditorApp {
         }
         if matches!(
             what,
-            Insertable::SplineMesh | Insertable::SplineScatter | Insertable::TerrainPath
+            Insertable::SplineMesh
+                | Insertable::SplineScatter
+                | Insertable::Hedge
+                | Insertable::TerrainPath
         ) {
             self.insert_spline_generator(what, near.or(self.selected));
             return;
         }
         if what == Insertable::BuildingGenerator {
             self.insert_building(near.or(self.selected));
+            return;
+        }
+        // Placed with a click where it fits (`app/station_place.rs`).
+        if what == Insertable::Station {
+            self.arm_station(axcenity_procedural::PathPreset::Railway);
+            return;
+        }
+        // A ferry goes into a free slip's berth or onto the water the
+        // camera looks at, never around the camera.
+        if what == Insertable::Ferry {
+            self.insert_ferry(near);
             return;
         }
         if matches!(
@@ -311,7 +332,6 @@ impl EditorApp {
                 | Insertable::SignalCabinet
                 | Insertable::WorkZoneDevice
                 | Insertable::Train
-                | Insertable::Station
                 | Insertable::Ferry
                 | Insertable::FerrySlip
                 | Insertable::Airliner
@@ -448,6 +468,18 @@ impl EditorApp {
         }
         if what == Insertable::HealthBar {
             self.insert_health_bar(near.or(self.selected));
+            return;
+        }
+        if what == Insertable::Coin {
+            self.insert_coin(near);
+            return;
+        }
+        if what == Insertable::TitleScreen {
+            self.insert_title_screen();
+            return;
+        }
+        if what == Insertable::GameResult {
+            self.insert_game_result();
             return;
         }
         // The whole car is one undo step.
@@ -784,7 +816,7 @@ impl EditorApp {
     /// the camera: resting on what the middle of the view looks at, on the
     /// move grid, and lifted out of any solid part already there
     /// (`spawning`). Anything that isn't a part is left where it is.
-    fn put_in_front_of_camera(&mut self, id: InstanceId) {
+    pub(super) fn put_in_front_of_camera(&mut self, id: InstanceId) {
         let Some(instance) = self.world.get(id) else {
             return;
         };
@@ -962,7 +994,10 @@ impl EditorApp {
         }
         let workspace = self.world.workspace();
         put(&mut self.world, made.hud, workspace);
-        let texts = self.health_bar_styles().into_iter().collect();
+        let texts = self
+            .class_styles(tree::HEALTH_BAR_CLASS, tree::HEALTH_BAR_CSS, "health bar's")
+            .into_iter()
+            .collect();
         self.history.record_files_and_tree(
             &mut self.world,
             "Insert Health bar".to_owned(),
@@ -982,20 +1017,38 @@ impl EditorApp {
                      Value of the ObjectValue named Health inside each bar."
                 ));
             }
-            None => self.output.warning(
-                "There's no Health in the World, so the HUD bar follows nothing and no \
-                 billboard was made. Insert a Health into a character, then set the Value of \
-                 the ObjectValue named Health inside the bar.",
-            ),
+            None => self.output.info(axcenity_locale::tr(
+                "The bar at the top left shows each player their own health during Play. To \
+                 follow another Health, set the Value of the ObjectValue named Health inside it.",
+            )),
         }
         self.select_from_viewport(Some(made.hud));
     }
-    /// `health-bar.css` with the health bars' styles, made unless a
-    /// stylesheet already has a `.health-bar` rule. `None` when nothing was
-    /// made (or there's no project to make it in).
-    fn health_bar_styles(&mut self) -> Option<history::TextChange> {
+    /// `<class>.css` holding `source`, made unless a stylesheet already has
+    /// a `.<class>` rule (the health bars', the title screen's). `None` when
+    /// nothing was made (or there's no project to make it in). `whose` names
+    /// it in an error ("health bar's").
+    pub(super) fn class_styles(
+        &mut self,
+        class: &str,
+        source: &str,
+        whose: &str,
+    ) -> Option<history::TextChange> {
+        self.styles_file(class, class, source, whose)
+    }
+
+    /// `<file>.css` holding `source`, made unless a stylesheet already has
+    /// a `.<class>` rule (the game screens' `game-screens.css`, for
+    /// `.game-card`), as [`Self::class_styles`].
+    pub(super) fn styles_file(
+        &mut self,
+        file: &str,
+        class: &str,
+        source: &str,
+        whose: &str,
+    ) -> Option<history::TextChange> {
         let project = self.project.as_ref()?;
-        let selector = format!(".{}", tree::HEALTH_BAR_CLASS);
+        let selector = format!(".{class}");
         let styled = project
             .stylesheets
             .iter()
@@ -1004,8 +1057,7 @@ impl EditorApp {
             return None;
         }
         let folder = project.folder.clone();
-        let source = tree::HEALTH_BAR_CSS;
-        match axcenity_project::create_stylesheet(&folder, tree::HEALTH_BAR_CLASS, source) {
+        match axcenity_project::create_stylesheet(&folder, file, source) {
             Ok(path) => {
                 if let Some(project) = &mut self.project {
                     project
@@ -1022,7 +1074,7 @@ impl EditorApp {
             }
             Err(err) => {
                 self.output
-                    .error(format!("Could not make the health bar's stylesheet: {err}"));
+                    .error(format!("Could not make the {whose} stylesheet: {err}"));
                 None
             }
         }

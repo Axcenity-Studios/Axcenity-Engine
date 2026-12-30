@@ -68,6 +68,8 @@ pub(in crate::app) struct TransitLines {
     /// The Station whose card's Move was pressed: the Scene view's
     /// clicks put it on a track (`transit_station_card.rs`).
     pub moving_station: Option<InstanceId>,
+    /// Insert ▸ Station being placed (`station_place.rs`).
+    pub placing_station: Option<super::station_place::StationPlacing>,
     /// The panel's More options are open.
     pub more_options: bool,
     /// The step the Console (and so the status bar's message) last said,
@@ -404,6 +406,7 @@ impl EditorApp {
                     .push(piece.line.iter().map(|p| p.as_vec3()).collect());
                 let alongs = transit::route::alongs_of(&piece.line);
                 let last = super::transit_steps::last_station(&self.world, line);
+                let calls = self.already_called(line);
                 // Its own platforms and each Station on it.
                 for station in
                     axcenity_procedural::rail::station::stations_on(&self.world, *railway)
@@ -412,6 +415,11 @@ impl EditorApp {
                     view.stations.push(StationSpot {
                         at: p.as_vec3() + Vec3::Y * piece.rail_top as f32,
                         last: last == Some(station.id),
+                        already: calls
+                            .iter()
+                            .position(|&s| s == station.id)
+                            .map(|k| k + 1)
+                            .filter(|_| last != Some(station.id)),
                         name: station.name,
                     });
                 }
@@ -420,14 +428,12 @@ impl EditorApp {
         self.transit.view = Some(view);
     }
 
-    /// A new line of `mode`, made up (the next of [`NEW_LINES`] not yet
-    /// used), in the Workspace, selected, with the Lines panel open and
-    /// Add stops on.
-    pub(in crate::app) fn insert_transit_line(&mut self, mode: Mode) {
-        self.transit.ferry.on = false;
-        if self.playing() {
-            return;
-        }
+    /// A new line's name and properties for `mode`: the next of
+    /// [`NEW_LINES`] not yet used, and the mode's service.
+    pub(in crate::app) fn new_line_properties(
+        &self,
+        mode: Mode,
+    ) -> (String, Vec<(&'static str, Value)>) {
         let taken: Vec<String> = lines(&self.world)
             .iter()
             .filter_map(|&l| LineSettings::of(&self.world, l).map(|s| s.name))
@@ -459,6 +465,18 @@ impl EditorApp {
             ("Speed", Value::Number(speed)),
             ("StopTime", Value::Number(stop_time)),
         ];
+        (line_name, properties)
+    }
+
+    /// A new line of `mode`, made up (the next of [`NEW_LINES`] not yet
+    /// used), in the Workspace, selected, with the Lines panel open and
+    /// Add stops on.
+    pub(in crate::app) fn insert_transit_line(&mut self, mode: Mode) {
+        self.transit.ferry.on = false;
+        if self.playing() {
+            return;
+        }
+        let (line_name, properties) = self.new_line_properties(mode);
         let workspace = self.world.workspace();
         self.insert_named(
             crate::tree::Insertable::TransitLine,
@@ -565,11 +583,33 @@ impl EditorApp {
                 }
                 click = transit::station_click(&self.world, at.as_dvec3(), self.line_platform());
             }
+            let already = match &click {
+                Some(transit::StationClick::At(on)) => {
+                    self.already_called(line).iter().position(|&s| s == on.id)
+                }
+                _ => None,
+            };
             match click {
                 // Never the same station twice in a row (a double-click).
                 Some(transit::StationClick::At(on))
                     if super::transit_steps::last_station(&self.world, line) == Some(on.id) =>
                 {
+                    return None;
+                }
+                // A turn-back line calls at its stations both ways: one
+                // it already calls at isn't added again.
+                Some(transit::StationClick::At(on)) if already.is_some() => {
+                    let k = already.unwrap_or(0);
+                    let name = if on.name.is_empty() {
+                        tr("This station").to_owned()
+                    } else {
+                        on.name.clone()
+                    };
+                    self.toasts
+                        .refused(crate::viewport::line_tool::already_words(&name, k + 1));
+                    if let Some((before, _)) = fitted {
+                        self.world = before;
+                    }
                     return None;
                 }
                 Some(transit::StationClick::At(on)) => station = Some(on.id),
@@ -679,12 +719,7 @@ impl EditorApp {
     /// A Station on `railway` at `at`, named "Station N" (N one more than
     /// the stations there are), not yet in the tree.
     fn new_station(&mut self, railway: InstanceId, at: Vec3) -> Option<InstanceId> {
-        let workspace = self.world.workspace();
-        let count = self
-            .world
-            .all_below(workspace, |class| class == ClassName::Station)
-            .len();
-        let name = tr_args("Station {number}", &[("number", &(count + 1))]);
+        let name = next_station_name(&self.world);
         let id = self.world.create(ClassName::Station).ok()?;
         let world = &mut self.world;
         world
@@ -706,7 +741,8 @@ impl EditorApp {
                 Value::Vector3(Vector3::new(at.x, at.y, at.z)),
             )
             .ok()?;
-        let unique = crate::tree::unique_name(world, workspace, &name.replace(' ', ""));
+        let workspace = world.workspace();
+        let unique = crate::tree::unique_name(world, workspace, &name);
         world.set_name(id, &unique).ok()?;
         Some(id)
     }
@@ -1337,4 +1373,21 @@ impl EditorApp {
             }
         }
     }
+}
+
+/// The name for a new Station: "Station 1", "Station 2" and so on, the
+/// first number no station is called.
+pub(in crate::app) fn next_station_name(world: &World) -> String {
+    let taken: Vec<String> = world
+        .all_below(world.workspace(), |class| class == ClassName::Station)
+        .into_iter()
+        .filter_map(|id| match world.get(id)?.property("StationName") {
+            Some(Value::String(name)) => Some(name.clone()),
+            _ => None,
+        })
+        .collect();
+    (1..)
+        .map(|n: usize| tr_args("Station {number}", &[("number", &n)]))
+        .find(|name| !taken.contains(name))
+        .unwrap_or_default()
 }

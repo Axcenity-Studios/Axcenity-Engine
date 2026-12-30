@@ -19,7 +19,7 @@
 
 use axcenity_core::{InstanceId, Value, World};
 use axcenity_editor_tools::gizmo;
-use axcenity_locale::tr;
+use axcenity_locale::{tr, tr_args};
 use axcenity_render::glam::Vec3;
 use eframe::egui;
 
@@ -372,14 +372,15 @@ pub(super) fn show(
     action
 }
 
-/// "Join these two tracks", standing at the gap `at` between the selected
-/// railway's end and another's (`app/roads.rs` `track_join_for`): what a
-/// click on it does.
+/// "Join these two tracks" (or roads, not `railway`), standing at the gap
+/// `at` between the selected road's end and another's (`app/roads.rs`
+/// `track_join_for`): what a click on it does.
 pub(super) fn join_tracks_button(
     ui: &egui::Ui,
     rect: egui::Rect,
     screen: &Screen,
     at: axcenity_render::glam::Vec3,
+    railway: bool,
 ) -> Option<SplineAction> {
     let at = screen.point(at)?;
     if !rect.contains(at) {
@@ -397,12 +398,18 @@ pub(super) fn join_tracks_button(
         .interactable(true)
         .show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
-                if ui
-                    .button(tr("Join these two tracks"))
-                    .tip(tr(
-                        "Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step.",
-                    ))
-                    .clicked()
+                let (text, tip) = if railway {
+                    (
+                        tr("Join these two tracks"),
+                        tr("Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step."),
+                    )
+                } else {
+                    (
+                        tr("Join these two roads"),
+                        tr("Make the two roads one: the gap closes and one road runs through, with this road's settings. One undo step."),
+                    )
+                };
+                if ui.button(text).tip(tip).clicked()
                 {
                     action = Some(SplineAction::JoinTracks);
                 }
@@ -414,6 +421,108 @@ pub(super) fn join_tracks_button(
         6.0,
         egui::Stroke::new(2.0, ui.visuals().selection.stroke.color),
     );
+    action
+}
+
+/// "Finish the route to …" standing at the middle of the gap, or, with
+/// the route worked out, a card there to build it or not (and why not):
+/// what a click does.
+pub(super) fn route_buttons(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    screen: &Screen,
+    route: &super::RouteView,
+) -> Option<SplineAction> {
+    let at = screen.point(route.at)?;
+    if !rect.contains(at) {
+        return None;
+    }
+    // Beside the route once it's shown (the side lower on the screen),
+    // reaching away from it, so it doesn't cover the strip it's about.
+    let (pivot, place) = match route.outline {
+        Some(_) => {
+            let aside = route
+                .aside
+                .iter()
+                .filter_map(|&p| screen.point(p))
+                .max_by(|a, b| a.y.total_cmp(&b.y))
+                .unwrap_or(at);
+            let away = aside - at;
+            let pivot = egui::Align2([
+                if away.x.abs() < away.y.abs() * 0.5 {
+                    egui::Align::Center
+                } else if away.x > 0.0 {
+                    egui::Align::Min
+                } else {
+                    egui::Align::Max
+                },
+                egui::Align::Min,
+            ]);
+            (pivot, aside + away.normalized() * 12.0)
+        }
+        None => (egui::Align2::CENTER_BOTTOM, at - egui::vec2(0.0, 18.0)),
+    };
+    let palette = theme::palette(ui.ctx());
+    let mut action = None;
+    egui::Area::new(egui::Id::new("finish the route"))
+        .order(ui.layer_id().order)
+        .pivot(pivot)
+        .fixed_pos(place)
+        .constrain_to(rect)
+        .movable(false)
+        .interactable(true)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| match &route.outline {
+                None => {
+                    if ui
+                        .button(tr_args("Finish the route to {road}", &[("road", &route.name)]))
+                        .tip(tr(
+                            "Work out the shortest way on to that end that this kind of road can take, and show it first.",
+                        ))
+                        .clicked()
+                    {
+                        action = Some(SplineAction::FinishRoute);
+                    }
+                }
+                Some(outline) => {
+                    if let Some(why) = outline.blocked {
+                        ui.label(tr_args("This route can't be built: {why}", &[("why", &why.text())]));
+                    }
+                    if let Some(speed) = route.slower {
+                        ui.label(tr_args(
+                            "Trains slow to {speed} km/h on this route's curves.",
+                            &[("speed", &format!("{speed:.0}"))],
+                        ));
+                    }
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_enabled(
+                                outline.blocked.is_none(),
+                                // The main button, unless it can't be
+                                // pressed (a filled one looks pressable).
+                                crate::widgets::button(
+                                    if outline.blocked.is_none() {
+                                        crate::widgets::Role::Primary
+                                    } else {
+                                        crate::widgets::Role::Secondary
+                                    },
+                                    None,
+                                    tr("Build this route"),
+                                    &palette,
+                                ),
+                            )
+                            .tip(tr("Lay the road along it, one undo step. Drag its points afterwards to change it."))
+                            .clicked()
+                        {
+                            action = Some(SplineAction::BuildRoute);
+                        }
+                        if ui.button(tr("Cancel")).clicked() {
+                            action = Some(SplineAction::CancelRoute);
+                        }
+                    });
+                }
+            });
+        });
     action
 }
 

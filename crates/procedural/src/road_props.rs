@@ -755,6 +755,7 @@ fn side_cuts(cuts: &Cuts, side: usize) -> Vec<(f64, f64)> {
         .iter()
         .chain(&cuts.edge[side])
         .chain(&cuts.crossings)
+        .chain(&cuts.tracks)
         .map(|&(a, b)| (a.min(b) - JUNCTION_MARGIN, a.max(b) + JUNCTION_MARGIN))
         .collect()
 }

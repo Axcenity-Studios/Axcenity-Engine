@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Coins to collect and a Counter that shows them"
+details = "Insert > Coin (Characters, Gameplay > Interact, or search for coin) makes a gold coin players collect by walking into it, with a small sparkle; the first coin also puts a Counter at the top of the screen showing \"Coins 0 / 10\". With a coin selected, the next one goes beside it. The server decides who takes each coin, so two players can't take the same one, and each player's count is their own, on the leaderboard too. The Counter's goal is all of the coins in the world, or a number (coins that come back need a number, and its Properties say so); the player who reaches it sees \"You got them all!\" and everyone else is told who did. Scripts read the Pickup and the Counter and hear Collected and GoalReached. Coins are silent for now: no fitting sound ships with the engine."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -106,6 +106,11 @@ pub(super) fn lighting_settings(
             .clamp(0.0, 1.0),
             local: finite(number_of("LocalExposure", defaults.local), defaults.local)
                 .clamp(0.0, 1.0),
+            white_balance: if bool_of("AutoWhiteBalance", false) {
+                finite(number_of("WhiteBalanceStrength", 0.5), 0.5).clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
         }
     });
     if let Some(curve) = lighting
@@ -118,6 +123,10 @@ pub(super) fn lighting_settings(
     post.bloom_intensity = number_of("BloomIntensity", post.bloom_intensity);
     post.bloom_threshold = number_of("BloomThreshold", post.bloom_threshold);
     look.sun = crate::time_of_day::sun_and_sky(world, lighting, &mut look.sky);
+    settings.ambient.intensity *= crate::time_of_day::ambient_share(lighting);
+    if let Some(auto) = &mut look.post.auto_exposure {
+        auto.dark_keep = crate::time_of_day::dark_keep_at(lighting, auto.dark_keep);
+    }
     look.fog = crate::fog::fog_of(world, lighting);
     look.grading = crate::color_grading::grading_of(world, assets);
     settings.clouds = crate::clouds::clouds_of(world, lighting);

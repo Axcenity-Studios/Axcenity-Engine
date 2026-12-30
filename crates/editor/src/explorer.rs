@@ -2156,8 +2156,8 @@ pub fn insert_hint(what: Insertable) -> String {
              ContainerName (or its Container), and items drag between grids."
         }
         Insertable::Vehicle => {
-            "Insert a ready-to-drive car. During Play, walk into its seat on the left to drive \
-             with the move keys or a stick; Jump gets out."
+            "Insert a ready-to-drive car. During Play, walk up to it and press Interact (E) to \
+             drive with the move keys or a stick; E gets out."
         }
         Insertable::VehicleSeat => {
             "Insert a Vehicle Seat: weld it to a car's chassis to drive it, on wheels inserted \
@@ -2191,6 +2191,12 @@ pub fn insert_hint(what: Insertable) -> String {
             "Insert a Spline Scatter into the selected Spline (or a new one): it places models \
              along the curve, or inside a closed one, from a seed. Click models in the Assets \
              panel while it's selected to add them."
+        }
+        Insertable::Hedge => {
+            "Insert a Hedge into the selected Spline (or a new one in front of the camera): a \
+             clipped hedge grown along the curve, full at its corners, its foot on the ground. \
+             Drag the spline's points to move it; Look, Height and Width are in Properties. \
+             To draw one, use Insert ▸ Nature ▸ Hedge."
         }
         Insertable::BuildingGenerator => {
             "Insert a Building: a building made from a footprint, from a seed, floors of walls, \
@@ -2308,6 +2314,27 @@ pub fn insert_hint(what: Insertable) -> String {
         Insertable::BillboardGui => {
             "Insert a Billboard into the selected part. It floats in the world and is drawn \
              with the screen UI."
+        }
+        Insertable::Coin => {
+            "Insert a Coin: a gold coin players collect by walking into it during Play. Each \
+             one adds 1 to the player's Coins, shown on the leaderboard and on a Counter at \
+             the top of the screen (the first coin adds one). With a coin selected, the next \
+             one goes beside it."
+        }
+        Insertable::TitleScreen => {
+            "Insert a Title Screen: the game's name and a Start button, shown as the game \
+             starts. Players can't move or be hurt until they press Start (click, tap, Enter \
+             or a controller's A). Type the title in Properties."
+        }
+        Insertable::GameResult => {
+            "Insert Win or Lose: \"You win\" or \"You lose\" with a Play again button that \
+             starts the game over. A player wins by knocking out the enemies, reaching the \
+             Counter's goal or touching a part, and loses when their health runs out."
+        }
+        Insertable::Counter => {
+            "Insert a Counter: text at the top of the screen counting a player's coins (or \
+             another stat), such as Coins 3 / 10. Choose its goal, all of the coins or a \
+             number, and the message a player sees on reaching it."
         }
         Insertable::HealthBar => {
             "Insert health bars: one floating over the nearest character with a Health, and \

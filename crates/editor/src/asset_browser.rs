@@ -47,6 +47,7 @@ pub mod origin;
 pub mod packages;
 mod panel;
 pub mod pictures;
+mod rescan;
 mod scan;
 pub mod thumbnails;
 
@@ -444,7 +445,10 @@ pub struct AssetBrowser {
     search: String,
     folder: Option<PathBuf>,
     files: Vec<AssetEntry>,
+    /// When the last scan began; `None` asks for one at once.
     scanned_at: Option<Instant>,
+    /// The scan every [`RESCAN`] being read on its thread, if one is.
+    pending_scan: Option<std::sync::mpsc::Receiver<rescan::DiskScan>>,
     thumbnails: Thumbnails,
     dialog: Option<AssetDialog>,
     /// The imported model's folder shown (by its name), if one is open.
@@ -1100,30 +1104,62 @@ impl AssetBrowser {
         self.thumbnails.get(ctx, path, ThumbnailKind::Image)
     }
 
+    /// The folders a scan reads now.
+    fn scan_of(&self) -> rescan::ScanOf {
+        rescan::ScanOf {
+            folder: self.folder.clone(),
+            library: self.library.clone(),
+            libraries: self
+                .libraries
+                .iter()
+                .map(|library| library.folder.clone())
+                .collect(),
+        }
+    }
+
+    /// Scans the folders again every [`RESCAN`], on a thread of its own
+    /// (`rescan.rs`), and at once when asked (`scanned_at` is `None`: the
+    /// first time, or after the editor changed files itself).
     fn rescan_if_due(&mut self) {
-        if self.scanned_at.is_some_and(|at| at.elapsed() < RESCAN) {
+        let of = self.scan_of();
+        if self.scanned_at.is_none() {
+            // What a scan already on its way read is older than this one.
+            self.pending_scan = None;
+            self.scanned_at = Some(Instant::now());
+            self.take_scan(of.read());
+            return;
+        }
+        if let Some(scan) = rescan::take(&mut self.pending_scan) {
+            if scan.of == of {
+                self.take_scan(scan);
+            }
+            return;
+        }
+        if self.pending_scan.is_some() || self.scanned_at.is_some_and(|at| at.elapsed() < RESCAN) {
             return;
         }
         self.scanned_at = Some(Instant::now());
-        let files = match &self.folder {
-            Some(folder) => scan(folder),
-            None => Vec::new(),
-        };
+        match of.clone().read_in_background() {
+            Some(pending) => self.pending_scan = Some(pending),
+            None => self.take_scan(of.read()),
+        }
+    }
+
+    /// Lists what a scan found.
+    fn take_scan(&mut self, scan: rescan::DiskScan) {
+        let rescan::DiskScan {
+            of: _,
+            files,
+            sources,
+            global,
+            libraries,
+            custom_folders,
+        } = scan;
         let old_shared = std::mem::take(&mut self.shared);
         let files_changed = files != self.files;
         self.files = files;
-        let sources = self
-            .folder
-            .as_deref()
-            .and_then(|folder| axcenity_toolbox::provenance::Snapshot::read(folder).ok())
-            .unwrap_or_default();
         let sources_changed = sources != self.sources;
         self.sources = sources;
-        // Global assets show only with a project open, to use in it.
-        let global = match (&self.folder, &self.library) {
-            (Some(_), Some(library)) => scan(library),
-            _ => Vec::new(),
-        };
         let lower = |entries: &[AssetEntry]| -> HashSet<String> {
             entries
                 .iter()
@@ -1139,19 +1175,17 @@ impl AssetBrowser {
         // Then each asset library's, each asset once: the project's own
         // copy, else the global one, else the first library's.
         self.shared_from.clear();
-        if self.folder.is_some() {
-            for (index, library) in self.libraries.iter().enumerate() {
-                for entry in scan(&library.folder) {
-                    let lower = entry.path.to_lowercase();
-                    if self.local_paths.contains(&lower)
-                        || self.global_paths.contains(&lower)
-                        || self.shared_from.contains_key(&lower)
-                    {
-                        continue;
-                    }
-                    self.shared_from.insert(lower, index);
-                    self.shared.push(entry);
+        for (index, entries) in libraries.into_iter().enumerate() {
+            for entry in entries {
+                let lower = entry.path.to_lowercase();
+                if self.local_paths.contains(&lower)
+                    || self.global_paths.contains(&lower)
+                    || self.shared_from.contains_key(&lower)
+                {
+                    continue;
                 }
+                self.shared_from.insert(lower, index);
+                self.shared.push(entry);
             }
         }
         if files_changed || old_shared != self.shared {
@@ -1183,11 +1217,7 @@ impl AssetBrowser {
                 &self.sources,
             );
         }
-        self.custom_folders = self
-            .folder
-            .as_deref()
-            .map(scan_custom_folders)
-            .unwrap_or_default();
+        self.custom_folders = custom_folders;
         self.thumbnails.forget_missing();
         self.global_thumbnails.forget_missing();
         for library in &mut self.libraries {
