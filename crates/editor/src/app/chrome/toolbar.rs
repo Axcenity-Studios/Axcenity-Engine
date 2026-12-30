@@ -211,6 +211,8 @@ impl EditorApp {
         let mut debris = None;
         let mut ivy = None;
         let mut weeds = None;
+        let mut hedge = None;
+        let can_make_hedge = !self.hedge_hosts().is_empty();
         let can_grow_ivy = !self.ivy_hosts().is_empty();
         let environment = self.debris_environment();
         egui::Popup::menu(&button).show(|ui| {
@@ -250,6 +252,7 @@ impl EditorApp {
             debris = crate::app::debris::rocks_and_wood_menu(ui, environment);
             ivy = crate::app::ivy::ivy_menu(ui, can_grow_ivy);
             weeds = crate::app::edge_weeds::edge_weeds_menu(ui, can_grow_ivy);
+            hedge = crate::app::hedge::hedge_menu(ui, can_make_hedge);
             ui.separator();
             if ui
                 .button(theme::menu_item(
@@ -282,6 +285,9 @@ impl EditorApp {
         }
         if let Some(amount) = weeds {
             self.grow_edge_weeds(amount);
+        }
+        if let Some(look) = hedge {
+            self.start_hedge(look);
         }
     }
 
@@ -1411,8 +1417,12 @@ impl EditorApp {
                             tr_key("Interact"),
                             ribbon_pictures::draw_interact,
                         ),
-                        tr("Insert a Prompt, a Click Detector or a Seat."),
-                        &[&Insertable::INTERACTION, &Insertable::SEATS],
+                        tr("Insert a Prompt, a Click Detector, a Seat, or a Coin to collect."),
+                        &[
+                            &Insertable::INTERACTION,
+                            &Insertable::SEATS,
+                            &Insertable::COLLECTING,
+                        ],
                         playing,
                         &mut clicks.insert,
                     );
@@ -1933,6 +1943,36 @@ impl EditorApp {
                     ))
                     .on_disabled_hover_text(tr("Open a project, and press Stop to edit."))
                     .clicked();
+                let button = RibbonButton::new(icons::FLAG_BANNER, tr("Title Screen"))
+                    .picture(ribbon_pictures::draw_title_screen);
+                if ui
+                    .add_enabled(!playing && can_play, button)
+                    .tip(tr(
+                        "Insert a title screen: the game's name and a Start button, shown \
+                         as the game starts. Players can't move or be hurt until they press \
+                         Start (click, tap, Enter or a controller's A). Type the title in \
+                         Properties.",
+                    ))
+                    .on_disabled_hover_text(tr("Open a project, and press Stop to edit."))
+                    .clicked()
+                {
+                    clicks.insert = Some(Insertable::TitleScreen);
+                }
+                let button = RibbonButton::new(icons::TROPHY, tr("Win or Lose"))
+                    .picture(ribbon_pictures::draw_win_or_lose);
+                if ui
+                    .add_enabled(!playing && can_play, button)
+                    .tip(tr(
+                        "Insert Win or Lose: \"You win\" or \"You lose\" with a Play again \
+                         button that starts the game over. A player wins by knocking out the \
+                         enemies, reaching the Counter's goal or touching a part, and loses \
+                         when their health runs out.",
+                    ))
+                    .on_disabled_hover_text(tr("Open a project, and press Stop to edit."))
+                    .clicked()
+                {
+                    clicks.insert = Some(Insertable::GameResult);
+                }
                 let designer = RibbonButton::new(Pane::UiDesigner.icon(), Pane::UiDesigner.label())
                     .picture(ribbon_pictures::draw_ui_designer)
                     .switch()

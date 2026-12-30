@@ -1155,7 +1155,9 @@ fn human_clothes_cover_the_human_cast() {
     // the skin below the waistband (`hem_length.py` `SNUG`), and the edge
     // of what is hidden under the jeans sinks only to 2 mm off the body
     // (`assets` `SINK_CLEAR`): the hidden skin in the T-pose (7 bodies,
-    // 4.63 mm) went.
+    // 4.63 mm) went. 2026-12-30: the skin under the shirt's armpits that its
+    // file hides and no cloth stays over is drawn (`skin_cover.py`
+    // `DRAWN_IN`): the hidden skin in the stride 41.71 to 25.15 mm.
     let known = [
         ("FemaleCasualsuit01Tshirt", "Walk@18", 13, 0.01109),
         (
@@ -1171,7 +1173,7 @@ fn human_clothes_cover_the_human_cast() {
             0.01058,
         ),
         ("hidden skin showing", "rest", 7, 0.02280),
-        ("hidden skin showing", "Walk@18", 28, 0.04171),
+        ("hidden skin showing", "Walk@18", 28, 0.02515),
     ]
     .map(|(garment, pose, cases, worst)| Known {
         garment,

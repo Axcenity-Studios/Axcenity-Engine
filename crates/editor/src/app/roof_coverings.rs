@@ -185,7 +185,35 @@ pub(super) fn covering_menu(ui: &mut egui::Ui, current: RoofCovering) -> Option<
     picked
 }
 
+/// A new roof's pitch in degrees: 9 in 12, as most siding houses' roofs
+/// are, steeper than the class's 30° (the whole-house pass, 2026-12-30;
+/// at 30° a two-storey house's roof hid behind its eaves from the
+/// sidewalk). Saved roofs keep theirs.
+pub(super) const NEW_ROOF_PITCH: f64 = 36.87;
+
+/// A new roof's covering: dark asphalt shingles whose courses show, the
+/// commonest roof on a house with siding. Saved roofs keep theirs.
+pub(super) const NEW_ROOF_COVERING: RoofCovering = RoofCovering::AsphaltShingles;
+
 impl EditorApp {
+    /// A new roof's settings, after the class's: [`NEW_ROOF_PITCH`] and
+    /// [`NEW_ROOF_COVERING`] in its usual colour, the covering's files
+    /// written into the project first.
+    pub(super) fn new_roof_properties(&mut self) -> Vec<(&'static str, Value)> {
+        self.install_roof_covering(NEW_ROOF_COVERING);
+        vec![
+            ("Pitch", Value::Number(NEW_ROOF_PITCH)),
+            (
+                "Covering",
+                Value::EnumItem(EnumItem {
+                    enum_name: "PlanRoofCovering".to_owned(),
+                    item: NEW_ROOF_COVERING.name().to_owned(),
+                }),
+            ),
+            ("Color", Value::Color3(NEW_ROOF_COVERING.color())),
+        ]
+    }
+
     /// Covers `roof` with `covering` and gives it the covering's usual
     /// colour, as one step, writing the covering's files into the project
     /// first.

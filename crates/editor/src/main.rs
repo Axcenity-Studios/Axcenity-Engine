@@ -96,6 +96,7 @@ mod relaunch;
 mod ribbon;
 mod ribbon_tabs;
 mod scatter_pane;
+mod scene_folds;
 mod script_completion;
 mod scripts;
 mod sequencer;

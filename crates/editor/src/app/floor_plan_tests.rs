@@ -362,7 +362,10 @@ fn the_door_tool_makes_the_preset_picked_in_the_panel() {
     assert_eq!(instance.property("Leaves"), Some(&Value::Number(2.0)));
     assert_eq!(instance.property("Width"), Some(&Value::Number(5.6)));
     // A window tool keeps its own preset.
-    assert_eq!(app.viewport.plan.preset(OpeningKind::Window).name, "Double Hung");
+    assert_eq!(
+        app.viewport.plan.preset(OpeningKind::Window).name,
+        "Double Hung"
+    );
 }
 
 #[test]
@@ -557,21 +560,21 @@ fn a_roof_is_added_over_the_walls_and_its_shape_changed_in_one_step() {
     assert_eq!(shape(&app), RoofShape::Hip);
     app.generate_frame();
     assert_eq!(pieces(&app, "Gable"), 0);
-    // A mansard takes a nearly flat top in the same step, and gives the
-    // default pitch back after.
+    // A mansard takes a nearly flat top in the same step, and gives a new
+    // roof's pitch (9 in 12) back after.
     let pitch = |app: &EditorApp| Plan::of(&app.world, plan).unwrap().roofs[0].pitch;
+    let new = (super::roof_coverings::NEW_ROOF_PITCH as f32).to_radians();
+    assert!((pitch(&app) - new).abs() < 1e-6);
     app.change_roof_shape(roof, RoofShape::Mansard);
     app.history.seal();
     assert_eq!(pitch(&app), 15f32.to_radians());
     app.change_roof_shape(roof, RoofShape::Gambrel);
     app.history.seal();
-    assert_eq!(pitch(&app), 30f32.to_radians());
+    assert!((pitch(&app) - new).abs() < 1e-6);
     app.undo();
     app.undo();
-    assert_eq!(
-        (shape(&app), pitch(&app)),
-        (RoofShape::Hip, 30f32.to_radians())
-    );
+    assert_eq!(shape(&app), RoofShape::Hip);
+    assert!((pitch(&app) - new).abs() < 1e-6);
     app.undo();
     assert_eq!(shape(&app), RoofShape::Gable);
     app.undo();
@@ -1139,7 +1142,18 @@ fn a_chimney_click_stands_one_through_the_roof_or_against_a_wall() {
     assert_eq!(app.selected, Some(chimney));
     let inside = names(&app, chimney);
     assert!(inside.iter().any(|n| n == "ChimneyStack"), "{inside:?}");
-    assert!(inside.iter().any(|n| n == "ChimneyPot"), "{inside:?}");
+    // A new one is a plain colonial stack, about 1.0 by 0.8 m: its crown
+    // and flue, no corbels flaring under the crown and no pots.
+    assert!(inside.iter().any(|n| n == "ChimneyFlue"), "{inside:?}");
+    assert!(
+        !inside
+            .iter()
+            .any(|n| n == "ChimneyPot" || n == "ChimneyCorbel"),
+        "{inside:?}"
+    );
+    let size = |name| app.world.get(chimney).unwrap().property(name).cloned();
+    assert_eq!(size("Width"), Some(Value::Number(2.85)));
+    assert_eq!(size("Depth"), Some(Value::Number(2.3)));
     assert!(!inside.iter().any(|n| n == "ChimneyBase"), "{inside:?}");
     // Dragged outside a wall: it stands against it from the ground.
     app.plan_action(PlanAction::SetStairPoints(vec![(

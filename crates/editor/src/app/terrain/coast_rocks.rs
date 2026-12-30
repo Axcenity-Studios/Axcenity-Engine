@@ -45,6 +45,20 @@ fn lip_model(kind: LipKind) -> (&'static str, Vec3, Vec3) {
     }
 }
 
+/// How far a cliff plant is drawn (its part's `DrawDistance`): grass as far
+/// as the ground's grass is by default (a `Grass`'s `MaxDistance`), so the
+/// turf's grass and the field's end together, and the bigger sedge and
+/// shrubs a little farther (the dune scrub's own file asks 300). Drawn at
+/// any distance, the rim's grass took a far view of the coast check's
+/// cliff from 1.34 to 1.84 million triangles (2026-12-30).
+fn lip_draw_distance(kind: LipKind) -> f64 {
+    match kind {
+        LipKind::Grass => 200.0,
+        LipKind::Sedge => 250.0,
+        LipKind::Shrub => 300.0,
+    }
+}
+
 /// `plant`'s part box: its middle (world) and size.
 fn lip_box(plant: &LipPlant) -> (Vec3, Vec3) {
     let (_, min, max) = lip_model(plant.kind);
@@ -464,6 +478,7 @@ impl EditorApp {
                 ("Anchored", Value::Bool(true)),
                 ("CanCollide", Value::Bool(false)),
                 ("CastShadow", Value::Bool(true)),
+                ("DrawDistance", Value::Number(lip_draw_distance(plant.kind))),
             ] {
                 let _ = self.world.set_property(part, name, value);
             }

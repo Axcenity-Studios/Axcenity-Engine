@@ -1,0 +1,68 @@
+{
+  "de": {
+    "Add an announcer voice": "Ansagestimme hinzufügen",
+    "Announcer voice: {made} of {total}": "Ansagestimme: {made} von {total}",
+    "Each announcement is being read aloud and saved in the project, so trains and stations say it after the chime.": "Jede Ansage wird vorgelesen und im Projekt gespeichert, damit Züge und Bahnhöfe sie nach dem Gong sprechen.",
+    "Trains and stations chime and show their words. Install a voice in Settings ▸ Voices and every announcement is read aloud by itself.": "Züge und Bahnhöfe läuten und zeigen ihre Worte. Installiere eine Stimme unter Einstellungen ▸ Stimmen, dann wird jede Ansage von selbst vorgelesen."
+  },
+  "es": {
+    "Add an announcer voice": "Añadir una voz de anunciante",
+    "Announcer voice: {made} of {total}": "Voz de anunciante: {made} de {total}",
+    "Each announcement is being read aloud and saved in the project, so trains and stations say it after the chime.": "Cada anuncio se lee en voz alta y se guarda en el proyecto, para que trenes y estaciones lo digan después del timbre.",
+    "Trains and stations chime and show their words. Install a voice in Settings ▸ Voices and every announcement is read aloud by itself.": "Los trenes y las estaciones suenan y muestran sus palabras. Instala una voz en Ajustes ▸ Voces y cada anuncio se leerá en voz alta por sí solo."
+  },
+  "fr": {
+    "Add an announcer voice": "Ajouter une voix d'annonce",
+    "Announcer voice: {made} of {total}": "Voix d'annonce : {made} sur {total}",
+    "Each announcement is being read aloud and saved in the project, so trains and stations say it after the chime.": "Chaque annonce est lue à voix haute et enregistrée dans le projet, pour que trains et gares la disent après le carillon.",
+    "Trains and stations chime and show their words. Install a voice in Settings ▸ Voices and every announcement is read aloud by itself.": "Les trains et les gares sonnent et affichent leurs mots. Installez une voix dans Paramètres ▸ Voix et chaque annonce sera lue à voix haute d'elle-même."
+  },
+  "it": {
+    "Add an announcer voice": "Aggiungi una voce per gli annunci",
+    "Announcer voice: {made} of {total}": "Voce degli annunci: {made} di {total}",
+    "Each announcement is being read aloud and saved in the project, so trains and stations say it after the chime.": "Ogni annuncio viene letto ad alta voce e salvato nel progetto, così treni e stazioni lo dicono dopo il segnale.",
+    "Trains and stations chime and show their words. Install a voice in Settings ▸ Voices and every announcement is read aloud by itself.": "Treni e stazioni suonano e mostrano le loro parole. Installa una voce in Impostazioni ▸ Voci e ogni annuncio verrà letto ad alta voce da solo."
+  },
+  "ja": {
+    "Add an announcer voice": "アナウンスの音声を追加",
+    "Announcer voice: {made} of {total}": "アナウンス音声: {total} 件中 {made} 件",
+    "Each announcement is being read aloud and saved in the project, so trains and stations say it after the chime.": "各アナウンスを読み上げてプロジェクトに保存しています。列車と駅はチャイムの後にそれを話します。",
+    "Trains and stations chime and show their words. Install a voice in Settings ▸ Voices and every announcement is read aloud by itself.": "列車と駅はチャイムと文字で案内します。設定 ▸ 音声 で音声をインストールすると、すべてのアナウンスが自動で読み上げられます。"
+  },
+  "ko": {
+    "Add an announcer voice": "안내 음성 추가",
+    "Announcer voice: {made} of {total}": "안내 음성: {total}개 중 {made}개",
+    "Each announcement is being read aloud and saved in the project, so trains and stations say it after the chime.": "각 안내 방송을 읽어 프로젝트에 저장하는 중이며, 열차와 역은 차임 뒤에 이를 말합니다.",
+    "Trains and stations chime and show their words. Install a voice in Settings ▸ Voices and every announcement is read aloud by itself.": "열차와 역은 차임과 글자로 안내합니다. 설정 ▸ 음성에서 음성을 설치하면 모든 안내 방송을 저절로 읽어 줍니다."
+  },
+  "pl": {
+    "Add an announcer voice": "Dodaj głos zapowiedzi",
+    "Announcer voice: {made} of {total}": "Głos zapowiedzi: {made} z {total}",
+    "Each announcement is being read aloud and saved in the project, so trains and stations say it after the chime.": "Każda zapowiedź jest czytana na głos i zapisywana w projekcie, aby pociągi i stacje mówiły ją po gongu.",
+    "Trains and stations chime and show their words. Install a voice in Settings ▸ Voices and every announcement is read aloud by itself.": "Pociągi i stacje dzwonią i pokazują swoje słowa. Zainstaluj głos w Ustawienia ▸ Głosy, a każda zapowiedź zostanie przeczytana sama."
+  },
+  "pt-BR": {
+    "Add an announcer voice": "Adicionar uma voz de anúncio",
+    "Announcer voice: {made} of {total}": "Voz de anúncio: {made} de {total}",
+    "Each announcement is being read aloud and saved in the project, so trains and stations say it after the chime.": "Cada anúncio está sendo lido em voz alta e salvo no projeto, para que trens e estações o digam depois do sinal.",
+    "Trains and stations chime and show their words. Install a voice in Settings ▸ Voices and every announcement is read aloud by itself.": "Trens e estações tocam e mostram suas palavras. Instale uma voz em Configurações ▸ Vozes e cada anúncio será lido em voz alta sozinho."
+  },
+  "ru": {
+    "Add an announcer voice": "Добавить голос объявлений",
+    "Announcer voice: {made} of {total}": "Голос объявлений: {made} из {total}",
+    "Each announcement is being read aloud and saved in the project, so trains and stations say it after the chime.": "Каждое объявление читается вслух и сохраняется в проекте, чтобы поезда и станции произносили его после сигнала.",
+    "Trains and stations chime and show their words. Install a voice in Settings ▸ Voices and every announcement is read aloud by itself.": "Поезда и станции звенят и показывают свои слова. Установите голос в Настройки ▸ Голоса, и каждое объявление будет читаться вслух само."
+  },
+  "tr": {
+    "Add an announcer voice": "Anons sesi ekle",
+    "Announcer voice: {made} of {total}": "Anons sesi: {total} içinden {made}",
+    "Each announcement is being read aloud and saved in the project, so trains and stations say it after the chime.": "Her anons sesli okunuyor ve projeye kaydediliyor, böylece trenler ve istasyonlar zil sesinden sonra onu söyler.",
+    "Trains and stations chime and show their words. Install a voice in Settings ▸ Voices and every announcement is read aloud by itself.": "Trenler ve istasyonlar çalar ve sözlerini gösterir. Ayarlar ▸ Sesler'den bir ses yükleyin, her anons kendiliğinden sesli okunur."
+  },
+  "zh-Hans": {
+    "Add an announcer voice": "添加广播语音",
+    "Announcer voice: {made} of {total}": "广播语音：{made} / {total}",
+    "Each announcement is being read aloud and saved in the project, so trains and stations say it after the chime.": "正在朗读每条广播并保存到项目中，列车和车站会在铃声之后播放它。",
+    "Trains and stations chime and show their words. Install a voice in Settings ▸ Voices and every announcement is read aloud by itself.": "列车和车站只响铃并显示文字。在 设置 ▸ 语音 中安装一个语音，每条广播都会自动朗读。"
+  }
+}

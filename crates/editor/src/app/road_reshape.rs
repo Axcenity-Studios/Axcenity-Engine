@@ -110,6 +110,21 @@ impl ReshapeCheck {
             .map(|problem| Blocked::of_shape(problem.reason))
     }
 
+    /// Why the road as `world` has it now can't be built, its climb
+    /// counted too (a route worked out whole, `road_route.rs`).
+    pub(super) fn problem_with_climb(&self, world: &World) -> Option<Blocked> {
+        let line = axcenity_procedural::paths::road_line(world, self.path, SPACING)?;
+        let others: Vec<OtherRoad> = self
+            .others
+            .iter()
+            .map(|(line, half)| OtherRoad { line, half: *half })
+            .collect();
+        road_shape::check(&line, &self.limits, &others)
+            .into_iter()
+            .next()
+            .map(|problem| Blocked::of_shape(problem.reason))
+    }
+
     /// The road as `world` has it now, with `point` (one of its Spline's
     /// points) where it's been dragged, its bend spread along the road
     /// where it would be too tight: the curve either side of the point and

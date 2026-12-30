@@ -11,7 +11,9 @@
 //!   deck stands higher over the ground there than one step;
 //! - **posts** along its front (`PostSpacing` apart at most, an odd
 //!   number of bays so the steps meet the middle one) carrying a **beam**;
-//! - a **shed roof** from the wall, under the main roof's eaves, falling
+//! - a **shed roof** from the wall, under the main roof's eaves (or, with
+//!   a level above and no roof of its own, from up at that level's floor,
+//!   under its windows: [`UPPER_BAND`]), falling
 //!   `RoofPitch` degrees out over the beam, in the main roof's material,
 //!   with metal flashing where it meets the wall and boards up its sides;
 //!   flattened if it would bring the beam lower than [`HEADROOM`] over
@@ -154,9 +156,19 @@ const TREAD: f32 = 1.0;
 const STEPS_WIDTH: f32 = 4.0;
 /// How deep its beam is.
 const BEAM: f32 = 0.8;
-/// Units from the deck up to the beam's underside, at least: the roof
-/// is flattened to keep it.
-pub const HEADROOM: f32 = 6.5;
+/// Units from the deck up to the beam's underside, at least (2.1 m, a
+/// door's height): the roof is flattened to keep it.
+pub const HEADROOM: f32 = 6.0;
+/// With a level above and no roof of its own, the most units over that
+/// level's floor its roof's top ties into the wall, as a real porch's
+/// ledger goes on the band over the floor: kept [`UNDER_SILLS`] under the
+/// sills of that level's windows over it. Before 2026-12-30 it stayed
+/// under the plan's own wall top, so a two-storey house's porch roof was
+/// squeezed flat under the floor line.
+pub const UPPER_BAND: f32 = 1.2;
+/// Units its roof's top stays under the sills of the level above's
+/// windows over it.
+const UNDER_SILLS: f32 = 0.5;
 /// The flattest its roof gets, in radians (1 degree).
 const FLATTEST: f32 = 0.017_453;
 /// How thick its roof is.
@@ -417,7 +429,32 @@ pub fn place(plan: &Plan, layout: &Layout, porch: &Porch) -> Option<Placed> {
                 }
             }
         }
-        None => wall_top - UNDER_EAVES,
+        None => {
+            let under_wall = wall_top - UNDER_EAVES;
+            let reach = face.max(0.5) * 2.0;
+            let to = (b - a).dot(along);
+            // Along the porch's wall line, over the porch.
+            let over = |p: Vec2, q: Vec2| {
+                let off = |x: Vec2| (x - a).perp_dot(along).abs();
+                let (s, e) = ((p - a).dot(along), (q - a).dot(along));
+                off(p) < reach && off(q) < reach && s.max(e) > 0.0 && s.min(e) < to
+            };
+            match (&plan.level_above, on_wall) {
+                // Only where that level's wall stands over this one's.
+                (Some(level), Some(_)) if level.walls.iter().any(|&(p, q)| over(p, q)) => {
+                    // The lowest sill over the porch.
+                    let lowest = level
+                        .openings
+                        .iter()
+                        .filter(|&&(p, q, _)| over(p, q))
+                        .map(|&(_, _, sill)| sill)
+                        .fold(f32::INFINITY, f32::min);
+                    let band = UPPER_BAND.min(lowest - UNDER_SILLS);
+                    (level.floor + band).max(under_wall)
+                }
+                _ => under_wall,
+            }
+        }
     };
     let overhang = roof.map_or(1.0, |r| r.overhang.max(0.0));
     let depth = porch.depth;

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "No pale stripe on a room's wall from a door across the room"
+details = "Each patch of a room looked for the sky in only 8 directions, all the same, so a door or window across the room was seen only by the patches lined up with one of them: a pale band ran up the wall between two windows, with darker walls beside it. The rooms now look 16 ways round, each patch turned a little differently, and share what they find with the patches beside them, so the light from an opening spreads over the wall evenly."
+features = ["renderer.sky"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
