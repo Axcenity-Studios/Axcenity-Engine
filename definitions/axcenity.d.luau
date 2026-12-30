@@ -7801,6 +7801,8 @@ declare extern type Mechanism extends Instance with
 	AutoCloseDelay: number
 	--- On, players open and close it with its Prompt during Play. Off, only scripts move it.
 	Interactive: boolean
+	--- How an Interactive one opens for players: "WhenUsed" (the default) with its Prompt, or "WhenNear" by itself as a player's character comes within 8 units of a part it moves, closing a second after the last one leaves. A WhenNear one makes no Prompt; a locked one opens only for a player near it holding its KeyItem.
+	Opens: any
 	--- The InteractPrompt players use it with. nil: one is made in its part (its Model's PrimaryPart, or first part) when the game starts, saying Open, Close, Locked or Unlock.
 	Prompt: Instance?
 	--- An item name, such as "Cellar Key". While it's locked, a player who holds one (in one of their item containers, or as a Tool of that name) unlocks and opens it with the prompt. Empty: no key unlocks it.
@@ -9507,6 +9509,8 @@ declare extern type PlanOpening extends Instance with
 	KeyItem: string
 	--- Whether players get a prompt in Play to open and close the door or window (true by default). Turn it off for ones only scripts move. The prompt's look comes from the game's PromptStyle.
 	Interactive: boolean
+	--- How an Interactive door or window opens for players: "WhenUsed" (the default) with its prompt, or "WhenNear" by itself as a player's character comes within 8 units of it, closing a second after the last one leaves. A WhenNear one has no prompt; a locked one opens only for a player near it holding its KeyItem.
+	Opens: any
 	--- Swaps its inside and outside: which way a door opens and which side a window's ledge is on. The inside is otherwise the side its wall closes a room on.
 	Flip: boolean
 	--- The color of a door's leaves.
