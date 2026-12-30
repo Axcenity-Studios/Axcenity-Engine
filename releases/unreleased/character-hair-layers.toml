@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "Long hairstyles keep their layers together on every body"
+details = "On bodies the sliders change, the inner layers of a long hairstyle followed the head while the outer layers didn't, so a gap could open between them along the hairline and the parting. Now the whole thickness of the hair moves together. The longer cuts also changed: the lower hairline sits a little higher and more evenly, and the wavy cuts' waves are about twice as large. Checked on every test body: the bigger waves touch the two heavy soft bodies by about a millimetre at one point, and the heavy muscular man's shoulders by up to 17 mm as before. These are early versions."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

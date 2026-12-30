@@ -116,14 +116,83 @@ fn skin_defined_texel(uv: vec2<f32>) -> vec3<f32> {
 }
 
 // The surface normal with both normal maps read at mip `level`: blurred,
-// for diffuse light.
+// for diffuse light. (The wrinkle map is half the normal map's size, so a
+// level less blurred.)
 fn skin_normal_at(in: VertexOut, facing: f32, level: f32) -> vec3<f32> {
     let texel = textureSampleLevel(normal_texture, material_sampler, in.uv, level).xyz;
     var defined = vec3<f32>(0.5, 0.5, 1.0);
+    var wrinkle = vec2<f32>(0.0);
     if maps.shading.y > 0.0 {
         defined = textureSampleLevel(specular_texture, material_sampler, in.uv, level).xyz;
+    } else if maps.specular.x > 0.0 {
+        let wrinkled = textureSampleLevel(specular_texture, material_sampler, in.uv,
+            max(level - 1.0, 0.0));
+        wrinkle = skin_wrinkle(in.uv, wrinkled).xy;
     }
-    return mapped_normal(normalize(in.normal) * facing, in.tangent * facing, texel, defined);
+    return mapped_normal(normalize(in.normal) * facing, in.tangent * facing, texel, defined,
+        wrinkle);
+}
+
+// Wrinkles (`SkinShading::wrinkles`, `docs/rendering/skin.md`): fine folds
+// that show as a face's expression moves its skin. The map, in the
+// specular map's place on a skin with no defined normal map, holds each
+// fold's slope at full strength in red and green (0.5 flat, 0 and 1
+// `maps.specular.x` either way), which region of the face a texel is in
+// (blue, `15 × (region + 1)`, read from the nearest texel alone; a
+// compressed copy may be off by up to 7), and how much of the light its
+// crease takes at full strength (alpha). Each region shows by its weight
+// in the pose (`face_wrinkles`, from the vertex's `item_wrinkles`).
+
+// This pixel's face's wrinkle weights (sixteen bytes), set by
+// `pixel_surface_with`.
+var<private> face_wrinkles: vec4<u32> = vec4<u32>(0u);
+// The flattest a normal map's texel is taken to be as the wrinkles' slope
+// is added to its own (its z).
+const WRINKLE_FLATTEST: f32 = 0.05;
+// How much of the light a crease at alpha 1 takes at full strength, and
+// how much of each channel: a crease is shaded and a little warm (skin's
+// red scatters into it). Matched to the previews the wrinkles were
+// designed in (/tmp/ov/wr2's stage-2 emulation: 1.8 times, 0.8, 1, 1.08).
+const WRINKLE_DARK: f32 = 1.8;
+const WRINKLE_TINT: vec3<f32> = vec3<f32>(0.8, 1.0, 1.08);
+
+// The wrinkle map's texel at `uv` (filtered), or flat without one.
+fn skin_wrinkle_texel(uv: vec2<f32>) -> vec4<f32> {
+    if maps.shading.x == SHADING_SKIN && maps.shading.y <= 0.0 && maps.specular.x > 0.0 {
+        return textureSampleBias(specular_texture, material_sampler, uv, mip_bias());
+    }
+    return vec4<f32>(0.5, 0.5, 0.0, 0.0);
+}
+
+// How strongly the wrinkles show at `uv`: its region's weight, 0 to 1.
+fn skin_wrinkle_weight(uv: vec2<f32>) -> f32 {
+    let size = vec2<i32>(textureDimensions(specular_texture));
+    let at = clamp(vec2<i32>(fract(uv) * vec2<f32>(size)), vec2<i32>(0), size - 1);
+    let code = u32(round(textureLoad(specular_texture, at, 0).b * 255.0 / 15.0));
+    if code == 0u || code > 16u {
+        return 0.0;
+    }
+    let region = code - 1u;
+    let byte = (face_wrinkles[region / 4u] >> (8u * (region % 4u))) & 0xffu;
+    return f32(byte) / 255.0;
+}
+
+// The wrinkles at `uv` from the map's `texel` there: their slope in
+// tangent space (xy) and how much of the light their crease takes (z),
+// each by its region's weight; all 0 without a wrinkle map.
+fn skin_wrinkle(uv: vec2<f32>, texel: vec4<f32>) -> vec3<f32> {
+    if maps.shading.x != SHADING_SKIN || maps.shading.y > 0.0 || maps.specular.x <= 0.0
+        || all(face_wrinkles == vec4<u32>(0u)) {
+        return vec3<f32>(0.0);
+    }
+    let weight = skin_wrinkle_weight(uv);
+    let slope = (texel.rg - 0.5) * 2.0 * maps.specular.x;
+    return vec3<f32>(slope, texel.a) * weight;
+}
+
+// What a crease taking `dark` of the light leaves of a skin's colour.
+fn skin_crease_shade(dark: f32) -> vec3<f32> {
+    return max(vec3<f32>(1.0) - WRINKLE_DARK * dark * WRINKLE_TINT, vec3<f32>(0.0));
 }
 
 // Perceptual roughness widened by how fast the normal turns within a

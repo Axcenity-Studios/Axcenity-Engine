@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Rain streaks hang under what drips"
+details = "Under a Weathering, walls no longer streak evenly all over: rain streaks hang under window sills, copings and the gutter beside each downspout, the way real walls stain, and open wall only greys a little unevenly. Rust under electric meters and air conditioner disconnect boxes is as wide as the box, so it reads from the street."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

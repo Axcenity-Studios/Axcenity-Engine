@@ -40,12 +40,7 @@ impl EditorApp {
 
     /// The terrains in the Workspace, with where they are.
     pub(super) fn terrains(&self) -> Vec<(InstanceId, Placement)> {
-        self.world
-            .descendants(self.world.workspace())
-            .into_iter()
-            .filter(|&id| self.world.terrain(id).is_some())
-            .filter_map(|id| Some((id, Placement::of(self.world.get(id)?)?)))
-            .collect()
+        terrains_in(&self.world)
     }
 
     /// Apply to Terrain: every terrain under the TerrainPath `id`'s Spline
@@ -247,84 +242,109 @@ impl EditorApp {
         settings: &PathSettings,
         name: &str,
     ) -> axcenity_procedural::Applied {
-        let mut changed = axcenity_procedural::Applied::default();
-        // Ground behind its retaining walls is held up for them,
-        let mut settings = settings.clone();
-        if let Some(instance) = self.world.get(id) {
-            settings.walls = axcenity_procedural::road_props::wall_sides(instance);
-            // And kept level under what stands beside a raised road.
-            settings.shelf = axcenity_procedural::road_props::shelf_sides(instance);
-        }
-        // And kept at road level where a road it meets, or a corner
-        // between them, is paved beside it.
-        settings.beside = axcenity_procedural::junctions::paved_beside(&self.world, id);
-        let settings = &settings;
-        // Whether the Layer, and the Shoulder Layer, is one some terrain lacks.
-        let mut missing = [false; 2];
-        for (terrain, placement) in self.terrains() {
-            let layers = axcenity_terrain::materials::layers(&self.world, terrain);
-            let find = |wanted: &str| {
-                layers
-                    .iter()
-                    .position(|&layer| self.world.get(layer).is_some_and(|l| l.name() == wanted))
-            };
-            let mut places = [None; 2];
-            for (index, wanted) in [&settings.layer, &settings.shoulder_layer]
-                .into_iter()
-                .enumerate()
-            {
-                if !wanted.is_empty() {
-                    places[index] = find(wanted);
-                    missing[index] |= places[index].is_none();
-                }
-            }
-            let Some(data) = self.world.terrain(terrain) else {
-                continue;
-            };
-            // The road's line about half a sample apart, as the ground
-            // under it is.
-            let cell = placement.cell_size(data).min_element().max(1e-3);
-            // With what holds each point up, so a bridge leaves the ground
-            // under it and an embankment gets sloped sides.
-            let Some((line, held)) =
-                axcenity_procedural::road_line_held(&self.world, id, (cell / 2.0).max(0.25))
-            else {
-                continue;
-            };
-            // Round its culverts' walls, the layer their soil is drawn in.
-            let mut settings = settings.clone();
-            if settings.culverts {
-                settings.soil_layer =
-                    super::culvert_soil::soil_layer(&self.world, terrain, &settings)
-                        .map(|(place, _)| place);
-            }
-            let before = Arc::clone(data);
-            let mut data = TerrainData::clone(data);
-            let applied = axcenity_procedural::apply_line_held(
-                &mut data, &placement, &line, &held, &settings, places[0], places[1],
-            );
-            if applied.any() {
-                // What the ground was before it, to put back when it goes.
-                axcenity_procedural::ground_back::keep_what_was(&before, &mut data);
-                changed.samples += applied.samples;
-                changed.foliage += applied.foliage;
-                self.world.set_terrain(terrain, Arc::new(data));
-            }
-        }
-        for (index, (label, layer)) in [
-            ("Layer", &settings.layer),
-            ("Shoulder Layer", &settings.shoulder_layer),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            if missing[index] {
-                self.output.warning(format!(
-                    "{name}'s {label} {layer} isn't one of the terrain's layers, so it wasn't \
-                     painted."
-                ));
-            }
+        let (changed, warnings) = apply_path_in(&mut self.world, id, settings, name);
+        for warning in warnings {
+            self.output.warning(warning);
         }
         changed
     }
+}
+
+/// The terrains in `world`'s Workspace, with where they are.
+pub(super) fn terrains_in(world: &World) -> Vec<(InstanceId, Placement)> {
+    world
+        .descendants(world.workspace())
+        .into_iter()
+        .filter(|&id| world.terrain(id).is_some())
+        .filter_map(|id| Some((id, Placement::of(world.get(id)?)?)))
+        .collect()
+}
+
+/// [`EditorApp::apply_path_to_terrains`] in any world (a copy, on a thread
+/// of its own, in `road_ground`), with its warnings.
+pub(super) fn apply_path_in(
+    world: &mut World,
+    id: InstanceId,
+    settings: &PathSettings,
+    name: &str,
+) -> (axcenity_procedural::Applied, Vec<String>) {
+    let mut changed = axcenity_procedural::Applied::default();
+    let mut warnings = Vec::new();
+    // Ground behind its retaining walls is held up for them,
+    let mut settings = settings.clone();
+    if let Some(instance) = world.get(id) {
+        settings.walls = axcenity_procedural::road_props::wall_sides(instance);
+        // And kept level under what stands beside a raised road.
+        settings.shelf = axcenity_procedural::road_props::shelf_sides(instance);
+    }
+    // And kept at road level where a road it meets, or a corner
+    // between them, is paved beside it.
+    settings.beside = axcenity_procedural::junctions::paved_beside(world, id);
+    let settings = &settings;
+    // Whether the Layer, and the Shoulder Layer, is one some terrain lacks.
+    let mut missing = [false; 2];
+    for (terrain, placement) in terrains_in(world) {
+        let layers = axcenity_terrain::materials::layers(world, terrain);
+        let find = |wanted: &str| {
+            layers
+                .iter()
+                .position(|&layer| world.get(layer).is_some_and(|l| l.name() == wanted))
+        };
+        let mut places = [None; 2];
+        for (index, wanted) in [&settings.layer, &settings.shoulder_layer]
+            .into_iter()
+            .enumerate()
+        {
+            if !wanted.is_empty() {
+                places[index] = find(wanted);
+                missing[index] |= places[index].is_none();
+            }
+        }
+        let Some(data) = world.terrain(terrain) else {
+            continue;
+        };
+        // The road's line about half a sample apart, as the ground
+        // under it is.
+        let cell = placement.cell_size(data).min_element().max(1e-3);
+        // With what holds each point up, so a bridge leaves the ground
+        // under it and an embankment gets sloped sides.
+        let Some((line, held)) =
+            axcenity_procedural::road_line_held(world, id, (cell / 2.0).max(0.25))
+        else {
+            continue;
+        };
+        // Round its culverts' walls, the layer their soil is drawn in.
+        let mut settings = settings.clone();
+        if settings.culverts {
+            settings.soil_layer =
+                super::culvert_soil::soil_layer(world, terrain, &settings).map(|(place, _)| place);
+        }
+        let before = Arc::clone(data);
+        let mut data = TerrainData::clone(data);
+        let applied = axcenity_procedural::apply_line_held(
+            &mut data, &placement, &line, &held, &settings, places[0], places[1],
+        );
+        if applied.any() {
+            // What the ground was before it, to put back when it goes.
+            axcenity_procedural::ground_back::keep_what_was(&before, &mut data);
+            changed.samples += applied.samples;
+            changed.foliage += applied.foliage;
+            world.set_terrain(terrain, Arc::new(data));
+        }
+    }
+    for (index, (label, layer)) in [
+        ("Layer", &settings.layer),
+        ("Shoulder Layer", &settings.shoulder_layer),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if missing[index] {
+            warnings.push(format!(
+                "{name}'s {label} {layer} isn't one of the terrain's layers, so it wasn't \
+                 painted."
+            ));
+        }
+    }
+    (changed, warnings)
 }

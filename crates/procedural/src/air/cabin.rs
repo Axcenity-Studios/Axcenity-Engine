@@ -67,6 +67,23 @@ pub(super) const BIN_IN: f64 = 0.66;
 pub(super) const BIN_LOW: f64 = 1.62;
 pub(super) const BIN_TOP: f64 = 2.04;
 pub(super) const BIN_LONG: f64 = 1.62;
+/// A bin's door: the radius its lip is rounded by at the bottom, and
+/// how far its top is set back towards the wall from its lip, as it
+/// curves up and back to the ceiling.
+pub(super) const BIN_ROUND: f64 = 0.06;
+pub(super) const BIN_BACK: f64 = 0.16;
+/// How far a bin's underside falls from its lip to where it meets the
+/// wall, and how far out from the lip it falls over (it curves up from
+/// the wall, flattening towards the lip over the aisle seat).
+pub(super) const BIN_DROP: f64 = 0.1;
+const BIN_SPAN: f64 = 1.0;
+
+/// The height of a bin's underside `x` across from the middle (either
+/// side): level with its lip's bottom, falling the further out.
+pub(super) fn bin_under(x: f64) -> f64 {
+    let t = ((x.abs() - BIN_IN - BIN_ROUND) / BIN_SPAN).clamp(0.0, 1.0);
+    FLOOR + BIN_LOW - BIN_DROP * t * t
+}
 /// The ceiling over the aisle: its middle's height over the floor.
 pub(super) const CEILING: f64 = 2.16;
 

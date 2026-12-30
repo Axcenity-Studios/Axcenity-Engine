@@ -116,7 +116,7 @@ impl Elevation {
 }
 
 /// One `SplinePoint`, as the curve uses it.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ControlPoint {
     pub position: Vector3,
     pub mode: TangentMode,
@@ -128,6 +128,28 @@ pub struct ControlPoint {
     pub in_tangent: Vector3,
     /// From the point to its outgoing handle, in units (`Free` only).
     pub out_tangent: Vector3,
+    /// How far an `Auto` point's curve rounds out on both sides
+    /// (`Smoothing`): its handles are this many times as long as
+    /// Catmull-Rom makes them, from [`SMOOTHING_RANGE`]. 1 is plain
+    /// Catmull-Rom; dragging a road's point raises it where the bend would
+    /// be too tight.
+    pub smoothing: f32,
+}
+
+/// The least and most a point's `Smoothing` may be.
+pub const SMOOTHING_RANGE: (f32, f32) = (0.25, 3.0);
+
+impl Default for ControlPoint {
+    fn default() -> Self {
+        Self {
+            position: Vector3::default(),
+            mode: TangentMode::default(),
+            straight: false,
+            in_tangent: Vector3::default(),
+            out_tangent: Vector3::default(),
+            smoothing: 1.0,
+        }
+    }
 }
 
 impl ControlPoint {
@@ -155,6 +177,12 @@ impl ControlPoint {
             in_tangent: vector("InTangent").unwrap_or_default(),
             out_tangent: vector("OutTangent").unwrap_or_default(),
             straight: point.property("Straight") == Some(&Value::Bool(true)),
+            smoothing: point
+                .property("Smoothing")
+                .and_then(Value::as_number)
+                .map_or(1.0, |k| {
+                    (k as f32).clamp(SMOOTHING_RANGE.0, SMOOTHING_RANGE.1)
+                }),
         })
     }
 }
@@ -536,6 +564,12 @@ fn handle(points: &[ControlPoint], i: usize, closed: bool, out: bool) -> Vector3
         _ => None,
     };
     let tangent = along.map_or(tangent, |way| scale(way, length(tangent)));
+    // Smoothed, an Auto point's handles are longer, so its curve rounds out
+    // farther either side of it.
+    let tangent = match point.mode {
+        TangentMode::Auto => scale(tangent, point.smoothing),
+        _ => tangent,
+    };
     scale(tangent, if out { 1.0 / 3.0 } else { -1.0 / 3.0 })
 }
 
