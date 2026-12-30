@@ -289,7 +289,7 @@ pub(in crate::app) fn refresh_old_road_maps(folder: &Path) -> Vec<String> {
         replaced.push(ASPHALT_MATERIAL.to_owned());
     }
     let path = folder.join(axcenity_procedural::rail::BALLAST_MATERIAL);
-    if std::fs::read_to_string(&path).is_ok_and(|text| text == old_ballast_json())
+    if std::fs::read_to_string(&path).is_ok_and(|text| old_ballast_jsons().contains(&text))
         && std::fs::write(&path, axcenity_assets::material_json(&ballast_material())).is_ok()
     {
         replaced.push(axcenity_procedural::rail::BALLAST_MATERIAL.to_owned());
@@ -460,6 +460,18 @@ const BALLAST_MAPS: [(&str, &[u8]); 3] = [
 /// their bumps and the hollows between them deepened, so they read as
 /// loose stones and not a flat picture on the bed's sloped sides.
 fn ballast_material() -> axcenity_assets::MaterialFile {
+    let mut material = ballast_material_2026_12_30();
+    // Its copies aren't shuffled, only lighter and darker in patches: a
+    // shuffle cross-fades two copies of the photo, and where they're half
+    // and half the stones show twice, a smeared band along the bed's sides
+    // (seen from 5 m above, 2026-12-30). Stones hide their own repeats.
+    material.keep_joints_lined_up = Some(true);
+    material
+}
+
+/// The ballast's material file as it was written on 2026-12-30 (stones of
+/// their real size, its copies shuffled).
+fn ballast_material_2026_12_30() -> axcenity_assets::MaterialFile {
     let mut material = photographed_material(&BALLAST_MAPS, BALLAST_COVERS, None);
     if let Some(normal) = material.maps.normal.as_mut() {
         normal.strength = Some(BALLAST_RELIEF.0);
@@ -476,10 +488,14 @@ const BALLAST_RELIEF: (f32, f32) = (1.6, 1.4);
 /// Units one copy of the ballast photograph covers.
 pub(in crate::app) const BALLAST_COVERS: f32 = 4.0 / 0.35;
 
-/// The ballast's material file as older engines wrote it: the photo
-/// every 2 m, its stones half their real size.
-pub(in crate::app) fn old_ballast_json() -> String {
-    axcenity_assets::material_json(&photographed_material(&BALLAST_MAPS, 2.0 / 0.35, None))
+/// The ballast's material files as older engines wrote them: the photo
+/// every 2 m, its stones half their real size; and then its copies
+/// shuffled.
+pub(in crate::app) fn old_ballast_jsons() -> [String; 2] {
+    [
+        axcenity_assets::material_json(&photographed_material(&BALLAST_MAPS, 2.0 / 0.35, None)),
+        axcenity_assets::material_json(&ballast_material_2026_12_30()),
+    ]
 }
 
 /// The worn road paint's material file: its maps cover 1.2 m (3.4 units)
