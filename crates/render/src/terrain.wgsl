@@ -928,6 +928,67 @@ const SHORE_FOLLOW: f32 = 0.15;
 // as it was): left glossy, it shone through the water with the sun's
 // glints and the sky's reflection, edged as sharply as what it reflected.
 const SHORE_GLOSS_DEPTH: f32 = 0.15;
+// The swash (`shore_swash`): every `SURF_PERIOD` seconds a wave's water
+// runs up the shore and draws back, in time with the water's surf line
+// (`shore_surge_angle`). It runs up `SWASH_SHARE` of a shore's band, as
+// far as its waves are big (the shore field's blue: none beside a calm
+// pond, the whole of it from a terrain's default waves up), its front in
+// tongues `SWASH_LOBES` of its run long; under it the sand is a sheet of
+// water as smooth as `SWASH_ROUGHNESS`, its bumps `SWASH_LEVELS` hidden,
+// and what it leaves drains into the sand over `SWASH_DRAIN` seconds.
+const SWASH_SHARE: f32 = 0.35;
+const SWASH_LOBES: f32 = 0.45;
+const SWASH_ROUGHNESS: f32 = 0.1;
+const SWASH_DRAIN: f32 = 2.5;
+// How much of the sand's bumps the sheet hides, and how far under the
+// water's level (units) it fades out.
+const SWASH_LEVELS: f32 = 0.6;
+const SWASH_UNDER: f32 = 0.12;
+
+// How much of the swash's water lies on ground `up` of the way up its run
+// (0 at the water, 1 at its top) at `angle` in its coming and going
+// (`shore_surge_angle`): x, the sheet under it, 1 while it's over the
+// ground; y, the film it leaves, from 1 as it draws back past there to
+// nothing as it drains. Both 1 at the water and below: 2026-12-29's
+// swash started above the waterline wherever its tongues fell short and
+// left a dry strip along the water. Soft at its front, as the field's
+// height is a texel a sample and a sharp front drew its steps.
+fn shore_swash(up: f32, angle: f32) -> vec2<f32> {
+    let top = 1.0 - smoothstep(0.8, 1.0, up);
+    let come = 0.5 + 0.5 * sin(angle);
+    let sheet = smoothstep(up - 0.12, up + 0.12, come) * top;
+    // When it last fell back past `up`, from the top of its run.
+    let clamped = clamp(up, 0.0, 1.0);
+    let back = 3.14159265 - asin(2.0 * clamped - 1.0);
+    let since = fract((angle - back) / 6.2831853) * SURF_PERIOD;
+    let film = exp(-since / SWASH_DRAIN) * top;
+    let at_water = 1.0 - smoothstep(0.0, 0.15, up);
+    return vec2<f32>(max(sheet, at_water), max(max(film, sheet), at_water));
+}
+
+// `shore_field` at `uv`, blended between its four nearest texels here,
+// with its red and alpha (the squeezed height's high and low bytes,
+// renderer/terrain_shore.rs) put together into red. (The sampler's own
+// blend of 8-bit texels gave the height in steps of 3 cm, a unit across a
+// gentle beach, and edges read from it stepped from texel to texel.)
+fn shore_sample(uv: vec2<f32>) -> vec4<f32> {
+    let size = vec2<i32>(textureDimensions(shore_field, 0));
+    let at = uv * vec2<f32>(size) - 0.5;
+    let first = floor(at);
+    let f = at - first;
+    let last = size - 1;
+    let a = clamp(vec2<i32>(first), vec2<i32>(0), last);
+    let b = clamp(vec2<i32>(first) + 1, vec2<i32>(0), last);
+    let t00 = textureLoad(shore_field, a, 0);
+    let t10 = textureLoad(shore_field, vec2<i32>(b.x, a.y), 0);
+    let t01 = textureLoad(shore_field, vec2<i32>(a.x, b.y), 0);
+    let t11 = textureLoad(shore_field, b, 0);
+    let mixed = mix(mix(t00, t10, f.x), mix(t01, t11, f.x), f.y);
+    // Each texel's 16 bits are red * 255 * 256 + alpha * 255 of 65535; a
+    // blend of them is the blend of each byte.
+    let height = (mixed.r * 65280.0 + mixed.a * 255.0) / 65535.0;
+    return vec4<f32>(height, mixed.g, mixed.b, 1.0);
+}
 
 struct ShoreLook {
     base_color: vec3<f32>,
@@ -984,7 +1045,7 @@ fn terrain_shore(
         return out;
     }
     let uv = world.xz * terrain.shore_place.xy + terrain.shore_place.zw;
-    let field = textureSampleLevel(shore_field, splat_sampler, uv, 0.0);
+    let field = shore_sample(uv);
     let squeezed = clamp(2.0 * field.r - 1.0, -0.996, 0.996);
     let above = SHORE_SCALE * 0.5 * log((1.0 + squeezed) / (1.0 - squeezed));
     let away = field.g;
@@ -1013,8 +1074,29 @@ fn terrain_shore(
     // under it is as dark as soaked sand, and darkened twice there it read
     // as dark as the deep a metre out (2026-12-29).
     let aired = 1.0 - smoothstep(0.0, SHORE_GLOSS_DEPTH, -above);
+    // The swash, as big as the waves of the water here (the field's blue).
+    // (Its front in tongues: on a gentle beach a hundredth of a unit of
+    // the field's height is a unit across, and a plain front drew the
+    // texels' steps.)
+    let surf = field.b * reached;
+    var swash = vec2<f32>(0.0);
+    if surf > 0.0 {
+        let lobes = 0.7 * value_noise(p / 2.3 + vec2<f32>(3.0, 11.0))
+            + 0.3 * value_noise(p * 1.1 + vec2<f32>(23.0, 7.0)) - 0.5;
+        let run = SWASH_SHARE * width * (0.5 + 0.5 * surf) * (1.0 + 2.0 * SWASH_LOBES * lobes);
+        swash = shore_swash(above / max(run, 1e-3), shore_surge_angle(p, frame.clock.x))
+            * surf;
+        // The sheet only over the sand, never under the water's surface:
+        // there the water's own edge, faded in over its first units, shows
+        // the sand under it, and that strip mirrored as a sheet read as a
+        // grey ribbon along the shore, edged where each chunk's water
+        // starts. The film the swash leaves fades out under it as the
+        // still film does.
+        swash.x *= smoothstep(-SWASH_UNDER, 0.0, above);
+        swash.y *= aired;
+    }
     let darker = base_color * mix(1.0, WET_DARKENING, soaked)
-        * mix(1.0, WET_GATHERED_DARKENING, wet * porous * aired);
+        * mix(1.0, WET_GATHERED_DARKENING, max(wet * aired, swash.y) * porous);
     let grey = dot(darker, vec3<f32>(0.2126, 0.7152, 0.0722));
     out.base_color = max(mix(vec3<f32>(grey), darker, 1.0 + WET_SATURATION * soaked), vec3<f32>(0.0));
     // Under water, its own colour there, more of it deeper.
@@ -1029,7 +1111,11 @@ fn terrain_shore(
     // the damp one above it: damp soil is darker but still matte, and a
     // film over the whole band mirrored the sky at standing height, so a
     // wider wet bank read paler instead of darker (2026-12-30).
-    out.roughness = mix(roughness, ground_film(roughness, 0.0), filmed * aired);
+    out.roughness = mix(roughness, ground_film(roughness, 0.0), max(filmed * aired, swash.y));
+    // Under the swash's sheet the sand is a level sheet of water: smooth,
+    // and most of its bumps hidden.
+    out.roughness = mix(out.roughness, min(out.roughness, SWASH_ROUGHNESS), swash.x);
+    out.normal = normalize(mix(out.normal, n, SWASH_LEVELS * swash.x));
     shore_soaked = soaked;
     return out;
 }
