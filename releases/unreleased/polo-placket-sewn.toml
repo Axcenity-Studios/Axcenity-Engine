@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "No skin between the polo's buttons"
+details = "The polo's front opening was cut open below its buttons, so a sliver of skin showed between them. It is closed now up to just under the top button, which stays undone."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
