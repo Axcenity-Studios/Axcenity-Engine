@@ -1634,6 +1634,12 @@ impl TreeRecipe {
                 for (lod, triangles) in recipe.mesh.lods.iter_mut().zip([12_000, 4_000, 1_200]) {
                     lod.triangles = triangles;
                 }
+                // Its second copy's clusters grown to cover for the ones it
+                // leaves out, so it casts the sun's farther cascades' shadow
+                // as dark as the first copy for three quarters of its card
+                // area (`PLANT_SHADOW_LEVELS` in the renderer), and is a
+                // fuller crown far off.
+                recipe.mesh.lods[1].growth = 2.6;
                 recipe
             }
             Preset::Willow => TreeRecipe {

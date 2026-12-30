@@ -1,0 +1,8 @@
+category = "fix"
+subsystem = "editor"
+title = "Breakable railings stop people until they break"
+details = "In a breakable floor plan, people could walk straight through a railing that wasn't broken. Now a railing stops them until its handrail breaks, and then only that stretch opens up."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []

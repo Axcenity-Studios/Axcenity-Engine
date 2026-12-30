@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **Sedan sides** (`procedural` `vehicles/sedan/cage_body.rs`, `vehicles/trim.rs`): the sedan's sides now have a sharper crease through the door handles, a lower fold rising from behind the front wheel to the rear arch, and a sill that tucks in under it. The plate is a fifth smaller, so its holder no longer stands off the bumper's curve, and the grille is 15% lower. The paint's clear coat on the Body is no longer smoother than the model's, which made the sun's glints bloom, the bumper's crease tapers out under the headlamp's corner instead of ending in a point that caught the sun as a glare spot, and the strip behind the headlamp's top is satin and stops before the corner. The bright strip under the side windows runs on under the pillars, and the quarter glass is dark like the pillar. The body's roofline, greenhouse and tail are now one `Shape` per body, so later cars can share the sedan's nose, doors and wheelbase.

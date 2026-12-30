@@ -358,6 +358,7 @@ fn the_building_tiles_come_first_by_section_each_once() {
         "Doors",
         "Windows",
         "Bay windows",
+        "Balconies",
         "Openings",
         "Stairs and ramps",
         "Porches",
@@ -391,6 +392,10 @@ fn the_building_tiles_come_first_by_section_each_once() {
     assert_eq!(
         count("Bay windows"),
         axcenity_procedural::floor_plan::BayShape::ALL.len()
+    );
+    assert_eq!(
+        count("Balconies"),
+        axcenity_procedural::floor_plan::BalconyKind::ALL.len()
     );
     for tile in tiles() {
         assert!(

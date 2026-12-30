@@ -5739,6 +5739,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Its turn in degrees: its ramp reaches out along its front (-Z), over the water; its approach runs back behind it.",
     ),
     (
+        ClassName::Airliner,
+        "Position",
+        "Where it stands, in units: the ground under its middle, where its wheels stand.",
+    ),
+    (
+        ClassName::Airliner,
+        "Orientation",
+        "Its turn in degrees: its nose faces its front (-Z), and its doors are on its left.",
+    ),
+    (
+        ClassName::Airliner,
+        "Stairs",
+        "Whether a set of boarding stairs stands at its front door on the left, its platform level with the door's sill. On by default.",
+    ),
+    (
         ClassName::TransitLine,
         "LineName",
         "The name its signs show and its announcements read, such as \"Copper Line\". Copper Line by default.",
@@ -6863,6 +6878,66 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanBay,
         "Flip",
         "Out from the wall's other side (off by default).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Wall",
+        "The PlanWall it stands out from, on the outside (on the side away from the room the wall closes; Flip: the other side).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Kind",
+        "What it is (`PlanBalconyKind`): Slab (the default: a concrete slab out from the floor, 21 cm thick, its top a step below the floor inside, with a drip groove under its edge), Brackets (a deck hung off the wall on steel brackets under it) or Juliet (no floor: a rail across the wall a little out from it, for a door or a tall window).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Offset",
+        "Units along its wall from the wall's Start to its middle (kept on the wall).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Width",
+        "Units along the wall (8 by default), at most the wall's length less its ends.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Depth",
+        "Units out from the wall's face (4 by default, 1.4 m); a Juliet rail stands 0.4 out whatever it is.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "RailingStyle",
+        "Its railing's style (`PlanRailingStyle`, Metal by default): any of the railing kit's, Porch, Turned and Modern in its Material.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "RailingHeight",
+        "Its railing's top over its floor (3 by default, 1.05 m).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Material",
+        "Its slab's or deck's material (Concrete by default), and a wood railing's.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "MaterialVariant",
+        "A material file drawn instead of Material, or \"\" for none.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Color",
+        "Its slab's or deck's colour, and a wood railing's.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "MetalColor",
+        "Its metal railing's and brackets' paint (near black by default).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Flip",
+        "Stands out on the wall's other side.",
     ),
     (
         ClassName::PlanGutter,
@@ -9165,8 +9240,18 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Fighter,
+        "ControlledBy",
+        "Who fights with it. Player (the default): the player whose character it's in, with their keys: Primary attacks (hold it for a heavy attack) and Block (F, or the left trigger) holds the guard up. Computer: the game itself, as an enemy, with no script: it walks up to the nearest player's fighter (or, with none, the nearest other fighter), circles just out of a jab's reach, steps in to throw a jab, a combo or a heavy blow, and sometimes raises its guard as the other swings, as its Skill says. It runs on the server in a multiplayer game. A character whose Fighter is the computer's never becomes a player's character, even placed in the World before Play. Nothing: only scripts make it fight (Attack, HeavyAttack, Block).",
+    ),
+    (
+        ClassName::Fighter,
+        "Skill",
+        "How well the computer fights with it (ControlledBy Computer), from 0 (easy) to 1 (hard): harder, it waits less between attacks, closes in faster, combos and throws heavy blows more often and guards more. 0.5 is the combat sample's opponent.",
+    ),
+    (
+        ClassName::Fighter,
         "PlayerControlled",
-        "On, the player whose character it's in fights with their keys: Primary attacks (hold it for a heavy attack) and Block (F, or the left trigger) holds the guard up. Off, only scripts make it fight, as an enemy's would.",
+        "The older switch for ControlledBy, kept for games made before it: off, a Fighter ControlledBy Player is left to scripts, as Nothing is. New games set ControlledBy instead.",
     ),
     (
         ClassName::Fighter,
@@ -12121,6 +12206,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::FerrySlip => {
             "A ferry slip on a quay (transit ferries): a 22 m steel ramp hinged at its Position on the quay's top, reaching out along its front (-Z), its tip hung between two lifting towers level with a ferry's car deck on the water there (never steeper than 1 in 8), with a hinged apron, a walkway, timber wingwalls with fenders, dolphins, bollards and a paved approach. With no water under its ramp, the quay stands 1.4 m over the water. People and vehicles go down its approach, ramp and apron onto a Ferry docked at it. They are made again whenever it or the water changes and are never saved."
         }
+        ClassName::Airliner => {
+            "An airliner of our own design (transit planes), a twin jet with one aisle at its real size, 38 m long with a 35.8 m wingspan: parked on its wheels at its Position, its nose along its front (-Z), with boarding stairs at its front door on the left while Stairs is on. People walk round it and under its wings but not through it. An Attachment named FrontDoor marks where that door opens, for a stair or a jet bridge to meet. It's parked: it can't be flown yet. Its parts are made again whenever it changes and are never saved."
+        }
         ClassName::TransitLine => {
             "A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. It puts up its stations' signs: a pylon naming each station and the lines calling there, and an arrival board over each platform (lines sharing a station share one set). In the editor, the Lines panel makes one: click its stations in the Scene view in order."
         }
@@ -12177,6 +12265,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PlanBay => {
             "Inside a FloorPlan: a bay window standing out from the outside of its Wall, Offset along it: Width across and Depth out, angled, square or bowed (Shape), with a window in each face. It stands on the ground or hangs off the wall on brackets (Base), under a hipped, bell-cast or flat roof of its own or up to the house's soffit (Roof). The wall is opened behind it, so the room runs into it, its floor and ceiling carried in; its walls take the house's cladding, finish and trim, and by default its windows and roofing match the house's. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanBalcony => {
+            "Inside a FloorPlan: a balcony standing out from the outside of its Wall at the plan's floor, Offset along it: Width along the wall and Depth out. A cantilevered concrete slab with a drip groove under its edge, a deck hung on steel brackets, or a Juliet rail across the wall with no floor (Kind), railed round its open sides in one of the railing kit's styles (RailingStyle). Put a door in the wall behind it. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanGutter => {
             "Inside a FloorPlan: a gutter placed by hand on the stretch of eaves nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Gutter tool places them). It makes nothing itself: the roof hangs the gutter, with its downspouts from PlanDownspouts."
@@ -12327,7 +12418,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "How InteractPrompts look: a template to adjust in the Properties panel, no CSS needed. The first PromptStyle in the game styles every prompt that doesn't name its own in its PromptStyle property, floor plan doors' and windows' prompts included. Size scales the whole prompt, Placement and Offset set where it shows, ShowBackground and ShowObjectText what it shows, and the colours its box, text, key and hold ring. Put it anywhere, such as in StarterGui; a project's CSS (`InteractPrompt` rules) still wins over it."
         }
         ClassName::Fighter => {
-            "Inside a character's Model: makes it fight hand to hand. With PlayerControlled, Primary attacks (hold it for a heavy attack) and Block holds the guard up; scripts call Attack, HeavyAttack and Block, as an enemy's AI would. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked and Parried."
+            "Inside a character's Model: makes it fight hand to hand. ControlledBy Player: Primary attacks (hold it for a heavy attack) and Block holds the guard up. ControlledBy Computer: it fights by itself as an enemy, as well as its Skill says. Scripts call Attack, HeavyAttack and Block. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked and Parried."
         }
         ClassName::Mechanism => {
             "Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. It turns around (Motion Hinge) or slides along (Slide) its Pivot Attachment's X axis by OpenAmount while IsOpen, over OpenTime seconds, from where its parts were placed (closed, unless the editor left it open). IsLocked keeps it as it is (a player holding its KeyItem unlocks it), and one that NeedsPower only moves while IsPowered. With Interactive, players open and close it with its Prompt. The server moves the parts, so every player sees the same; scripts call Open, Close, Toggle, Lock and Unlock and hear Opened, Closed, StateChanged and Denied. Its parts should be Anchored."

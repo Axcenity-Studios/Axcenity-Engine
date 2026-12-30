@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "gameplay"
+title = "A planted foot no longer stands upright on its toes"
+details = "With foot placement on, a foot on its toes at the end of a stride or a sharp turn now bends at the toes and stops at the angle a shoe allows, instead of standing nearly upright with its toes in the floor, and it eases back down instead of dropping in one frame."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = [1996]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -354,6 +354,7 @@ impl ScenePipeline {
             cut_out_cascades: lighting::cut_out_cascades(),
             cascades_drawn: [None; SHADOW_CASCADES],
             casters_planned: 0,
+            far_cascades: FarCascadeCost::default(),
             eye: EyeTurn::Whole,
             eye_lamps: Vec::new(),
             eye_exposure: 1.0,
@@ -387,6 +388,7 @@ impl ScenePipeline {
             volumetric_fog: None,
             gpu_particles: None,
             grass: None,
+            grass_warming: None,
             water,
             water_frame_bind_group: None,
             cloud_drift: Default::default(),
@@ -2105,21 +2107,47 @@ impl ScenePipeline {
                 );
         }
 
-        // Grass layers, where compute shaders run.
-        if list.grass.is_empty() || !self.capabilities.compute_shaders {
+        // Grass layers, where compute shaders run. In a shown view their
+        // pass is made in the background from the first frame with a
+        // terrain (`Warming`), so a first grass stroke doesn't wait for its
+        // pipelines, and kept once made; while it's still being made, grass
+        // waits a few frames rather than the frame waiting for it.
+        if !self.capabilities.compute_shaders {
             self.grass = None;
+            self.grass_warming = None;
         } else {
             let samples = self.frame_targets.samples;
-            self.grass
-                .get_or_insert_with(|| Box::new(grass::GrassPass::new(&self.device)))
-                .prepare(
-                    (&self.device, &self.queue),
-                    list,
-                    view_proj,
-                    &self.frame_layout,
-                    samples,
-                    self.graphics.grass_detail.reach(),
-                );
+            if let Some(made) = self.grass_warming.as_ref().and_then(grass::Warming::take) {
+                self.grass_warming = None;
+                if self.grass.is_none() {
+                    self.grass = made;
+                }
+            }
+            if shown
+                && self.grass.is_none()
+                && self.grass_warming.is_none()
+                && list.grass.is_empty()
+                && list
+                    .items
+                    .iter()
+                    .any(|item| item.material.terrain.is_some())
+            {
+                self.grass_warming =
+                    grass::Warming::start(&self.device, &self.frame_layout, samples);
+            }
+            let wanted = !list.grass.is_empty() && self.grass_warming.is_none();
+            if wanted || self.grass.is_some() {
+                self.grass
+                    .get_or_insert_with(|| Box::new(grass::GrassPass::new(&self.device)))
+                    .prepare(
+                        (&self.device, &self.queue),
+                        list,
+                        view_proj,
+                        &self.frame_layout,
+                        samples,
+                        self.graphics.grass_detail.reach(),
+                    );
+            }
         }
 
         // The spot and point lights' shadow maps exist only while one of
@@ -2714,7 +2742,7 @@ impl ScenePipeline {
         {
             timer.mark_cascade(&mut encoder, SHADOW_CASCADES);
         }
-        if let Some(grass) = &self.grass {
+        if let Some(grass) = self.grass.as_deref().filter(|grass| grass.drawing()) {
             grass.place(&mut encoder);
         }
         let frame_bind_group = &self.frame_bind_group;
@@ -2768,7 +2796,7 @@ impl ScenePipeline {
                     let drawn = (batch, virtual_geometry::Drawn::Prepass);
                     self.virtual_geometry.draw(&mut pass, drawn, mesh, indices);
                 }
-                if let Some(grass) = &self.grass {
+                if let Some(grass) = self.grass.as_deref().filter(|grass| grass.drawing()) {
                     stamp_part(&mut pass, PartPass::Prepass, Some(DrawnPart::Grass));
                     prepass_draws += grass.draw(&mut pass, grass::Drawn::Prepass, false);
                 }
@@ -2872,6 +2900,7 @@ impl ScenePipeline {
                 (rays, prepass),
                 (&self.light_buffer, &self.tile_buffer),
                 uniform,
+                timer.filter(|timer| timer.splits_ray_steps()),
             );
             true
         } else {
@@ -3121,7 +3150,7 @@ impl ScenePipeline {
                 );
             }
             // Grass layers, after the solid items (renderer/grass.rs).
-            if let Some(grass) = &self.grass {
+            if let Some(grass) = self.grass.as_deref().filter(|grass| grass.drawing()) {
                 stamp_part(&mut pass, PartPass::Scene, Some(DrawnPart::Grass));
                 grass_draws = grass.draw(&mut pass, grass::Drawn::Scene, !depth_started);
             }
@@ -3388,6 +3417,9 @@ impl ScenePipeline {
         counts.shadow_casters_drawn = shadow_casters_drawn;
         counts.cascade_casters = cascade_counts.map(|(casters, _, _)| casters);
         counts.cascade_triangles = cascade_counts.map(|(_, triangles, _)| triangles);
+        if self.eye != EyeTurn::Second {
+            self.far_cascades.drew(counts.cascade_triangles);
+        }
         counts.cascade_draws = cascade_counts.map(|(_, _, draws)| draws);
         counts.lamp_shadow_draws = lamp_shadow_draws;
         counts.lamp_views_kept = lamp_views_kept as u32;
@@ -3421,7 +3453,8 @@ impl ScenePipeline {
     }
 
     /// Which of the sun's cascades this frame draws. In a heavy scene (more
-    /// shadow casters than [`HEAVY_SHADOW_CASTERS`]) the two farthest take
+    /// shadow casters than [`HEAVY_SHADOW_CASTERS`], or far cascades that
+    /// cost a lot to draw, [`FarCascadeCost`]) the two farthest take
     /// turns, so each frame draws one: they hold most of its shadow
     /// triangles and cover what's far away, where one frame's lag doesn't
     /// show. With four cascades (Ultra) the farthest, which covers only
@@ -3442,7 +3475,13 @@ impl ScenePipeline {
         };
         let cascades = size.cascades as usize;
         let map_fits = self.shadow_map.as_ref().map(|map| map.size) == Some(size);
-        let heavy = self.casters_planned > HEAVY_SHADOW_CASTERS;
+        let measured = self
+            .gpu_timer
+            .as_ref()
+            .filter(|_| self.time_gpu)
+            .map_or([None; SHADOW_CASCADES], gpu_timer::GpuTimer::last_cascades);
+        let costly = self.far_cascades.update(measured, cascades);
+        let heavy = self.casters_planned > HEAVY_SHADOW_CASTERS || costly;
         // The nearest cascades that ray traced shadows make unneeded cover
         // nothing (`shadow_setup`) and aren't drawn.
         let under_rays = super::lighting::cascades_under_rays(list, &self.graphics, aspect);
@@ -4070,6 +4109,10 @@ impl ScenePipeline {
                 .as_ref()
                 .filter(|_| self.time_gpu)
                 .map_or([None; RayStep::COUNT], gpu_timer::GpuTimer::last_ray_steps),
+            ray_shadow_step_times: self.gpu_timer.as_ref().filter(|_| self.time_gpu).map_or(
+                [None; RayShadowStep::COUNT],
+                gpu_timer::GpuTimer::last_ray_shadow_steps,
+            ),
             ray_cpu_times: self
                 .ray_scene
                 .as_ref()
@@ -4128,6 +4171,24 @@ impl ScenePipeline {
                     }
                     stats
                 }),
+            gi: {
+                let mut gi = crate::GiStats::default();
+                if let Some(pass) = &self.ray_gi {
+                    pass.stats(&mut gi);
+                }
+                if let Some(soft) = &self.soft_scene {
+                    let scene = soft.stats;
+                    gi.items = scene.items;
+                    gi.meshes = scene.meshes;
+                    gi.triangles = scene.triangles;
+                    gi.meshes_waiting = scene.meshes_waiting;
+                    gi.terrain_items = scene.terrain_items;
+                    gi.terrain_triangles = scene.terrain_triangles;
+                    gi.scattered_items = scene.scattered_items;
+                    gi.scattered_triangles = scene.scattered_triangles;
+                }
+                gi
+            },
             posing: self.posing.stats(),
             texture_bytes: self.texture_bytes.total(),
             mesh_bytes: self.mesh_bytes.total(),

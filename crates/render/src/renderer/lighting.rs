@@ -1948,10 +1948,16 @@ impl FarCascadeLods<'_> {
 
 /// The simplest level of detail a plant's leaves are cast with in the
 /// sun's nearest cascade, and in the rest ([`FarCascadeLods::mesh`]):
-/// never its own mesh. Its second copy, fuller, still shades only 65% of
-/// the outline its own mesh shades 88% of, so its first casts in every
-/// cascade.
-pub(super) const PLANT_SHADOW_LEVELS: [usize; 2] = [1, 1];
+/// never its own mesh. Its first copy in the nearest, where the ground
+/// under the tree you stand by is: its second's shadow has holes there.
+/// Its second past it: a shadow map's cost is about the area of leaf cards
+/// drawn, and a big tree's second copy, its cards grown to cover for the
+/// clusters it leaves out (`LodDetail::growth`, the Maple's 2.6), casts as
+/// dark a shadow fuller for three quarters of the first's card area. With
+/// its first in every cascade, twelve 21 m maples along a street spent
+/// 6.5 ms of a frame on shadows, about 2 in each of the three nearest
+/// cascades, against 2.4 for main's 8 m ones (PR 1935, 2026-12-30).
+pub(super) const PLANT_SHADOW_LEVELS: [usize; 2] = [1, 2];
 
 /// The level of detail an item `size` across, as a fraction of a shadow
 /// map's width, is drawn with there: as the camera picks it by the share
@@ -3319,6 +3325,7 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         && aging_place[0] == 0.0
         && item.material.wire_radius <= 0.0
         && retro == 0.0
+        && item.material.mouth_shade.is_none()
     {
         return MaterialKey::default();
     }
@@ -3429,11 +3436,36 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         ],
         // (Set by the scene's material loop: `cut_out_levels.rs`.)
         coverage: [[1.0; 4]; 3],
+        mouth: mouth_uniform(&item.material, standard),
     };
     MaterialKey {
         textures,
         maps: bytemuck::cast(uniform),
         terrain: Default::default(),
+    }
+}
+
+/// A mouth's shade as the shader takes it ([`crate::MouthShade`]): its
+/// front, where it starts to darken behind it, over how far, and its
+/// darkest share, standard shading only; all 0 (none) for anything else,
+/// or one that doesn't darken over any distance.
+fn mouth_uniform(material: &Material, standard: bool) -> [f32; 4] {
+    match material.mouth_shade {
+        Some(shade)
+            if standard
+                && shade.to > shade.from
+                && [shade.front, shade.from, shade.to]
+                    .iter()
+                    .all(|v| v.is_finite()) =>
+        {
+            [
+                shade.front,
+                shade.from,
+                shade.to - shade.from,
+                shade.darkest.clamp(0.0, 1.0),
+            ]
+        }
+        _ => [0.0; 4],
     }
 }
 
@@ -3508,6 +3540,7 @@ pub(super) fn maps_uniform_of(key: &MaterialKey) -> MapsUniform {
             aging_place: [0.0; 4],
             levels: [0.0; 4],
             coverage: [[1.0; 4]; 3],
+            mouth: [0.0; 4],
         };
     }
     bytemuck::cast(key.maps)
