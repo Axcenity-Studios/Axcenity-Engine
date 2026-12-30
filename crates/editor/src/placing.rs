@@ -26,6 +26,7 @@ use axcenity_core::{InstanceId, Value, Vector3, World};
 use axcenity_render::glam::Vec3;
 use axcenity_scene::Ray;
 
+use crate::app::back_to_wall;
 use crate::gizmo::{Pose, Snap};
 use crate::snapping::points::{self, DragReport, Freedom, Sites};
 use crate::snapping::{self, Obb, Obstacle, edges};
@@ -163,6 +164,15 @@ impl PlaceDrag {
                 guides.clear();
             }
         }
+        // Across a floor, near a wall it goes back against it, from
+        // further than the faces above line up, and never into a wall.
+        if snap.surfaces
+            && normal.y > 0.5
+            && let Some(moved) = self.against_a_wall(world, assets, position)
+        {
+            position = moved;
+            link = None;
+        }
         if snap.collisions {
             let from = self.boxes_at(self.start, pose);
             let to = self.boxes_at(position, pose);
@@ -182,6 +192,20 @@ impl PlaceDrag {
         Some(Value::Vector3(Vector3::new(
             position.x, position.y, position.z,
         )))
+    }
+
+    /// Where the part goes, put at `position`, for what's dragged to sit
+    /// back against a wall within [`back_to_wall::DRAG_REACH`] and out of
+    /// every wall (`app/back_to_wall.rs`); `None` with none near.
+    fn against_a_wall(&self, world: &World, assets: &Assets, position: Vec3) -> Option<Vec3> {
+        let now = world.get(self.part)?.property("Position")?.as_vector3()?;
+        let mut ids = vec![self.part];
+        ids.extend(&self.skip);
+        let mut body = back_to_wall::Body::of(world, &ids)?;
+        body.shift(position - Vec3::new(now.x, now.y, now.z));
+        let before = body.origin;
+        back_to_wall::snap_to_wall(world, assets, &mut body, back_to_wall::DRAG_REACH)
+            .then(|| position + body.origin - before)
     }
 
     /// The one box around everything being dragged with the part at
