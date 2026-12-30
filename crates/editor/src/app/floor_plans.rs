@@ -57,6 +57,22 @@ pub(crate) const GROUND_LIFT: f32 = 0.25;
 /// ([`new_door_entry`]). (Saved plans keep their own height.)
 pub(super) const NEW_FLOOR_UP: f32 = 1.6;
 
+/// A new chimney's settings after the class's (the whole-house pass,
+/// 2026-12-30): a colonial's stack, about 1.0 by 0.8 m, plain, its crown
+/// on the brick with no corbel courses flaring out under it and no pots.
+/// The class's 0.9 by 0.6 m stack read thin over a two-storey house.
+/// Saved chimneys keep theirs.
+pub(super) const NEW_CHIMNEY: [(&str, f64); 2] = [("Width", 2.85), ("Depth", 2.3)];
+
+/// A new chimney's settings: `NEW_CHIMNEY`, plain, at `point`.
+pub(super) fn new_chimney(point: Value) -> Vec<(&'static str, Value)> {
+    let mut properties = vec![("Point", point)];
+    properties.extend(NEW_CHIMNEY.map(|(name, units)| (name, Value::Number(units))));
+    properties.push(("Corbel", Value::Bool(false)));
+    properties.push(("Pots", Value::Number(0.0)));
+    properties
+}
+
 /// The architectural material a new floor plan's trims are made of.
 pub(super) const NEW_TRIM: &str = "painted_satin_wood";
 
@@ -726,7 +742,7 @@ impl EditorApp {
                 plan,
                 ClassName::PlanChimney,
                 "Chimney",
-                vec![("Point", point(at))],
+                new_chimney(point(at)),
             ),
             PlanAction::AddCeilingLight { plan, at } => {
                 use axcenity_procedural::floor_plan::CeilingKind;
