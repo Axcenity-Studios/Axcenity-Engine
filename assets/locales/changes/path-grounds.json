@@ -1,0 +1,112 @@
+{
+  "de": {
+    "Bare dirt with stones, like a trail.": "Nackte Erde mit Steinen, wie auf einem Pfad.",
+    "Bark mulch, dark wood chips, like a woodland or play area path.": "Rindenmulch, dunkle Holzschnitzel, wie auf einem Wald- oder Spielplatzweg.",
+    "Fine sandy gravel, like a farm road or an older path.": "Feiner sandiger Kies, wie auf einem Feldweg oder einem älteren Weg.",
+    "Firm trodden earth, like a garden or a woodland path.": "Fest getretene Erde, wie auf einem Garten- oder Waldweg.",
+    "Grey angular gravel, its stones 5 to 20 mm, like a park's path.": "Grauer kantiger Kies mit 5 bis 20 mm großen Steinen, wie auf einem Parkweg.",
+    "Packed earth": "Festgetretene Erde",
+    "Sandy gravel": "Sandkies",
+    "{terrain} has no room for another layer, so the path's {layer} isn't painted on it. Remove a layer it doesn't use in the Terrain Studio.": "{terrain} hat keinen Platz für eine weitere Schicht, daher wird {layer} des Wegs nicht darauf gemalt. Entferne im Terrain Studio eine Schicht, die es nicht nutzt."
+  },
+  "es": {
+    "Bare dirt with stones, like a trail.": "Tierra desnuda con piedras, como un sendero.",
+    "Bark mulch, dark wood chips, like a woodland or play area path.": "Mantillo de corteza, astillas oscuras, como en un camino de bosque o de zona de juegos.",
+    "Fine sandy gravel, like a farm road or an older path.": "Grava fina y arenosa, como la de un camino rural o un sendero antiguo.",
+    "Firm trodden earth, like a garden or a woodland path.": "Tierra firme y pisada, como la de un camino de jardín o de bosque.",
+    "Grey angular gravel, its stones 5 to 20 mm, like a park's path.": "Grava gris angulosa, de piedras de 5 a 20 mm, como la de un camino de parque.",
+    "Packed earth": "Tierra compactada",
+    "Sandy gravel": "Grava arenosa",
+    "{terrain} has no room for another layer, so the path's {layer} isn't painted on it. Remove a layer it doesn't use in the Terrain Studio.": "{terrain} no tiene sitio para otra capa, así que la capa {layer} del camino no se pinta en él. Quita en el Terrain Studio una capa que no use."
+  },
+  "fr": {
+    "Bare dirt with stones, like a trail.": "Terre nue avec des pierres, comme un sentier.",
+    "Bark mulch, dark wood chips, like a woodland or play area path.": "Paillis d'écorce, copeaux de bois sombres, comme un sentier forestier ou d'aire de jeux.",
+    "Fine sandy gravel, like a farm road or an older path.": "Gravier fin et sableux, comme un chemin de ferme ou une allée ancienne.",
+    "Firm trodden earth, like a garden or a woodland path.": "Terre ferme et tassée, comme une allée de jardin ou un sentier forestier.",
+    "Grey angular gravel, its stones 5 to 20 mm, like a park's path.": "Gravier gris anguleux, aux pierres de 5 à 20 mm, comme une allée de parc.",
+    "Packed earth": "Terre battue",
+    "Sandy gravel": "Gravier sableux",
+    "{terrain} has no room for another layer, so the path's {layer} isn't painted on it. Remove a layer it doesn't use in the Terrain Studio.": "{terrain} n'a plus de place pour une autre couche : la couche {layer} du chemin n'y est donc pas peinte. Retirez dans le Terrain Studio une couche qu'il n'utilise pas."
+  },
+  "it": {
+    "Bare dirt with stones, like a trail.": "Terra nuda con sassi, come un sentiero.",
+    "Bark mulch, dark wood chips, like a woodland or play area path.": "Pacciame di corteccia, scaglie di legno scure, come un sentiero nel bosco o di un parco giochi.",
+    "Fine sandy gravel, like a farm road or an older path.": "Ghiaia fine e sabbiosa, come una strada di campagna o un vecchio sentiero.",
+    "Firm trodden earth, like a garden or a woodland path.": "Terra soda e calpestata, come un vialetto di giardino o un sentiero nel bosco.",
+    "Grey angular gravel, its stones 5 to 20 mm, like a park's path.": "Ghiaia grigia spigolosa, con pietre da 5 a 20 mm, come un vialetto di un parco.",
+    "Packed earth": "Terra battuta",
+    "Sandy gravel": "Ghiaia sabbiosa",
+    "{terrain} has no room for another layer, so the path's {layer} isn't painted on it. Remove a layer it doesn't use in the Terrain Studio.": "{terrain} non ha spazio per un altro strato, quindi lo strato {layer} del sentiero non viene dipinto su di esso. Rimuovi nel Terrain Studio uno strato che non usa."
+  },
+  "ja": {
+    "Bare dirt with stones, like a trail.": "山道のような、石混じりのむき出しの土。",
+    "Bark mulch, dark wood chips, like a woodland or play area path.": "林や遊び場の小道のような、濃い色の木片のバークマルチ。",
+    "Fine sandy gravel, like a farm road or an older path.": "農道や古い小道のような、細かい砂混じりの砂利。",
+    "Firm trodden earth, like a garden or a woodland path.": "庭や林の小道のような、踏み固められた土。",
+    "Grey angular gravel, its stones 5 to 20 mm, like a park's path.": "公園の小道のような、5〜20 mm の角ばった灰色の砂利。",
+    "Packed earth": "踏み固めた土",
+    "Sandy gravel": "砂混じりの砂利",
+    "{terrain} has no room for another layer, so the path's {layer} isn't painted on it. Remove a layer it doesn't use in the Terrain Studio.": "{terrain} にはこれ以上レイヤーを追加できないため、道の {layer} は塗られません。Terrain Studio で使っていないレイヤーを削除してください。"
+  },
+  "ko": {
+    "Bare dirt with stones, like a trail.": "오솔길처럼 돌이 섞인 맨흙.",
+    "Bark mulch, dark wood chips, like a woodland or play area path.": "숲길이나 놀이터 길처럼 어두운 나무 조각으로 된 나무껍질 멀치.",
+    "Fine sandy gravel, like a farm road or an older path.": "농로나 오래된 길처럼 고운 모래 섞인 자갈.",
+    "Firm trodden earth, like a garden or a woodland path.": "정원이나 숲길처럼 단단히 다져진 흙.",
+    "Grey angular gravel, its stones 5 to 20 mm, like a park's path.": "공원 산책로처럼 5~20 mm 크기의 각진 회색 자갈.",
+    "Packed earth": "다져진 흙",
+    "Sandy gravel": "모래 섞인 자갈",
+    "{terrain} has no room for another layer, so the path's {layer} isn't painted on it. Remove a layer it doesn't use in the Terrain Studio.": "{terrain}에 레이어를 더 추가할 수 없어 길의 {layer}이(가) 칠해지지 않습니다. Terrain Studio에서 사용하지 않는 레이어를 제거하세요."
+  },
+  "pl": {
+    "Bare dirt with stones, like a trail.": "Goła ziemia z kamieniami, jak na szlaku.",
+    "Bark mulch, dark wood chips, like a woodland or play area path.": "Kora, ciemne zrębki, jak na leśnej ścieżce lub placu zabaw.",
+    "Fine sandy gravel, like a farm road or an older path.": "Drobny, piaszczysty żwir, jak na polnej drodze lub starej ścieżce.",
+    "Firm trodden earth, like a garden or a woodland path.": "Twarda, udeptana ziemia, jak na ścieżce w ogrodzie lub w lesie.",
+    "Grey angular gravel, its stones 5 to 20 mm, like a park's path.": "Szary, kanciasty żwir o kamieniach 5–20 mm, jak na alejce w parku.",
+    "Packed earth": "Ubita ziemia",
+    "Sandy gravel": "Żwir z piaskiem",
+    "{terrain} has no room for another layer, so the path's {layer} isn't painted on it. Remove a layer it doesn't use in the Terrain Studio.": "{terrain} nie ma miejsca na kolejną warstwę, więc warstwa {layer} ścieżki nie jest na nim malowana. Usuń w Terrain Studio warstwę, której nie używa."
+  },
+  "pt-BR": {
+    "Bare dirt with stones, like a trail.": "Terra nua com pedras, como uma trilha.",
+    "Bark mulch, dark wood chips, like a woodland or play area path.": "Casca de árvore triturada, lascas de madeira escuras, como um caminho de mata ou de parquinho.",
+    "Fine sandy gravel, like a farm road or an older path.": "Cascalho fino e arenoso, como uma estrada de fazenda ou um caminho antigo.",
+    "Firm trodden earth, like a garden or a woodland path.": "Terra firme e pisada, como um caminho de jardim ou de mata.",
+    "Grey angular gravel, its stones 5 to 20 mm, like a park's path.": "Cascalho cinza anguloso, com pedras de 5 a 20 mm, como o caminho de um parque.",
+    "Packed earth": "Terra batida",
+    "Sandy gravel": "Cascalho arenoso",
+    "{terrain} has no room for another layer, so the path's {layer} isn't painted on it. Remove a layer it doesn't use in the Terrain Studio.": "{terrain} não tem espaço para outra camada, então a camada {layer} do caminho não é pintada nele. Remova no Terrain Studio uma camada que ele não usa."
+  },
+  "ru": {
+    "Bare dirt with stones, like a trail.": "Голая земля с камнями, как на тропе.",
+    "Bark mulch, dark wood chips, like a woodland or play area path.": "Мульча из коры, тёмная щепа, как на лесной тропе или на детской площадке.",
+    "Fine sandy gravel, like a farm road or an older path.": "Мелкий песчаный гравий, как на просёлочной дороге или старой дорожке.",
+    "Firm trodden earth, like a garden or a woodland path.": "Плотная утоптанная земля, как на садовой или лесной тропинке.",
+    "Grey angular gravel, its stones 5 to 20 mm, like a park's path.": "Серый угловатый гравий с камнями 5–20 мм, как на парковой дорожке.",
+    "Packed earth": "Утоптанная земля",
+    "Sandy gravel": "Песчаный гравий",
+    "{terrain} has no room for another layer, so the path's {layer} isn't painted on it. Remove a layer it doesn't use in the Terrain Studio.": "В {terrain} нет места для ещё одного слоя, поэтому слой {layer} дорожки на нём не рисуется. Удалите в Terrain Studio слой, который он не использует."
+  },
+  "tr": {
+    "Bare dirt with stones, like a trail.": "Patika gibi taşlı çıplak toprak.",
+    "Bark mulch, dark wood chips, like a woodland or play area path.": "Orman ya da oyun alanı yolu gibi koyu ağaç yongalı kabuk malç.",
+    "Fine sandy gravel, like a farm road or an older path.": "Tarla yolu ya da eski bir yol gibi ince kumlu çakıl.",
+    "Firm trodden earth, like a garden or a woodland path.": "Bahçe ya da orman yolu gibi sert, çiğnenmiş toprak.",
+    "Grey angular gravel, its stones 5 to 20 mm, like a park's path.": "Park yolu gibi, 5-20 mm taşlı gri köşeli çakıl.",
+    "Packed earth": "Sıkıştırılmış toprak",
+    "Sandy gravel": "Kumlu çakıl",
+    "{terrain} has no room for another layer, so the path's {layer} isn't painted on it. Remove a layer it doesn't use in the Terrain Studio.": "{terrain} başka bir katmana yer yok, bu yüzden yolun {layer} katmanı üzerine boyanmıyor. Terrain Studio'da kullanmadığı bir katmanı kaldırın."
+  },
+  "zh-Hans": {
+    "Bare dirt with stones, like a trail.": "夹杂石块的裸土，像山间小径。",
+    "Bark mulch, dark wood chips, like a woodland or play area path.": "树皮覆盖物，深色木屑，像林间或游乐场小路。",
+    "Fine sandy gravel, like a farm road or an older path.": "细沙质碎石，像农田道路或老旧小路。",
+    "Firm trodden earth, like a garden or a woodland path.": "踩实的硬土，像花园或林间小路。",
+    "Grey angular gravel, its stones 5 to 20 mm, like a park's path.": "灰色棱角碎石，石子 5 到 20 毫米，像公园小路。",
+    "Packed earth": "夯实土",
+    "Sandy gravel": "沙质碎石",
+    "{terrain} has no room for another layer, so the path's {layer} isn't painted on it. Remove a layer it doesn't use in the Terrain Studio.": "{terrain} 已没有空间再加图层，因此路径的 {layer} 不会画在上面。请在 Terrain Studio 中移除一个它不用的图层。"
+  }
+}

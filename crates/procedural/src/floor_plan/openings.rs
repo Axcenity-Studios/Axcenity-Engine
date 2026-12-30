@@ -737,6 +737,24 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                     &across_grain(&trim),
                 ));
             }
+            // Curtains or a blind inside, behind the glass.
+            dressing::dressing_blocks(
+                &mut out,
+                &on_wall,
+                opening.dressing,
+                &dressing::Span {
+                    from,
+                    to,
+                    edge: frame,
+                    sill: hole.sill,
+                    top: hole.top,
+                    face: depth,
+                    seed: wall.start.x * 0.731
+                        + wall.start.y * 1.917
+                        + (from + to) * 0.19
+                        + hole.sill * 2.3,
+                },
+            );
             // A ledge outside, under it, unless it starts at the floor or
             // has a stone or brick sill instead (`surrounds`).
             if hole.sill > LEDGE_THICKNESS * 2.0 && hole.surround.sill == surrounds::Sill::Ledge {

@@ -698,10 +698,7 @@ impl EditorApp {
                 .set_property(path, "SurfaceMaterialVariant", Value::String(variant));
         }
         if !options.paved() && !preset.layers().contains(&options.layer.as_str()) {
-            self.add_path_layers(match options.layer.as_str() {
-                "Dirt" => PathPreset::DirtRoad,
-                _ => PathPreset::GravelRoad,
-            });
+            self.add_path_layer(&options.layer);
         }
         if let Some((options, variant)) = &self.road_variant
             && *options == self.road_options

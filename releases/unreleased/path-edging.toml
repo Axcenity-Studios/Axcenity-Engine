@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Edge a gravel path with steel, timber or concrete"
+details = "A gravel or earth path can now have edging along both sides: a thin weathering steel strip, a treated timber board, or rounded precast concrete edgings. The path's gravel then stops crisply at the edging, with the grass right up to it, and the edging leaves gaps where another path joins and where the path climbs steps. New footpaths start with timber edging; paths you already have keep their soft edge. Pick it under Edging in the path's settings."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

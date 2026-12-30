@@ -301,7 +301,10 @@ pub fn show(
             }
             if !playing && instance.class() == ClassName::Mechanism {
                 mechanism::rows(ui, instance, &mut edit);
-            } else if !playing {
+            } else if !playing && instance.class() != ClassName::TransitLine {
+                // Not a transit line's: the doors inside are its buses',
+                // which it makes and opens at each stop itself (they read
+                // as the line's own doors, 2026-12-30).
                 mechanism::assembly(ui, world, id, &mut edit);
             }
             if !playing

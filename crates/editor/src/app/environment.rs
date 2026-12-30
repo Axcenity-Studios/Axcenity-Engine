@@ -37,9 +37,13 @@ impl EditorApp {
     }
 
     /// Puts the world being edited where the preset `name` has it, as one
-    /// undo step. Lighting gets Clouds and a Weather if the preset sets
-    /// theirs and it has none; an Atmosphere and a ColorCorrectionEffect
-    /// change more than the preset says, so they aren't added.
+    /// undo step. Lighting gets the Atmosphere and Clouds a new project
+    /// has, if the preset sets theirs and it has none, so the sky follows
+    /// the preset's time of day (under the flat sky colors alone an
+    /// evening went nearly black); a world with its own sky picture keeps
+    /// it, and only its sun and light change. A Weather is added the same
+    /// way; a ColorCorrectionEffect changes more than the preset says, so
+    /// it isn't.
     pub(in crate::app) fn apply_environment_preset(&mut self, name: &str) {
         if self.playing() {
             return;
@@ -53,21 +57,20 @@ impl EditorApp {
             }
         };
         let before = self.world.clone();
-        let lighting = self.world.lighting();
-        for target in [EnvironmentTarget::Clouds, EnvironmentTarget::Weather] {
-            if !preset.values(target).is_empty()
-                && target.find(&self.world).is_none()
-                && let Ok(id) = self.world.create(target.class())
-            {
-                let _ = self.world.set_parent(id, Some(lighting));
-            }
-        }
+        let added = add_sky_for(&mut self.world, &preset);
         let missing = apply_preset(&mut self.world, &preset, |_, _| false);
         self.history
             .record_world(&mut self.world, format!("Apply {name}"), before);
-        if missing.contains(&EnvironmentTarget::Atmosphere) {
+        if !added.sky.is_empty() {
             self.output.info(format!(
-                "Applied the preset `{name}`. Its haze needs an Atmosphere in Lighting \
+                "Applied the preset `{name}` and added {} to Lighting, as a new project has, \
+                 so the sky follows its time of day (Undo takes both back).",
+                added.sky.join(" and ")
+            ));
+        } else if added.own_sky && missing.contains(&EnvironmentTarget::Atmosphere) {
+            self.output.info(format!(
+                "Applied the preset `{name}`'s time of day and light. The world's own sky \
+                 picture stays; its haze needs an Atmosphere in Lighting \
                  (Lights & Sky > Sky > Atmosphere) to show."
             ));
         }
@@ -125,4 +128,46 @@ impl EditorApp {
         self.environment_presets.refresh();
         self.sequencer.presets_changed();
     }
+}
+
+/// What [`add_sky_for`] added.
+struct AddedSky {
+    /// "an Atmosphere", "Clouds": the sky's objects added.
+    sky: Vec<&'static str>,
+    /// Whether the world has a sky picture of its own (Lighting's
+    /// `SkyImage`), which no Atmosphere or Clouds are added over.
+    own_sky: bool,
+}
+
+/// Adds to `world`'s Lighting what `preset` sets values of and it hasn't
+/// got: the Atmosphere and Clouds a new project has (with the values a new
+/// project gives them, `new_project_values`), unless the world has its own
+/// sky picture, and a Weather.
+fn add_sky_for(world: &mut World, preset: &EnvironmentPreset) -> AddedSky {
+    let lighting = world.lighting();
+    let own_sky = world.get(lighting).is_some_and(|lighting| {
+        matches!(lighting.property("SkyImage"), Some(Value::String(path)) if !path.trim().is_empty())
+    });
+    let mut sky = Vec::new();
+    for (target, named) in [
+        (EnvironmentTarget::Atmosphere, "an Atmosphere"),
+        (EnvironmentTarget::Clouds, "Clouds"),
+        (EnvironmentTarget::Weather, ""),
+    ] {
+        let is_sky = !named.is_empty();
+        if preset.values(target).is_empty() || target.find(world).is_some() || (is_sky && own_sky) {
+            continue;
+        }
+        let Ok(id) = world.create(target.class()) else {
+            continue;
+        };
+        for (property, value) in axcenity_project::new_project_values(target.class(), true) {
+            let _ = world.set_property(id, property, value.clone());
+        }
+        let _ = world.set_parent(id, Some(lighting));
+        if is_sky {
+            sky.push(named);
+        }
+    }
+    AddedSky { sky, own_sky }
 }

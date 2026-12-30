@@ -163,6 +163,9 @@ pub(crate) fn editor_material(path: &str) -> Option<(BuiltInMaterial, MaterialFi
     if let Some(canvas) = super::awning_canvas::built_in(path) {
         return Some(canvas);
     }
+    if let Some(cloth) = super::curtain_cloth::built_in(path) {
+        return Some(cloth);
+    }
     // The roadside steel a chimney's flashing is drawn in.
     if let Some(material) = super::roadside_materials::built_in(path) {
         let file = material.file();
