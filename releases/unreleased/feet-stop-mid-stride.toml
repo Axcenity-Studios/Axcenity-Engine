@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "gameplay"
+title = "A walk stops cleanly at any point in its stride"
+details = "With foot placement on, a character that stops mid-stride no longer slides its last foot along the ground as the walk blends into standing: the stepping foot waits in the air until the pose settles, then plants."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
