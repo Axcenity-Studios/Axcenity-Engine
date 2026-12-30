@@ -27,6 +27,7 @@ use crate::roads::{Piece, cut, flat, kept};
 mod buffers;
 pub mod cant;
 pub mod platforms;
+mod rust_stain;
 pub mod station;
 pub mod stock;
 pub(crate) mod train;
@@ -543,7 +544,7 @@ fn spill(
                 };
                 let reach = u(0.15 + 0.6 * wander(along, side));
                 let out = toe + reach - u(0.12) + u(0.8) * r(2) * r(2) * r(2);
-                let size = u(0.025 + 0.03 * r(3));
+                let size = u(0.03 + 0.035 * r(3));
                 let middle = at + right * (sign * out) + DVec3::Y * (size * 0.25);
                 let turn = r(4) * std::f64::consts::TAU;
                 let (x, z) = (
@@ -704,6 +705,7 @@ pub(crate) fn dress(name: &str, path: &PathSettings, look: &mut axcenity_assets:
             look.metalness = 0.2;
             look.roughness = 0.8;
         }
+        "RailRust" => rust_stain::dress(rust, look),
         // Dusty stone: no sheen to catch the sky.
         "BallastStones" => {
             look.metalness = 0.0;
@@ -739,7 +741,8 @@ fn put(pieces: &mut Vec<Piece>, name: &'static str, part: Body, look: (Material,
             color: look.1,
             variant: String::new(),
             collides: false,
-            shadow: true,
+            // A stain casts no shadow of its own.
+            shadow: name != "RailRust",
             retroreflection: 0.0,
         });
     }
@@ -843,6 +846,25 @@ pub(crate) fn lay(
                         Material::Metal,
                         mix(RAIL_HEAD, RUSTY_HEAD, (rust * 1.2).min(1.0)),
                     ),
+                );
+                // The rust the wheels and brakes shed onto the stones
+                // under it, on the bed's top.
+                let half = u(rust_stain::WIDE / 2.0);
+                let over = DVec3::Y * u(top - CRIB_DROP + rust_stain::OVER_BED);
+                let edges = [x - half, x, x + half]
+                    .map(|at| rail_line(&run, start, closed, &cant, middle, at));
+                let rows: Vec<[DVec3; 3]> = (0..run.len())
+                    .map(|i| edges.each_ref().map(|edge| edge[i] + over))
+                    .collect();
+                let mut alongs = vec![start];
+                for pair in run.windows(2) {
+                    alongs.push(alongs[alongs.len() - 1] + flat(pair[0], pair[1]));
+                }
+                put(
+                    pieces,
+                    "RailRust",
+                    rust_stain::strip(&rows, &alongs),
+                    (Material::Granite, BALLAST),
                 );
             }
         }

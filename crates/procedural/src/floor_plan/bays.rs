@@ -699,6 +699,7 @@ fn light(
         opened: 0.0,
         swing: 90f32.to_radians(),
         interactive: false,
+        opens_near: false,
         flip: false,
         leaf_color: Color3::new(0.95, 0.95, 0.93),
         leaf_variant: None,

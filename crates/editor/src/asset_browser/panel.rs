@@ -363,15 +363,19 @@ impl AssetBrowser {
                                     continue;
                                 }
                             };
-                            let (place, pick, menu) =
-                                self.item(ui, &entry, can_edit, list, picking);
-                            if pick {
-                                action = Some(BrowserAction::Pick(entry.clone()));
-                            } else if place {
-                                action = Some(BrowserAction::Place(entry.clone()));
-                            }
-                            if let Some(done) = self.follow_menu(menu) {
-                                action = Some(done);
+                            // A many-object file's objects, when unfolded, follow it.
+                            let unfolded = self.unfolded_objects(&entry);
+                            for entry in std::iter::once(entry).chain(unfolded) {
+                                let (place, pick, menu) =
+                                    self.item(ui, &entry, can_edit, list, picking);
+                                if pick {
+                                    action = Some(BrowserAction::Pick(entry.clone()));
+                                } else if place {
+                                    action = Some(BrowserAction::Place(entry.clone()));
+                                }
+                                if let Some(done) = self.follow_menu(menu) {
+                                    action = Some(done);
+                                }
                             }
                         }
                     };
@@ -1263,7 +1267,13 @@ impl AssetBrowser {
                 ),
             }
         };
-        if let Some(line) = self.source_line(&entry.path) {
+        if let Some((file, _)) = entry.path.split_once('#') {
+            hover.push_str(&tr_args(
+                "\nOne object of {file}: it places on its own.",
+                &[("file", &display_name(file))],
+            ));
+        }
+        if let Some(line) = self.source_line(objects::file_of(&entry.path)) {
             hover.push('\n');
             hover.push_str(&line);
         }
@@ -1394,6 +1404,26 @@ impl AssetBrowser {
         if !list {
             kind_badge(ui, picture, entry.kind);
         }
+        // A model file of several objects says how many on a badge of its
+        // own, which unfolds them. Its click isn't the tile's, so placing
+        // the whole file never unfolds it.
+        let file_of_object = entry.path.split_once('#').map(|(file, _)| file);
+        if entry.kind == AssetKind::Model
+            && file_of_object.is_none()
+            && ui.is_rect_visible(rect)
+            && let Some(root) = self.root_of(entry)
+        {
+            let count = self
+                .objects
+                .of(self.generation, &root.join(&entry.path), &entry.path)
+                .len();
+            let open = self.objects.is_unfolded(&entry.path);
+            if count > 0 && objects_badge(ui, picture, id.with("objects"), count, open) {
+                self.objects.toggle(&entry.path);
+            }
+        }
+        // An object's tile names its file under its own name, quietly.
+        let file_name = file_of_object.map(|file| file.rsplit('/').next().unwrap_or(file));
         let text_color = if response.hovered() {
             palette.text_strong
         } else {
@@ -1407,7 +1437,7 @@ impl AssetBrowser {
                 let kind = ui.painter().text(
                     rect.right_center() - egui::vec2(8.0, 0.0),
                     egui::Align2::RIGHT_CENTER,
-                    entry.kind.label(),
+                    file_name.unwrap_or(entry.kind.label()),
                     egui::FontId::proportional(theme::type_scale::SMALL),
                     palette.text_weak,
                 );
@@ -1436,13 +1466,29 @@ impl AssetBrowser {
                 egui::FontId::proportional(theme::type_scale::SMALL),
                 text_color,
                 tile.x - 8.0,
-                2,
+                if file_name.is_some() { 1 } else { 2 },
             );
+            let below = picture.max.y + 5.0 + galley.size().y;
             ui.painter().galley(
                 egui::pos2(rect.center().x, picture.max.y + 5.0),
                 galley,
                 text_color,
             );
+            if let Some(file_name) = file_name {
+                let galley = widgets::elided(
+                    ui,
+                    file_name.to_owned(),
+                    egui::FontId::proportional(theme::type_scale::MICRO),
+                    palette.text_weak,
+                    tile.x - 8.0,
+                    1,
+                );
+                ui.painter().galley(
+                    egui::pos2(rect.center().x - galley.size().x / 2.0, below),
+                    galley,
+                    palette.text_weak,
+                );
+            }
         }
 
         // While dragged, a copy of the picture follows the mouse.
