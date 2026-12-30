@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "renderer"
+title = "Trees cast their shadows more cheaply, just as dark"
+details = "With Far shadow detail on, a tree's shadow from the sun is now drawn from one of its simpler copies at every distance, not only far away, with its leaves cast a little fuller so the shade under the tree stays as dark as before. A big tree's shadow now takes about a third of the work it did; past the nearest stretch it's drawn from a still simpler copy, whose leaves the Maple grows bigger so its shadow stays as dark."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = [1935]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

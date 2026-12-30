@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Leaves deep in a crown glow when the sun is behind them"
+details = "A tree seen against the sun no longer reads near black-green inside its crown: leaves behind its sunward layer get some of the sunlight that passes through the leaves in front, so a crown glows yellow-green at its edges and between its layers. Sunlit leaves are a little yellower and shaded ones a little bluer. A crown in a building's shadow stays dark."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
