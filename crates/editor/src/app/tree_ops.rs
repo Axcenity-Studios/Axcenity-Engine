@@ -418,6 +418,9 @@ impl EditorApp {
                 // Moved to open ground out of sight: bring it into view.
                 let feet = axcenity_render::glam::Vec3::new(position.x, position.y, position.z);
                 self.viewport.keep_in_view(feet, Self::CHARACTER_HEIGHT);
+                if enemy {
+                    self.offer_players_fight();
+                }
             }
             return;
         }
