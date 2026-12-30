@@ -21,6 +21,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use axcenity_core::water::ground::{GROUND_SCALE, GROUND_UNKNOWN};
+use axcenity_core::water::sizes::{self, BodyShape, Follows, SizedWaves, WaterShapes};
 use axcenity_core::{Instance, InstanceId, TerrainData, Value};
 use axcenity_render::glam::{Mat4, Quat, Vec3};
 use axcenity_render::{DrawItem, Material, MeshSource, Shape, WATER_GRID, Water, WaterGround};
@@ -35,6 +36,9 @@ pub(crate) struct TerrainWater {
     /// World Y of the flood's surface at rest, or `None` while `Water` is off.
     pub(crate) level: Option<f32>,
     pub(crate) water: Water,
+    /// Which of its wave settings are still the defaults, and so fit each
+    /// body of its water to its size (`core::water::sizes`).
+    pub(crate) follows: Follows,
 }
 
 impl TerrainWater {
@@ -43,6 +47,37 @@ impl TerrainWater {
         Self {
             level: flooded.then(|| finite_number(terrain, "WaterLevel", 0.0)),
             water: water_look(terrain),
+            follows: Follows::of(terrain),
+        }
+    }
+
+    /// Its look on a body of water `shape`: a pond's waves are ripples, a
+    /// river's flow down it (those settings left at their defaults).
+    fn sized(&self, shape: Option<BodyShape>) -> Water {
+        let Some(shape) = shape else {
+            return self.water;
+        };
+        let water = self.water;
+        let waves = shape.waves(
+            self.follows,
+            SizedWaves {
+                height: water.wave_height,
+                length: water.wave_length,
+                direction: water.wave_direction.to_radians(),
+                current: water.current,
+            },
+        );
+        Water {
+            wave_height: waves.height,
+            foam: if self.follows.waves {
+                shore_foam(waves.height, Water::default())
+            } else {
+                water.foam
+            },
+            wave_length: waves.length,
+            wave_direction: waves.direction.to_degrees(),
+            current: waves.current,
+            ..water
         }
     }
 }
@@ -183,7 +218,15 @@ pub(crate) struct WaterCache {
     /// Each flooded chunk's ground map ([`flood_ground`]), with the
     /// heights' version and the flood's level it was made at.
     flood_grounds: HashMap<(usize, usize), ((u64, u32), WaterGround)>,
+    /// The bodies of its water and how wide each is
+    /// ([`sizes::shapes`]), with the terrain's revision and flood level
+    /// they were found at.
+    shapes: Option<(ShapesKey, Arc<WaterShapes>)>,
 }
+
+/// What a terrain's bodies of water were found from: its revision, its
+/// flood's level and its height and size, as bits.
+type ShapesKey = (u64, Option<u32>, [u32; 4]);
 
 /// The water versions of a chunk and the eight around it, row by row.
 type Around = [[u64; 3]; 3];
@@ -267,6 +310,40 @@ impl WaterCache {
         let lowest = placement.world_y(lowest);
         self.lowest.insert((cx, cz), (version, lowest));
         lowest
+    }
+
+    /// The bodies of the terrain's water, found again only when its
+    /// heights, water, flood or place changed.
+    fn shapes(
+        &mut self,
+        data: &TerrainData,
+        placement: &Placement,
+        level: Option<f32>,
+    ) -> Arc<WaterShapes> {
+        let key = (
+            data.revision(),
+            level.map(f32::to_bits),
+            [
+                placement.position.y.to_bits(),
+                placement.size.x.to_bits(),
+                placement.size.y.to_bits(),
+                placement.size.z.to_bits(),
+            ],
+        );
+        if let Some((found, shapes)) = &self.shapes
+            && *found == key
+        {
+            return shapes.clone();
+        }
+        let cell = placement.cell_size(data);
+        let shapes = Arc::new(sizes::shapes(
+            data,
+            level,
+            |height| placement.world_y(height),
+            cell.x,
+        ));
+        self.shapes = Some((key, shapes.clone()));
+        shapes
     }
 
     /// Chunk (`cx`, `cz`)'s ground map under the flood at `level`, made
@@ -417,6 +494,10 @@ pub(crate) fn draw(
     if water.level.is_none() && !painted {
         return;
     }
+    let shapes = water
+        .follows
+        .any()
+        .then(|| cache.shapes(data, placement, water.level));
     for cz in 0..chunks_z {
         for cx in 0..chunks_x {
             let (first, width, depth) = chunk_footprint(data, placement, (cx, cz));
@@ -430,8 +511,9 @@ pub(crate) fn draw(
                     Quat::IDENTITY,
                     middle(level - 0.5),
                 );
+                let look = water.sized(shapes.as_ref().and_then(|s| s.flood((cx, cz))));
                 let mut item = water_item(
-                    water,
+                    look,
                     Shape::Mesh(axcenity_render::water_surface()),
                     transform,
                 );
@@ -449,7 +531,8 @@ pub(crate) fn draw(
                 let transform =
                     Mat4::from_scale_rotation_translation(scale, Quat::IDENTITY, middle(0.0));
                 let ground = mesh.ground.clone();
-                let mut item = water_item(water, Shape::Mesh(mesh), transform);
+                let look = water.sized(shapes.as_ref().and_then(|s| s.painted((cx, cz))));
+                let mut item = water_item(look, Shape::Mesh(mesh), transform);
                 item.material.water_ground = ground;
                 if let Some(look) = &mut item.material.water {
                     look.foam *= PAINTED_FOAM;
@@ -519,13 +602,13 @@ fn chunk_footprint(
 }
 
 /// One chunk's water.
-fn water_item(water: &TerrainWater, shape: Shape, transform: Mat4) -> DrawItem {
+fn water_item(water: Water, shape: Shape, transform: Mat4) -> DrawItem {
     DrawItem {
         lod_bias: 1.0,
         shape,
         transform,
         material: Material {
-            water: Some(water.water),
+            water: Some(water),
             ..Material::default()
         },
         uv_tile: 0.0,

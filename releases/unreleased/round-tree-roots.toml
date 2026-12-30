@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Tree roots are round and sink into the soil instead of lying on it as flat boards"
+details = "A broad tree's buttress roots, such as the Oak's, are round on top where they meet the ground and slope down into it. They used to end as thin flat boards with sharp tips, with a dark gap under their edges wherever the ground dipped. Built-in trees in a project grow again with the new roots when it's opened."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = [2047]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
