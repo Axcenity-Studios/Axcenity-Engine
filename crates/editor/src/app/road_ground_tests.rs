@@ -142,7 +142,7 @@ fn deleting_a_raised_road_puts_back_the_ground_and_trees_it_was_laid_on() {
 }
 
 #[test]
-fn a_dragged_point_shows_its_road_blue_or_red_and_goes_back_from_a_shape_that_cant_be_built() {
+fn a_dragged_point_shows_its_road_blue_or_red_and_stops_where_the_road_still_fits() {
     let (mut app, terrain) = sloped_ground();
     let (_, spline) = road_across(&mut app, terrain);
     let points = crate::splines::points(&app.world, spline);
@@ -170,14 +170,159 @@ fn a_dragged_point_shows_its_road_blue_or_red_and_goes_back_from_a_shape_that_ca
     });
     let red = app.viewport.road_reshaping.clone().unwrap();
     assert!(red.blocked.is_some(), "{red:?}");
-    // Let go there: the point goes back, and no step is kept.
+    // Let go there: the point stops on its way, at the farthest place the
+    // road still fits, as one step, and the status line says so.
     app.spline_action(SplineAction::Moved(middle));
     assert!(app.viewport.road_reshaping.is_none());
+    let now = app
+        .world
+        .get(middle)
+        .unwrap()
+        .property("Position")
+        .and_then(|p| p.as_vector3())
+        .unwrap();
+    let start = was.as_ref().and_then(|p| p.as_vector3()).unwrap();
+    assert!(now.z < start.z - 5.0 && now.z > -57.0 + 5.0, "{now:?}");
+    let check =
+        super::road_reshape::ReshapeCheck::of(&app.world, app.roads_changed_by(middle)[0]).unwrap();
+    assert!(
+        check
+            .reshaping(&app.world, middle)
+            .is_none_or(|r| r.blocked.is_none()),
+        "it fits where it stopped"
+    );
+    assert_ne!(app.history.undo_label().map(str::to_owned), label);
+    assert!(
+        app.toasts
+            .texts()
+            .iter()
+            .any(|t| t.starts_with("The point stopped where the road still fits")),
+        "{:?}",
+        app.toasts.texts()
+    );
+    // Undone, it's back where it was pressed.
+    app.undo();
     assert_eq!(
         app.world.get(middle).unwrap().property("Position").cloned(),
         was
     );
-    assert_eq!(app.history.undo_label().map(str::to_owned), label);
+}
+
+/// The walk's street (2026-12-29): 90 units to a bend of 40 degrees, a
+/// straight stretch after it, and a point added in the middle of the first
+/// stretch. Pulled 10 m sideways, toward the inside of the bend, the bend
+/// was too tight and the point stopped after 1.8 m. Now the bend spreads
+/// along the road: the curve rounds out farther round the point and the
+/// bend, and the bend's point slides along its straight, so the point
+/// goes where it's pulled. Pulled back, the spread goes again; undone,
+/// all of it is as it was.
+#[test]
+fn a_bend_too_tight_spreads_along_the_road_so_the_point_goes_where_it_is_pulled() {
+    use axcenity_core::units::UNITS_PER_METRE;
+    let metre = UNITS_PER_METRE as f32;
+    let mut app = EditorApp::new(None);
+    let terrain = super::road_edit_buttons_tests::ground(&mut app);
+    app.history.seal();
+    let y = ground_at(&app, terrain, 0.0, 0.0);
+    let turn = 40f32.to_radians();
+    let bend = Vec3::new(10.0, y, 0.0);
+    let end = bend + Vec3::new(turn.cos(), 0.0, turn.sin()) * 60.0;
+    let line = [Vec3::new(-80.0, y, 0.0), bend, end];
+    let path = app.draw_road(PathPreset::Street, &line).expect("a road");
+    let spline = app.world.get(path).unwrap().parent().unwrap();
+    let points = crate::splines::points(&app.world, spline);
+    assert_eq!(points.len(), 3);
+    app.world
+        .set_property(points[1], "Straight", Value::Bool(true))
+        .unwrap();
+    app.history.seal();
+    app.add_spline_point(points[0], Vec3::new(-35.0, y, 0.0));
+    app.history.seal();
+    let points = crate::splines::points(&app.world, spline);
+    let (added, bend_point) = (points[1], points[2]);
+    let position = |app: &EditorApp, id| {
+        let p = app
+            .world
+            .get(id)
+            .unwrap()
+            .property("Position")
+            .unwrap()
+            .as_vector3()
+            .unwrap();
+        Vec3::new(p.x, p.y, p.z)
+    };
+    let smoothing = |app: &EditorApp, id| {
+        app.world
+            .get(id)
+            .unwrap()
+            .property("Smoothing")
+            .and_then(Value::as_number)
+            .unwrap_or(1.0)
+    };
+    let before: Vec<Vec3> = points.iter().map(|&p| position(&app, p)).collect();
+    // Without spreading, this pull was too tight for the bend.
+    let mouse = Vec3::new(-35.0, y, 10.0 * metre);
+    {
+        let mut plain = app.world.clone();
+        plain
+            .set_property(
+                added,
+                "Position",
+                Value::Vector3(Vector3::new(mouse.x, mouse.y, mouse.z)),
+            )
+            .unwrap();
+        let check = super::road_reshape::ReshapeCheck::of(&plain, path).unwrap();
+        let blocked = check.reshaping(&plain, added).unwrap().blocked;
+        assert!(
+            matches!(blocked, Some(crate::viewport::road::Blocked::Tight { .. })),
+            "{blocked:?}"
+        );
+    }
+    app.spline_action(SplineAction::Pick(added));
+    app.spline_action(SplineAction::Move {
+        point: added,
+        to: mouse,
+    });
+    let drawn = app.viewport.road_reshaping.clone().unwrap();
+    assert_eq!(drawn.blocked, None, "the bend spread, so it fits");
+    // The bend's point slid along its straight, toward its far end.
+    let slid = position(&app, bend_point);
+    let along = (slid - before[2]).dot((end - bend).normalize());
+    let across = (slid - before[2]).cross((end - bend).normalize()).length();
+    assert!(along > 1.0 && across < 0.01, "{slid}");
+    assert_eq!(position(&app, points[0]), before[0]);
+    assert_eq!(position(&app, points[3]), before[3]);
+    // Pulled back onto the line, it needs no spread.
+    app.spline_action(SplineAction::Move {
+        point: added,
+        to: Vec3::new(-35.0, y, 0.0),
+    });
+    assert_eq!(position(&app, bend_point), before[2]);
+    assert_eq!(smoothing(&app, added), 1.0);
+    // Pulled again and let go: it's where it was pulled.
+    app.spline_action(SplineAction::Move {
+        point: added,
+        to: mouse,
+    });
+    app.spline_action(SplineAction::Moved(added));
+    let now = position(&app, added);
+    assert!(
+        now.distance(mouse) < 0.5 * metre,
+        "{now}; said {:?}",
+        app.toasts.texts()
+    );
+    assert!(
+        points.iter().any(|&p| smoothing(&app, p) > 1.0),
+        "the curve rounds out farther"
+    );
+    assert!(app.toasts.texts().is_empty(), "{:?}", app.toasts.texts());
+    let check = super::road_reshape::ReshapeCheck::of(&app.world, path).unwrap();
+    assert_eq!(check.problem(&app.world), None, "the road can be built");
+    // One undo: the point, the bend and the curve as they were.
+    app.undo();
+    let back: Vec<Vec3> = points.iter().map(|&p| position(&app, p)).collect();
+    assert_eq!(back, before);
+    assert!(points.iter().all(|&p| smoothing(&app, p) == 1.0));
 }
 
 #[test]

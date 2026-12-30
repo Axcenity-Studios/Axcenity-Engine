@@ -222,14 +222,13 @@ impl Viewport {
         world: &World,
         editing: Option<InstanceId>,
     ) -> (Option<SplineAction>, bool, bool) {
-        let (pressed, down, pointer, origin, alt, adding) = ui.input(|input| {
+        let (pressed, down, pointer, origin, alt) = ui.input(|input| {
             (
                 input.pointer.primary_pressed(),
                 input.pointer.primary_down(),
                 input.pointer.latest_pos(),
                 input.pointer.press_origin(),
                 input.modifiers.alt,
-                input.modifiers.shift || input.modifiers.command,
             )
         });
         if let Some(drag) = self.spline_drag.as_mut() {
@@ -321,26 +320,17 @@ impl Viewport {
             });
             return (Some(SplineAction::Pick(point)), true, false);
         }
-        // Alt+left-drag anywhere else orbits the camera.
-        if alt {
+        // Alt+left-drag anywhere else orbits the camera, and the selection's
+        // Move, Resize or Turn handles come before any curve under them.
+        if alt || gizmo::hovered(&self.handle_shapes, pointer).is_some() {
             return (None, false, false);
         }
         match crate::splines::hit_curve(screen, world, pointer) {
-            // The curve of the Spline being edited: one of its stretches,
-            // to make straight or curved, or break (shared rule 7: Shift
-            // or Ctrl adds to the selection or takes from it).
-            Some(spline)
-                if Some(spline) == editing
-                    && let Some(start) =
-                        crate::splines::hit_stretch(screen, world, spline, pointer) =>
-            {
-                self.spline_press = true;
-                (
-                    Some(SplineAction::Segment { start, add: adding }),
-                    true,
-                    false,
-                )
-            }
+            // The curve of the Spline being edited only shows its shape
+            // (Paul, 2026-12-29: it lay on the road's own lines): its
+            // stretches are picked by their buttons (`segment_bar`), and a
+            // click on it goes on to what's under it.
+            Some(spline) if Some(spline) == editing => (None, false, false),
             Some(spline) => {
                 self.spline_press = true;
                 (Some(SplineAction::Edit(spline)), true, false)
@@ -434,11 +424,29 @@ impl Viewport {
                 ),
                 None => (Vec::new(), None),
             }
-        } else if tool.has_handles() {
+        } else if tool.has_handles() && !(tool == Tool::Scale && lone_point(world, &parts)) {
+            // A Spline's point has only a place: one alone has nothing to
+            // resize (several spread from their middle).
             (
                 gizmo::shapes_for_pivot(tool, modes, &poses, custom_pivot, screen),
                 custom_pivot.map(|pivot| (pivot, false)),
             )
+        } else if tool == Tool::Select
+            && lone_point(world, &parts)
+            && let [(point, _)] = parts.as_slice()
+        {
+            // A Spline's point picked with the Select tool shows the Move
+            // arrows at once (2026-12-29: one click, no tool to choose);
+            // a press on the point itself still drags it. A road's point
+            // keeps its height knob for up and down, so only its flat
+            // arrows show.
+            let road = crate::splines::spline_of(world, *point)
+                .is_some_and(|spline| crate::splines::is_road(world, spline));
+            let mut shapes = gizmo::shapes_for_pivot(Tool::Move, modes, &poses, None, screen);
+            if road {
+                shapes.retain(|shape| shape.handle != Handle::Move(gizmo::Axis::Y));
+            }
+            (shapes, None)
         } else {
             (Vec::new(), None)
         };
@@ -511,7 +519,14 @@ impl Viewport {
             // The other parts, for Surfaces and Collisions.
             let moving: Vec<InstanceId> = parts.iter().map(|(id, _)| *id).collect();
             let reach = screen.studs_per_point(frame.position) * snapping::SNAP_POINTS;
-            let obstacles = snapping::obstacles(world, &moving);
+            // A Spline's points aren't solid: nothing stops them growing
+            // apart or turning (a road's own pieces would, at once).
+            let points = parts_are_points(world, &parts);
+            let obstacles = if points {
+                Default::default()
+            } else {
+                snapping::obstacles(world, &moving)
+            };
             let sites = snapping::points::sites(world, &moving);
             let part_pivots: Vec<(Vec3, Quat)> = parts
                 .iter()
@@ -532,6 +547,10 @@ impl Viewport {
                         && custom_pivot.is_some()
                     {
                         drag = drag.with_model_pivot(model_id, world_pivot);
+                    }
+                    // Resize spreads a Spline's points from their far side.
+                    if points {
+                        drag = drag.spreading();
                     }
                     Dragging::Handle(drag)
                 },
@@ -599,6 +618,8 @@ impl Viewport {
             && let Some(hit) = self.pick_unlocked(world, screen.ray(origin))
             // Terrain is ground, not something to carry around.
             && world.get(hit.part).map(|i| i.class()) != Some(axcenity_core::ClassName::Terrain)
+            // Nor a road's piece: a click on it picks the road.
+            && !crate::splines::made_by_a_line(world, hit.part)
             // A tree line's tree is made again as the line changes: it's
             // moved by its spot instead (`scatter_pieces.rs`).
             && super::scatter_of(world, hit.part).is_none()
@@ -929,8 +950,9 @@ impl Viewport {
                     }
                     sketch.or(hit.map(|hit| hit.part))
                 })
-                // A road's piece or a scattered tree selects what made it.
-                .map(|id| axcenity_core::spline::generator_of(world, id).unwrap_or(id))
+                // A road's piece or a scattered tree selects what made it,
+                // an older road's (a SplineMesh's) the Spline it follows.
+                .map(|id| crate::splines::drawn_of(world, id))
                 // Clicking a character rig's sub-part selects the unified
                 // Character Model unless Ctrl/Cmd is held to drill in.
                 .map(|id| {
@@ -1073,4 +1095,17 @@ fn moving_boxes(world: &World, moving: &[InstanceId]) -> Vec<snapping::Obb> {
         .filter(|pose| pose.size.length_squared() > 0.0)
         .map(snapping::Obb::of)
         .collect()
+}
+
+/// Whether the handles act on one Spline point alone.
+fn lone_point(world: &World, parts: &[(InstanceId, Pose)]) -> bool {
+    parts.len() == 1 && parts_are_points(world, parts)
+}
+
+/// Whether the handles act only on Spline points.
+fn parts_are_points(world: &World, parts: &[(InstanceId, Pose)]) -> bool {
+    !parts.is_empty()
+        && parts
+            .iter()
+            .all(|(id, _)| world.get(*id).map(|i| i.class()) == Some(ClassName::SplinePoint))
 }
