@@ -15,14 +15,7 @@ use crate::viewport::road::Blocked;
 
 /// Where `pieces` end, and heading which way, from `from` heading `way`.
 fn ends_at(from: Vec2, way: Vec2, pieces: &[Piece], radius: f32) -> (Vec2, f32) {
-    let points = points_along(
-        from,
-        way,
-        pieces,
-        radius,
-        super::road_route::spacing(radius, 1e6),
-        false,
-    );
+    let points = points_along(from, way, pieces, radius, f32::INFINITY);
     let mut heading = way.y.atan2(way.x);
     for piece in pieces {
         match *piece {
@@ -31,7 +24,7 @@ fn ends_at(from: Vec2, way: Vec2, pieces: &[Piece], radius: f32) -> (Vec2, f32) 
             Piece::Straight(_) => {}
         }
     }
-    (points.last().unwrap().0, heading)
+    (points.last().unwrap().at, heading)
 }
 
 #[test]
@@ -61,44 +54,63 @@ fn the_shortest_way_leaves_and_arrives_the_ways_asked_round_its_radius() {
     }
     // Straight on, it's one straight.
     let pieces = shortest_way(Vec2::ZERO, Vec2::X, Vec2::new(50.0, 0.0), Vec2::X, radius).unwrap();
-    let points = points_along(
-        Vec2::ZERO,
-        Vec2::X,
-        &pieces,
-        radius,
-        super::road_route::spacing(radius, 1e6),
-        false,
-    );
-    assert!(points.len() <= 4, "{points:?}");
-    let (last, before) = points.split_last().unwrap();
-    assert!(
-        before.iter().all(|p| p.1 && p.0.y.abs() < 1e-4),
-        "straight stretches: {points:?}"
-    );
-    assert!(last.0.distance(Vec2::new(50.0, 0.0)) < 1e-3);
-    // Round a bend, the points are about as far apart as beside it.
+    let points = points_along(Vec2::ZERO, Vec2::X, &pieces, radius, f32::INFINITY);
+    assert_eq!(points.len(), 2, "{points:?}");
+    assert!(points[0].straight);
+    assert!(points[1].at.distance(Vec2::new(50.0, 0.0)) < 1e-3);
+}
+
+#[test]
+fn a_routes_bends_get_a_point_each_thirty_degrees_and_the_curve_through_them_keeps_round() {
+    use axcenity_core::Vector3;
+    use axcenity_core::spline::{ControlPoint, SplineCurve};
+    let curve_of = |points: &[super::road_route::RoutePoint]| {
+        let controls: Vec<ControlPoint> = points
+            .iter()
+            .map(|p| ControlPoint {
+                straight: p.straight,
+                smoothing: p.smoothing,
+                ..ControlPoint::at(Vector3::new(p.at.x, 0.0, p.at.y))
+            })
+            .collect();
+        let line: Vec<Vec3> = SplineCurve::new(&controls, false)
+            .unwrap()
+            .polyline(0.5)
+            .into_iter()
+            .map(|v| Vec3::new(v.x, v.y, v.z))
+            .collect();
+        axcenity_procedural::road_shape::tightest_bend(&line)
+    };
+    // A right angle between two straights: its two ends, the straights'
+    // ends, and two between round the bend.
+    let radius = 30.0;
     let pieces = [
-        Piece::Straight(40.0),
+        Piece::Straight(140.0),
         Piece::Left(PI / 2.0),
-        Piece::Straight(40.0),
+        Piece::Straight(140.0),
     ];
-    let points = points_along(
-        Vec2::ZERO,
-        Vec2::X,
-        &pieces,
-        radius,
-        super::road_route::spacing(radius, 1e6),
-        false,
-    );
-    let gaps: Vec<f32> = points.windows(2).map(|w| w[0].0.distance(w[1].0)).collect();
-    let near: Vec<f32> = gaps
-        .windows(3)
-        .filter(|w| w[1] < 10.0)
-        .map(|w| w[0].max(w[2]) / w[1])
-        .collect();
+    let points = points_along(Vec2::ZERO, Vec2::X, &pieces, radius, f32::INFINITY);
+    assert_eq!(points.len(), 6, "{points:?}");
+    let tightest = curve_of(&points);
     assert!(
-        near.iter().all(|&r| r < 4.5),
-        "a short gap beside a long one: {gaps:?}"
+        tightest >= radius * 0.9,
+        "bends round {tightest}, not {radius}"
+    );
+    // A track's gentle S: a point at each bend's ends and nothing else.
+    let radius = 1500.0;
+    let pieces = [
+        Piece::Straight(100.0),
+        Piece::Left(0.09),
+        Piece::Straight(140.0),
+        Piece::Right(0.09),
+        Piece::Straight(100.0),
+    ];
+    let points = points_along(Vec2::ZERO, Vec2::X, &pieces, radius, f32::INFINITY);
+    assert_eq!(points.len(), 6, "{points:?}");
+    let tightest = curve_of(&points);
+    assert!(
+        tightest >= radius * 0.9,
+        "bends round {tightest}, not {radius}"
     );
 }
 
@@ -162,8 +174,10 @@ fn two_road_ends_apart_get_a_route_shown_first_and_built_as_one_road_in_one_step
     app.finish_roads();
     assert!(app.world.get(other).is_none(), "one road now");
     let points = crate::splines::points(&app.world, spline);
-    // Its two ends' roads' points, and few between.
-    assert!(points.len() <= 3 + 10, "few points: {}", points.len());
+    // Its two ends' roads' points, and as few between as its shape
+    // needs: out of the end, round a bend of 22° (one) and one of 68°
+    // (three), into the other end.
+    assert!(points.len() <= 3 + 7, "few points: {}", points.len());
     assert_eq!(app.history.undo_labels().len(), steps + 1);
     assert_eq!(app.history.undo_label(), Some("Finish the route"));
     let line = axcenity_procedural::paths::road_line(&app.world, path, 1.0).unwrap();
@@ -339,6 +353,9 @@ fn a_railways_route_with_room_keeps_to_its_line_speeds_curves_and_builds() {
     app.spline_action(SplineAction::BuildRoute);
     app.finish_roads();
     assert!(app.world.get(other).is_none(), "one track now");
+    // A gentle S: a point at each bend's ends, one out of each end.
+    let points = crate::splines::points(&app.world, spline);
+    assert!(points.len() <= 3 + 6, "few points: {}", points.len());
 }
 
 #[test]
@@ -374,6 +391,10 @@ fn a_metro_route_without_room_for_its_speeds_curves_slows_its_trains_and_says_so
     // both tracks' and the route's).
     let length: f32 = outline.line.windows(2).map(|w| w[0].distance(w[1])).sum();
     assert!(length - 800.0 < 1.2 * 600.0, "{length}");
+    app.spline_action(SplineAction::BuildRoute);
+    app.finish_roads();
+    let points = crate::splines::points(&app.world, spline);
+    assert!(points.len() <= 3 + 8, "few points: {}", points.len());
 }
 
 #[test]
