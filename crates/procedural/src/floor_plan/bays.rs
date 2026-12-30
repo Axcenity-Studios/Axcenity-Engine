@@ -722,6 +722,8 @@ fn light(
         stained: Default::default(),
         garage_style: Default::default(),
         garage_windows: false,
+        transom: 0,
+        casing: Default::default(),
     };
     // Made as the house's windows are.
     if let Some(like) = like.filter(|_| bay.match_windows) {

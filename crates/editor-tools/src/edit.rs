@@ -136,6 +136,9 @@ pub enum Edit {
     /// Joins the selected railway into one track with another whose end
     /// lies close to one of its own (`app/roads.rs` `track_join_for`).
     JoinTracks,
+    /// Takes out the points of the selected road's (or Spline's) curve it
+    /// doesn't need, in one undo step (`app/fewer_points.rs`).
+    FewerPoints,
     /// Flattens and paints the terrain under the selected TerrainPath
     /// (procedural worlds PW4).
     ApplyTerrainPath,

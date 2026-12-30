@@ -149,6 +149,9 @@ impl EditorApp {
         if clicks.metro_train {
             self.insert_metro_train();
         }
+        if clicks.metro_station {
+            self.arm_station(axcenity_procedural::PathPreset::DoubleTrack);
+        }
         if clicks.ferry_route {
             self.insert_ferry_route();
         }

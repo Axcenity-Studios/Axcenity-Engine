@@ -67,6 +67,27 @@ const BALANCE_MOST_STOPS: f32 = 1.5;
 /// light's warmth is taken out, never a green or a magenta, so a room
 /// painted green stays green.
 const WARM: [f32; 2] = [0.5, -0.866];
+/// How clear a cast must be (its warmth along [`WARM`], in stops) before
+/// the white balance takes any of it out, and from where it takes its whole
+/// share, rising smoothly between. A daylit room metered 0.42 warm (its
+/// wood floor and ceiling, cream walls) and overcast 0.19, and taking half
+/// of that out turned the white wall between two windows blue-grey at
+/// noon (the coordinator's review of 2183, 2026-12-30); the same room by
+/// its 2,700 K lamps at 19:30 metered 2.25, and a lone 2,700 K light on a
+/// grey about 1.
+const BALANCE_CLEAR: [f32; 2] = [0.5, 1.0];
+
+/// The log2 gains on red and blue that take `strength` of a cast `warmth`
+/// warm out, times `indoors`, once the cast is clear ([`BALANCE_CLEAR`]),
+/// at most [`BALANCE_MOST_STOPS`] either way.
+fn balance_target(warmth: f32, strength: f32, indoors: f32) -> [f32; 2] {
+    let [from, whole] = BALANCE_CLEAR;
+    let t = ((warmth.abs() - from) / (whole - from)).clamp(0.0, 1.0);
+    let clear = t * t * (3.0 - 2.0 * t);
+    WARM.map(|c| {
+        (-c * warmth * clear * strength * indoors).clamp(-BALANCE_MOST_STOPS, BALANCE_MOST_STOPS)
+    })
+}
 
 /// Gains on red, green and blue from log2 gains on red and blue, scaled
 /// so that a colour keeps its brightness (Rec. 709).
@@ -382,7 +403,7 @@ impl AutoExposureMeter {
     /// that keep a colour's brightness, after [`exposure`](Self::exposure):
     /// `strength` (0 to 1) of the way from the light's metered warmth to
     /// daylight's white, times `indoors` (0 to 1: how much the camera is in
-    /// a room), at most [`BALANCE_MOST_STOPS`] either way, eased at the
+    /// a room), only for a clear cast ([`balance_target`]), eased at the
     /// exposure's speed. 0 (off) is the light as drawn, and forgets.
     pub(super) fn white_balance(&mut self, settings: &Settings, indoors: f32) -> [f32; 3] {
         let strength = if settings.white_balance.is_finite() {
@@ -400,9 +421,7 @@ impl AutoExposureMeter {
             0.0
         };
         let warmth = tint[0] * WARM[0] + tint[1] * WARM[1];
-        let target = WARM.map(|c| {
-            (-c * warmth * strength * indoors).clamp(-BALANCE_MOST_STOPS, BALANCE_MOST_STOPS)
-        });
+        let target = balance_target(warmth, strength, indoors);
         let balance = match self.balance {
             Some(_) if self.jumped => target,
             None => target,
@@ -577,7 +596,7 @@ impl AutoExposureMeter {
 
 #[cfg(test)]
 mod tests {
-    use super::{KEY_LOG2, Settings, easing_speed, target_stops};
+    use super::{KEY_LOG2, Settings, balance_target, easing_speed, target_stops};
 
     fn settings() -> Settings {
         Settings {
@@ -604,6 +623,39 @@ mod tests {
             ..settings()
         };
         assert_eq!(target_stops(&all, dark), 0.0);
+    }
+
+    /// A room near neutral (a daylit room's 0.42 warm, overcast 0.19) is
+    /// left as it is; a clear cast, warm or cool, loses its share; and
+    /// between the two the share rises smoothly.
+    #[test]
+    fn white_balance_leaves_a_near_neutral_room_alone() {
+        for warmth in [0.0, 0.19, 0.42, -0.42] {
+            assert_eq!(balance_target(warmth, 0.5, 1.0), [0.0, 0.0], "{warmth}");
+        }
+        // The 2,700 K room at 19:30: half of it out, red down and blue up.
+        let evening = balance_target(2.25, 0.5, 1.0);
+        assert!((evening[0] + 0.5 * 2.25 * 0.5).abs() < 1e-5, "{evening:?}");
+        assert!(
+            (evening[1] - 0.866 * 2.25 * 0.5).abs() < 1e-5,
+            "{evening:?}"
+        );
+        // A cool lamp's cast is warmed the same way round.
+        let cool = balance_target(-1.2, 0.5, 1.0);
+        assert!(cool[0] > 0.0 && cool[1] < 0.0, "{cool:?}");
+        // Outdoors, none.
+        assert_eq!(balance_target(2.25, 0.5, 0.0), [0.0, 0.0]);
+        // Smoothly, never past the whole share.
+        let mut last = 0.0;
+        for step in 0..=40 {
+            let warmth = step as f32 * 0.05;
+            let blue = balance_target(warmth, 1.0, 1.0)[1];
+            assert!(
+                blue >= last && blue <= 0.866 * warmth + 1e-5,
+                "{warmth}: {blue}"
+            );
+            last = blue;
+        }
     }
 
     #[test]

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Front doors get a transom, flat casing and a small cornice"
+details = "A floor plan door can have a transom: a row of small fixed lights over its leaves, set by how many across. Its casing can be flat boards instead of a moulding, and a new Cap head puts a small cornice over a door's casing that fits under a low storey. A single front door the Door tool puts in an outside wall gets all three, as on a Colonial house, and so do Quick Building's Farmhouse and Classic House. Saved doors don't change."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

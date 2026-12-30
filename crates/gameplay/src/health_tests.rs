@@ -213,3 +213,53 @@ fn a_damage_zone_damages_each_health_inside_it_once_a_frame() {
     assert_eq!(output(&mut runtime), ["5.000 DamageZone"]);
     assert_eq!(health_of(&world, health), 95.0);
 }
+
+#[test]
+fn a_health_bar_bound_to_nothing_shows_the_players_own_health() {
+    let mut world = World::new();
+    let mut runtime = script_runtime();
+    runtime.step(&mut world, 0.0);
+    let player = runtime.local_player().unwrap();
+    let (model, health) = character(&mut world);
+    world
+        .set_property(player, "Character", Value::Instance(Some(model)))
+        .unwrap();
+    // The HUD bar a Damage Zone brings: its ObjectValue holds nothing.
+    let screen = world.create(ClassName::ScreenGui).unwrap();
+    world.set_parent(screen, Some(world.workspace())).unwrap();
+    let bar = world.create(ClassName::ProgressBar).unwrap();
+    world.set_parent(bar, Some(screen)).unwrap();
+    let binding = world.create(ClassName::ObjectValue).unwrap();
+    world.set_name(binding, crate::health::BAR_BINDING).unwrap();
+    world.set_parent(binding, Some(bar)).unwrap();
+    // A bar with no binding at all is some other bar: left alone.
+    let other = world.create(ClassName::ProgressBar).unwrap();
+    world.set_parent(other, Some(screen)).unwrap();
+    world
+        .set_property(other, "Value", Value::Number(7.0))
+        .unwrap();
+    world
+        .set_property(health, "MaxHealth", Value::Number(120.0))
+        .unwrap();
+    world
+        .set_property(health, "Health", Value::Number(80.0))
+        .unwrap();
+    runtime.step(&mut world, 1.0 / 60.0);
+    let number = |world: &World, id, name| {
+        world
+            .get(id)
+            .unwrap()
+            .property(name)
+            .unwrap()
+            .as_number()
+            .unwrap()
+    };
+    assert_eq!(number(&world, bar, "Value"), 80.0);
+    assert_eq!(number(&world, bar, "MaxValue"), 120.0);
+    assert_eq!(number(&world, other, "Value"), 7.0);
+    world
+        .set_property(health, "Health", Value::Number(30.0))
+        .unwrap();
+    runtime.step(&mut world, 1.0 / 60.0);
+    assert_eq!(number(&world, bar, "Value"), 30.0, "it follows");
+}
