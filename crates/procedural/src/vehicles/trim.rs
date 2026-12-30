@@ -145,17 +145,25 @@ pub fn sedan_trim() -> Mesh {
         })
         .collect();
     side.add(Look::RunningLamp, beam(&guide, &|_| 0.009, 0.012, DVec3::Z));
-    // The tail lamps' light bars, behind their lenses.
-    for row in [8.3, 8.6] {
-        let bar: Vec<DVec3> = (0..=16)
-            .map(|k| {
-                let a = 0.29 + 0.69 * k as f64 / 16.0;
-                let (p, n) = sedan::surface(Zone::Rear(a), row);
-                p - n * 0.022
-            })
-            .collect();
-        side.add(Look::TailGlow, beam(&bar, &|_| 0.008, 0.01, DVec3::Z));
-    }
+    // Each tail lamp's light strip, just behind its clear lens: one
+    // curve from the lid's end across the back, round the corner and up
+    // along the side toward the lamp's tip.
+    let strip: Vec<DVec3> = (0..=20)
+        .map(|k| {
+            let a = 0.3 + 0.7 * k as f64 / 20.0;
+            (Zone::Rear(a), 8.5)
+        })
+        .chain((1..=10).map(|k| {
+            let t = k as f64 / 10.0;
+            let z = sedan::SIDE_END + (sedan::TAIL_LAMP_TIP + 0.03 - sedan::SIDE_END) * t;
+            (Zone::Side(z), 8.5 + 0.2 * t * t)
+        }))
+        .map(|(zone, row)| {
+            let (p, n) = sedan::surface(zone, row);
+            p - n * 0.016
+        })
+        .collect();
+    side.add(Look::TailGlow, beam(&strip, &|_| 0.009, 0.006, DVec3::Y));
     // Round reflector cups in each tail lamp's red, part way in, so the
     // lamp has layers behind its lens.
     for a in [0.5, 0.66, 0.82] {
@@ -539,7 +547,7 @@ fn body_at(zone: &dyn Fn(f64) -> Zone, x: f64, y: f64, mut a: f64, mut v: f64) -
 /// plate 30.5 by 15.2 cm, the common size where cars of this kind are
 /// sold, in a thin frame.
 const PLATE_FRONT_SIZE: DVec2 = DVec2::new(0.224, 0.05);
-const PLATE_REAR_SIZE: DVec2 = DVec2::new(0.1685, 0.082);
+const PLATE_REAR_SIZE: DVec2 = DVec2::new(0.15, 0.074);
 
 /// A number plate with `number` on it in a black holder `size` (half
 /// width, half height), square to the car on its middle line at `row`
@@ -593,7 +601,7 @@ fn plate(zone: &dyn Fn(f64) -> Zone, row: f64, sink: f64, size: DVec2, number: &
             on + n * (front + 0.0008),
             right,
             up,
-            DVec2::new(half_w - 0.016, half_h - 0.006),
+            DVec2::new(half_w - 0.006, half_h - 0.006),
         ),
     );
     // The number in a plain smooth face of our own: each character's

@@ -2408,6 +2408,7 @@ impl App {
                 ("cascade 2 casters", u64::from(stats.cascade_casters[1])),
                 ("cascade 3 casters", u64::from(stats.cascade_casters[2])),
                 ("cascade 4 casters", u64::from(stats.cascade_casters[3])),
+                ("sun cascades kept", u64::from(stats.sun_cascades_kept)),
                 ("traced instances", u64::from(stats.ray_tracing.instances)),
                 (
                     "TLAS instances",
@@ -2649,6 +2650,8 @@ mod console_tests;
 mod lighting_walk_tests;
 #[cfg(test)]
 mod volume_tests;
+#[cfg(test)]
+mod room_bounce_tests;
 #[cfg(test)]
 mod wall_marks_tests;
 #[cfg(test)]

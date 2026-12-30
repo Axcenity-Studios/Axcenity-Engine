@@ -10,6 +10,11 @@ under a bottom is tucked into it (the bottom's cover map hides what it
 covers, `avatar` `tucked_into`), so a longer hem goes into the trousers
 and the shirt meets them.
 
+The navy shirt (`male-casualsuit01-shirt`, "Navy shirt, tucked in")
+meets its own dark jeans, but over the light jeans
+(`male-casualsuit03-jeans`), which sit lower, it left a strip of skin
+1 to 2 cm deep at the front, most mid-stride; 5 cm more closes it.
+
 For each garment it lists (`ITEMS`), each corner of the torso (not the
 sleeves: corners with any weight on an arm bone stay) slides down over
 the body by `LONGER` at the hem, eased out to none `FADE` above it, and
@@ -47,7 +52,21 @@ from refine import read  # noqa: E402
 
 #: Each garment and how far its hem comes down (metres) and over what
 #: height above it the move eases out.
-ITEMS = {"wardrobe/t-shirt_basic_tucked/TShirtBasicTucked.glb": (0.105, 0.24)}
+ITEMS = {"wardrobe/t-shirt_basic_tucked/TShirtBasicTucked.glb": (0.105, 0.24),
+         "wardrobe/male-casualsuit01-shirt/MaleCasualsuit01Shirt.glb": (0.05, 0.20)}
+#: Garments whose slid corners lie on the skin below a height (metres, on
+#: the body as its file is made) instead of as far off it as they were,
+#: and without `OUT`, eased back to that over a height above it: (the
+#: height, the fade). `garment_room.py` then eases them out to its room.
+#: The navy shirt's hem stood 10 to 20 mm off the skin where it slid to,
+#: the light jeans' waistband 5 to 6 mm: the shirt lay outside the
+#: waistband, and where the jeans hide it (their cover map, which stops a
+#: little under their edge) it was cut off in ragged drips over it
+#: (2026-12-29). Snug below 1.03 m (the dark jeans' waistband is at 1.00
+#: to 1.03 m) it goes in. The tucked T-shirt as snug let the underwear's
+#: waistband through it in the stride (the fit gate, 15 mm), so it keeps
+#: its looser hem.
+SNUG = {"MaleCasualsuit01Shirt.glb": (1.03, 0.04)}
 #: How much farther off the skin (metres) the hem stands, eased out with
 #: the move: over the hips the underwear's waistband lies under it, and
 #: as far off as at the waist the briefs' came through it in the stride
@@ -82,10 +101,11 @@ def at(values, corners, weights):
     return (values[corners] * weights[:, :, None]).sum(axis=1)
 
 
-def slid_down(skin, normals, points, down, out):
+def slid_down(skin, normals, points, down, out, snug=None):
     """Each point `down` lower over the skin, as far off it as it was and
-    `out` farther: its new place, and the skin's triangle and place in it
-    under there."""
+    `out` farther (on the skin below `snug`'s height, eased back over its
+    fade, with no `out` there): its new place, and the skin's triangle and place in it under
+    there."""
     corners, weights = skin.bind(points)
     n = at(normals, corners, weights)
     n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
@@ -97,6 +117,10 @@ def slid_down(skin, normals, points, down, out):
         on = at(skin.points, corners, weights)
     n = at(normals, corners, weights)
     n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
+    if snug is not None:
+        line, fade = snug
+        loose = smooth((on[:, 1] - line) / fade)
+        off, out = off * loose, out * loose
     return on + n * (off + out)[:, None], corners, weights
 
 
@@ -128,7 +152,8 @@ def lengthen(skin, normals, body, path, longer, fade, check=False):
         share = np.where(on_arm, 0.0, smooth(1.0 - (points[:, 1] - hem) / fade))
         moving = share > 1e-4
         was = skin.bind(points[moving])
-        new, corners, places = slid_down(skin, normals, points[moving], longer * share[moving], OUT * share[moving])
+        new, corners, places = slid_down(skin, normals, points[moving], longer * share[moving], OUT * share[moving],
+                                         SNUG.get(os.path.basename(path)))
         points[moving] = new
         model.put(attributes["POSITION"], points.astype(np.float32))
         # Weights: the skin's under the new place, in the share moved.

@@ -39,7 +39,7 @@ fn a_new_terrain_is_one_undo_step_with_square_cells_and_starter_layers() {
     let (mut app, folder) = app_with_project("create");
     let terrain = create(&mut app);
     assert_eq!(app.world.terrain(terrain).unwrap().size(), (65, 33));
-    assert_eq!(materials::layers(&app.world, terrain).len(), 3);
+    assert_eq!(materials::layers(&app.world, terrain).len(), 4);
     assert_eq!(app.selected, Some(terrain));
     assert_eq!(
         axcenity_project::data_folder(&app.world, terrain).as_deref(),
@@ -200,18 +200,18 @@ fn layers_move_past_each_other() {
             .map(|id| app.world.get(id).unwrap().name().to_string())
             .collect()
     };
-    assert_eq!(names(&app), ["Grass", "Dirt", "Rock"]);
+    assert_eq!(names(&app), ["Grass", "Dirt", "Rock", "Bank Mud"]);
     let rock = materials::layers(&app.world, terrain)[2];
     app.terrain_action(TerrainAction::MoveLayer(rock, true));
-    assert_eq!(names(&app), ["Grass", "Rock", "Dirt"]);
+    assert_eq!(names(&app), ["Grass", "Rock", "Dirt", "Bank Mud"]);
     app.terrain_action(TerrainAction::MoveLayer(rock, false));
-    assert_eq!(names(&app), ["Grass", "Dirt", "Rock"]);
+    assert_eq!(names(&app), ["Grass", "Dirt", "Rock", "Bank Mud"]);
     app.terrain_action(TerrainAction::AddLayer(
         crate::terrain_studio::LayerPreset {
             ..layers_for(Preset::Island)[0]
         },
     ));
-    assert_eq!(names(&app).len(), 4);
+    assert_eq!(names(&app).len(), 5);
     std::fs::remove_dir_all(folder).unwrap();
 }
 
@@ -564,7 +564,7 @@ fn a_new_terrains_layers_are_drawn_with_the_built_in_ground_textures() {
     let terrain = create(&mut app);
     let folder = app.project.as_ref().unwrap().folder.clone();
     let layers = materials::layers(&app.world, terrain);
-    assert_eq!(layers.len(), 3);
+    assert_eq!(layers.len(), 4);
     for layer in layers {
         let instance = app.world.get(layer).unwrap();
         let map = |name: &str| {

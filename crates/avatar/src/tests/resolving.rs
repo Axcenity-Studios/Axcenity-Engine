@@ -339,6 +339,13 @@ fn a_garment_is_hidden_under_the_ones_worn_over_it() {
             .iter()
             .all(|part| part.tucked_into.is_empty())
     );
+    // Hung over it, it doesn't wear its tucked-in shape.
+    assert!(
+        resolved
+            .parts
+            .iter()
+            .all(|part| !part.shapes.contains_key(axcenity_assets::TUCKED_IN_SHAPE))
+    );
 
     // The tee a layer down (0, a top that lies on the body) is worn under
     // the skirt, and is tucked into it: hidden under its cover map whole.
@@ -370,6 +377,19 @@ fn a_garment_is_hidden_under_the_ones_worn_over_it() {
             .shapes
             .get(crate::fit::SHRINK_UNDER_SHAPE),
         Some(&1.0)
+    );
+    // Tucked in, the tee wears its tucked-in shape; the skirt isn't.
+    assert_eq!(
+        part("test/tee")
+            .shapes
+            .get(axcenity_assets::TUCKED_IN_SHAPE),
+        Some(&1.0)
+    );
+    assert_eq!(
+        part("test/skirt")
+            .shapes
+            .get(axcenity_assets::TUCKED_IN_SHAPE),
+        None
     );
     // Nothing is over the hood, so it names no shape of its own and wears
     // the body's identity.

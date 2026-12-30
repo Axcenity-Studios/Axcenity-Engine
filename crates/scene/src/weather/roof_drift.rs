@@ -104,7 +104,7 @@ const FILL_SPREADS: usize = 16;
 const LINKED: u32 = 1 << 16;
 const BEYOND: usize = 4;
 const SKY_OVER: usize = 8;
-const LINK_WAYS: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+pub(super) const LINK_WAYS: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 /// How closely the falling snow keeps to the way it comes from: a ray's
 /// share of it is `exp(GATHERED × the cosine of its angle from that way)`.
 /// In still air that's 0.46, 0.31, 0.16 and 0.07 of the snow at the four
@@ -184,6 +184,9 @@ pub(super) struct RoofDrift {
     /// stand over the ground round it ([`PASSED_BY`], by the cells the grid
     /// held then), or what its rays found ([`LOOKED_UNDER`]).
     known: Vec<u8>,
+    /// How many times each cell has been looked under or passed by, so
+    /// what's worked out from it (`rooms`) knows to look again.
+    looks: Vec<u32>,
     /// The cells, those nearest the grid's middle (the camera) first.
     nearest: Vec<u32>,
     /// The way the snow came from when the cells were last looked under.
@@ -213,6 +216,7 @@ impl RoofDrift {
             links: vec![0; count],
             fill: vec![0.0; count],
             known: vec![UNKNOWN; count],
+            looks: vec![0; count],
             nearest,
             from: Vec3::Y,
             eye_y: f32::NAN,
@@ -232,6 +236,7 @@ impl RoofDrift {
         self.links[index] = 0;
         self.fill[index] = 0.0;
         self.known[index] = PASSED_BY;
+        self.looks[index] = self.looks[index].wrapping_add(1);
     }
 
     /// Each cell's code, 0 to [`SOLID`].
@@ -267,6 +272,41 @@ impl RoofDrift {
         self.known[index] != UNKNOWN
     }
 
+    /// The floor under cell `index`'s top when it's an overhang (the floor
+    /// of a room, a porch or a carport), else `None`.
+    pub(super) fn overhang_floor(&self, index: usize) -> Option<f32> {
+        self.floor.get(index).copied().filter(|floor| !floor.is_nan())
+    }
+
+    /// Whether overhang `index` reaches the next cell along `way`
+    /// ([`LINK_WAYS`] order) by a level ray, its links once known.
+    pub(super) fn linked(&self, index: usize, way: usize) -> bool {
+        let links = self.links[index];
+        links & LINKED != 0 && links & (1 << way) != 0
+    }
+
+    /// Whether overhang `index`'s links are known yet.
+    pub(super) fn links_known(&self, index: usize) -> bool {
+        self.links[index] & LINKED != 0
+    }
+
+    /// How much of the sky's light the ground of cell `index` takes: all of
+    /// it in the open (a cell passed by), what its floor's rays found under
+    /// an overhang, none in a wall or what isn't known yet.
+    pub(super) fn ground_open(&self, index: usize) -> f32 {
+        match self.known[index] {
+            PASSED_BY => 1.0,
+            LOOKED_UNDER if !self.floor[index].is_nan() => sky_share(self.sky[index]),
+            _ => 0.0,
+        }
+    }
+
+    /// How many times cell `index` has been looked under or passed by:
+    /// what's worked out from it is out of date once this changes.
+    pub(super) fn looks(&self, index: usize) -> u32 {
+        self.looks[index]
+    }
+
     /// The share of the snow that reaches the floor under cell `index`'s
     /// top, 0 to 1 (0 for a solid cell).
     pub(super) fn drift(&self, index: usize) -> f32 {
@@ -283,6 +323,7 @@ impl RoofDrift {
         let mut links = vec![0; side * side];
         let mut fill = vec![0.0; side * side];
         let mut known = vec![UNKNOWN; side * side];
+        let mut looks = vec![0; side * side];
         for z in 0..side as i32 {
             for x in 0..side as i32 {
                 let (ox, oz) = (x + dx, z + dz);
@@ -300,6 +341,7 @@ impl RoofDrift {
                 links[new] = self.links[old];
                 fill[new] = self.fill[old];
                 known[new] = self.known[old];
+                looks[new] = self.looks[old];
             }
         }
         // A cell near the old edge was passed by without what's past it:
@@ -322,6 +364,7 @@ impl RoofDrift {
         self.links = links;
         self.fill = fill;
         self.known = known;
+        self.looks = looks;
     }
 
     /// Cell `index`'s top changed: it and the cells round it are looked at
@@ -506,6 +549,7 @@ impl RoofDrift {
             self.floor[index] = f32::NAN;
             self.links[index] = 0;
             self.known[index] = LOOKED_UNDER;
+            self.looks[index] = self.looks[index].wrapping_add(1);
         }
         let under: Vec<bool> = surfaces(None, &up).iter().map(Option::is_some).collect();
         // Inside a wall? Level rays toward the point from a little way off
@@ -776,7 +820,7 @@ const PANES: usize = 3;
 /// Whether daylight reaches each of `rays`' ends: past plants' crowns and
 /// up to [`PANES`] of what `see_through` says lets it by, each ray cast on
 /// from just past it. `first` is what the rays met, if they've been cast.
-fn light_passes(
+pub(super) fn light_passes(
     surfaces: &mut Surfaces,
     see_through: SeeThrough,
     rays: &[(Vector3, Vector3)],
@@ -832,7 +876,7 @@ const PAST_PANE: f32 = 0.12;
 /// (2026-12-25: a closed room's walls glowed with ray traced GI off). Off
 /// the face, a ray starts in the room and meets the wall, or in the wall,
 /// and the ray back meets its outside.
-const RAYS_FROM: Vec3 = Vec3::new(0.13, 0.0, 0.07);
+pub(super) const RAYS_FROM: Vec3 = Vec3::new(0.13, 0.0, 0.07);
 
 /// The way the falling snow comes from in `wind` (a unit long, pointing
 /// up into it): straight up in still air, tipped toward where the wind blows

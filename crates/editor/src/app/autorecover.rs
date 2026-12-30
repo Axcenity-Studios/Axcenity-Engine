@@ -161,7 +161,9 @@ impl EditorApp {
             .autorecover
             .last
             .is_none_or(|at| now.duration_since(at) >= interval);
-        if !due || self.autorecover.writing.is_some() {
+        // The ground a let go road left goes in first (a second or so):
+        // a copy without it would bring back a road on ground not laid.
+        if !due || self.autorecover.writing.is_some() || self.ground_job.is_some() {
             return;
         }
         self.autorecover.last = Some(now);

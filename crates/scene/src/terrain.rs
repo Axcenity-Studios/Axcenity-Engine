@@ -221,6 +221,9 @@ struct WeightsKey {
     heights: u64,
     paint: u64,
     rules: u64,
+    /// How far its ground is from water, while a rule asks
+    /// (`MaterialRules::water_key`).
+    water: u64,
 }
 
 impl TerrainCache {
@@ -480,7 +483,14 @@ impl TerrainCache {
         let Some(data) = self.data(world, id).cloned() else {
             return;
         };
-        let rules = MaterialRules::of(world, id);
+        let mut rules = MaterialRules::of(world, id);
+        // Its distances from water from the landscape drawn, which may be
+        // another than its own (a preview).
+        rules.measure_water(
+            &data,
+            &placement,
+            crate::terrain_water::TerrainWater::of(instance).level,
+        );
         let rules_key = rules.key();
         let layers = layers_of(world, id, &placement, &data, assets, self.view);
         let entry = self.terrains.entry(id).or_insert_with(|| Entry {
@@ -606,6 +616,7 @@ impl TerrainCache {
                     heights: version,
                     paint: data.chunk_paint_version(cx, cz),
                     rules: rules_key,
+                    water: rules.water_key(&data, cx, cz),
                 };
                 let weights = if background {
                     // Streaming makes missing weights on a thread of its
@@ -2049,6 +2060,57 @@ mod tests {
         assert_eq!(texel(44, 5), 0, "the dry beach");
     }
 
+    /// A painted pond's default waves are ripples and a sloping river's
+    /// flow down it (`core::water::sizes`); waves set by hand are kept.
+    #[test]
+    fn painted_waters_default_waves_fit_its_size_and_a_river_flows() {
+        let (mut world, terrain) = world_with_terrain();
+        let data = world.terrain_mut(terrain).unwrap();
+        let (size_x, _) = data.size();
+        let ground = data.height(20, 20);
+        let all = data.bounds();
+        let water = data.water_mut_in(all);
+        // A pond 10 cells across, and a river 4 cells wide falling along X.
+        for z in 10..20 {
+            for x in 10..20 {
+                water[z * size_x + x] = ground + 0.02;
+            }
+        }
+        for z in 60..64 {
+            for x in 100..220 {
+                water[z * size_x + x] = ground + 0.1 - 0.05 * (x - 100) as f32 / 120.0;
+            }
+        }
+        let looks = |world: &World| {
+            let mut cache = TerrainCache::new();
+            let camera = camera_at(Vec3::new(0.0, 50.0, 0.0));
+            let mut items = Vec::new();
+            cache.draw_all(world, &Assets::default(), &camera, &mut items, &mut Vec::new());
+            water_items(&items)
+                .iter()
+                .filter_map(|item| item.material.water)
+                .collect::<Vec<_>>()
+        };
+        let drawn = looks(&world);
+        let still: Vec<_> = drawn.iter().filter(|w| w.current == [0.0, 0.0]).collect();
+        let flowing: Vec<_> = drawn.iter().filter(|w| w.current != [0.0, 0.0]).collect();
+        assert!(!still.is_empty() && !flowing.is_empty(), "{drawn:?}");
+        for pond in &still {
+            assert!(pond.wave_height < 0.05, "{pond:?}");
+            assert!(pond.wave_length < 3.0, "{pond:?}");
+        }
+        for river in &flowing {
+            assert!(river.current[0] > 0.2, "downstream is +X: {river:?}");
+            assert!(river.wave_height < 0.05, "{river:?}");
+        }
+        world
+            .set_property(terrain, "WaveHeight", Value::Number(0.4))
+            .unwrap();
+        for look in looks(&world) {
+            assert_eq!(look.wave_height, 0.4, "set by hand: {look:?}");
+        }
+    }
+
     /// Painted water coming down to the flood (a river reaching a lake)
     /// meets it as one surface: its corners beside flooded cells count the
     /// flood's level and keep their full mask, rather than fading out over
@@ -2114,7 +2176,8 @@ mod tests {
                 .foam
         };
         assert!(foam_of(true) > 0.4, "{}", foam_of(true));
-        assert!((foam_of(false) - foam_of(true) * 0.12).abs() < 1e-6);
+        // (Less still for a little river: its waves fit its size.)
+        assert!(foam_of(false) <= foam_of(true) * 0.12 + 1e-6);
         let (transform, mesh) = &painted[0];
         // The corners on the line x = 40, between the flood's cells and the
         // painted ones, rows 45 to 48.
