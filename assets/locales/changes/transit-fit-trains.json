@@ -1,0 +1,90 @@
+{
+  "de": {
+    "Click on a track to add a station": "Klicke auf ein Gleis, um einen Bahnhof hinzuzufügen",
+    "Click to add station {number} here, for {cars}-car trains so two stations fit this track": "Klicke, um Bahnhof {number} hier hinzuzufügen, für Züge mit {cars} Wagen, damit zwei Bahnhöfe auf dieses Gleis passen",
+    "Drawing on from the end of the track (the blue point): click where it goes next, then at each bend. Double-click or press Enter to finish.": "Es geht am Ende des Gleises weiter (der blaue Punkt): Klicke, wohin es als Nächstes geht, dann an jeder Biegung. Doppelklicke oder drücke Enter zum Beenden.",
+    "For a separate track, point back along the track, behind its end, and click where it starts.": "Für ein eigenes Gleis zeige hinter sein Ende, zurück am Gleis entlang, und klicke, wo es beginnt.",
+    "Too near {name} for this line's trains. Click to use {cars}-car trains and add the station.": "Zu nah an {name} für die Züge dieser Linie. Klicke, um Züge mit {cars} Wagen zu nehmen und den Bahnhof hinzuzufügen.",
+    "Trains on this line are now {cars} cars, so the stations fit": "Die Züge dieser Linie haben jetzt {cars} Wagen, damit die Bahnhöfe passen"
+  },
+  "es": {
+    "Click on a track to add a station": "Haz clic en una vía para añadir una estación",
+    "Click to add station {number} here, for {cars}-car trains so two stations fit this track": "Haz clic para añadir aquí la estación {number}, para trenes de {cars} coches, así caben dos estaciones en esta vía",
+    "Drawing on from the end of the track (the blue point): click where it goes next, then at each bend. Double-click or press Enter to finish.": "Se sigue desde el final de la vía (el punto azul): haz clic donde va a continuación y luego en cada curva. Haz doble clic o pulsa Intro para terminar.",
+    "For a separate track, point back along the track, behind its end, and click where it starts.": "Para una vía aparte, apunta hacia atrás a lo largo de la vía, detrás de su final, y haz clic donde empieza.",
+    "Too near {name} for this line's trains. Click to use {cars}-car trains and add the station.": "Demasiado cerca de {name} para los trenes de esta línea. Haz clic para usar trenes de {cars} coches y añadir la estación.",
+    "Trains on this line are now {cars} cars, so the stations fit": "Los trenes de esta línea ahora tienen {cars} coches, así caben las estaciones"
+  },
+  "fr": {
+    "Click on a track to add a station": "Cliquez sur une voie pour ajouter une gare",
+    "Click to add station {number} here, for {cars}-car trains so two stations fit this track": "Cliquez pour ajouter la gare {number} ici, pour des trains de {cars} voitures, afin que deux gares tiennent sur cette voie",
+    "Drawing on from the end of the track (the blue point): click where it goes next, then at each bend. Double-click or press Enter to finish.": "Le tracé reprend au bout de la voie (le point bleu) : cliquez là où elle va ensuite, puis à chaque courbe. Double-cliquez ou appuyez sur Entrée pour finir.",
+    "For a separate track, point back along the track, behind its end, and click where it starts.": "Pour une voie séparée, pointez en arrière le long de la voie, derrière son bout, et cliquez là où elle commence.",
+    "Too near {name} for this line's trains. Click to use {cars}-car trains and add the station.": "Trop près de {name} pour les trains de cette ligne. Cliquez pour prendre des trains de {cars} voitures et ajouter la gare.",
+    "Trains on this line are now {cars} cars, so the stations fit": "Les trains de cette ligne ont maintenant {cars} voitures, pour que les gares tiennent"
+  },
+  "it": {
+    "Click on a track to add a station": "Fai clic su un binario per aggiungere una stazione",
+    "Click to add station {number} here, for {cars}-car trains so two stations fit this track": "Fai clic per aggiungere qui la stazione {number}, per treni da {cars} carrozze, così due stazioni stanno su questo binario",
+    "Drawing on from the end of the track (the blue point): click where it goes next, then at each bend. Double-click or press Enter to finish.": "Si prosegue dalla fine del binario (il punto blu): fai clic dove va dopo, poi a ogni curva. Fai doppio clic o premi Invio per finire.",
+    "For a separate track, point back along the track, behind its end, and click where it starts.": "Per un binario separato, punta indietro lungo il binario, dietro la sua fine, e fai clic dove inizia.",
+    "Too near {name} for this line's trains. Click to use {cars}-car trains and add the station.": "Troppo vicino a {name} per i treni di questa linea. Fai clic per usare treni da {cars} carrozze e aggiungere la stazione.",
+    "Trains on this line are now {cars} cars, so the stations fit": "I treni di questa linea ora hanno {cars} carrozze, così le stazioni ci stanno"
+  },
+  "ja": {
+    "Click on a track to add a station": "線路をクリックして駅を追加します",
+    "Click to add station {number} here, for {cars}-car trains so two stations fit this track": "クリックするとここに駅 {number} を追加します。この線路に駅が 2 つ入るよう {cars} 両編成にします",
+    "Drawing on from the end of the track (the blue point): click where it goes next, then at each bend. Double-click or press Enter to finish.": "線路の端（青い点）から続けて描きます。次に進む場所をクリックし、曲がる所ごとにクリックします。ダブルクリックか Enter で終了します。",
+    "For a separate track, point back along the track, behind its end, and click where it starts.": "別の線路にするには、線路に沿って端の後ろ側を指し、始まる場所をクリックします。",
+    "Too near {name} for this line's trains. Click to use {cars}-car trains and add the station.": "この路線の列車には {name} に近すぎます。クリックすると {cars} 両編成にして駅を追加します。",
+    "Trains on this line are now {cars} cars, so the stations fit": "駅が入るよう、この路線の列車を {cars} 両編成にしました"
+  },
+  "ko": {
+    "Click on a track to add a station": "선로를 클릭해 역을 추가하세요",
+    "Click to add station {number} here, for {cars}-car trains so two stations fit this track": "클릭하면 여기에 {number}번 역을 추가합니다. 이 선로에 역 두 개가 들어가도록 {cars}량 열차로 합니다",
+    "Drawing on from the end of the track (the blue point): click where it goes next, then at each bend. Double-click or press Enter to finish.": "선로 끝(파란 점)에서 이어서 그립니다. 다음으로 갈 곳을 클릭하고 굽을 때마다 클릭하세요. 두 번 클릭하거나 Enter를 누르면 끝납니다.",
+    "For a separate track, point back along the track, behind its end, and click where it starts.": "따로 선로를 놓으려면 선로를 따라 끝 뒤쪽을 가리키고 시작할 곳을 클릭하세요.",
+    "Too near {name} for this line's trains. Click to use {cars}-car trains and add the station.": "이 노선의 열차에는 {name}에 너무 가깝습니다. 클릭하면 {cars}량 열차로 바꾸고 역을 추가합니다.",
+    "Trains on this line are now {cars} cars, so the stations fit": "역이 들어가도록 이 노선의 열차를 {cars}량으로 바꿨습니다"
+  },
+  "pl": {
+    "Click on a track to add a station": "Kliknij tor, aby dodać stację",
+    "Click to add station {number} here, for {cars}-car trains so two stations fit this track": "Kliknij, aby dodać tu stację {number}, dla pociągów {cars}-wagonowych, żeby na tym torze zmieściły się dwie stacje",
+    "Drawing on from the end of the track (the blue point): click where it goes next, then at each bend. Double-click or press Enter to finish.": "Rysowanie trwa od końca toru (niebieski punkt): kliknij, dokąd ma iść dalej, potem na każdym zakręcie. Kliknij dwukrotnie lub naciśnij Enter, aby zakończyć.",
+    "For a separate track, point back along the track, behind its end, and click where it starts.": "Aby zrobić osobny tor, wskaż z powrotem wzdłuż toru, za jego końcem, i kliknij, gdzie się zaczyna.",
+    "Too near {name} for this line's trains. Click to use {cars}-car trains and add the station.": "Za blisko {name} dla pociągów tej linii. Kliknij, aby użyć pociągów {cars}-wagonowych i dodać stację.",
+    "Trains on this line are now {cars} cars, so the stations fit": "Pociągi tej linii mają teraz {cars} wagonów, żeby zmieściły się stacje"
+  },
+  "pt-BR": {
+    "Click on a track to add a station": "Clique em uma via para adicionar uma estação",
+    "Click to add station {number} here, for {cars}-car trains so two stations fit this track": "Clique para adicionar a estação {number} aqui, para trens de {cars} carros, assim cabem duas estações nesta via",
+    "Drawing on from the end of the track (the blue point): click where it goes next, then at each bend. Double-click or press Enter to finish.": "O desenho continua do fim da via (o ponto azul): clique para onde ela vai em seguida e depois em cada curva. Clique duas vezes ou pressione Enter para terminar.",
+    "For a separate track, point back along the track, behind its end, and click where it starts.": "Para uma via separada, aponte para trás ao longo da via, atrás do fim, e clique onde ela começa.",
+    "Too near {name} for this line's trains. Click to use {cars}-car trains and add the station.": "Perto demais de {name} para os trens desta linha. Clique para usar trens de {cars} carros e adicionar a estação.",
+    "Trains on this line are now {cars} cars, so the stations fit": "Os trens desta linha agora têm {cars} carros, assim as estações cabem"
+  },
+  "ru": {
+    "Click on a track to add a station": "Щёлкните по пути, чтобы добавить станцию",
+    "Click to add station {number} here, for {cars}-car trains so two stations fit this track": "Щёлкните, чтобы добавить здесь станцию {number}, для поездов из {cars} вагонов, чтобы на этом пути уместились две станции",
+    "Drawing on from the end of the track (the blue point): click where it goes next, then at each bend. Double-click or press Enter to finish.": "Путь продолжается от его конца (синяя точка): щёлкните, куда он идёт дальше, затем на каждом изгибе. Дважды щёлкните или нажмите Enter, чтобы закончить.",
+    "For a separate track, point back along the track, behind its end, and click where it starts.": "Для отдельного пути наведите назад вдоль пути, за его конец, и щёлкните, где он начинается.",
+    "Too near {name} for this line's trains. Click to use {cars}-car trains and add the station.": "Слишком близко к станции {name} для поездов этой линии. Щёлкните, чтобы взять поезда из {cars} вагонов и добавить станцию.",
+    "Trains on this line are now {cars} cars, so the stations fit": "Поезда этой линии теперь из {cars} вагонов, чтобы станции уместились"
+  },
+  "tr": {
+    "Click on a track to add a station": "İstasyon eklemek için bir hatta tıklayın",
+    "Click to add station {number} here, for {cars}-car trains so two stations fit this track": "{number}. istasyonu buraya eklemek için tıklayın; bu hatta iki istasyon sığsın diye {cars} vagonlu trenlerle",
+    "Drawing on from the end of the track (the blue point): click where it goes next, then at each bend. Double-click or press Enter to finish.": "Hattın ucundan (mavi nokta) devam ediliyor: sonra nereye gideceğine, ardından her dönemece tıklayın. Bitirmek için çift tıklayın veya Enter'a basın.",
+    "For a separate track, point back along the track, behind its end, and click where it starts.": "Ayrı bir hat için hat boyunca geriye, ucunun arkasına doğru gösterin ve başlayacağı yere tıklayın.",
+    "Too near {name} for this line's trains. Click to use {cars}-car trains and add the station.": "Bu hattın trenleri için {name} istasyonuna çok yakın. {cars} vagonlu trenlere geçip istasyonu eklemek için tıklayın.",
+    "Trains on this line are now {cars} cars, so the stations fit": "İstasyonlar sığsın diye bu hattın trenleri artık {cars} vagonlu"
+  },
+  "zh-Hans": {
+    "Click on a track to add a station": "点击轨道以添加车站",
+    "Click to add station {number} here, for {cars}-car trains so two stations fit this track": "点击在这里添加车站 {number}，改用 {cars} 节编组列车，让这段轨道放得下两个车站",
+    "Drawing on from the end of the track (the blue point): click where it goes next, then at each bend. Double-click or press Enter to finish.": "从轨道末端（蓝点）接着画：点击下一处要去的地方，再在每个转弯处点击。双击或按 Enter 结束。",
+    "For a separate track, point back along the track, behind its end, and click where it starts.": "要另画一条轨道，请沿轨道往回指向末端后方，再点击它的起点。",
+    "Too near {name} for this line's trains. Click to use {cars}-car trains and add the station.": "对这条线路的列车来说离 {name} 太近。点击改用 {cars} 节编组列车并添加车站。",
+    "Trains on this line are now {cars} cars, so the stations fit": "为了放下车站，这条线路的列车现在是 {cars} 节编组"
+  }
+}
