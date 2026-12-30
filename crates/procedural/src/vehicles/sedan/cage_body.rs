@@ -79,11 +79,29 @@ pub struct Shape {
     arch: Arch,
 }
 
-/// A wheel arch: its radius and the height of its middle (the wheel's).
+/// A wheel arch: its radius, the height of its middle (the wheel's), how
+/// far its lip flares out over the wheel, and the radius of the round
+/// corner where its edge meets the sill (`None`: round all the way down
+/// from its middle; a smaller one drops straight from the middle first).
 #[derive(Clone, Copy, Debug)]
 pub struct Arch {
     pub radius: f64,
     pub middle: f64,
+    pub flare: f64,
+    pub corner: Option<f64>,
+}
+
+impl Arch {
+    /// The round corner's radius down to `foot`.
+    fn corner_to(&self, foot: f64) -> f64 {
+        let most = self.middle - foot;
+        self.corner.map_or(most, |c| c.min(most))
+    }
+
+    /// How far from its axle the arch reaches along the sill.
+    pub fn reach(&self) -> f64 {
+        self.radius + self.corner_to(SILL)
+    }
 }
 
 /// The four-door sedan.
@@ -166,6 +184,8 @@ pub const SEDAN: Shape = Shape {
     arch: Arch {
         radius: ARCH,
         middle: ARCH_MIDDLE,
+        flare: FLARE,
+        corner: None,
     },
 };
 
@@ -267,6 +287,13 @@ pub const HATCHBACK: Shape = Shape {
     arch: Arch {
         radius: HATCH_TYRE_RADIUS + 0.01,
         middle: HATCH_TYRE_RADIUS,
+        // Barely: flared as the sedan's, the lip stood out past the nose's
+        // corner seen from straight ahead.
+        flare: 0.003,
+        // Its edge drops nearly straight to the sill behind the wheel, as
+        // the photographs' do: the sedan's broad round corner there read
+        // as a hook.
+        corner: Some(0.04),
     },
 };
 
@@ -793,7 +820,7 @@ const REAR_ARCH_FOOT: f64 = 0.30;
 /// bumper (a quarter circle from the circle's end at the wheel's middle
 /// height down to the sill), instead of a square one.
 fn arch_top(arch: Arch, z: f64) -> Option<f64> {
-    let Arch { radius, middle } = arch;
+    let Arch { radius, middle, .. } = arch;
     [FRONT_AXLE, REAR_AXLE].iter().find_map(|axle| {
         let dz = (z - axle).abs();
         // Behind the rear wheel the corner comes down only to the rear
@@ -802,7 +829,7 @@ fn arch_top(arch: Arch, z: f64) -> Option<f64> {
         // hung below the bumper as a loose flap, seen from behind.
         let behind = *axle == REAR_AXLE && z > *axle;
         let foot = if behind { REAR_ARCH_FOOT } else { SILL };
-        let corner = middle - foot;
+        let corner = arch.corner_to(foot);
         if dz < radius {
             Some(middle + (radius * radius - dz * dz).sqrt())
         } else if behind && dz >= radius + corner {
@@ -876,7 +903,7 @@ fn cut_arches(
                 let y = lip + t * (lift_to - lip);
                 // A slim flat lip: level out from the edge, then a quick
                 // step back to the panel.
-                let flare = FLARE * (1.0 - ((y - lip) / FLARE_RISE).powi(4)).max(0.0);
+                let flare = arch.flare * (1.0 - ((y - lip) / FLARE_RISE).powi(4)).max(0.0);
                 let to = DVec3::new(x_at(&column, y) + flare, y, p.z);
                 surface.points[i * rows + j] = p.lerp(to, w);
             }
@@ -1041,8 +1068,8 @@ fn wells(shape: &Shape) -> Mesh {
         };
         (side_half_width(p.x) - tuck - 0.015).min(HALF_WIDTH - 0.02)
     };
-    let Arch { radius, middle } = shape.arch;
-    let reach = radius + (middle - SILL);
+    let middle = shape.arch.middle;
+    let reach = shape.arch.reach();
     for axle in [FRONT_AXLE, REAR_AXLE] {
         // Along the arch's opening, round corners and all, just above
         // its lip, then down to the floor at each end.

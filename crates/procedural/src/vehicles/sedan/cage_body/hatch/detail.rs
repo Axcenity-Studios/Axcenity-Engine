@@ -32,6 +32,16 @@ const OUTER: f64 = (END_COLUMNS - 1) as f64;
 /// to the roof, a broad pillar between the last window and the tailgate.
 const ROOF_FRONT: f64 = -0.15;
 const GLASS_END: f64 = 1.30;
+/// The quarter window behind the rear door: its back edge leaning
+/// forward with the tailgate, from this Z at its foot to that at its top
+/// (the side's stations are moved along each row to follow it, so the
+/// edge runs clean), and its foot rising from the door's back by this
+/// many rows (the rows moved up the side to follow it). An upright
+/// quarter window as tall as the door's read as an estate car's.
+const QUARTER_END: (f64, f64) = (1.36, 1.16);
+const QUARTER_RISE: f64 = 0.5;
+/// The side glass's foot and top (rows).
+const SIDE_GLASS: (f64, f64) = (10.25, 12.6);
 
 /// The headlamp on the nose: from this column out round the corner, its
 /// foot rising from this row at its inner end to that one at the corner,
@@ -40,19 +50,38 @@ const GLASS_END: f64 = 1.30;
 /// back along it so the nose's corner reads round, not square.
 const HEADLAMP_INNER: f64 = 1.4;
 const HEADLAMP_FOOT: (f64, f64) = (6.0, 7.0);
-const HEADLAMP_TIP: f64 = -1.74;
+const HEADLAMP_TIP: f64 = -1.62;
 /// The bonnet's shut line on the nose, a cell under its front edge.
 const BONNET_LINE: f64 = 9.875;
-/// The grille: out to this column, between these rows.
-const GRILLE_HALF: f64 = 1.15;
-const GRILLE_ROWS: (f64, f64) = (6.5, 9.5);
-/// The lower intake under it, and the dark splitter along the bumper's
+/// The grille: one large opening between the headlamps down over the
+/// bumper, narrowing toward its foot (its side runs along this column,
+/// which the grid's columns are moved along each row to follow, from
+/// `GRILLE_FOOT_HALF` at its foot to `GRILLE_HALF` at its top; see
+/// [`bend`]), between these rows, in a thin bright frame this many
+/// columns and rows wide. Two wide openings stacked read as a box.
+const GRILLE_HALF: f64 = 1.25;
+const GRILLE_FOOT_HALF: f64 = 0.8;
+const GRILLE_ROWS: (f64, f64) = (2.25, 9.5);
+const GRILLE_FRAME: (f64, f64) = (0.125, 0.25);
+/// The thin intake under it, and the dark splitter along the bumper's
 /// lower edge.
-const INTAKE_HALF: f64 = 2.4;
-const INTAKE_ROWS: (f64, f64) = (0.9, 3.25);
+const INTAKE_HALF: f64 = 1.75;
+const INTAKE_ROWS: (f64, f64) = (0.875, 1.5);
 const SPLITTER: f64 = 0.75;
+/// The fog lamps' pockets at the bumper's outer corners (columns, rows),
+/// in a scoop of the bumper round them, a crease running from each up and
+/// out toward the wheel (from and to, column and row).
+const FOG: ((f64, f64), (f64, f64)) = ((2.0, 2.7), (0.875, 2.75));
+const FOG_SCOOP: f64 = 0.012;
+const CREASE: ((f64, f64), (f64, f64)) = ((1.95, 3.25), (2.95, 4.5));
+const CREASE_HEIGHT: f64 = 0.004;
+const CREASE_WIDTH: f64 = 0.008;
+/// The front plate's row: on the grille's lower part.
+const PLATE_ROW: f64 = 3.9;
 /// The plates' made-up number (in the letters `trim::strokes` draws).
 const PLATE: &str = "RVK 3807";
+/// The grille's bright frame, its own panel.
+const GRILLE_SURROUND: u16 = 29;
 /// Where the front bumper meets the wing: down from the headlamp's tip
 /// into the arch's upper front, so the bumper wraps into the arch (a
 /// joint further forward left a sliver of wing between it and the arch's
@@ -123,7 +152,7 @@ fn headlamp_foot(u: f64) -> f64 {
 /// level with the nose's round the corner, rising to its tip.
 fn wing_headlamp_foot(z: f64) -> f64 {
     let level = HEADLAMP_FOOT.1 + 3.0;
-    level + (12.6 - level) * smoothstep(-2.06, HEADLAMP_TIP, z)
+    level + (12.6 - level) * smoothstep(-1.95, HEADLAMP_TIP, z)
 }
 
 /// Bends one dense line of a grid along itself (its points at `at(k)`,
@@ -163,9 +192,97 @@ fn bend(
     }
 }
 
+/// Where the side glass ends at row `v`: at the quarter window's leaning
+/// back edge across the glass, at [`GLASS_END`] above and below it.
+fn glass_end(v: f64) -> f64 {
+    let (foot, top) = SIDE_GLASS;
+    let t = ((v - foot) / (top - foot)).clamp(0.0, 1.0);
+    let edge = QUARTER_END.0 + (QUARTER_END.1 - QUARTER_END.0) * t;
+    let on = smoothstep(foot - 0.75, foot, v) * (1.0 - smoothstep(top, top + 0.6, v));
+    GLASS_END + (edge - GLASS_END) * on
+}
+
+/// The row the quarter window's foot shows at `z`: rising from the rear
+/// door's back, and back down behind the window.
+fn quarter_foot(z: f64) -> f64 {
+    let t = ((z - DOOR_FRAME.1) / (QUARTER_END.0 - DOOR_FRAME.1)).clamp(0.0, 1.0);
+    let back = 1.0 - smoothstep(QUARTER_END.0 + 0.02, QUARTER_END.0 + 0.14, z);
+    SIDE_GLASS.0 + QUARTER_RISE * t * back
+}
+
+/// The grille's half width (a column) at row `v`: narrowing from its top
+/// to its foot, and back to its top's just outside it, so the grid's
+/// columns there are as they were.
+fn grille_half(v: f64) -> f64 {
+    let (foot, top) = GRILLE_ROWS;
+    let t = ((v - foot) / (top - foot)).clamp(0.0, 1.0);
+    let inside = GRILLE_FOOT_HALF + (GRILLE_HALF - GRILLE_FOOT_HALF) * t;
+    let out = smoothstep(foot - 0.75, foot, v) * (1.0 - smoothstep(top, top + 0.75, v));
+    GRILLE_HALF + (inside - GRILLE_HALF) * out
+}
+
+/// The bumper's sculpting, out along the nose's own normals (metres, in
+/// at a negative): the scoop round each fog lamp's pocket and the crease
+/// running from it, at column `u`, row `v`.
+fn bumper_relief(s: &Surfaces, u: f64, v: f64) -> f64 {
+    let ((u0, u1), (v0, v1)) = FOG;
+    let soft =
+        |x: f64, a: f64, b: f64, w: f64| smoothstep(a - w, a, x) * (1.0 - smoothstep(b, b + w, x));
+    let scoop = -FOG_SCOOP * soft(u, u0, u1, 0.25) * soft(v, v0, v1, 0.6);
+    // The crease: a thin ridge along a line from the pocket's top up and
+    // out, by the height of the surface (metres) off it, fading at its
+    // ends.
+    let ((ua, va), (ub, vb)) = CREASE;
+    let along = ((u - ua) / (ub - ua)).clamp(0.0, 1.0);
+    let row = va + (vb - va) * along;
+    let height = |v: f64| front_at(s, (u / OUTER).min(1.0), v).0.y;
+    let off = height(v) - height(row);
+    let fade = smoothstep(ua - 0.05, ua + 0.25, u) * (1.0 - smoothstep(ub - 0.35, ub, u));
+    let crease = CREASE_HEIGHT * fade * (-(off / CREASE_WIDTH).powi(2)).exp();
+    scoop + crease
+}
+
+/// Sculpts the bumper (see [`bumper_relief`]) and lights it again: new
+/// normals where it moved, the nose's own elsewhere (its edges' are the
+/// side's too).
+fn sculpt_bumper(s: &mut Surfaces) {
+    let (columns, rows) = (s.front.stations, s.front.rows);
+    let moves: Vec<f64> = (0..columns * rows)
+        .map(|k| bumper_relief(s, (k / rows) as f64 / STEP, (k % rows) as f64 / STEP))
+        .collect();
+    for (k, d) in moves.iter().enumerate() {
+        let n = s.front_normals[k];
+        s.front.points[k] += n * *d;
+    }
+    let fresh = shell::normals(&grid_of(&s.front));
+    for i in 1..columns - 1 {
+        for j in 1..rows - 1 {
+            let near =
+                (i - 1..=i + 1).any(|a| (j - 1..=j + 1).any(|b| moves[a * rows + b].abs() > 1e-5));
+            if near {
+                s.front_normals[i * rows + j] = fresh[i * rows + j];
+            }
+        }
+    }
+}
+
 /// Bends the grids' rows so that the lamps' feet and the tail lamp's top
-/// run along rows (see [`HEADLAMP_ROW`]).
+/// run along rows (see [`HEADLAMP_ROW`]), and the nose's columns so that
+/// the grille's narrowing sides run along a column.
 fn bend_for_lamps(ends: &Ends, s: &mut Surfaces) {
+    let (columns, rows) = (s.front.stations, s.front.rows);
+    for j in 0..rows {
+        let v = j as f64 / STEP;
+        bend(
+            &mut s.front.points,
+            &mut s.front_normals,
+            |k| k * rows + j,
+            columns,
+            0.25,
+            &[(GRILLE_HALF, grille_half(v))],
+            HEADLAMP_INNER - 0.05,
+        );
+    }
     // The nose: the headlamp's foot rising toward the corner.
     let rows = s.front.rows;
     for i in 0..s.front.stations {
@@ -209,6 +326,8 @@ fn bend_for_lamps(ends: &Ends, s: &mut Surfaces) {
             )
         } else if z < HEADLAMP_TIP + 0.05 {
             (9.0, (WING_HEADLAMP_ROW, wing_headlamp_foot(z)), 12.95)
+        } else if z > DOOR_FRAME.1 - 0.05 && z < QUARTER_END.0 + 0.15 {
+            (9.6, (SIDE_GLASS.0, quarter_foot(z)), SIDE_GLASS.1)
         } else {
             continue;
         };
@@ -221,6 +340,38 @@ fn bend_for_lamps(ends: &Ends, s: &mut Surfaces) {
             lo,
             &[knot],
             hi,
+        );
+    }
+    // The quarter window's back edge: each row's stations along it, so
+    // that the one at the glass's end shows where the edge crosses that
+    // row.
+    let (stations, rows) = (s.side.stations, s.side.rows);
+    let index_at = |z: f64, j: usize, points: &[DVec3]| -> Option<f64> {
+        (0..stations - 1).find_map(|k| {
+            let (a, b) = (points[k * rows + j].z, points[(k + 1) * rows + j].z);
+            ((a..b).contains(&z)).then(|| (k as f64 + (z - a) / (b - a)) / STEP)
+        })
+    };
+    for j in 0..rows {
+        let v = j as f64 / STEP;
+        let end = glass_end(v);
+        if (end - GLASS_END).abs() < 1e-6 {
+            continue;
+        }
+        let (Some(from), Some(to)) = (
+            index_at(GLASS_END, j, &s.side.points),
+            index_at(end, j, &s.side.points),
+        ) else {
+            continue;
+        };
+        bend(
+            &mut s.side.points,
+            &mut s.side_normals,
+            |k| k * rows + j,
+            stations,
+            from - 1.0,
+            &[(from, to)],
+            from + 1.0,
         );
     }
 }
@@ -242,7 +393,7 @@ fn black(panel: u16) -> Region {
 fn headlamp() -> Region {
     Region {
         cavity: 0.08,
-        flange_look: Look::LampHousing,
+        flange_look: Look::GlossBlack,
         gap: 0.002,
         ..Region::glass(Look::HeadLens, panel::HEADLAMP, 0.002)
     }
@@ -279,7 +430,8 @@ fn side_region(shape: &Shape, ends: &Ends, s: &Surfaces, i: usize, j: usize) -> 
         QUARTER
     };
     let rise = shape.glass_top(z) - shape.belt(z);
-    let glass_z = z > MIRROR_SAIL && z < GLASS_END && rise > 0.05;
+    let glass_z = z > MIRROR_SAIL && z < glass_end(v) && rise > 0.05;
+    let quarter = z > DOOR_FRAME.1;
     let pillar = (B_PILLAR.0..B_PILLAR.1).contains(&z) || (DOOR_FRAME.0..DOOR_FRAME.1).contains(&z);
     // The windows' black frames: round each one's ends and along its top.
     let framed = [
@@ -288,7 +440,7 @@ fn side_region(shape: &Shape, ends: &Ends, s: &Surfaces, i: usize, j: usize) -> 
         B_PILLAR.1,
         DOOR_FRAME.0,
         DOOR_FRAME.1,
-        GLASS_END,
+        glass_end(v),
     ]
     .iter()
     .any(|e| (z - e).abs() < 0.02)
@@ -319,8 +471,13 @@ fn side_region(shape: &Shape, ends: &Ends, s: &Surfaces, i: usize, j: usize) -> 
                 paint(FENDER)
             }
         }
+        // Under the quarter window's rising foot the pillar's paint.
+        v if v < SIDE_GLASS.0 - 0.125 && glass_z && quarter => paint(QUARTER),
         // The side glass, black round its edges and between the doors.
-        v if v < 13.0 && glass_z && (pillar || framed || !(10.25..=12.6).contains(&v)) => {
+        v if v < 13.0
+            && glass_z
+            && (pillar || framed || !(SIDE_GLASS.0..=SIDE_GLASS.1).contains(&v)) =>
+        {
             black(TRIM)
         }
         v if v < 13.0 && glass_z => Region::glass(
@@ -356,8 +513,11 @@ fn side_region(shape: &Shape, ends: &Ends, s: &Surfaces, i: usize, j: usize) -> 
 fn front_region(i: usize, j: usize) -> Option<Region> {
     use panel::*;
     let (u, v) = cell(i, j);
-    let grille = Region::recessed(Look::GlossBlack, GRILLE, 0.06, Look::BlackPlastic);
-    let intake = Region::recessed(Look::BlackPlastic, INTAKE, 0.045, Look::BlackPlastic);
+    let grille = Region::recessed(Look::GlossBlack, GRILLE, 0.07, Look::BlackPlastic);
+    let intake = Region::recessed(Look::BlackPlastic, INTAKE, 0.04, Look::BlackPlastic);
+    let (foot, top) = GRILLE_ROWS;
+    let (frame_u, frame_v) = GRILLE_FRAME;
+    let ((fog_u0, fog_u1), (fog_v0, fog_v1)) = FOG;
     Some(match v {
         v if v < SPLITTER => Region {
             gap: 0.002,
@@ -365,8 +525,15 @@ fn front_region(i: usize, j: usize) -> Option<Region> {
         },
         v if v >= BONNET_LINE => paint(HOOD),
         v if u >= HEADLAMP_INNER && v >= HEADLAMP_ROW => headlamp(),
-        v if u < GRILLE_HALF && (GRILLE_ROWS.0..GRILLE_ROWS.1).contains(&v) => grille,
+        v if u < GRILLE_HALF && (foot..top).contains(&v) => grille,
+        v if u < GRILLE_HALF + frame_u && (foot - frame_v..top + frame_v).contains(&v) => Region {
+            gap: 0.002,
+            ..Region::plain(Look::Chrome, GRILLE_SURROUND)
+        },
         v if u < INTAKE_HALF && (INTAKE_ROWS.0..INTAKE_ROWS.1).contains(&v) => intake,
+        v if (fog_u0..fog_u1).contains(&u) && (fog_v0..fog_v1).contains(&v) => {
+            Region::recessed(Look::BlackPlastic, FOG_POCKET, 0.035, Look::BlackPlastic)
+        }
         _ => paint(FRONT_BUMPER),
     })
 }
@@ -417,7 +584,9 @@ fn back_region(i: usize, j: usize) -> Option<Region> {
 /// housing.
 fn lamp_back(r: Option<Region>) -> Option<Region> {
     match r?.look {
-        Look::HeadLens => Some(Region::sunk(Look::LampHousing, 30, 0.08)),
+        // Dark inside, round the projector's bright bowl: a pale housing
+        // read as a white lamp.
+        Look::HeadLens => Some(Region::sunk(Look::GlossBlack, 30, 0.07)),
         Look::TailLens => Some(Region::sunk(Look::TailHousing, 32, 0.05)),
         _ => None,
     }
@@ -531,8 +700,9 @@ fn fittings(ends: &Ends, s: &Surfaces) -> Mesh {
         })
         .collect();
     mesh.add(Look::RunningLamp, beam(&guide, &|_| 0.008, 0.01, DVec3::Z));
-    // Slats across the grille and the intake, well back in their
-    // openings.
+    // A mesh across the grille, well back in it (bars across and up,
+    // the upright ones following its narrowing sides), and slats across
+    // the intake.
     let slats = |rows: (f64, f64), half: f64, depth: f64, count: usize, mesh: &mut Mesh| {
         for k in 0..count {
             let v = rows.0 + (rows.1 - rows.0) * (k as f64 + 0.5) / count as f64;
@@ -545,12 +715,31 @@ fn fittings(ends: &Ends, s: &Surfaces) -> Mesh {
                 .collect();
             mesh.add(
                 Look::BlackPlastic,
-                beam(&points, &|_| 0.005, 0.025, DVec3::Z),
+                beam(&points, &|_| 0.004, 0.02, DVec3::Z),
             );
         }
     };
-    slats(GRILLE_ROWS, GRILLE_HALF, 0.05, 3, &mut mesh);
-    slats(INTAKE_ROWS, INTAKE_HALF, 0.035, 4, &mut mesh);
+    slats(GRILLE_ROWS, GRILLE_HALF, 0.055, 9, &mut mesh);
+    for k in 0..8 {
+        let a = (GRILLE_HALF - 0.05) / OUTER * (k as f64 + 0.5) / 8.0;
+        let points: Vec<DVec3> = (0..=16)
+            .map(|m| {
+                let span = GRILLE_ROWS.1 - GRILLE_ROWS.0 - 0.2;
+                let v = GRILLE_ROWS.0 + 0.1 + span * m as f64 / 16.0;
+                let (p, n) = front_at(s, a, v);
+                p - n * 0.06
+            })
+            .collect();
+        mesh.add(
+            Look::BlackPlastic,
+            beam(&points, &|_| 0.004, 0.02, DVec3::Z),
+        );
+    }
+    slats(INTAKE_ROWS, INTAKE_HALF, 0.03, 2, &mut mesh);
+    // The fog lamps, deep in their pockets.
+    let ((fu0, fu1), (fv0, fv1)) = FOG;
+    let (p, n) = front_at(s, (fu0 + fu1) / 2.0 / OUTER, (fv0 + fv1) / 2.0);
+    mesh.extend(trim::projector(p - n * 0.03, n, 0.7, 0.03));
     mesh.add(Look::TailGlow, tail_lamp_strip(ends, s));
     mesh.extend(mirrors::housing_on(side_at(s, -0.9, 10.45)));
     mesh
@@ -574,6 +763,7 @@ pub fn headlamp_at(shape: &Shape, ends: &Ends) -> DVec3 {
 pub fn body(shape: &Shape, ends: &Ends) -> Mesh {
     let (_, mut s) = surfaces(shape, ends, LEVELS);
     bend_for_lamps(ends, &mut s);
+    sculpt_bumper(&mut s);
     let (side, front, back) = (grid_of(&s.side), grid_of(&s.front), grid_of(&s.back));
     let on_side = |i: usize, j: usize| side_region(shape, ends, &s, i, j);
     let mut mesh = skin_with(&side, &s.side_normals, on_side);
@@ -614,8 +804,8 @@ pub fn body(shape: &Shape, ends: &Ends) -> Mesh {
     let rear = |a: f64, v: f64| back_at(&s, a.min(1.0), v);
     mesh.extend(trim::plate(
         &front,
-        4.1,
-        0.0,
+        PLATE_ROW,
+        0.02,
         DVec2::new(0.224, 0.05),
         PLATE,
     ));

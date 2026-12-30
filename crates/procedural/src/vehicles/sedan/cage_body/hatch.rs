@@ -25,7 +25,7 @@ use glam::{DVec2, DVec3};
 use super::super::super::quad_cage::{Patch, QuadCage, grid_patch};
 use super::super::super::shell::{self, Grid, Region, curve, skin_with};
 use super::super::super::{Look, Mesh};
-use super::super::{FRONT_AXLE, SILL};
+use super::super::FRONT_AXLE;
 use super::{
     FRONT_END, ROW_CREASES, ROWS, Shape, Station, Surface, cut_arches, lips, side_column,
     smoothstep, wells,
@@ -97,13 +97,13 @@ pub const FRONT: Front = Front {
         DVec3::new(0.825, 0.625, -2.16),
         DVec3::new(0.82, 0.72, -2.15),
         DVec3::new(0.81, 0.775, -2.135),
-        DVec3::new(0.80, 0.81, -2.12),
-        DVec3::new(0.785, 0.83, -2.102),
-        DVec3::new(0.765, 0.84, -2.08),
-        DVec3::new(0.74, 0.848, -2.055),
-        DVec3::new(0.60, 0.852, -2.20),
-        DVec3::new(0.33, 0.855, -2.335),
-        DVec3::new(0.0, 0.855, -2.35),
+        DVec3::new(0.80, 0.80, -2.12),
+        DVec3::new(0.785, 0.808, -2.102),
+        DVec3::new(0.765, 0.814, -2.08),
+        DVec3::new(0.74, 0.818, -2.055),
+        DVec3::new(0.60, 0.822, -2.20),
+        DVec3::new(0.33, 0.825, -2.335),
+        DVec3::new(0.0, 0.826, -2.35),
     ],
     middle: [
         DVec2::new(-2.45, 0.29),
@@ -111,20 +111,20 @@ pub const FRONT: Front = Front {
         DVec2::new(-2.46, 0.47),
         DVec2::new(-2.448, 0.59),
         DVec2::new(-2.432, 0.645),
-        DVec2::new(-2.415, 0.70),
-        DVec2::new(-2.398, 0.745),
-        DVec2::new(-2.382, 0.785),
-        DVec2::new(-2.365, 0.83),
+        DVec2::new(-2.415, 0.685),
+        DVec2::new(-2.398, 0.72),
+        DVec2::new(-2.382, 0.752),
+        DVec2::new(-2.365, 0.79),
     ],
     plan: [0.0, 0.07, 0.55],
     creases: [3.0, 0.0, 0.0, 0.0, 3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0],
     corner_crease: 1.5,
     bonnet: &[
-        (-2.35, 0.855),
-        (-2.1, 0.89),
-        (-1.8, 0.918),
-        (-1.6, 0.935),
-        (-1.4, 0.952),
+        (-2.35, 0.826),
+        (-2.1, 0.858),
+        (-1.8, 0.898),
+        (-1.6, 0.922),
+        (-1.4, 0.947),
         (-1.2, 0.975),
         (-1.05, 0.99),
     ],
@@ -596,7 +596,7 @@ pub fn surfaces(shape: &Shape, ends: &Ends, levels: u32) -> ((Surface, Vec<bool>
     // The arch is cut whole, its round front corner too: faded out short
     // of the corner, its front edge stood upright ahead of the wheel, a
     // ridge between the bumper and the arch.
-    let front_corner = FRONT_AXLE - shape.arch.radius - (shape.arch.middle - SILL);
+    let front_corner = FRONT_AXLE - shape.arch.reach();
     let open = cut_arches(&mut side, &control, levels, shape.arch, |z| {
         smoothstep(front_corner - 0.06, front_corner - 0.01, z)
             * (1.0 - smoothstep(back.side_end, back.side_end + 0.10, z))
