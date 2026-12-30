@@ -33,9 +33,6 @@ pub mod hill_steps;
 pub mod path_edging;
 #[cfg(test)]
 mod path_edging_tests;
-pub mod path_stones;
-#[cfg(test)]
-mod path_stones_tests;
 #[cfg(test)]
 mod hill_steps_tests;
 mod breakable;

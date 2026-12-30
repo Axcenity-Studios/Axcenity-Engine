@@ -206,15 +206,14 @@ Procedural worlds PW4 (plan: [../research/procedural-worlds.md](../research/proc
 - **The paint**: with edging the path's layer isn't ragged (`PathSettings::ragged` is 0, whatever `EdgeNoise` says) and fades out over `PAINT_PAST` (0.3 units) past the edge instead of over `Falloff`, so the grass comes up to the edging (`paint_amounts`).
 - Tests: `path_edging_tests.rs`.
 
-### Path grounds and loose stones
+### Path grounds
 
 A painted path's ground is its `Layer`, the name of a TerrainLayer Apply paints it with; the editor adds the built-in layer of that name to each terrain that hasn't got it (`EditorApp::add_path_layer`, from `terrain_studio::path_layer`), and says in Output when a terrain has no room for another (8 layers at most).
 
 - **Built-in path grounds** (`terrain_studio/presets.rs`, CC0 Poly Haven sets baked by `assets/terrain/textures/bake.py`, each `tile` its photograph's real size so the stones keep theirs): **Path Gravel**, grey-buff angular gravel with 5 to 20 mm stones (Gravel Floor 02, 2 m a copy); **Packed Earth**, trodden mid-brown earth (Dirt Floor); **Bark Mulch**, dark brown wood chips (Wood Chip Path); and the older **Gravel** (Gravel Ground 01, a fine sandy gravel that reads as warm sand on a path) and **Dirt**. The Footpath preset paints Path Gravel since 2026-12-30; a path saved before keeps its `Layer` (Gravel), so it looks as it did. Each is in the Terrain Studio's Add layer menu too.
 - **The Roads panel's Ground** for a path people walk (`RoadOptions::walked`) offers Gravel (Path Gravel), Sandy gravel (Gravel), Packed earth, Bark and Dirt (`road_panel.rs` `ground_choices`); a wider painted road keeps the Gravel or Dirt choice.
 - **Off the terrain** (over a part, past its edge) each lays its strip in its own photographs (`bare_paths::look`: `PathGravel`, `PackedEarth`, `BarkMulch` material files beside `GravelPath` and `DirtPath`). Footsteps read Path Gravel as gravel, Packed Earth and Bark Mulch as earth ("mulch" is an earth word in `sound/footsteps.rs`).
-- **Loose stones** (`procedural/src/path_stones.rs`, piece "PathStones", not colliding): a Path Gravel path no wider than 8 units lays the gravel's bigger stones, 20 to 50 mm, along each edge, about five a metre, thickest at the edge (from 120 mm in to 40 mm out, or inside its edging, none reaching into it). Each is a low six-faced pebble, its top smaller and off its middle; where each lies is fixed by its spot along the path, so the path lays the same stones each time. Left out at junctions and up steps, as edging is.
-- Tests: `path_stones_tests.rs`, `bare_paths_tests.rs`.
+- Tests: `bare_paths_tests.rs`, the editor's `roads_tests.rs` (a footpath's grounds).
 
 ### Structures: bridges, tunnels, causeways
 
