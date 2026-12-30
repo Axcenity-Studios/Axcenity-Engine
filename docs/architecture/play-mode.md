@@ -6,6 +6,8 @@ Play runs in-process on a **deep copy** of the edit world, and Stop drops the co
 
 A project's own loading screen (a ScreenGui chosen in File > Build Game) shows during Play as in the built game: `Session::start` takes the project's `LoadingScreen`, and the viewport draws `Session::loading_screen` over the other UI. The Axcenity splash is not shown in Play.
 
+The character each player spawns as is read before Play is pressed (2026-12-30, `app/play_warm_up.rs`): once a project opens, a thread puts the StarterCharacter (or the built-in character, when `StarterCharacter` names none) together on a copy of the world, applies its look and loads every model it's made of, as a dedicated server does as it starts (`gameplay::description::load_starter_character_models`). `Assets` is shared with Play, and a load already under way is waited for rather than read again, so pressing Play before the thread is done plays as before, only waiting for what's left. Until then Play's first frame read them on the frame thread: 2.4 to 2.8 s in a release build in the cloud in a forest project, now 0.3 to 0.4 s. A broken character model's error shows when the project opens rather than at Play. Tests: editor `opening_a_project_reads_plays_character_before_play_is_pressed`, `pressing_play_before_the_character_is_read_plays_as_before`.
+
 ### Decided in Phase 12
 
 - **Controls**: **▶ Play** and **■ Stop** at the left of the toolbar, only one enabled at a time, and **F5** / **Shift+F5** as in Studio (chosen by the developer). A green "Playing" label shows at the end of the toolbar.

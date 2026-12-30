@@ -325,7 +325,18 @@ pub struct Generators {
     /// Each SplineScatter's pieces with how they were placed
     /// (`scatter::Placed`), as last made.
     scatter_spots: HashMap<InstanceId, Vec<(InstanceId, scatter::Placed)>>,
+    /// What generators made before they made it again, or before they
+    /// went, newest last ([`EARLIER_KEPT`] at most): an undo or a redo
+    /// brings back pieces drawn with these models, so they're kept in
+    /// `Assets` (let go, they drew as plain grey boxes till made again,
+    /// Paul 2026-12-30), and a generator whose inputs and pieces are
+    /// again as one of them left them takes it back, not made again.
+    earlier: std::collections::VecDeque<(InstanceId, Made)>,
 }
+
+/// How many [`Generators::earlier`] results are kept: a few undo steps
+/// in a town, each of which makes half a dozen roads again.
+const EARLIER_KEPT: usize = 48;
 
 struct Made {
     /// Of the spline and settings it was made from.
@@ -388,7 +399,7 @@ impl Generators {
             .collect();
         for id in gone {
             if let Some(made) = self.made.remove(&id) {
-                forget(assets, &made.models);
+                self.let_go(assets, id, made);
             }
             self.doors.forget(id);
             self.signals.forget(id);
@@ -576,12 +587,31 @@ impl Generators {
                 self.road_jobs.forget(id);
                 continue;
             }
+            // Back as it was a step or two ago (an undo, a redo): what it
+            // made then, with its pieces, is taken back.
+            if takes_back(class)
+                && let Some(k) = self.earlier.iter().rposition(|(was, made)| {
+                    *was == id
+                        && made.signature == signature
+                        && children.as_ref() == Some(&made.results)
+                })
+                && let Some((_, back)) = self.earlier.remove(k)
+            {
+                if let Some(now) = self.made.insert(id, back) {
+                    self.let_go(assets, id, now);
+                }
+                self.road_jobs.forget(id);
+                if class == ClassName::TerrainPath {
+                    strung = None;
+                }
+                continue;
+            }
             // A road made on its own thread: its old pieces stay till then.
             if class == ClassName::TerrainPath && self.road_jobs.on {
                 match self.road_jobs.poll(world, id, signature, self.waiting) {
                     road_jobs::Poll::Laid(done, results) => {
                         if let Some(made) = self.made.remove(&id) {
-                            forget(assets, &made.models);
+                            self.let_go(assets, id, made);
                         }
                         problems.extend(done.problem);
                         strung = None;
@@ -618,7 +648,7 @@ impl Generators {
                 let _ = world.destroy(child);
             }
             if let Some(made) = self.made.remove(&id) {
-                forget(assets, &made.models);
+                self.let_go(assets, id, made);
             }
             let entry = plan.map(|plan| plan_entry(&mut plans, world, &grounds, plan));
             let (results, models, problem) =
@@ -853,8 +883,42 @@ impl Drop for Generators {
             for made in self.made.values() {
                 forget(assets, &made.models);
             }
+            for (_, made) in &self.earlier {
+                forget(assets, &made.models);
+            }
         }
     }
+}
+
+impl Generators {
+    /// `made`, what `id` made before it was made again or went, kept in
+    /// [`Self::earlier`]; the oldest kept past [`EARLIER_KEPT`] is let go.
+    fn let_go(&mut self, assets: &Assets, id: InstanceId, made: Made) {
+        self.earlier.push_back((id, made));
+        while self.earlier.len() > EARLIER_KEPT {
+            if let Some((_, oldest)) = self.earlier.pop_front() {
+                forget(assets, &oldest.models);
+            }
+        }
+    }
+}
+
+/// Whether a generator of `class` can take back what it made before
+/// (`Generators::earlier`): all it keeps is its pieces and their models.
+/// Lamps that change, moving trains, buses and ferries, and signs that
+/// count down keep more of their own, so they're made again.
+fn takes_back(class: ClassName) -> bool {
+    !matches!(
+        class,
+        ClassName::Train
+            | ClassName::TransitLine
+            | ClassName::TrafficSignal
+            | ClassName::PedestrianSignal
+            | ClassName::WorkZoneDevice
+            | ClassName::Ferry
+            | ClassName::PlanFixture
+            | ClassName::PlanCeilingLight
+    )
 }
 
 fn forget(assets: &Assets, models: &[String]) {

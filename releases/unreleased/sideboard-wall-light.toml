@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "A wall over a sideboard or counter is no longer black"
+details = "The light bounced round a room took the top of a sideboard or a counter standing against a wall for a dark little room of its own, so the wall above it drew near black beside a sunlit window. Those tops now share the room's light."
+features = ["renderer.sky"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

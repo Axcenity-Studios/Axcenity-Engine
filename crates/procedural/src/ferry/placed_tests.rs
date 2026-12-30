@@ -205,3 +205,68 @@ fn a_ferry_put_near_a_slip_lies_in_its_berth_end_on_to_the_ramp() {
         "{away:?}"
     );
 }
+
+/// Insert ▸ Ferry puts a new ferry in a slip's berth: the nearest slip
+/// no ferry lies at yet, so a second ferry goes to the other slip.
+#[test]
+fn a_free_berth_is_the_nearest_slip_no_ferry_lies_at() {
+    let mut world = World::new();
+    sea(&mut world, 4.0);
+    let near = place(
+        &mut world,
+        ClassName::FerrySlip,
+        Vector3::new(0.0, 10.0, 0.0),
+        0.0,
+    );
+    let far = place(
+        &mut world,
+        ClassName::FerrySlip,
+        Vector3::new(0.0, 10.0, -500.0),
+        180.0,
+    );
+    let (slip, at, turn) = super::free_berth(&world, glam::DVec3::new(0.0, 0.0, 50.0)).unwrap();
+    assert_eq!(slip, near);
+    assert!((turn.y - 0.0).abs() < 0.01, "{turn:?}");
+    // A ferry put there lies in it, so that slip is taken.
+    place(
+        &mut world,
+        ClassName::Ferry,
+        Vector3::new(at.x as f32, at.y as f32, at.z as f32),
+        turn.y,
+    );
+    let (slip, ..) = super::free_berth(&world, glam::DVec3::new(0.0, 0.0, 50.0)).unwrap();
+    assert_eq!(slip, far, "the other slip");
+    let ferry = world.all_of(ClassName::Ferry).next().unwrap();
+    assert_eq!(super::docked_at(&world, ferry), Some(near));
+}
+
+/// Play to watch it sail starts the camera standing on the quay beside
+/// the slip, looking at the ship in its berth, not high over the sea.
+#[test]
+fn the_quay_view_stands_on_the_quay_and_looks_at_the_ship() {
+    let mut world = World::new();
+    sea(&mut world, 4.0);
+    let slip = place(
+        &mut world,
+        ClassName::FerrySlip,
+        Vector3::new(0.0, 10.0, 0.0),
+        30.0,
+    );
+    let hinge = glam::DVec3::new(0.0, 10.0, 0.0);
+    let (eye, target) = super::quay_view(&world, slip).unwrap();
+    let (ship, _) = super::berth(&world, slip).unwrap();
+    let flat = |p: glam::DVec3| p.with_y(0.0);
+    assert!(
+        (eye.y - hinge.y - m(1.7)).abs() < 1e-6,
+        "eye height {eye:?}"
+    );
+    assert!(
+        flat(eye).distance(flat(ship)) > flat(hinge).distance(flat(ship)),
+        "behind the hinge, on the quay: {eye:?}"
+    );
+    assert!(flat(eye).distance(flat(hinge)) < m(12.0), "beside the slip");
+    assert!(
+        flat(target).distance(flat(ship)) < 1e-6,
+        "looks at the ship"
+    );
+}
