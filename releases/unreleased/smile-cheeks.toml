@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "No hard streak beside a laughing mouth"
+details = "In a laugh the human face's cheek just outside the mouth's corners folded sharply, so a side light drew a hard dark streak running down from the smile's fold. The smile shapes now ease the skin there, and the fold fades out below the corner."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
