@@ -23,12 +23,103 @@
 use glam::{DVec2, DVec3};
 
 use super::super::super::quad_cage::{Patch, QuadCage, grid_patch};
-use super::super::super::shell::{self, Grid, Region, skin_with};
+use super::super::super::shell::{self, Grid, Region, curve, skin_with};
 use super::super::super::{Look, Mesh};
 use super::{
-    BUMPER_CREASE_STATION, NOSE_STATIONS, ROW_CREASES, ROWS, Shape, Station, Surface, column,
-    cut_arches, lips, side_column, smooth_bonnet, smoothstep, wells,
+    COWL, FRONT_END, ROW_CREASES, ROWS, Shape, Station, Surface, cut_arches, lips, side_column,
+    smoothstep, wells,
 };
+
+/// A body's two ends, each its own patch.
+pub struct Ends {
+    pub front: Front,
+    pub back: Back,
+}
+
+/// The five-door hatchback's.
+pub const ENDS: Ends = Ends {
+    front: FRONT,
+    back: BACK,
+};
+
+/// A nose as its own patch, the side's grid starting at its outline: its
+/// rows level cuts across the face (the bumper's lower edge, the bumper's
+/// top, the bonnet's front edge), each the side's row 3 higher at the
+/// corner; the bonnet behind its front edge the side's rows over the top,
+/// run on forward from the windscreen's foot as one even grid.
+pub struct Front {
+    /// The nose's outline, the side's first column: across the bumper's
+    /// lower edge from the middle to its corner (rows 0 to 3), up the
+    /// nose's corner to the bonnet's front corner (13), across the
+    /// bonnet's front edge to the middle (16).
+    pub outline: [DVec3; ROWS],
+    /// The nose's middle, its rows 1 to 9 (Z, height).
+    pub middle: [DVec2; FRONT_ROWS - 2],
+    /// How the face curves back in plan, from its middle to the outline:
+    /// back by the way out's power.
+    pub plan_power: f64,
+    /// The sharpness across each of the nose's rows, 0 (the bumper's
+    /// lower edge) to 10 (the bonnet's front edge).
+    pub creases: [f64; FRONT_ROWS],
+    /// The bonnet's middle, from its front edge back to the windscreen's
+    /// foot (Z, height).
+    pub bonnet: &'static [(f64, f64)],
+    /// The sharpness across the windscreen's foot.
+    pub windscreen_crease: f64,
+}
+
+/// The hatchback's nose: its proportions the sedan's (traced from the
+/// side photographs, scaled by their wheel centres), its rows level.
+pub const FRONT: Front = Front {
+    outline: [
+        DVec3::new(0.0, 0.22, -2.16),
+        DVec3::new(0.146, 0.22, -2.157),
+        DVec3::new(0.364, 0.221, -2.117),
+        DVec3::new(0.642, 0.225, -1.904),
+        DVec3::new(0.699, 0.300, -1.967),
+        DVec3::new(0.740, 0.390, -1.992),
+        DVec3::new(0.795, 0.475, -1.962),
+        DVec3::new(0.84, 0.590, -1.925),
+        DVec3::new(0.845, 0.645, -1.905),
+        DVec3::new(0.818, 0.695, -1.874),
+        DVec3::new(0.79, 0.728, -1.862),
+        DVec3::new(0.750, 0.757, -1.859),
+        DVec3::new(0.726, 0.780, -1.848),
+        DVec3::new(0.705, 0.799, -1.838),
+        DVec3::new(0.40, 0.80, -2.118),
+        DVec3::new(0.16, 0.80, -2.176),
+        DVec3::new(0.0, 0.80, -2.18),
+    ],
+    middle: [
+        DVec2::new(-2.275, 0.29),
+        DVec2::new(-2.31, 0.38),
+        DVec2::new(-2.31, 0.46),
+        DVec2::new(-2.292, 0.575),
+        DVec2::new(-2.263, 0.63),
+        DVec2::new(-2.236, 0.68),
+        DVec2::new(-2.217, 0.715),
+        DVec2::new(-2.201, 0.745),
+        DVec2::new(-2.189, 0.768),
+    ],
+    plan_power: 3.0,
+    creases: [3.0, 0.0, 0.0, 0.0, 3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0],
+    bonnet: &[
+        (-2.18, 0.80),
+        (-2.0, 0.852),
+        (-1.84, 0.89),
+        (-1.60, 0.945),
+        (-1.40, 0.978),
+        (-1.26, 0.995),
+        (COWL, 1.005),
+    ],
+    windscreen_crease: 1.0,
+};
+
+/// The nose's rows: 0 the bumper's lower edge to 10 the bonnet's front
+/// edge, each the side's row 3 higher at the corner.
+const FRONT_ROWS: usize = 11;
+/// Across the nose and the back: 0 the middle, 3 the outline.
+const END_COLUMNS: usize = 4;
 
 /// A hatchback's back.
 pub struct Back {
@@ -49,10 +140,15 @@ pub struct Back {
     pub middle: [DVec2; BACK_ROWS - 2],
     /// How far forward of the middle the back's columns between it and
     /// the outline are (the back's curve in plan); the last is unused.
-    pub plan: [f64; BACK_COLUMNS - 1],
+    pub plan: [f64; END_COLUMNS - 1],
     /// The sharpness across each of the back's rows, 0 (the bumper's
     /// lower edge) to 10 (the roof's back edge).
     pub creases: [f64; BACK_ROWS],
+    /// The sharpness up the outline from the fold (row 7) to the roof's
+    /// corner: the tailgate's and the back glass's edge, so the glass's
+    /// foot turns down at the corners into the fold, where the tail lamps
+    /// sit, instead of ending on the pillar.
+    pub edge_crease: f64,
     /// Over these Z the side's rows from the shoulder to the roof rail
     /// give way to one curve, so the last pillar flows into the shoulder
     /// with no ledge under it.
@@ -74,14 +170,14 @@ pub const BACK: Back = Back {
         DVec3::new(0.79, 0.60, 2.028),
         DVec3::new(0.765, 0.635, 1.975),
         DVec3::new(0.78, 0.90, 1.958),
-        DVec3::new(0.772, 0.945, 1.948),
-        DVec3::new(0.745, 0.985, 1.94),
-        DVec3::new(0.69, 1.02, 1.932),
-        DVec3::new(0.625, 1.16, 1.866),
-        DVec3::new(0.548, 1.335, 1.778),
-        DVec3::new(0.52, 1.375, 1.752),
-        DVec3::new(0.347, 1.425, 1.738),
-        DVec3::new(0.173, 1.432, 1.734),
+        DVec3::new(0.779, 0.915, 1.954),
+        DVec3::new(0.775, 0.93, 1.95),
+        DVec3::new(0.765, 0.95, 1.946),
+        DVec3::new(0.715, 1.12, 1.88),
+        DVec3::new(0.645, 1.335, 1.778),
+        DVec3::new(0.615, 1.375, 1.752),
+        DVec3::new(0.41, 1.425, 1.738),
+        DVec3::new(0.205, 1.432, 1.734),
         DVec3::new(0.0, 1.434, 1.732),
     ],
     pillar_lead: 0.12,
@@ -98,6 +194,7 @@ pub const BACK: Back = Back {
     ],
     plan: [0.004, 0.018, 0.0],
     creases: [3.0, 0.0, 3.5, 1.0, 5.0, 0.0, 0.0, 1.5, 0.0, 0.0, 3.0],
+    edge_crease: 1.5,
     pillar: (1.45, 1.66),
     flush: 0.6,
 };
@@ -105,54 +202,64 @@ pub const BACK: Back = Back {
 /// The back's rows: 0 the bumper's lower edge to 10 the roof's back
 /// edge, each the side's row 3 higher at the corner.
 const BACK_ROWS: usize = 11;
-/// Across the back: 0 the middle, 3 the outline (the side's last
-/// column).
-const BACK_COLUMNS: usize = 4;
-/// The side's last column's rows the back's outer column is: from row 3
-/// (the bumper's lower corner) to row 13 (the roof's corner).
+/// The side's end columns' rows an end's outer column is: from row 3
+/// (the bumper's lower corner) to row 13 (the bonnet's or roof's
+/// corner).
 const OUTER_FROM: usize = 3;
+/// The side's stations from the nose's outline (0) to the windscreen's
+/// foot: over them the side's rows across the top are the bonnet's.
+const BONNET_STATIONS: usize = 6;
 
-/// The side's stations, nose to the side's end (the last is the
-/// outline).
+/// The side's stations, the nose's outline to the back's (each outline
+/// stands at the side's end beside it).
 fn stations(shape: &Shape, back: &Back) -> Vec<Station> {
-    let mut out: Vec<Station> = NOSE_STATIONS.map(|s| Station::Front(s.0)).to_vec();
-    out.extend(
-        [
-            super::FRONT_END,
-            -1.70,
-            -1.58,
-            -1.41,
-            -1.20,
-            -0.98,
-            -0.75,
-            -0.50,
-            -0.24,
-            0.0,
-            0.30,
-            0.60,
-        ]
-        .iter()
-        .chain(shape.rear_stations)
-        .chain([back.side_end, back.side_end].iter())
-        .map(|&z| Station::Side(z)),
-    );
-    out
+    [
+        FRONT_END, FRONT_END, -1.70, -1.58, -1.41, COWL, -0.98, -0.75, -0.50, -0.24, 0.0, 0.30,
+        0.60,
+    ]
+    .iter()
+    .chain(shape.rear_stations)
+    .chain([back.side_end, back.side_end].iter())
+    .map(|&z| Station::Side(z))
+    .collect()
+}
+
+/// How far ahead of the windscreen's foot the wing's rows between its
+/// top and the bonnet's edge have opened out down the wing (1 fully).
+fn wing_open(z: f64) -> f64 {
+    1.0 - smoothstep(COWL - 0.25, COWL - 0.02, z)
 }
 
 /// The side's column at `z`, its last pillar flowing into the shoulder:
 /// toward the back the rows between the shoulder's crease and the roof
 /// rail's radius give way to one curve, rounding in from the crease and
 /// up the pillar, each row at the height of the back's outline's same
-/// row, so they run on level round the corner.
+/// row, so they run on level round the corner. Ahead of the windscreen
+/// the side glass's rows (which close up on the bonnet's edge there) open
+/// out down the top of the wing, so they meet the nose's rows round its
+/// corner.
 fn side(shape: &Shape, back: &Back, z: f64) -> [DVec3; ROWS] {
     let mut c = side_column(shape, z);
+    // Toward the nose the wing's shoulder draws in and down, so it rounds
+    // into the bumper's corner instead of standing out over it.
+    let nose = 1.0 - smoothstep(FRONT_END, -1.5, z);
+    c[7] += DVec3::new(-0.005, -0.04, 0.0) * nose;
+    c[8] += DVec3::new(0.0, -0.015, 0.0) * nose;
+    let open = wing_open(z);
+    if open > 0.0 {
+        let (low, high) = (c[9], c[13]);
+        for (k, point) in c.iter_mut().enumerate().take(13).skip(10) {
+            let t = (k - 9) as f64 / 4.0;
+            *point = point.lerp(low.lerp(high, t), open);
+        }
+    }
     // The side glass's foot most of the way out to the line from the
     // shoulder up the glass, so the body under the windows rounds up to
     // the glass with only a slight step, not a shelf.
     let (low, high) = (c[8], c[11]);
     let t = ((c[10].y - low.y) / (high.y - low.y).max(1e-6)).clamp(0.0, 1.0);
     let line = low.x + (high.x - low.x) * t;
-    c[10].x += (line - c[10].x).max(0.0) * back.flush;
+    c[10].x += (line - c[10].x).max(0.0) * back.flush * (1.0 - open);
     let w = smoothstep(back.pillar.0, back.pillar.1, z);
     if w > 0.0 {
         let (a, b) = (c[7], c[13]);
@@ -186,23 +293,92 @@ fn side_end(shape: &Shape, back: &Back) -> [DVec3; ROWS] {
     c
 }
 
-/// The side's last column: the back's outline.
-fn outline(back: &Back) -> [DVec3; ROWS] {
-    back.outline
+/// The bonnet's middle's height at `z`.
+fn bonnet_middle(front: &Front, z: f64) -> f64 {
+    curve(front.bonnet, z)
 }
 
-/// The cage: the side's grid (`stations` by rows) and the back's grid.
-fn cage(shape: &Shape, back: &Back) -> (QuadCage, Patch, Patch) {
+/// Lays the side's rows over the top (14 to 16) of the bonnet's station
+/// `i` (1 to the windscreen's foot) on the bonnet: each row runs on from
+/// the windscreen's foot to the bonnet's front edge where the nose's
+/// outline crosses it, its stations spread evenly along it (but toward
+/// the bonnet's side edge as that row's are), and at each the bonnet's
+/// crown across, falling as the square of the way out to its edge, as
+/// the side's rows over the top do.
+fn lay_bonnet(shape: &Shape, front: &Front, column: &mut [DVec3; ROWS], i: usize) {
+    let last = BONNET_STATIONS - 1;
+    let edge = column[13];
+    let corner = front.outline[13].z;
+    let along_edge = ((edge.z - corner) / (COWL - corner)).clamp(0.0, 1.0);
+    let even = i as f64 / last as f64;
+    for (k, point) in column.iter_mut().enumerate().skip(14) {
+        let x = point.x;
+        let w = x / edge.x;
+        let g = even + (along_edge - even) * w;
+        let from = front.outline[k].z;
+        let z = from + (COWL - from) * g;
+        let middle = bonnet_middle(front, z);
+        let rim = shape.belt(z.max(FRONT_END)) + 0.015;
+        let y = middle - (middle - rim) * w * w;
+        *point = DVec3::new(x, y, z);
+    }
+}
+
+/// The nose's patch's point at row `v` (1 to 9) and column `u` (0 to 2):
+/// out as far, as a fraction of the outline's, as the column's ends are
+/// along the bumper's lower edge and the bonnet's front edge, back in
+/// plan by the way out's power, and up toward the outline's height.
+fn front_point(front: &Front, u: usize, v: usize) -> DVec3 {
+    let m = front.middle[v - 1];
+    let edge = front.outline[OUTER_FROM + v];
+    let t = v as f64 / (FRONT_ROWS - 1) as f64;
+    let low = front.outline[u].x / front.outline[OUTER_FROM].x;
+    let high = front.outline[ROWS - 1 - u].x / front.outline[ROWS - 1 - OUTER_FROM].x;
+    let out = low + (high - low) * t;
+    DVec3::new(
+        edge.x * out,
+        m.y + (edge.y - m.y) * out * out,
+        m.x + (edge.z - m.x) * out.powf(front.plan_power),
+    )
+}
+
+/// The back's patch's point at row `v` (1 to 9) and column `u` (1 to 2).
+fn back_point(back: &Back, outer: &[DVec3; ROWS], u: usize, v: usize) -> DVec3 {
+    let m = back.middle[v - 1];
+    // Out as far, as a fraction of the outline's, as the column's ends
+    // are along the bumper's edge and the roof's.
+    let t = v as f64 / (BACK_ROWS - 1) as f64;
+    let low = back.outline[u].x / back.outline[OUTER_FROM].x;
+    let high = back.outline[ROWS - 1 - u].x / back.outline[ROWS - 1 - OUTER_FROM].x;
+    let edge = outer[OUTER_FROM + v];
+    let x = edge.x * (low + (high - low) * t);
+    DVec3::new(x, m.y, m.x - back.plan[u - 1])
+}
+
+/// The cage: the side's grid (`stations` by rows), the nose's grid and
+/// the back's grid.
+fn cage(shape: &Shape, ends: &Ends) -> (QuadCage, [Patch; 3]) {
+    let (front, back) = (&ends.front, &ends.back);
     let control = stations(shape, back);
     let last = control.len() - 1;
     let columns: Vec<[DVec3; ROWS]> = control
         .iter()
         .enumerate()
-        .map(|(i, st)| match st {
-            _ if i == last => outline(back),
-            _ if i + 1 == last => side_end(shape, back),
-            Station::Side(z) => side(shape, back, *z),
-            _ => column(shape, *st),
+        .map(|(i, st)| {
+            let Station::Side(z) = *st else {
+                unreachable!("the hatchback's stations are all the side's")
+            };
+            match i {
+                0 => front.outline,
+                _ if i == last => back.outline,
+                _ if i + 1 == last => side_end(shape, back),
+                _ if i < BONNET_STATIONS => {
+                    let mut c = side(shape, back, z);
+                    lay_bonnet(shape, front, &mut c, i);
+                    c
+                }
+                _ => side(shape, back, z),
+            }
         })
         .collect();
     let mut cage = QuadCage::default();
@@ -213,34 +389,53 @@ fn cage(shape: &Shape, back: &Back) -> (QuadCage, Patch, Patch) {
         &mut cage,
         ROWS,
         control.len(),
-        |j, i| (columns[i][j], i == 0 || j == 0 || j == ROWS - 1),
+        |j, i| (columns[i][j], j == 0 || j == ROWS - 1),
         |_, _| None,
     );
+    let first = |j: usize| main.at(j, 0);
     let outer = |j: usize| main.at(j, last);
-    let back_patch = grid_patch(
+    // The nose's rows up its stations, its columns across (the other
+    // way from the back's, so its quads face forward, out of the body).
+    let front_patch = grid_patch(
         &mut cage,
-        BACK_COLUMNS,
-        BACK_ROWS,
-        |u, v| {
-            let m = back.middle[v - 1];
+        FRONT_ROWS,
+        END_COLUMNS,
+        |v, u| {
             if u == 0 {
+                let m = front.middle[v - 1];
                 return (DVec3::new(0.0, m.y, m.x), true);
             }
-            // Out as far, as a fraction of the outline's, as the
-            // column's ends are along the bumper's edge and the roof's.
-            let t = v as f64 / (BACK_ROWS - 1) as f64;
-            let low = back.outline[u].x / back.outline[OUTER_FROM].x;
-            let high = back.outline[ROWS - 1 - u].x / back.outline[ROWS - 1 - OUTER_FROM].x;
-            let edge = columns[last][OUTER_FROM + v];
-            let x = edge.x * (low + (high - low) * t);
-            (DVec3::new(x, m.y, m.x - back.plan[u - 1]), false)
+            (front_point(front, u, v), false)
+        },
+        |v, u| {
+            if v == 0 {
+                Some(first(u))
+            } else if v == FRONT_ROWS - 1 {
+                Some(first(ROWS - 1 - u))
+            } else if u == END_COLUMNS - 1 {
+                Some(first(OUTER_FROM + v))
+            } else {
+                None
+            }
+        },
+    );
+    let back_patch = grid_patch(
+        &mut cage,
+        END_COLUMNS,
+        BACK_ROWS,
+        |u, v| {
+            if u == 0 {
+                let m = back.middle[v - 1];
+                return (DVec3::new(0.0, m.y, m.x), true);
+            }
+            (back_point(back, &columns[last], u, v), false)
         },
         |u, v| {
             if v == 0 {
                 Some(outer(u))
             } else if v == BACK_ROWS - 1 {
                 Some(outer(ROWS - 1 - u))
-            } else if u == BACK_COLUMNS - 1 {
+            } else if u == END_COLUMNS - 1 {
                 Some(outer(OUTER_FROM + v))
             } else {
                 None
@@ -249,27 +444,38 @@ fn cage(shape: &Shape, back: &Back) -> (QuadCage, Patch, Patch) {
     );
     // The side's creases: each row's along it (but the belt's and the
     // glass foot's behind the side glass, where the pillar flows into the
-    // shoulder), the bumper's station's part of the way round, and the
-    // roof's back edge on the last column.
+    // shoulder, and ahead of the windscreen, where they open out down the
+    // wing; the shoulder's softening toward the nose, where it climbs to
+    // the bumper's top, and the lower fold's gone ahead of the front
+    // wheel), the windscreen's foot across the top, and each end's
+    // outline's.
     let z_of = |i: usize| match control[i] {
         Station::Side(z) => z,
         _ => f64::MIN,
     };
     let row_crease = |i: usize, j: usize| -> f64 {
-        // Softer than the sedan's along the belt, and gone behind the
-        // side glass.
-        let c = match j {
-            9 => 1.0,
-            10 => 1.5,
-            // The shoulder softer over the pillar's foot, where it rounds
-            // up into the pillar.
-            7 => ROW_CREASES[j] - 2.0 * smoothstep(back.pillar.0, back.pillar.1, z_of(i)),
-            _ => ROW_CREASES[j],
-        };
+        let z = z_of(i);
+        let pillar = smoothstep(back.pillar.0, back.pillar.1, z);
+        let ahead = if i == 0 { 1.0 } else { wing_open(z) };
         match j {
-            9 | 10 if i == last => 0.0,
-            9 | 10 => c * (1.0 - smoothstep(back.pillar.0, back.pillar.1, z_of(i))),
-            _ => c,
+            // The belt's and the glass foot's run on round the pillar to
+            // the back's corner, where they meet its edge over the tail
+            // lamp (ending on the pillar they left a ring there).
+            9 => 1.0 - ahead,
+            10 => (1.5 - 0.5 * pillar) * (1.0 - ahead),
+            // The shoulder softer over the pillar's foot, where it rounds
+            // up into the pillar, and toward the nose.
+            7 => {
+                let nose = if i == 0 {
+                    1.0
+                } else {
+                    1.0 - smoothstep(FRONT_END, -1.5, z)
+                };
+                ROW_CREASES[j] - 2.0 * pillar - (ROW_CREASES[j] - front.creases[4]) * nose
+            }
+            5 if i == 0 => 0.0,
+            5 => ROW_CREASES[j] * smoothstep(FRONT_END, -1.72, z),
+            _ => ROW_CREASES[j],
         }
     };
     for i in 0..control.len() {
@@ -279,12 +485,22 @@ fn cage(shape: &Shape, back: &Back) -> (QuadCage, Patch, Patch) {
                 cage.crease(main.at(j, i), main.at(j, i + 1), s);
             }
             if j + 1 < ROWS {
-                let s = if i == BUMPER_CREASE_STATION {
-                    let fade = |v: f64| ((v - 4.5) / 0.25).min((8.4 - v) / 0.25).clamp(0.0, 1.0);
-                    3.0 * (fade(j as f64 + 0.25) + fade(j as f64 + 0.75)) / 2.0
+                let s = if i == 0 {
+                    match j {
+                        0..=2 => front.creases[0],
+                        13.. => front.creases[FRONT_ROWS - 1],
+                        _ => 0.0,
+                    }
+                } else if i == BONNET_STATIONS - 1 {
+                    if j >= 13 {
+                        front.windscreen_crease
+                    } else {
+                        0.0
+                    }
                 } else if i == last {
                     match j {
                         0..=2 => back.creases[0],
+                        7..=12 => back.edge_crease,
                         13.. => back.creases[BACK_ROWS - 1],
                         _ => 0.0,
                     }
@@ -295,10 +511,19 @@ fn cage(shape: &Shape, back: &Back) -> (QuadCage, Patch, Patch) {
             }
         }
     }
-    // The back's rows' creases, each carried on round the corner by the
+    // Each end's rows' creases, each carried on round the corner by the
     // side's row it meets.
+    for v in 1..FRONT_ROWS - 1 {
+        for u in 0..END_COLUMNS - 1 {
+            cage.crease(
+                front_patch.at(v, u),
+                front_patch.at(v, u + 1),
+                front.creases[v],
+            );
+        }
+    }
     for v in 1..BACK_ROWS - 1 {
-        for u in 0..BACK_COLUMNS - 1 {
+        for u in 0..END_COLUMNS - 1 {
             cage.crease(
                 back_patch.at(u, v),
                 back_patch.at(u + 1, v),
@@ -306,44 +531,48 @@ fn cage(shape: &Shape, back: &Back) -> (QuadCage, Patch, Patch) {
             );
         }
     }
-    (cage, main, back_patch)
+    (cage, [main, front_patch, back_patch])
 }
 
 /// The hatchback's surfaces subdivided `levels` times: the side's (with
 /// the arches cut up into it, and which of its points are open under
-/// them), and the back's (its rows as stations, its columns as rows, so
-/// both wind the same way). And each one's normals, from the whole
-/// surface, so the two shade as one where they meet.
+/// them), the nose's and the back's (each its rows as stations, its
+/// columns as rows, so all three wind the same way). And each one's
+/// normals, from the whole surface, so they shade as one where they meet.
 pub struct Surfaces {
     pub side: Surface,
     pub open: Vec<bool>,
+    pub front: Surface,
     pub back: Surface,
     pub side_normals: Vec<DVec3>,
+    pub front_normals: Vec<DVec3>,
     pub back_normals: Vec<DVec3>,
 }
 
-pub fn surfaces(shape: &Shape, back: &Back, levels: u32) -> ((Surface, Vec<bool>), Surfaces) {
-    let (cage, main, back_patch) = cage(shape, back);
-    let (points, faces, dense) = cage.subdivide_mesh(&[main, back_patch], levels);
+pub fn surfaces(shape: &Shape, ends: &Ends, levels: u32) -> ((Surface, Vec<bool>), Surfaces) {
+    let back = &ends.back;
+    let (cage, patches) = cage(shape, ends);
+    let (points, faces, dense) = cage.subdivide_mesh(&patches, levels);
     let normals = QuadCage::normals(&points, &faces);
-    let grid = |p: &Patch| -> (Vec<DVec3>, Vec<DVec3>) {
+    let grid = |p: &Patch| -> (Surface, Vec<DVec3>) {
+        let at: Vec<DVec3> = p.index.iter().map(|&k| points[k]).collect();
         (
-            p.index.iter().map(|&k| points[k]).collect(),
+            Surface::from_points(p.height, p.width, at, levels),
             p.index.iter().map(|&k| normals[k]).collect(),
         )
     };
-    let (side_points, whole_side_normals) = grid(&dense[0]);
-    let (back_points, back_normals) = grid(&dense[1]);
-    let mut side = Surface::from_points(dense[0].height, dense[0].width, side_points, levels);
+    let (mut side, whole_side_normals) = grid(&dense[0]);
+    let (front, front_normals) = grid(&dense[1]);
+    let (back_surface, back_normals) = grid(&dense[2]);
     let control = stations(shape, back);
-    // The arches' cut fades out before the side's end, which the back
-    // shares.
+    // The arches' cut fades out toward each end of the side, which the
+    // nose and the back share.
     let open = cut_arches(&mut side, &control, levels, |z| {
-        1.0 - smoothstep(back.side_end, back.side_end + 0.10, z)
+        smoothstep(FRONT_END - 0.05, FRONT_END, z)
+            * (1.0 - smoothstep(back.side_end, back.side_end + 0.10, z))
     });
-    smooth_bonnet(shape, &mut side, levels);
-    // The side's own normals, as the cut and the bonnet left it, but on
-    // its last column, which is the back's edge too.
+    // The side's own normals, as the cut left it, but on its first and
+    // last columns, which are the nose's and the back's edges too.
     let mut side_normals = shell::normals(&Grid {
         stations: side.stations,
         rows: side.rows,
@@ -351,13 +580,15 @@ pub fn surfaces(shape: &Shape, back: &Back, levels: u32) -> ((Surface, Vec<bool>
     });
     let rows = side.rows;
     let end = side.stations - 1;
+    side_normals[..rows].copy_from_slice(&whole_side_normals[..rows]);
     side_normals[end * rows..].copy_from_slice(&whole_side_normals[end * rows..]);
-    let back_surface = Surface::from_points(dense[1].height, dense[1].width, back_points, levels);
     let out = Surfaces {
         side: side.clone(),
         open: open.clone(),
+        front,
         back: back_surface,
         side_normals,
+        front_normals,
         back_normals,
     };
     ((side, open), out)
@@ -365,30 +596,30 @@ pub fn surfaces(shape: &Shape, back: &Back, levels: u32) -> ((Surface, Vec<bool>
 
 /// The bare hatchback in plain paint, both halves, with liners in the
 /// arches.
-pub fn bare_body(shape: &Shape, back: &Back) -> Mesh {
-    let (_, s) = surfaces(shape, back, 4);
+pub fn bare_body(shape: &Shape, ends: &Ends) -> Mesh {
+    let (_, s) = surfaces(shape, ends, 4);
     let rows = s.side.rows;
-    let side = Grid {
-        stations: s.side.stations,
-        rows,
-        points: s.side.points.clone(),
-    };
     let open = &s.open;
-    let mut mesh = skin_with(&side, &s.side_normals, |i, j| {
+    let mut mesh = skin_with(&grid_of(&s.side), &s.side_normals, |i, j| {
         let shut = open[i * rows + j] && open[(i + 1) * rows + j];
         (!shut).then_some(Region::plain(Look::Paint, 1))
     });
-    let back_grid = Grid {
-        stations: s.back.stations,
-        rows: s.back.rows,
-        points: s.back.points.clone(),
-    };
-    mesh.extend(skin_with(&back_grid, &s.back_normals, |_, _| {
-        Some(Region::plain(Look::Paint, 1))
-    }));
+    for (end, normals) in [(&s.front, &s.front_normals), (&s.back, &s.back_normals)] {
+        mesh.extend(skin_with(&grid_of(end), normals, |_, _| {
+            Some(Region::plain(Look::Paint, 1))
+        }));
+    }
     mesh.extend(lips(&s.side, &s.open));
     mesh.extend(wells(shape));
     mesh.mirrored_too()
+}
+
+fn grid_of(surface: &Surface) -> Grid {
+    Grid {
+        stations: surface.stations,
+        rows: surface.rows,
+        points: surface.points.clone(),
+    }
 }
 
 #[cfg(test)]
@@ -399,14 +630,21 @@ mod tests {
     #[test]
     fn the_back_is_smooth_but_for_its_creases_and_level_across() {
         let levels = 3;
-        let (_, s) = surfaces(&HATCHBACK, &BACK, levels);
+        let (_, s) = surfaces(&HATCHBACK, &ENDS, levels);
         let step = 1usize << levels;
         let (rows, columns) = (s.back.stations, s.back.rows);
         let normal = |v: usize, u: usize| s.back_normals[v * columns + u];
         // Across the back (along each row) the surface turns gently
         // everywhere: no fold down its middle or toward its corners.
         for v in 0..rows {
+            // (At the corner a creased row meets the outline's crease, and
+            // from the fold up the outline is the tailgate's and the
+            // glass's edge, creased.)
+            let creased = v % step == 0 && BACK.creases[v / step] > 0.0 || v >= 4 * step;
             for u in 0..columns - 1 {
+                if creased && u + 2 >= columns {
+                    continue;
+                }
                 let turn = normal(v, u).angle_between(normal(v, u + 1)).to_degrees();
                 assert!(
                     turn < 12.0,
@@ -451,11 +689,97 @@ mod tests {
         // Along the roof's back edge, from the middle out, the edge only
         // falls (a pinch was a dip at the middle).
         let levels = 3;
-        let (_, s) = surfaces(&HATCHBACK, &BACK, levels);
+        let (_, s) = surfaces(&HATCHBACK, &ENDS, levels);
         let top = s.back.stations - 1;
         let edge: Vec<f64> = (0..s.back.rows).map(|u| s.back.at(top, u).y).collect();
         for w in edge.windows(2) {
             assert!(w[1] <= w[0] + 1e-6, "{edge:?}");
         }
+    }
+
+    #[test]
+    fn the_nose_is_smooth_but_for_its_creases_and_level_across() {
+        let levels = 3;
+        let (_, s) = surfaces(&HATCHBACK, &ENDS, levels);
+        let step = 1usize << levels;
+        // The nose's surface: its columns (across) as stations, its rows
+        // (up) as rows.
+        let (columns, rows) = (s.front.stations, s.front.rows);
+        let normal = |u: usize, v: usize| s.front_normals[u * rows + v];
+        for v in 0..rows {
+            for u in 0..columns - 1 {
+                let turn = normal(u, v).angle_between(normal(u + 1, v)).to_degrees();
+                assert!(
+                    turn < 12.0,
+                    "a fold across row {v} at column {u}: {turn:.1}°"
+                );
+            }
+        }
+        for v in 0..rows - 1 {
+            let near_crease = FRONT.creases.iter().enumerate().any(|(k, &c)| {
+                c > 0.0 && (v as f64 + 0.5 - (k * step) as f64).abs() <= (step / 2) as f64
+            });
+            if near_crease {
+                continue;
+            }
+            for u in 0..columns {
+                let turn = normal(u, v).angle_between(normal(u, v + 1)).to_degrees();
+                assert!(turn < 12.0, "a fold up column {u} at row {v}: {turn:.1}°");
+            }
+        }
+        // The bumper's lower edge, its top and the bonnet's front edge
+        // each run level across the face.
+        for (k, &c) in FRONT.creases.iter().enumerate() {
+            if c < 2.0 {
+                continue;
+            }
+            let heights: Vec<f64> = (0..columns).map(|u| s.front.at(u, k * step).y).collect();
+            let (low, high) = heights
+                .iter()
+                .fold((f64::MAX, f64::MIN), |(a, b), &y| (a.min(y), b.max(y)));
+            assert!(
+                high - low < 0.04,
+                "row {k} rises {:.3} m across",
+                high - low
+            );
+        }
+    }
+
+    #[test]
+    fn the_bonnet_is_one_crown_rising_to_the_windscreen() {
+        // Across the bonnet, from its side edge in to the middle, each
+        // station only rises (no dent between two humps), and along the
+        // middle the bonnet only rises from its front edge back to the
+        // windscreen's foot (no sag at the foot).
+        let levels = 3;
+        let (_, s) = surfaces(&HATCHBACK, &ENDS, levels);
+        let edge = 13 << levels;
+        let top = s.side.rows - 1;
+        let foot = (BONNET_STATIONS - 1) << levels;
+        for i in 0..=foot {
+            let across: Vec<f64> = (edge..=top).map(|j| s.side.at(i, j).y).collect();
+            for w in across.windows(2) {
+                assert!(w[1] >= w[0] - 1e-4, "station {i} dips across: {across:?}");
+            }
+        }
+        let middle: Vec<f64> = (0..=foot).map(|i| s.side.at(i, top).y).collect();
+        for w in middle.windows(2) {
+            assert!(w[1] >= w[0] - 1e-4, "the middle sags: {middle:?}");
+        }
+    }
+
+    #[test]
+    fn from_behind_the_roof_is_most_of_the_bodys_width() {
+        // Over the rear doors the roof rail (the side glass's top) is
+        // about four fifths of the body's widest, so from behind the
+        // cabin stands nearly upright instead of a trapezoid.
+        let c = side(&HATCHBACK, &BACK, 0.6);
+        let widest = c.iter().map(|p| p.x).fold(0.0, f64::max);
+        let rail = c[12].x;
+        assert!(
+            rail / widest > 0.74,
+            "the rail is {:.2} of the body's width",
+            rail / widest
+        );
     }
 }

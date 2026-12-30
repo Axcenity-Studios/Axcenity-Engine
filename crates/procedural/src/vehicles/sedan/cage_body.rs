@@ -67,9 +67,12 @@ pub struct Shape {
     /// A side station (one of `rear_stations`) where the roof ends in a
     /// crisp edge over the back glass, as a hatchback's spoiler does.
     roof_edge: Option<f64>,
-    /// A hatchback's back, its own patch of the cage (see [`hatch`]), or
-    /// none for the tail round the side's end.
-    back: Option<&'static hatch::Back>,
+    /// How far the side glass leans in from its foot to the roof rail
+    /// (over a full height of glass).
+    tumblehome: f64,
+    /// A hatchback's nose and back, each its own patch of the cage (see
+    /// [`hatch`]), or none for the nose and tail round the side's ends.
+    ends: Option<&'static hatch::Ends>,
 }
 
 /// The four-door sedan.
@@ -146,7 +149,8 @@ pub const SEDAN: Shape = Shape {
     rear_lip: [0.004, 0.008, 0.012],
     deck_rise: (1.35, 0.05),
     roof_edge: None,
-    back: None,
+    tumblehome: 0.16,
+    ends: None,
 };
 
 /// The five-door hatchback on the same nose, doors and wheelbase: the
@@ -216,7 +220,7 @@ pub const HATCHBACK: Shape = Shape {
         (1.72, 0.75),
         (1.86, 0.73),
     ],
-    rear_end: hatch::BACK.side_end,
+    rear_end: hatch::ENDS.back.side_end,
     tail: 2.085,
     rear_stations: &[0.95, 1.15, 1.30, 1.45],
     rear_face: [
@@ -235,7 +239,10 @@ pub const HATCHBACK: Shape = Shape {
     rear_lip: [0.03, 0.07, 0.12],
     deck_rise: (1.75, 0.0),
     roof_edge: None,
-    back: Some(&hatch::BACK),
+    // From behind the side glass stands nearly upright, so the roof is
+    // most of the body's width.
+    tumblehome: 0.07,
+    ends: Some(&hatch::ENDS),
 };
 
 impl Shape {
@@ -435,7 +442,7 @@ fn side_column(shape: &Shape, z: f64) -> [DVec3; ROWS] {
     let gtop = shape.glass_top(z);
     let rise = gtop - b;
     let open = (rise / 0.06).clamp(0.0, 1.0);
-    let rail = foot - 0.16 * (rise / 0.42).clamp(0.0, 1.2);
+    let rail = foot - shape.tumblehome * (rise / 0.42).clamp(0.0, 1.2);
     let side = |d: f64, y: f64| DVec3::new(w + d, y, z);
     let abs = |x: f64, y: f64| DVec3::new(x, y, z);
     // Behind the side glass the belt's edge rises to the deck's, so the
@@ -784,8 +791,8 @@ fn arch_top(z: f64) -> Option<f64> {
 /// keeping the side's own profile at their new height, with a slight
 /// flare just above the lip. Cells under the lip are open.
 pub fn surface(shape: &Shape, levels: u32) -> (Surface, Vec<bool>) {
-    if let Some(back) = shape.back {
-        return hatch::surfaces(shape, back, levels).0;
+    if let Some(ends) = shape.ends {
+        return hatch::surfaces(shape, ends, levels).0;
     }
     let mut surface = cage(shape).subdivide(levels);
     let open = cut_arches(&mut surface, &stations(shape), levels, |_| 1.0);
@@ -955,8 +962,8 @@ fn lips(surface: &Surface, open: &[bool]) -> Mesh {
 /// The bare body in plain paint, both halves, with liners in the arches:
 /// the shape alone.
 pub fn bare_body(shape: &Shape) -> Mesh {
-    if let Some(back) = shape.back {
-        return hatch::bare_body(shape, back);
+    if let Some(ends) = shape.ends {
+        return hatch::bare_body(shape, ends);
     }
     let (surface, open) = surface(shape, 4);
     let grid = Grid {

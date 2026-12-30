@@ -730,7 +730,7 @@ fn the_driver_sees_back_along_both_sides_in_the_door_mirrors() {
 }
 
 #[test]
-fn the_hatchback_shares_the_sedans_nose_and_ends_shorter_under_a_roof_that_stays_high() {
+fn the_hatchback_is_as_long_in_the_nose_as_the_sedan_and_ends_shorter_under_a_roof_that_stays_high() {
     use vehicles::sedan::cage_body::{HATCHBACK, SEDAN, bare_body};
     // The body's nose, tail and its roof's height over `z`, metres.
     let measure = |mesh: &vehicles::Mesh, z: f32| {
@@ -748,10 +748,9 @@ fn the_hatchback_shares_the_sedans_nose_and_ends_shorter_under_a_roof_that_stays
     // Near the back the hatchback's roof is still high: it ends in a
     // spoiler, not a slope from the middle of the roof.
     let hatch_back = measure(&bare_body(&HATCHBACK), 1.62);
-    assert!(
-        (sedan.0 - hatch.0).abs() < 0.001,
-        "noses {sedan:?} {hatch:?}"
-    );
+    // The hatchback's nose is its own patch, its proportions the
+    // sedan's.
+    assert!((sedan.0 - hatch.0).abs() < 0.01, "noses {sedan:?} {hatch:?}");
     assert!(
         (sedan.1 - sedan.0 - 4.63).abs() < 0.02,
         "the sedan is {} m long",
