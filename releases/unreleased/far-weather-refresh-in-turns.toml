@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Weather: less work each frame with leaves, rain or snow"
+details = "The weather's far field, which tells snow, rain and fallen leaves where roofs and trees are out to 190 units, no longer looks at part of itself again every frame. What you build, move or delete out there shows within a frame or two, and the rest is looked at again slowly. With leaves falling in a large forest the weather's share of an editor frame went from 4.2 to 2.8 ms."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

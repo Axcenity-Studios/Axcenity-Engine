@@ -264,6 +264,8 @@ impl EditorApp {
         let ghost = Ghost {
             hides: laying.into_iter().collect(),
             verdict,
+            // The ground isn't cut down to it until it's laid.
+            nearer: true,
             ..Ghost::default()
         };
         Some((scratch, path, ghost))
