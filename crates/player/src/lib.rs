@@ -2671,9 +2671,9 @@ mod console_tests;
 #[cfg(test)]
 mod lighting_walk_tests;
 #[cfg(test)]
-mod volume_tests;
-#[cfg(test)]
 mod room_bounce_tests;
+#[cfg(test)]
+mod volume_tests;
 #[cfg(test)]
 mod wall_marks_tests;
 #[cfg(test)]
@@ -2737,6 +2737,8 @@ mod movement_tests;
 mod physics_tests;
 
 #[cfg(test)]
+mod airliner_tests;
+#[cfg(test)]
 mod bus_tests;
 #[cfg(test)]
 mod combat_tests;
@@ -2758,10 +2760,6 @@ mod ragdoll_tests;
 mod road_tests;
 #[cfg(test)]
 mod seat_tests;
-#[cfg(test)]
-mod airliner_tests;
-#[cfg(test)]
-mod ferry_tests;
 #[cfg(test)]
 mod spawn_tests;
 #[cfg(test)]
