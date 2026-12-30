@@ -4,7 +4,8 @@
 //! bottom rail. (A rail swept round a corner as one model collided as
 //! that model's hull, a box over everything inside the corner.) Its
 //! unseen guard stops only characters: rays pass between the balusters,
-//! and a running character still vaults it.
+//! and a running character still vaults it. Real hits on a breakable
+//! porch railing (and a window) break what they reach and no more.
 
 use axcenity_assets::Assets;
 use axcenity_character::{Controllers, MoveInput};
@@ -563,5 +564,81 @@ fn a_shot_that_breaks_a_porch_handrail_opens_the_railing_there_only() {
 
 #[test]
 fn a_blast_that_breaks_a_porch_railing_lets_people_through_what_broke() {
-    breaks_open(Hit::Blast(1.2, 400.0));
+    // A small blast at the front's middle breaks what it reaches; the
+    // pieces it makes don't break what they were made touching, so the
+    // ends stand (until 2026-12-29 it took the whole railing).
+    let (broken, guards) = breaks_open(Hit::Blast(1.2, 400.0));
+    assert_eq!(
+        guards,
+        2,
+        "the ends hold: {} broke, {broken:?}",
+        broken.len()
+    );
+}
+
+#[test]
+fn a_shot_through_one_pane_of_a_breakable_window_leaves_the_others() {
+    // A two-across window on a breakable house's first wall; a rifle's
+    // shot breaks one pane, whose pieces are made touching the window's
+    // other parts.
+    let assets = Assets::new(std::env::temp_dir().join("window-hit"));
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let plan = child(&mut world, ClassName::FloorPlan, workspace);
+    set(&mut world, plan, &[("Breakable", Value::Bool(true))]);
+    let corners = [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)];
+    let mut walls = Vec::new();
+    for i in 0..4 {
+        let (a, b) = (corners[i], corners[(i + 1) % 4]);
+        let wall = child(&mut world, ClassName::PlanWall, plan);
+        set(
+            &mut world,
+            wall,
+            &[
+                ("Start", Value::Vector2(Vector2::new(a.0, a.1))),
+                ("End", Value::Vector2(Vector2::new(b.0, b.1))),
+            ],
+        );
+        walls.push(wall);
+    }
+    let window = child(&mut world, ClassName::PlanOpening, plan);
+    set(
+        &mut world,
+        window,
+        &[
+            ("Wall", Value::Instance(Some(walls[0]))),
+            (
+                "Kind",
+                Value::EnumItem(EnumItem {
+                    enum_name: "PlanOpeningKind".to_owned(),
+                    item: "Window".to_owned(),
+                }),
+            ),
+            ("Offset", Value::Number(5.0)),
+            ("PanesAcross", Value::Number(2.0)),
+        ],
+    );
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let panes = made_named(&world, window, "Glass");
+    assert!(panes.len() >= 2, "{} panes", panes.len());
+    let mut physics = axcenity_physics::Physics::with_assets(assets.clone());
+    physics.step(&mut world, FRAME as f64);
+    let fracture = world
+        .get(panes[0])
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| world.get(id).unwrap().class() == ClassName::Fracture)
+        .expect("the pane breaks");
+    let at = position_of(&world, panes[0]);
+    assert!(physics.shatter(&mut world, fracture, Some(at), 100.0));
+    for _ in 0..120 {
+        physics.step(&mut world, FRAME as f64);
+    }
+    let broken = axcenity_core::breakable::broken_pieces(world.get(window).unwrap());
+    assert_eq!(broken.len(), 1, "only the pane shot: {broken:?}");
+    assert!(generators.update(&mut world, &assets).is_empty());
+    assert_eq!(made_named(&world, window, "Glass").len(), panes.len() - 1);
 }

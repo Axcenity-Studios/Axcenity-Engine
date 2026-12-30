@@ -305,3 +305,37 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
     assert!(rock_models(&app).is_empty());
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+#[test]
+fn a_coast_gives_default_water_a_coastal_seas_colour_but_keeps_a_set_one() {
+    let sea = axcenity_core::water::presets::water_preset("Coastal Sea").unwrap();
+    let (mut app, terrain, folder) = app_with_shore("coastal-look", true);
+    let waves = app.world.get(terrain).unwrap().property("WaveHeight").cloned();
+    let end = click_along(&mut app, terrain);
+    app.terrain_pointer(pointer(end, true));
+    app.terrain_pointer(pointer(end, true));
+    let property = |app: &EditorApp, name| app.world.get(terrain).unwrap().property(name).cloned();
+    assert_eq!(property(&app, "DepthTint"), Some(Value::Number(sea.depth_tint)));
+    let [r, g, b] = sea.color;
+    assert_eq!(property(&app, "WaterColor"), Some(Value::Color3(Color3::new(r, g, b))));
+    assert_eq!(property(&app, "WaveHeight"), waves, "its waves stay");
+    // In the same step as the shaping.
+    app.undo();
+    assert_eq!(property(&app, "DepthTint"), Some(Value::Number(0.0)));
+    std::fs::remove_dir_all(folder).unwrap();
+
+    // A look set by hand is kept.
+    let (mut app, terrain, folder) = app_with_shore("coastal-kept", true);
+    app.world
+        .set_property(terrain, "WaterColor", Value::Color3(Color3::new(0.1, 0.1, 0.1)))
+        .unwrap();
+    let end = click_along(&mut app, terrain);
+    app.terrain_pointer(pointer(end, true));
+    app.terrain_pointer(pointer(end, true));
+    assert_eq!(property(&app, "DepthTint"), Some(Value::Number(0.0)));
+    assert_eq!(
+        property(&app, "WaterColor"),
+        Some(Value::Color3(Color3::new(0.1, 0.1, 0.1)))
+    );
+    std::fs::remove_dir_all(folder).unwrap();
+}
