@@ -20,9 +20,9 @@ const INSET: f32 = 0.9;
 /// How far `ids` (and what's inside them) must go up or down for their box
 /// to rest on what's under it: the highest of the surfaces met by rays
 /// straight down from the box's middle height, at its middle and near its
-/// four bottom corners, leaving `ids` themselves out. `None` with nothing
-/// under it.
-pub(super) fn drop_distance(world: &World, ids: &[InstanceId]) -> Option<f32> {
+/// four bottom corners, leaving `ids` themselves out; MeshParts by their
+/// models (`pick_drawn`). `None` with nothing under it.
+pub(super) fn drop_distance(world: &World, assets: &Assets, ids: &[InstanceId]) -> Option<f32> {
     let (min, max) = bounds(world, ids)?;
     let own = with_descendants(world, ids);
     let middle = (min + max) / 2.0;
@@ -41,7 +41,9 @@ pub(super) fn drop_distance(world: &World, ids: &[InstanceId]) -> Option<f32> {
                 origin: middle + offset,
                 direction: Vec3::NEG_Y,
             };
-            let hit = axcenity_scene::pick_hit_where(world, ray, |id| own.contains(&id))?;
+            // As drawn: a MeshPart by its model, so a room's baseboard
+            // doesn't hold it up across the floor its box covers.
+            let hit = axcenity_scene::pick_drawn(world, assets, ray, |id, _| !own.contains(&id))?;
             Some(ray.at(hit.distance).y)
         })
         .max_by(f32::total_cmp)
@@ -74,7 +76,7 @@ impl EditorApp {
             moved.iter().map(|&id| position(&self.world, id)).collect();
         let mut stayed = Vec::new();
         for &id in &ids {
-            match drop_distance(&self.world, &[id]) {
+            match drop_distance(&self.world, &self.assets, &[id]) {
                 Some(by) if by.abs() > 1e-4 => {
                     super::assets::shift(&mut self.world, &[id], Vec3::Y * by);
                 }

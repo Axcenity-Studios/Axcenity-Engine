@@ -3,6 +3,7 @@
 
 use axcenity_core::{ClassName, InstanceId, Value, Vector3};
 
+use axcenity_render::glam::Vec3;
 use eframe::egui;
 
 use super::*;
@@ -81,5 +82,99 @@ fn the_end_key_drops_the_selection() {
     assert_eq!(
         app.history.undo_label(),
         Some("Drop Falling Crate to the surface")
+    );
+}
+
+/// A 20 × 20 room of walls with a baseboard round it, made: the baseboard
+/// is one moulding swept round the room, a MeshPart whose box covers the
+/// whole floor up to the moulding's top. Returns the room and its baseboard.
+fn room_with_a_baseboard(app: &mut EditorApp) -> (InstanceId, InstanceId) {
+    let plan = super::tests::inserted(app, crate::tree::Insertable::FloorPlan, None);
+    app.plan_action(crate::viewport::floor_plan::PlanAction::AddWalls {
+        plan,
+        corners: vec![
+            axcenity_render::glam::Vec2::new(0.0, 0.0),
+            axcenity_render::glam::Vec2::new(20.0, 0.0),
+            axcenity_render::glam::Vec2::new(20.0, 20.0),
+            axcenity_render::glam::Vec2::new(0.0, 20.0),
+        ],
+        closed: true,
+    });
+    app.history.seal();
+    let rooms = axcenity_procedural::floor_plan::Plan::of(&app.world, plan)
+        .unwrap()
+        .rooms;
+    app.switch_rooms(&rooms, "Baseboard", true);
+    app.history.seal();
+    app.generate_frame();
+    let room = app
+        .world
+        .descendants(plan)
+        .into_iter()
+        .find(|&id| app.world.get(id).unwrap().class() == ClassName::PlanRoom)
+        .unwrap();
+    let baseboard = app
+        .world
+        .descendants(room)
+        .into_iter()
+        .find(|&id| app.world.get(id).unwrap().name() == "Baseboard")
+        .expect("a baseboard round the room");
+    (room, baseboard)
+}
+
+/// The middle of `id`'s world box.
+fn middle(app: &EditorApp, id: InstanceId) -> Vec3 {
+    let (min, max) = super::assets::bounds(&app.world, &[id]).unwrap();
+    (min + max) / 2.0
+}
+
+/// The world box of `id`: its bottom and top.
+fn heights(app: &EditorApp, id: InstanceId) -> (f32, f32) {
+    let (min, max) = super::assets::bounds(&app.world, &[id]).unwrap();
+    (min.y, max.y)
+}
+
+#[test]
+fn end_lands_on_a_rooms_floor_not_on_its_baseboards_box() {
+    let mut app = EditorApp::new(None);
+    let (room, baseboard) = room_with_a_baseboard(&mut app);
+    let (floor, board_top) = heights(&app, baseboard);
+    assert!(
+        board_top - floor > 0.3,
+        "a baseboard stands up off the floor"
+    );
+    // In the middle of the room, far from any wall, but over the box.
+    let mid = middle(&app, baseboard);
+    let crate_ = block(&mut app, "Crate", (mid.x, 6.0, mid.z));
+    let _ = room;
+    app.select_many(vec![crate_]);
+    app.drop_selection_to_surface();
+    let (bottom, _) = heights(&app, crate_);
+    assert!(
+        (bottom - floor).abs() < 0.02,
+        "on the floor at {floor}, not the baseboard's box at {board_top}: {bottom}"
+    );
+}
+
+#[test]
+fn a_part_dragged_over_a_rooms_floor_rests_on_it_not_on_its_baseboards_box() {
+    let mut app = EditorApp::new(None);
+    let (_, baseboard) = room_with_a_baseboard(&mut app);
+    let (floor, _) = heights(&app, baseboard);
+    let mid = middle(&app, baseboard);
+    let crate_ = block(&mut app, "Crate", (mid.x, 6.0, mid.z));
+    let mut place =
+        crate::placing::PlaceDrag::start(&app.world, crate_, Vec3::new(mid.x, 7.0, mid.z)).unwrap();
+    let down = axcenity_scene::Ray {
+        origin: Vec3::new(mid.x + 2.0, 40.0, mid.z - 4.0),
+        direction: Vec3::NEG_Y,
+    };
+    let Some(Value::Vector3(at)) = place.update(&app.world, &app.assets, down, &app.snap) else {
+        panic!("the floor is under the pointer");
+    };
+    assert!(
+        (at.y - 1.0 - floor).abs() < 0.02,
+        "its 2-unit box on the floor at {floor}: middle at {}",
+        at.y
     );
 }

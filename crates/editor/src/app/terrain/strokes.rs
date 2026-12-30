@@ -1,3 +1,4 @@
+use super::water_looks;
 use super::*;
 use crate::shortcuts::{self, Action};
 
@@ -378,14 +379,26 @@ impl EditorApp {
         else {
             return false;
         };
-        let fields = history::snapshot(&self.world, active.terrain);
+        let before = history::snapshot(&self.world, active.terrain);
+        // Water painted on a terrain whose look is still the default takes
+        // a pond's, in the same undo step.
+        let painted_water = matches!(
+            active.operation,
+            axcenity_terrain::brush::Operation::Water { erase: false, .. }
+        );
+        if painted_water
+            && water_looks::preset_if_default(&mut self.world, active.terrain, water_looks::INLAND)
+        {
+            self.output.info(water_looks::INLAND_NOTE);
+        }
+        let after = history::snapshot(&self.world, active.terrain);
         self.history.record_terrain(
             &mut self.world,
             active.terrain,
             active.label,
             TerrainChange::Stroke(edit),
-            fields.clone(),
-            fields,
+            before,
+            after,
         );
         true
     }
