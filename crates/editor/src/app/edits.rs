@@ -1837,6 +1837,17 @@ impl EditorApp {
         if self.team_refuses_world_swap(!undo) {
             return false;
         }
+        // Ground a let go road left that's still being put back: a step
+        // swapping the whole world stops it (the world it goes to says what
+        // ground it needs, `road_ground::Owed`); any other waits for it.
+        let swaps = self.history.swaps_world(!undo);
+        let number = self.history.step_number(!undo);
+        let pending = if swaps {
+            self.cancel_ground()
+        } else {
+            self.finish_ground(true);
+            None
+        };
         let restored = if undo {
             self.history.undo(&mut self.world)
         } else {
@@ -1845,6 +1856,12 @@ impl EditorApp {
         let stepped = restored.is_some();
         if let Some(restored) = restored {
             self.apply_restored(restored);
+        }
+        if stepped
+            && swaps
+            && let Some(number) = number
+        {
+            self.ground_after_step(undo, number, pending);
         }
         self.forget_selection_outside_tree();
         // A spline put back makes its road or scatter again at once.

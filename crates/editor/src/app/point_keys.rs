@@ -119,6 +119,13 @@ fn nudged_points(
 }
 
 impl EditorApp {
+    /// The world from before the arrow keys' move under way, if any.
+    pub(super) fn point_nudge_before(&mut self) -> Option<&mut World> {
+        self.point_nudge.as_mut().map(|nudge| &mut nudge.before)
+    }
+}
+
+impl EditorApp {
     /// Whether the arrow keys would move something now.
     pub(super) fn has_points_to_nudge(&self) -> bool {
         // While a road is being drawn the keys belong to the Draw Road

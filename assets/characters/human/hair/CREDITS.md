@@ -12,6 +12,10 @@ given all the same.
 |---|---|---|---|
 | Short full beard (`axcenity/beard-short`) | Axcenity Engine contributors (CC0) | CC0 1.0 | None |
 | Short curls (`axcenity/hair-afro01-short-curls`) | Axcenity Engine contributors, from MakeHuman's afro01 (CC0) | CC0 1.0 | makehuman_system_assets |
+| Long, lower hairline (`axcenity/hair-long01-soft-hairline`) | Axcenity Engine contributors, from MakeHuman's long01 (CC0) | CC0 1.0 | makehuman_system_assets |
+| Long and wavy (`axcenity/hair-long01-wavy`) | Axcenity Engine contributors, from MakeHuman's long01 (CC0) | CC0 1.0 | makehuman_system_assets |
+| Wavy, to the shoulders (`axcenity/hair-long01-wavy-shoulder`) | Axcenity Engine contributors, from MakeHuman's long01 (CC0) | CC0 1.0 | makehuman_system_assets |
+| Bun (`axcenity/hair-ponytail01-bun`) | Axcenity Engine contributors, from MakeHuman's ponytail01 (CC0) | CC0 1.0 | makehuman_system_assets |
 | Short at the sides, bald on top (`axcenity/hair-short01-bald-top`) | Axcenity Engine contributors, from MakeHuman's short01 (CC0) | CC0 1.0 | makehuman_system_assets |
 | Buzz cut (`axcenity/hair-short01-buzz`) | Axcenity Engine contributors, from MakeHuman's short01 (CC0) | CC0 1.0 | makehuman_system_assets |
 | Short, thin on top (`axcenity/hair-short02-thin-top`) | Axcenity Engine contributors, from MakeHuman's short02 (CC0) | CC0 1.0 | makehuman_system_assets |

@@ -228,6 +228,27 @@ fn posed_position(at: u32) -> vec3<f32> {
         posed_corners[word + 2u]));
 }
 
+// The last word of the corner before a posed face's own that holds its
+// wrinkle weights. Must match `WRINKLE_MARK` in renderer/posing.rs.
+const WRINKLE_MARK: u32 = 0x57524b4cu;
+
+// A posed face's wrinkle weights (skin.wgsl's `skin_wrinkle`): sixteen
+// bytes, region 0 in the first word's lowest, in the corner just before
+// its own (renderer/posing.rs `wrinkle_header`). All 0 for an item at
+// rest, one whose material has no wrinkle map, or one posed without them.
+fn item_wrinkles(skin: vec2<u32>) -> vec4<u32> {
+    if at_rest(skin) || skin.x == 0u || maps.shading.x != SHADING_SKIN
+        || maps.specular.x <= 0.0 {
+        return vec4<u32>(0u);
+    }
+    let word = (skin.x - 1u) * POSED_WORDS;
+    if posed_corners[word + 4u] != WRINKLE_MARK {
+        return vec4<u32>(0u);
+    }
+    return vec4<u32>(posed_corners[word], posed_corners[word + 1u], posed_corners[word + 2u],
+        posed_corners[word + 3u]);
+}
+
 struct Posed {
     position: vec3<f32>,
     normal: vec3<f32>,
@@ -336,7 +357,16 @@ fn item_role(code: f32) -> f32 {
 // An item's `WeatherSurface` (lighting.wgsl's `WEATHER_INTERIOR` and
 // `WEATHER_EXTERIOR`, else 0), from the same.
 fn item_weather(code: f32) -> f32 {
-    return floor(floor(code) / 4.0);
+    let quarters = floor(floor(code) / 4.0);
+    return quarters - 16.0 * floor(quarters / 16.0);
+}
+
+// Added to `VertexOut::role` for something that hangs (`item_hangs`).
+const HANGING: f32 = 64.0;
+
+// Whether `VertexOut::role` says its item hangs.
+fn item_hangs(code: f32) -> bool {
+    return code >= HANGING;
 }
 // The prepass normal's w on a cut-out's pixel (1 on others, 0.5 on a
 // character's). Must match `PREPASS_CUT_OUT` in ray_shadows.wgsl and
@@ -378,7 +408,11 @@ struct VertexOut {
     @location(6) tangent: vec4<f32>,
     @location(7) @interpolate(flat) fade: f32,
     // Its decal role (`ROLE_CHARACTER`, `ROLE_DECAL`, else 0) plus four
-    // times its weather code (`item_role`, `item_weather`).
+    // times its weather code (`item_role`, `item_weather`), plus
+    // `HANGING` for something that hangs (`Sway::hanging`: drapes,
+    // washing), which lets light through as cloth does, not as a leaf
+    // (`item_hangs`). (One value: with the pixel's facing, a GPU passes
+    // at most 16 from vertex to pixel.)
     @location(8) @interpolate(flat) role: f32,
     // The middle of the item and half its size, for leaves (`leaf_canopy`).
     @location(9) @interpolate(flat) item_middle: vec3<f32>,
@@ -386,9 +420,9 @@ struct VertexOut {
     // How far the snow lying on the item lifted this point, in units
     // (lighting.wgsl's `snow_cap`): above 0 it's the slab of snow itself.
     @location(11) rise: f32,
-    // 1 for something that hangs (`Sway::hanging`: drapes, washing), which
-    // lets light through as cloth does, not as a leaf.
-    @location(12) @interpolate(flat) hangs: f32,
+    // A face's wrinkle weights (`item_wrinkles`), sixteen bytes; all 0 for
+    // anything without them.
+    @location(12) @interpolate(flat) wrinkle: vec4<u32>,
     // A plant's baked data (`corner_foliage`): how open it is to the sky,
     // and its shade mask (below 0 for an item without the data); and where
     // water gathers on a road (zw, `corner_lows`: how low, how worn; below
@@ -428,6 +462,7 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     world_position = vec4<f32>(wire.xyz, 1.0);
 
     var out: VertexOut;
+    out.wrinkle = item_wrinkles(instance.skin);
     // Painted Interior or Exterior, the item takes the weather so
     // (lighting.wgsl's `weather_sample_as`), snow slab included.
     item_weather_code = item_weather(instance.sway.w);
@@ -437,7 +472,7 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     // (leaves take snow by their crown, `lit_leaf`), on what sways or is
     // posed, or on a decal.
     let moves = instance.sway.z > 0.0 || fract(instance.sway.w) > 0.0;
-    out.hangs = select(0.0, 1.0, instance.sway.y < 0.0 && moves);
+    let hangs = instance.sway.y < 0.0 && moves;
     out.rise = 0.0;
     out.slab = vec3<f32>(0.0);
     if frame.weather.y > 0.0 && frame.weather.z > 0.0 && instance.base_color.a >= 1.0
@@ -526,7 +561,7 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     out.base_color = instance.base_color;
     out.emissive = instance.emissive_fade.xyz;
     out.fade = wire_faded(instance.emissive_fade.w, wire.w);
-    out.role = floor(instance.sway.w);
+    out.role = floor(instance.sway.w) + select(0.0, HANGING, hangs);
     out.item_middle = instance.model_3.xyz;
     out.item_half_size = 0.5 * vec3<f32>(length(instance.model_0.xyz),
         length(instance.model_1.xyz), length(instance.model_2.xyz));
@@ -962,9 +997,11 @@ fn surface_normal(n: vec3<f32>, tangent: vec4<f32>, uv: vec2<f32>) -> vec3<f32> 
         let length = clamp(length(texel * 2.0 - 1.0), 0.001, 1.0);
         normal_spread = (1.0 - length * length) / max(3.0 * length - length * length * length, 0.001);
     }
-    // Skin's defined normal map, when it has a share (skin.wgsl).
+    // Skin's defined normal map, when it has a share, or its wrinkles
+    // (skin.wgsl).
     let defined = skin_defined_texel(uv);
-    return mapped_normal(n, tangent, texel, defined);
+    let wrinkle = skin_wrinkle(uv, skin_wrinkle_texel(uv));
+    return mapped_normal(n, tangent, texel, defined, wrinkle.xy);
 }
 
 // A normal map's texel as a direction in its tangent space; `bc5` if it
@@ -980,9 +1017,10 @@ fn unpacked_normal(texel: vec3<f32>, bc5: bool) -> vec3<f32> {
 
 // `surface_normal` from the normal map's `texel` (and, on skin with a
 // share of it, the defined normal map's `defined`, blended in tangent
-// space by `Maps::shading`'s y).
-fn mapped_normal(n: vec3<f32>, tangent: vec4<f32>, texel: vec3<f32>, defined: vec3<f32>)
-    -> vec3<f32> {
+// space by `Maps::shading`'s y), tilted by `wrinkle`, a face's wrinkles'
+// slope in the same tangent space (skin.wgsl's `skin_wrinkle`).
+fn mapped_normal(n: vec3<f32>, tangent: vec4<f32>, texel: vec3<f32>, defined: vec3<f32>,
+    wrinkle: vec2<f32>) -> vec3<f32> {
     // The tangent, made perpendicular to the normal.
     let along = tangent.xyz - n * dot(n, tangent.xyz);
     if maps.settings.x == 0.0 || dot(along, along) < 1e-12 {
@@ -995,6 +1033,12 @@ fn mapped_normal(n: vec3<f32>, tangent: vec4<f32>, texel: vec3<f32>, defined: ve
         // Written so a share of 1 gives the defined map's value exactly.
         let share = maps.shading.y;
         tipped = tipped * (1.0 - share) + unpacked_normal(defined, maps.shading.w != 0.0) * share;
+    }
+    // The wrinkles' slope added to the map's (as a height's gradients
+    // add). Only where they show, so a face without them is drawn exactly
+    // as before.
+    if any(wrinkle != vec2<f32>(0.0)) {
+        tipped = vec3<f32>(tipped.xy / max(tipped.z, WRINKLE_FLATTEST) + wrinkle, 1.0);
     }
     tipped = vec3<f32>(tipped.x, tipped.y * maps.settings.y, tipped.z);
     tipped = vec3<f32>(tipped.xy * maps.settings.x, max(tipped.z, 0.0));
@@ -1121,6 +1165,10 @@ fn standard_surface(input: SurfaceInput) -> Surface {
                 emissive_texel.b * maps.toon.z);
         }
     }
+    // A face's wrinkles darken their creases, over any makeup.
+    if maps.shading.x == SHADING_SKIN && maps.specular.x > 0.0 && maps.shading.y <= 0.0 {
+        out.base_color *= skin_crease_shade(skin_wrinkle(uv, skin_wrinkle_texel(uv)).z);
+    }
     return out;
 }
 
@@ -1155,6 +1203,7 @@ fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface 
     // (`weather_sample_as`).
     item_weather_code = item_weather(in.role);
     item_is_character = item_role(in.role) == ROLE_CHARACTER;
+    face_wrinkles = in.wrinkle;
     vary_at(in.uv);
     var input: SurfaceInput;
     input.uv = in.uv;
@@ -1447,7 +1496,7 @@ fn fs_probe_flat() -> @location(0) vec4<f32> {
 fn fs_probe_carried(in: VertexOut) -> @location(0) vec4<f32> {
     let sum = in.world_position + in.normal + in.base_color.rgb + in.emissive + in.surface
         + in.tangent.xyz + in.item_middle + in.item_half_size
-        + vec3<f32>(in.uv, in.fade) + vec3<f32>(in.role, in.rise, in.hangs);
+        + vec3<f32>(in.uv, in.fade) + vec3<f32>(in.role, in.rise, f32(in.wrinkle.x));
     return vec4<f32>(fract(sum * 0.01), in.base_color.a + in.tangent.w);
 }
 
@@ -1685,8 +1734,10 @@ fn lit_pixel(
     let baked = select(1.0, clamp(in.foliage.x, 0.0, 1.0), foliage);
     let mouth = mouth_light(in.rise);
     let occlusion = mapped * screen * baked * mouth;
-    // Non-metals reflect about 4% of light, or as their specular map says.
-    let dielectric = mix(vec3<f32>(0.04), 0.08 * specular_texel.rgb, maps.specular.x);
+    // Non-metals reflect about 4% of light, or as their specular map says
+    // (a standard material's: skin's `specular.x` is its wrinkles').
+    let dielectric = mix(vec3<f32>(0.04), 0.08 * specular_texel.rgb,
+        select(0.0, maps.specular.x, maps.shading.x == SHADING_STANDARD));
 
     let geometric = normalize(in.normal) * facing;
     var color: vec3<f32>;
@@ -1720,7 +1771,7 @@ fn lit_pixel(
         color = cloth_surface(in, facing, geometric, shaded, metalness, roughness, occlusion,
             dielectric, solid);
     // KIND foliage
-    } else if maps.shading.y > 0.0 && (in.hangs > 0.5 || maps.shading.w > 1.5)
+    } else if maps.shading.y > 0.0 && (item_hangs(in.role) || maps.shading.w > 1.5)
         && maps.shading.z < 0.5 {
         color = lit_thin_cloth(in, shaded, geometric, metalness, roughness, occlusion, dielectric,
             solid, maps.shading.y, maps.shading.w > 2.5);
@@ -2148,7 +2199,7 @@ fn lit_leaf(
     // lies by how each leaf faces. Until 2026-12-14 ivy took it by its box as
     // a bush's crown does, and the ivy on the side of Paul's snowy pickup was
     // flat white cut-outs of leaves.
-    let clings = glossy_leaf || in.hangs > 0.5;
+    let clings = glossy_leaf || item_hangs(in.role);
     let crowned = select(1.0, 0.0, clings);
     var lie = normalize(mix(shaded.normal, canopy.normal, LEAF_SNOW_CROWN * crowned)
         + vec3<f32>(0.0, LEAF_SNOW_LIFT * canopy.openness * crowned, 0.0));

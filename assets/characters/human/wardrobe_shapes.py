@@ -203,7 +203,8 @@ def carry(skin, path):
             raise ValueError(f"{path}: a mesh of more than one part isn't carried here")
         # A garment's own corrective shapes (`back_bent.py`) aren't the
         # body's: they are kept, and it follows them from no one.
-        own = set((mesh.get("extras") or {}).get("axcenity_own_correctives") or {})
+        # Nor is the shape a tucked-in top wears (`tucked_in.py`).
+        own = set((mesh.get("extras") or {}).get("axcenity_own_correctives") or {}) | {"Tucked_In"}
         kept = [k for k, name in enumerate(names) if not name.startswith(skin.prefixes) or name in own]
         added = []
         for primitive in mesh["primitives"]:

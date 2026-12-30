@@ -57,11 +57,14 @@ fn pipeline(
             depth_write_enabled: Some(false),
             depth_compare: Some(super::NEARER),
             stencil: Default::default(),
-            // Pulled toward the camera (the greater depth, reversed), so it
-            // wins over a surface it lies on.
+            // Pulled a hair toward the camera (the greater depth, reversed),
+            // so it wins over a surface it lies on. With the depth reversed
+            // the editor's lift (`viewport/grid.rs`) does the rest: a slope
+            // pull (2 pixels' worth when the depth ran forward) let it win
+            // over a road or curb a few cm up, seen low from 25 units off.
             bias: wgpu::DepthBiasState {
                 constant: 8,
-                slope_scale: 2.0,
+                slope_scale: 0.0,
                 clamp: 0.0,
             },
         }),
