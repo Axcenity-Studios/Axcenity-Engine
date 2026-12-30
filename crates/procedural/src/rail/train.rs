@@ -37,6 +37,10 @@ const ACCELERATION: f64 = 0.6;
 const END_MARGIN: f64 = 6.0;
 /// The most cars a train takes.
 const MOST_CARS: usize = 8;
+/// The attribute every car's body carries, so a character standing in it
+/// goes with it however far it ran in one frame: the character crate's
+/// `CARRIES_RIDERS` (this crate doesn't depend on that one).
+const CARRIES_RIDERS: &str = "CarriesRiders";
 /// Metres out from a station's stop a train is pulling in from, while
 /// the station's edge lights flash.
 const ARRIVING: f64 = 150.0;
@@ -1122,6 +1126,10 @@ fn add_cars(
         let Some(car) = part(world, format!("Car{}", k + 1), &model) else {
             continue;
         };
+        // It runs by the clock, so after a slow frame it's further on than
+        // a part that was put somewhere: its riders still go with it
+        // (`axcenity_character::CARRIES_RIDERS`).
+        let _ = world.set_attribute(car, CARRIES_RIDERS, Some(Value::Bool(true)));
         results.push(car);
         // Its other layers, which ride with it and collide with nothing
         // (the body holds its collision).
