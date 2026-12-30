@@ -21,6 +21,11 @@ struct Walk<'a> {
     job: &'static str,
     steps: Vec<serde_json::Value>,
     shot: usize,
+    /// Where the mouse is: every move glides from here in small steps, as
+    /// a hand does, so hover and drag-over states get their frames (Paul
+    /// 2026-12-29: a jump straight to the spot passed where his click did
+    /// nothing).
+    pointer: egui::Pos2,
 }
 
 fn rect_of(app: &EditorApp, pane: Pane) -> Option<egui::Rect> {
@@ -40,6 +45,7 @@ impl<'a> Walk<'a> {
             job,
             steps: Vec::new(),
             shot: 0,
+            pointer: (SIZE / 2.0).to_pos2(),
         };
         walk.idle(8);
         walk.shoot("start");
@@ -80,8 +86,48 @@ impl<'a> Walk<'a> {
         format!("other ({:.0}, {:.0})", at.x, at.y)
     }
 
+    /// Moves the mouse from where it is to `at` the way a hand does: a
+    /// step of at most 12 points each, a few steps a frame, the last
+    /// frames slowing onto the spot.
+    fn glide(&mut self, at: egui::Pos2) {
+        let from = self.pointer;
+        let steps = ((at - from).length() / 12.0).ceil().clamp(1.0, 80.0) as usize;
+        let app = &mut *self.app;
+        let mut show = |ui: &mut egui::Ui, rs: &_| {
+            ui.ctx().set_pixels_per_point(1.0);
+            app.frame(ui, Some(rs));
+        };
+        let point = |k: usize| from + (at - from) * (k as f32 / steps as f32);
+        // Most of the way in bunches of eight, the last eight one a frame.
+        let fast = steps.saturating_sub(8);
+        let mut k = 0;
+        while k < fast {
+            let end = (k + 8).min(fast);
+            let moves = (k + 1..=end)
+                .map(|k| egui::Event::PointerMoved(point(k)))
+                .collect();
+            self.recorder.frame(moves, &mut show);
+            k = end;
+        }
+        for k in fast + 1..=steps {
+            self.recorder
+                .frame(vec![egui::Event::PointerMoved(point(k))], &mut show);
+        }
+        self.pointer = at;
+    }
+
     fn click(&mut self, at: egui::Pos2, what: &str) {
         let place = self.place(at);
+        self.glide(at);
+        let before = self.app.output.lines().len();
+        let offer_before = self.app.toasts.offer.as_ref().map(|o| o.text.clone());
+        let toasts_before: Vec<String> = self
+            .app
+            .toasts
+            .texts()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
         let app = &mut *self.app;
         self.recorder.click_at(
             at,
@@ -92,8 +138,26 @@ impl<'a> Walk<'a> {
             },
         );
         self.idle(4);
+        // What the editor said to the click (the status line, the Console,
+        // a new offer), so a refused click that says nothing shows.
+        let mut said: Vec<String> = self.app.output.lines()
+            [before.min(self.app.output.lines().len())..]
+            .iter()
+            .map(|line| line.text.clone())
+            .collect();
+        if let Some(offer) = self.app.toasts.offer.as_ref().map(|o| o.text.clone())
+            && Some(&offer) != offer_before.as_ref()
+        {
+            said.push(offer);
+        }
+        // And a toast (a refused station click warns in one).
+        for text in self.app.toasts.texts() {
+            if !toasts_before.iter().any(|t| t == text) && !said.iter().any(|s| s == text) {
+                said.push(text.to_owned());
+            }
+        }
         self.steps
-            .push(serde_json::json!({"click": what, "place": place}));
+            .push(serde_json::json!({"click": what, "place": place, "said": said}));
         self.shoot(what);
     }
 
@@ -130,6 +194,24 @@ impl<'a> Walk<'a> {
     }
 
     /// Whether `label` is drawn anywhere now.
+    /// Clicks the icon `glyph` drawn nearest `near` (a button with no
+    /// name under it, as on a road's stretch bar), or notes it missing.
+    fn click_glyph(&mut self, glyph: &str, near: egui::Pos2, what: &str) -> bool {
+        let found = self
+            .recorder
+            .texts()
+            .iter()
+            .filter(|t| t.text.trim() == glyph)
+            .map(|t| t.rect.center())
+            .min_by(|a, b| a.distance(near).total_cmp(&b.distance(near)));
+        let Some(at) = found else {
+            self.steps.push(serde_json::json!({"missing": what}));
+            return false;
+        };
+        self.click(at, what);
+        true
+    }
+
     fn has_text(&self, label: &str) -> bool {
         self.recorder.texts().iter().any(|t| {
             let plain: String = t
@@ -143,15 +225,7 @@ impl<'a> Walk<'a> {
 
     /// Moves the mouse to `at` without a click (what it shows there).
     fn hover(&mut self, at: egui::Pos2) {
-        let app = &mut *self.app;
-        let mut show = |ui: &mut egui::Ui, rs: &_| {
-            ui.ctx().set_pixels_per_point(1.0);
-            app.frame(ui, Some(rs));
-        };
-        for _ in 0..3 {
-            self.recorder
-                .frame(vec![egui::Event::PointerMoved(at)], &mut show);
-        }
+        self.glide(at);
         self.idle(2);
     }
 
@@ -232,6 +306,7 @@ impl<'a> Walk<'a> {
     /// `modifiers` held), as one click.
     fn drag(&mut self, from: egui::Pos2, to: egui::Pos2, modifiers: egui::Modifiers, what: &str) {
         let place = self.place(from);
+        self.glide(from);
         let app = &mut *self.app;
         let mut show = |ui: &mut egui::Ui, rs: &_| {
             ui.ctx().set_pixels_per_point(1.0);
@@ -251,8 +326,10 @@ impl<'a> Walk<'a> {
             &mut show,
         );
         self.recorder.frame(vec![button(from, true)], &mut show);
-        for k in 1..=8 {
-            let at = from + (to - from) * (k as f32 / 8.0);
+        // A hand's drag: small steps, one a frame.
+        let steps = ((to - from).length() / 10.0).ceil().clamp(8.0, 60.0) as usize;
+        for k in 1..=steps {
+            let at = from + (to - from) * (k as f32 / steps as f32);
             self.recorder
                 .frame(vec![egui::Event::PointerMoved(at)], &mut show);
         }
@@ -263,6 +340,7 @@ impl<'a> Walk<'a> {
             ],
             &mut show,
         );
+        self.pointer = to;
         self.idle(4);
         self.steps
             .push(serde_json::json!({"click": what, "drag": true, "place": place}));
@@ -360,6 +438,15 @@ fn rail() -> Option<egui::Rect> {
     ))
 }
 
+/// The bottom of the Scene view, where the tool bar sits (not the
+/// right-hand column).
+fn bottom() -> Option<egui::Rect> {
+    Some(egui::Rect::from_min_max(
+        egui::pos2(0.0, SIZE.y - 120.0),
+        egui::pos2(SIZE.x - 420.0, SIZE.y),
+    ))
+}
+
 fn below_ribbon() -> Option<egui::Rect> {
     Some(egui::Rect::from_min_max(
         egui::pos2(0.0, 120.0),
@@ -441,52 +528,117 @@ fn first_jobs_walk() {
         let paths = walk.app.world.all_of(ClassName::TerrainPath).count();
         walk.finish(serde_json::json!({"new splines": made, "roads": paths}));
     }
-    if wanted("3-train") {
-        // The Terrain of the part sample: two stations need about 330 m
-        // (940 units) of track, more than the roads sample's field.
+    // A train line as a beginner makes it (draw a track, add two
+    // stations, press Play), then the clicks that failed for Paul: near a
+    // track's end, on a short track, and on the second of two tracks side
+    // by side (coordinator 2026-12-29, after PR 1989). Each must work or
+    // say why not: every station click keeps what the editor said.
+    let diagonal: &[(f32, f32)] = &[(-230.0, -230.0), (230.0, 230.0)];
+    // Name, track, a second track, stations, then Play or not.
+    type Points<'a> = &'a [(f32, f32)];
+    let jobs: [(&str, Points, Points, Points, bool); 4] = [
+        (
+            "3-train",
+            diagonal,
+            &[],
+            &[(-115.0, -115.0), (115.0, 115.0)],
+            true,
+        ),
+        (
+            "3b-station-near-the-end",
+            diagonal,
+            &[],
+            &[(-212.0, -212.0)],
+            false,
+        ),
+        (
+            "3c-station-on-a-short-track",
+            &[(-60.0, 0.0), (60.0, 0.0)],
+            &[],
+            &[(0.0, 0.0)],
+            false,
+        ),
+        (
+            "3d-station-on-the-second-of-two-tracks",
+            &[(-230.0, -40.0), (230.0, -40.0)],
+            &[(-230.0, 40.0), (230.0, 40.0)],
+            &[(0.0, 40.0)],
+            false,
+        ),
+    ];
+    for (job, track, second, stations, play) in jobs {
+        if !wanted(job) {
+            continue;
+        }
+        // The Terrain of the part sample: 512 units (179 m) a side.
         let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-train")));
         app.graphics = low();
-        let mut walk = Walk::new(&mut app, &dir, "3-train");
+        let mut walk = Walk::new(&mut app, &dir, job);
         walk.click_text(tr("Transport"), rail());
         walk.click_text(tr("Trains"), top());
         walk.click_text(tr("Train line"), top());
-        walk.click_text(tr("Draw track"), below_ribbon());
-        // Zoomed out over the whole Terrain first (not a click).
+        if !(walk.app.transit.drawing_track && walk.app.road_tool.is_some()) {
+            walk.click_text(tr("Draw track"), below_ribbon());
+        }
+        // Over the whole Terrain, from above (not a click).
         walk.app.viewport.look_at(
             axcenity_render::glam::Vec3::new(0.0, 700.0, 1.0),
             axcenity_render::glam::Vec3::ZERO,
         );
         walk.idle(4);
-        for (k, (x, z)) in [
-            (-240.0, 200.0),
-            (240.0, 200.0),
-            (240.0, -200.0),
-            (-240.0, -200.0),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let at = walk.world_point(x, z);
-            walk.click(at, &format!("track point {}", k + 1));
-        }
-        walk.key(egui::Key::Enter, "Enter");
-        walk.key(egui::Key::Escape, "Escape (Drawing… Esc to stop)");
-        walk.idle(6);
+        let draw = |walk: &mut Walk, points: &[(f32, f32)], what: &str| {
+            for (k, &(x, z)) in points.iter().enumerate() {
+                let at = walk.world_point(x, z);
+                walk.click(at, &format!("{what} point {}", k + 1));
+            }
+            walk.key(egui::Key::Enter, "Enter");
+            if walk.app.road_tool.is_some() {
+                walk.key(egui::Key::Escape, "Escape");
+            }
+            walk.idle(6);
+        };
+        draw(&mut walk, track, "track");
         walk.shoot("track drawn");
+        if !second.is_empty() {
+            walk.click_text(tr("Draw more track"), None);
+            draw(&mut walk, second, "second track");
+            walk.shoot("second track drawn");
+        }
         // Step 2 starts by itself once the track tool is put down.
-        let adding = walk.app.transit.adding || walk.click_text(tr("Add stations"), below_ribbon());
-        if adding {
-            let s1 = walk.world_point(0.0, 200.0);
-            walk.click(s1, "station 1");
-            let s2 = walk.world_point(0.0, -200.0);
-            walk.click(s2, "station 2");
-            walk.click_text(tr("Done adding"), below_ribbon());
+        if !walk.app.transit.adding {
+            walk.click_text(tr("Add stations"), below_ribbon());
+        }
+        for (k, &(x, z)) in stations.iter().enumerate() {
+            let at = walk.world_point(x, z);
+            // What the marker says before the click, then the click.
+            walk.hover(at);
+            walk.shoot(&format!("over station {}", k + 1));
+            walk.click(at, &format!("station {}", k + 1));
+        }
+        let stops = count(walk.app, ClassName::TransitStop);
+        if walk.app.transit.adding {
+            walk.click_text(tr("Done adding"), bottom());
         }
         walk.idle(6);
         walk.shoot("line");
+        let mut played = false;
+        if play {
+            played = walk.click_text(tr("Play to watch it run"), None);
+            walk.idle(10);
+            walk.shoot("running");
+            walk.idle(10);
+            walk.shoot("running on");
+            played &= walk.app.playing();
+            walk.click_text(tr("Stop"), top());
+        }
         let lines = count(walk.app, ClassName::TransitLine);
-        let stops = count(walk.app, ClassName::TransitStop);
-        walk.finish(serde_json::json!({"lines": lines, "stops": stops}));
+        let tracks = count(walk.app, ClassName::Spline);
+        walk.finish(serde_json::json!({
+            "lines": lines,
+            "track splines": tracks,
+            "stops": stops,
+            "played": played,
+        }));
     }
     if wanted("4-landscape") {
         let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-land")));
@@ -503,7 +655,7 @@ fn first_jobs_walk() {
         // until there are hills, by the flat land's own button.
         walk.click_text(tr("Generate a landscape"), None);
         walk.idle(4);
-        walk.click_text(tr("Rolling Hills"), None);
+        walk.click_text("Rolling Hills", None);
         // The preview grows on a thread: wait for it, in real time.
         let mut previewed = false;
         for _ in 0..240 {
@@ -751,7 +903,12 @@ fn second_day_walk() {
     // A lamp in a room, the way a new person starts: World > Lights, where
     // the ceiling lamp sits beside Point Light; then the same from Point
     // Light, which lands on the roof and offers the ceiling lamp.
-    for (job, from_point_light) in [("11-lamp", false), ("11b-lamp-via-point-light", true)] {
+    // And once in an awkward spot: right by the living room's west wall.
+    for (job, from_point_light, by_wall) in [
+        ("11-lamp", false, false),
+        ("11b-lamp-via-point-light", true, false),
+        ("11c-lamp-by-a-wall", false, true),
+    ] {
         if !wanted(job) {
             continue;
         }
@@ -765,7 +922,11 @@ fn second_day_walk() {
         let lights = |app: &EditorApp| count(app, ClassName::PointLight);
         let (lamps_before, lights_before) = (lamps(walk.app), lights(walk.app));
         // The living room: the plan's x 0-12, y 0-14 at (-15, -10).
-        let room = walk.screen_of(Vec3::new(-9.0, 0.5, -3.0));
+        let room = if by_wall {
+            walk.screen_of(Vec3::new(-14.6, 0.5, -3.0))
+        } else {
+            walk.screen_of(Vec3::new(-9.0, 0.5, -3.0))
+        };
         walk.click_text(tr("World"), rail());
         walk.click_text(tr("Lights"), top());
         if from_point_light {
@@ -773,9 +934,9 @@ fn second_day_walk() {
             walk.click(room, "in the living room (lands on the roof)");
             walk.idle(4);
             walk.shoot("offered");
-            walk.click_text(tr("Ceiling lamp"), None);
+            walk.click_text(tr("Ceiling Light"), None);
         } else {
-            walk.click_text(tr("Ceiling lamp"), below_ribbon());
+            walk.click_text(tr("Ceiling Light"), below_ribbon());
         }
         walk.shoot("tool");
         walk.hover(room);
@@ -842,3 +1003,450 @@ fn second_day_walk() {
         walk.finish(serde_json::json!({"block back": back, "saved": saved}));
     }
 }
+
+/// Each placing job once more in an awkward spot (coordinator 2026-12-29,
+/// after Paul's station click did nothing where the walk's passed: near an
+/// end, at the terrain's edge, among trees), and the jobs Paul struggled
+/// with most: joining two road ends and moving the joint, and drawing a
+/// river into a lake. A refused click must say why: each click's step
+/// keeps what the editor said to it.
+#[test]
+#[ignore]
+fn awkward_and_new_jobs() {
+    use axcenity_render::glam::Vec3;
+    let Some(dir) = std::env::var_os("AXCENITY_WALK").map(PathBuf::from) else {
+        return;
+    };
+    std::fs::create_dir_all(&dir).unwrap();
+    let only = std::env::var("AXCENITY_WALK_ONLY").ok();
+    let wanted = |job: &str| {
+        only.as_deref()
+            .is_none_or(|o| o.split(',').any(|j| j == job))
+    };
+    let low = || axcenity_render::GraphicsSettings::preset(axcenity_render::Quality::Low);
+    // Above the roads sample's tree line beside the road (not a click).
+    let over_trees = |app: &mut EditorApp| {
+        app.viewport
+            .look_at(Vec3::new(-40.0, 45.0, 55.0), Vec3::new(-12.0, 0.0, 25.0));
+    };
+
+    if wanted("1b-house-among-trees") {
+        let mut app = EditorApp::new(Some(&copy_of_example("roads", "walk-house-trees")));
+        app.graphics = low();
+        over_trees(&mut app);
+        let mut walk = Walk::new(&mut app, &dir, "1b-house-among-trees");
+        walk.click_text(tr("Quick Building"), top());
+        walk.idle(10);
+        walk.shoot("built");
+        let made = count(walk.app, ClassName::BuildingGenerator);
+        walk.finish(serde_json::json!({"BuildingGenerators": made}));
+    }
+    if wanted("2b-street-off-the-edge") {
+        // The part sample's Terrain ends at x = 256: a street drawn out
+        // past its edge.
+        let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-street-edge")));
+        app.graphics = low();
+        app.viewport
+            .look_at(Vec3::new(230.0, 120.0, 130.0), Vec3::new(240.0, 0.0, 0.0));
+        let mut walk = Walk::new(&mut app, &dir, "2b-street-off-the-edge");
+        walk.click_text(tr("Transport"), rail());
+        walk.click_text(tr("Road"), top());
+        for (k, x) in [190.0, 235.0, 285.0].into_iter().enumerate() {
+            let at = walk.world_point(x, 0.0);
+            walk.click(at, &format!("street point {}", k + 1));
+        }
+        walk.key(egui::Key::Enter, "Enter");
+        walk.key(egui::Key::Escape, "Escape");
+        walk.idle(10);
+        walk.shoot("drawn");
+        let paths = walk.app.world.all_of(ClassName::TerrainPath).count();
+        walk.finish(serde_json::json!({"roads": paths}));
+    }
+    if wanted("5b-character-among-trees") {
+        let mut app = EditorApp::new(Some(&copy_of_example("roads", "walk-character-trees")));
+        app.graphics = low();
+        over_trees(&mut app);
+        let mut walk = Walk::new(&mut app, &dir, "5b-character-among-trees");
+        walk.click_text(tr("Characters"), rail());
+        walk.click_text(tr("Character"), top());
+        walk.click_text(tr("Character"), below_ribbon());
+        walk.idle(10);
+        walk.shoot("placed");
+        let at = walk.app.selected.and_then(|id| position_of(walk.app, id));
+        let seen = at.is_some_and(|at| walk.app.viewport.shows(at, 5.2));
+        walk.finish(serde_json::json!({
+            "at": at.map(|v| v.to_array()),
+            "in view": seen,
+        }));
+    }
+    if wanted("13-join-road-ends") {
+        // Two streets in a row with a gap, joined end to end, then the
+        // joint moved.
+        let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-join")));
+        app.graphics = low();
+        app.viewport
+            .look_at(Vec3::new(-60.0, 150.0, 220.0), Vec3::new(-60.0, 0.0, 70.0));
+        let mut walk = Walk::new(&mut app, &dir, "13-join-road-ends");
+        walk.click_text(tr("Transport"), rail());
+        walk.click_text(tr("Road"), top());
+        for (x, what) in [(-160.0, "first street start"), (-100.0, "first street end")] {
+            let at = walk.world_point(x, 80.0);
+            walk.click(at, what);
+        }
+        walk.key(egui::Key::Enter, "Enter");
+        for (x, what) in [(-20.0, "second street start"), (40.0, "second street end")] {
+            let at = walk.world_point(x, 80.0);
+            walk.click(at, what);
+        }
+        walk.key(egui::Key::Enter, "Enter");
+        walk.idle(6);
+        walk.shoot("two streets");
+        let before = walk.app.world.all_of(ClassName::TerrainPath).count();
+        walk.steps
+            .push(serde_json::json!({"joining": "starts here"}));
+        let end = walk.world_point(-100.0, 80.0);
+        walk.click(end, "the first street's end");
+        let start = walk.world_point(-20.0, 80.0);
+        walk.hover(start);
+        walk.shoot("about to join");
+        walk.click(start, "the second street's start");
+        walk.key(egui::Key::Enter, "Enter");
+        walk.key(egui::Key::Escape, "Escape");
+        walk.idle(10);
+        walk.shoot("joined");
+        let after = walk.app.world.all_of(ClassName::TerrainPath).count();
+        walk.steps
+            .push(serde_json::json!({"moving the joint": "starts here"}));
+        // The joint: the point where the first street ended.
+        let road = walk
+            .app
+            .world
+            .all_of(ClassName::TerrainPath)
+            .last()
+            .and_then(|path| walk.app.world.get(path)?.parent());
+        let joint = road.and_then(|road| {
+            crate::splines::points(&walk.app.world, road)
+                .into_iter()
+                .filter_map(|p| Some((p, position_of(walk.app, p)?)))
+                .min_by(|a, b| {
+                    let d = |v: Vec3| (v.x + 100.0).abs() + (v.z - 80.0).abs();
+                    d(a.1).total_cmp(&d(b.1))
+                })
+        });
+        let middle = walk.world_point(-130.0, 80.0);
+        walk.click(middle, "the street");
+        if let Some((_, at)) = joint {
+            let from = walk.screen_of(at);
+            walk.drag(
+                from,
+                from + egui::vec2(0.0, -50.0),
+                egui::Modifiers::NONE,
+                "drag the joint",
+            );
+        }
+        walk.idle(10);
+        walk.shoot("moved");
+        let moved = joint.and_then(|(p, _)| position_of(walk.app, p));
+        let roads_at_end = walk.app.world.all_of(ClassName::TerrainPath).count();
+        walk.finish(serde_json::json!({
+            "roads before joining": before,
+            "after": after,
+            "joint before": joint.map(|(_, at)| at.to_array()),
+            "joint after": moved.map(|v| v.to_array()),
+            "roads at the end": roads_at_end,
+        }));
+    }
+    if wanted("15-road-point-buttons") {
+        // A street with a bend, then changed with the bar beside each
+        // stretch (elevated roads thread, PR 2005): a point added in the
+        // first stretch, the second made straight, the new point moved.
+        let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-road-buttons")));
+        app.graphics = low();
+        app.viewport
+            .look_at(Vec3::new(-70.0, 150.0, 190.0), Vec3::new(-70.0, 0.0, 40.0));
+        let mut walk = Walk::new(&mut app, &dir, "15-road-point-buttons");
+        walk.click_text(tr("Transport"), rail());
+        walk.click_text(tr("Road"), top());
+        let corners = [(-150.0, 80.0), (-60.0, 80.0), (0.0, 20.0)];
+        for (k, &(x, z)) in corners.iter().enumerate() {
+            let at = walk.world_point(x, z);
+            walk.click(at, &format!("street point {}", k + 1));
+        }
+        walk.key(egui::Key::Enter, "Enter");
+        walk.key(egui::Key::Escape, "Escape");
+        walk.idle(6);
+        walk.steps
+            .push(serde_json::json!({"changing it": "starts here"}));
+        let spline = walk
+            .app
+            .world
+            .all_of(ClassName::TerrainPath)
+            .last()
+            .and_then(|path| walk.app.world.get(path)?.parent());
+        let points =
+            |app: &EditorApp| spline.map_or(0, |s| crate::splines::points(&app.world, s).len());
+        let before = points(walk.app);
+        // The street, by its asphalt beside the first stretch's middle.
+        let first = walk.world_point(-105.0, 82.0);
+        walk.click(first, "the street");
+        walk.shoot("selected");
+        let plus = walk.click_glyph(crate::theme::icons::PLUS_CIRCLE, first, "add a point");
+        let added = points(walk.app);
+        // The second stretch's toggle: straight.
+        let second = walk.world_point(-30.0, 50.0);
+        let toggled = walk.click_glyph(
+            crate::theme::icons::BEZIER_CURVE,
+            second,
+            "make it straight",
+        ) || walk.click_glyph(
+            crate::theme::icons::LINE_SEGMENT,
+            second,
+            "make it straight",
+        );
+        walk.idle(4);
+        walk.shoot("straight");
+        // Drag the added point (the middle of the first stretch) away.
+        let new_point = spline.and_then(|s| {
+            let ids = crate::splines::points(&walk.app.world, s);
+            ids.get(1)
+                .and_then(|&p| position_of(walk.app, p).map(|at| (p, at)))
+        });
+        if let Some((_, at)) = new_point {
+            let from = walk.screen_of(at);
+            // Far enough for a real bend: about a road's width and more.
+            walk.drag(
+                from,
+                from + egui::vec2(0.0, -120.0),
+                egui::Modifiers::NONE,
+                "drag the new point",
+            );
+        }
+        let status: Vec<String> = walk
+            .app
+            .output
+            .lines()
+            .iter()
+            .rev()
+            .take(2)
+            .map(|line| line.text.clone())
+            .collect();
+        walk.steps
+            .push(serde_json::json!({"said after the drag": status}));
+        walk.idle(6);
+        walk.shoot("moved");
+        let moved = new_point.and_then(|(p, _)| position_of(walk.app, p));
+        let selected = walk
+            .app
+            .selected
+            .and_then(|id| walk.app.world.get(id))
+            .map(|i| format!("{} {}", i.class().as_str(), i.name()));
+        walk.finish(serde_json::json!({
+            "points before": before,
+            "after the plus": added,
+            "plus found": plus,
+            "toggle found": toggled,
+            "new point before": new_point.map(|(_, at)| at.to_array()),
+            "after the drag": moved.map(|v| v.to_array()),
+            "moved metres": new_point
+                .zip(moved)
+                .map(|((_, a), b)| a.distance(b) * 0.35),
+            "selected at the end": selected,
+        }));
+    }
+    // Making a track longer, and two tracks end to end made one, from a
+    // plain goal (coordinator 2026-12-29: without knowing the button's
+    // name). A beginner looks in the line's steps for more track, and joins
+    // two tracks the way two roads join: by drawing from one's end to the
+    // other's start.
+    if wanted("16-make-a-track-longer") {
+        let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-track-longer")));
+        app.graphics = low();
+        let mut walk = Walk::new(&mut app, &dir, "16-make-a-track-longer");
+        walk.click_text(tr("Transport"), rail());
+        walk.click_text(tr("Trains"), top());
+        walk.click_text(tr("Train line"), top());
+        if !(walk.app.transit.drawing_track && walk.app.road_tool.is_some()) {
+            walk.click_text(tr("Draw track"), below_ribbon());
+        }
+        walk.app
+            .viewport
+            .look_at(Vec3::new(0.0, 700.0, 1.0), Vec3::ZERO);
+        walk.idle(4);
+        for (k, x) in [-220.0, 0.0].into_iter().enumerate() {
+            let at = walk.world_point(x, 0.0);
+            walk.click(at, &format!("track point {}", k + 1));
+        }
+        walk.key(egui::Key::Enter, "Enter");
+        if walk.app.road_tool.is_some() {
+            walk.key(egui::Key::Escape, "Escape");
+        }
+        walk.idle(6);
+        walk.shoot("short track");
+        let length = |app: &EditorApp| -> f32 {
+            app.world
+                .all_of(ClassName::Spline)
+                .map(|s| {
+                    let points: Vec<Vec3> = crate::splines::points(&app.world, s)
+                        .into_iter()
+                        .filter_map(|p| position_of(app, p))
+                        .collect();
+                    points.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>()
+                })
+                .fold(0.0, f32::max)
+                * 0.35
+        };
+        let before = length(walk.app);
+        walk.steps
+            .push(serde_json::json!({"longer": "starts here"}));
+        walk.click_text(tr("Draw more track"), None);
+        let at = walk.world_point(220.0, 0.0);
+        walk.click(at, "on to here");
+        walk.key(egui::Key::Enter, "Enter");
+        if walk.app.road_tool.is_some() {
+            walk.key(egui::Key::Escape, "Escape");
+        }
+        walk.idle(6);
+        walk.shoot("longer");
+        let after = length(walk.app);
+        let tracks = count(walk.app, ClassName::Spline);
+        walk.finish(serde_json::json!({
+            "metres before": before,
+            "longest track after": after,
+            "tracks": tracks,
+        }));
+    }
+    if wanted("16b-two-tracks-made-one") {
+        let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-tracks-one")));
+        app.graphics = low();
+        let mut walk = Walk::new(&mut app, &dir, "16b-two-tracks-made-one");
+        walk.click_text(tr("Transport"), rail());
+        walk.click_text(tr("Trains"), top());
+        walk.click_text(tr("Railway"), top());
+        walk.app
+            .viewport
+            .look_at(Vec3::new(0.0, 700.0, 1.0), Vec3::ZERO);
+        walk.idle(4);
+        for (what, xs) in [
+            ("first track", [-220.0, -40.0]),
+            ("second track", [40.0, 220.0]),
+        ] {
+            for (k, x) in xs.into_iter().enumerate() {
+                let at = walk.world_point(x, 0.0);
+                walk.click(at, &format!("{what} point {}", k + 1));
+            }
+            walk.key(egui::Key::Enter, "Enter");
+        }
+        walk.idle(6);
+        walk.shoot("two tracks");
+        let before = count(walk.app, ClassName::Spline);
+        walk.steps
+            .push(serde_json::json!({"make them one track": "starts here"}));
+        // As two roads join: from one's end to the other's start.
+        let end = walk.world_point(-40.0, 0.0);
+        walk.click(end, "the first track's end");
+        let start = walk.world_point(40.0, 0.0);
+        walk.hover(start);
+        walk.shoot("about to join");
+        walk.click(start, "the second track's start");
+        walk.key(egui::Key::Enter, "Enter");
+        walk.key(egui::Key::Escape, "Escape");
+        walk.idle(8);
+        walk.shoot("joined");
+        let after = count(walk.app, ClassName::Spline);
+        walk.finish(serde_json::json!({
+            "tracks before": before,
+            "tracks after": after,
+        }));
+    }
+    if wanted("14-river-into-lake") {
+        let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-river")));
+        app.graphics = low();
+        let mut walk = Walk::new(&mut app, &dir, "14-river-into-lake");
+        // Hills first, as job 4 makes them.
+        walk.click_text(tr("World"), rail());
+        walk.click_text(tr("Terrain"), top());
+        walk.idle(4);
+        walk.click_text(tr("Generate a landscape"), None);
+        walk.idle(4);
+        walk.click_text("Rolling Hills", None);
+        for _ in 0..240 {
+            if walk.has_text(tr("Hold to compare")) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            walk.idle(1);
+        }
+        walk.click_text(tr("Use this landscape"), None);
+        for _ in 0..120 {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            walk.idle(1);
+            if !walk.has_text(tr("Hold to compare")) {
+                break;
+            }
+        }
+        // Over the hills from higher up (not a click).
+        walk.app
+            .viewport
+            .look_at(Vec3::new(0.0, 160.0, 200.0), Vec3::new(0.0, 0.0, 20.0));
+        walk.idle(10);
+        walk.shoot("hills");
+        walk.steps.push(serde_json::json!({"water": "starts here"}));
+        let terrain = walk.app.world.all_of(ClassName::Terrain).next();
+        let painted = |app: &EditorApp| {
+            terrain.map_or(0.0, |t| {
+                crate::terrain_studio::water_cover(&app.world, t, None).painted
+            })
+        };
+        walk.click_text("Water", None);
+        walk.shoot("water step");
+        // The Water step arms Lake at once (else its card's row).
+        if walk.has_text(tr("Paint a pond or lake")) {
+            walk.click_text(tr("Paint a pond or lake"), None);
+        }
+        // A lake: a few strokes round a spot in front.
+        let lake = walk.world_point(30.0, 60.0);
+        for (dx, dy) in [(-40.0, 0.0), (0.0, -30.0), (0.0, 30.0)] {
+            walk.drag(
+                lake + egui::vec2(dx, dy),
+                lake + egui::vec2(-dx, -dy) + egui::vec2(40.0, 0.0),
+                egui::Modifiers::NONE,
+                "paint the lake",
+            );
+        }
+        walk.idle(6);
+        walk.shoot("lake");
+        let lake_share = painted(walk.app);
+        if walk.has_text(tr("Draw a river")) {
+            walk.click_text(tr("Draw a river"), None);
+        } else {
+            walk.click_text("River", bottom());
+        }
+        walk.idle(2);
+        walk.shoot("river tool");
+        // From the hills behind, down to the lake.
+        for (k, (x, z)) in [(-120.0, -80.0), (-70.0, -30.0), (-20.0, 20.0), (25.0, 55.0)]
+            .into_iter()
+            .enumerate()
+        {
+            let at = walk.world_point(x, z);
+            walk.click(at, &format!("river point {}", k + 1));
+        }
+        walk.key(egui::Key::Enter, "Enter");
+        walk.idle(10);
+        walk.shoot("river");
+        let river_share = painted(walk.app);
+        walk.key(egui::Key::Escape, "Escape");
+        // A lower look along it (not a click).
+        walk.app
+            .viewport
+            .look_at(Vec3::new(-60.0, 50.0, 120.0), Vec3::new(0.0, 0.0, 30.0));
+        walk.idle(10);
+        walk.shoot("from the bank");
+        walk.finish(serde_json::json!({
+            "painted share with the lake": lake_share,
+            "with the river": river_share,
+        }));
+    }
+}
+
+mod plants;

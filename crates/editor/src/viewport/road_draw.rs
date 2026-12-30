@@ -208,10 +208,22 @@ pub fn snap_to_roads_within(
             .iter()
             .filter_map(|road| {
                 let (point, distance, _) = nearest_on(&road.line, here)?;
-                (distance <= road.half + ROAD_REACH).then_some((point, distance))
+                (distance <= road.half + ROAD_REACH).then_some((road, point, distance))
             })
-            .min_by(|a, b| a.1.total_cmp(&b.1));
-        if let Some((point, _)) = on {
+            .min_by(|a, b| a.2.total_cmp(&b.2));
+        if let Some((road, point, _)) = on {
+            // On the road's last stretch as long as it's wide, the end:
+            // a click on the end of a road carries it on (Paul clicked on
+            // his track's end and got a second track).
+            let end = [road.line.first(), road.line.last()]
+                .into_iter()
+                .flatten()
+                .find(|end| {
+                    snaps.ends && !road.closed && flat(**end).distance(flat(point)) <= road.half
+                });
+            if let Some(&end) = end {
+                return Some((end, Snapped::End));
+            }
             return Some((point, Snapped::Road));
         }
     }

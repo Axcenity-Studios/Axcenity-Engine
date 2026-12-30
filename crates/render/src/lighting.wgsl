@@ -5566,12 +5566,17 @@ var<private> micro_open: f32 = 1.0;
 // Duty: WWII", as Filament's `computeMicroShadowing`). 1 where it's open.
 fn micro_shadow(n_dot_l: f32) -> f32 {
     if micro_open >= 0.999 {
-        return 1.0;
+        return direct_open;
     }
     let aperture = inverseSqrt(1.0 - min(micro_open, 0.9999));
     let lit = saturate(n_dot_l * aperture);
-    return lit * lit;
+    return lit * lit * direct_open;
 }
+
+// The share of the sun's and lamps' light a surface lets in besides
+// `micro_shadow`'s: 1 (the default) everywhere but deep in a mouth, which
+// shader.wgsl's `lit_pixel` sets (`MOUTH_DIRECT`).
+var<private> direct_open: f32 = 1.0;
 
 // A clear coat over the surface (car paint, lacquered wood): x how much of
 // one, 0 to 1, y its roughness. The item shader sets it for a standard

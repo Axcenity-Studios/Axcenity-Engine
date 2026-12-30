@@ -347,6 +347,7 @@ pub fn show(
                     | ClassName::PlanFixture
                     | ClassName::PlanCeilingLight
                     | ClassName::PlanBay
+                    | ClassName::PlanBalcony
                     | ClassName::PlanGutter
                     | ClassName::PlanDownspout
                     | ClassName::PlanPorch
@@ -1925,6 +1926,18 @@ fn weather_share_control(ui: &mut egui::Ui, name: &str, mut share: f64) -> Optio
         .then_some(share)
 }
 
+/// A computer Fighter's Skill: a slider from Easy (0) to Hard (1).
+fn skill_control(ui: &mut egui::Ui, name: &str, mut skill: f64) -> Option<f64> {
+    ui.horizontal(|ui| {
+        ui.weak(tr("Easy"));
+        let changed =
+            axcenity_editor_kit::numeric::slider(ui, name, &mut skill, 0.0..=1.0, "").changed();
+        ui.weak(tr("Hard"));
+        changed.then_some(skill)
+    })
+    .inner
+}
+
 /// Draws the control for one property of a `class` and returns the edit
 /// if the user changed it this frame.
 fn value_control(
@@ -1942,6 +1955,9 @@ fn value_control(
         {
             weather_share_control(ui, name, share)
                 .map(|share| Edit::Property(name, Value::Number(share)))
+        }
+        Value::Number(skill) if class == ClassName::Fighter && name == "Skill" => {
+            skill_control(ui, name, skill).map(|skill| Edit::Property(name, Value::Number(skill)))
         }
         // A door's leaves, by what they make rather than a count.
         Value::Number(leaves) if class == ClassName::PlanOpening && name == "Leaves" => {

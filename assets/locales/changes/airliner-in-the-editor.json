@@ -1,0 +1,68 @@
+{
+  "de": {
+    "Airliner": "Linienflugzeug",
+    "Boarding stairs": "Fluggasttreppe",
+    "Parked airliner": "Geparktes Linienflugzeug",
+    "Planes": "Flugzeuge"
+  },
+  "es": {
+    "Airliner": "Avión de pasajeros",
+    "Boarding stairs": "Escalera de embarque",
+    "Parked airliner": "Avión de pasajeros aparcado",
+    "Planes": "Aviones"
+  },
+  "fr": {
+    "Airliner": "Avion de ligne",
+    "Boarding stairs": "Escalier d'embarquement",
+    "Parked airliner": "Avion de ligne stationné",
+    "Planes": "Avions"
+  },
+  "it": {
+    "Airliner": "Aereo di linea",
+    "Boarding stairs": "Scaletta d'imbarco",
+    "Parked airliner": "Aereo di linea parcheggiato",
+    "Planes": "Aerei"
+  },
+  "ja": {
+    "Airliner": "旅客機",
+    "Boarding stairs": "タラップ",
+    "Parked airliner": "駐機中の旅客機",
+    "Planes": "飛行機"
+  },
+  "ko": {
+    "Airliner": "여객기",
+    "Boarding stairs": "탑승 계단",
+    "Parked airliner": "주기된 여객기",
+    "Planes": "비행기"
+  },
+  "pl": {
+    "Airliner": "Samolot pasażerski",
+    "Boarding stairs": "Schody pasażerskie",
+    "Parked airliner": "Zaparkowany samolot pasażerski",
+    "Planes": "Samoloty"
+  },
+  "pt-BR": {
+    "Airliner": "Avião de passageiros",
+    "Boarding stairs": "Escada de embarque",
+    "Parked airliner": "Avião de passageiros estacionado",
+    "Planes": "Aviões"
+  },
+  "ru": {
+    "Airliner": "Пассажирский самолёт",
+    "Boarding stairs": "Посадочный трап",
+    "Parked airliner": "Стоящий пассажирский самолёт",
+    "Planes": "Самолёты"
+  },
+  "tr": {
+    "Airliner": "Yolcu uçağı",
+    "Boarding stairs": "Yolcu merdiveni",
+    "Parked airliner": "Park edilmiş yolcu uçağı",
+    "Planes": "Uçaklar"
+  },
+  "zh-Hans": {
+    "Airliner": "客机",
+    "Boarding stairs": "登机梯",
+    "Parked airliner": "停放的客机",
+    "Planes": "飞机"
+  }
+}

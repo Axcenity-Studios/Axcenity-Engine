@@ -56,8 +56,10 @@ pub struct Region {
     pub walled: bool,
 }
 
-/// How far each side of a panel gap its soft dark band reaches, metres.
+/// How far each side of a panel gap its dark band reaches, metres, and
+/// the fainter band round that: the shadow of the panels' rounded edges.
 const SEAM_SHADE: f64 = 0.0024;
+const SEAM_SOFT: f64 = 0.007;
 
 impl Region {
     /// A painted panel, 4 mm from its neighbours with a dark return.
@@ -480,6 +482,21 @@ pub fn skin(grid: &Grid, region: impl Fn(usize, usize) -> Option<Region>) -> Mes
                         }
                         shade
                             .indices
+                            .extend([base, base + 2, base + 1, base, base + 3, base + 2]);
+                        // Under it, the wider soft shadow, on this side of
+                        // the gap only (the neighbour lays its own).
+                        let soft = shades.entry(Look::SeamSoft).or_default();
+                        let base = soft.positions.len() as u32;
+                        let lift = 0.0011;
+                        for (v, nv) in [
+                            (p + np * lift - out * SEAM_SOFT, np),
+                            (q + nq * lift - out * SEAM_SOFT, nq),
+                            (q + nq * lift, nq),
+                            (p + np * lift, np),
+                        ] {
+                            push(soft, v, nv, uv(v, nv));
+                        }
+                        soft.indices
                             .extend([base, base + 2, base + 1, base, base + 3, base + 2]);
                     }
                 }

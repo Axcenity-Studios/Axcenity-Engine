@@ -1389,6 +1389,38 @@ impl EditorApp {
         let Some(other_spline) = self.world.get(other).and_then(|o| o.parent()) else {
             return;
         };
+        // What stood on `other` (a railway's Stations, a Train, a stop
+        // calling at its own platforms) stands on this road now.
+        let path = self.world.get(spline).and_then(|s| {
+            s.children().iter().copied().find(|&c| {
+                self.world
+                    .get(c)
+                    .is_some_and(|i| i.class() == ClassName::TerrainPath)
+            })
+        });
+        if let Some(path) = path {
+            let workspace = self.world.workspace();
+            let standing: Vec<(InstanceId, &str)> = self
+                .world
+                .all_below(workspace, |c| {
+                    matches!(
+                        c,
+                        ClassName::Station | ClassName::Train | ClassName::TransitStop
+                    )
+                })
+                .into_iter()
+                .flat_map(|id| [(id, "Railway"), (id, "Station")])
+                .filter(|&(id, name)| {
+                    self.world.get(id).and_then(|i| i.property(name))
+                        == Some(&Value::Instance(Some(other)))
+                })
+                .collect();
+            for (id, name) in standing {
+                let _ = self
+                    .world
+                    .set_property(id, name, Value::Instance(Some(path)));
+            }
+        }
         // Outward from where they meet.
         let mut theirs = other_run.kept.clone();
         if !other_run.at_start {
@@ -1421,14 +1453,7 @@ impl EditorApp {
 
     /// Whether `path` is a TerrainPath in a Spline.
     fn is_road_of_a_spline(&self, path: InstanceId) -> bool {
-        self.world.get(path).is_some_and(|p| {
-            p.class() == ClassName::TerrainPath
-                && p.parent().is_some_and(|spline| {
-                    self.world
-                        .get(spline)
-                        .is_some_and(|s| s.class() == ClassName::Spline)
-                })
-        })
+        road_of_a_spline(&self.world, path)
     }
 
     /// The road a drawing begun (or ended) at `at` carries on: an open
@@ -1446,34 +1471,102 @@ impl EditorApp {
             .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
             .into_iter()
             .filter(|&path| Some(path) != but && self.is_road_of_a_spline(path))
-            .filter(|&path| world.get(path).and_then(PathPreset::of) == Some(preset))
-            .find_map(|path| {
-                let spline = world.get(path)?.parent()?;
-                if world.get(spline)?.property("Closed") == Some(&Value::Bool(true)) {
-                    return None;
-                }
-                let kept = crate::splines::points(world, spline);
-                if kept.len() < 2 {
-                    return None;
-                }
-                let first = position(world, kept[0])?;
-                let last = position(world, *kept.last()?)?;
-                let at_start = if near_from_above(last, at) {
-                    false
-                } else if near_from_above(first, at) {
-                    true
-                } else {
-                    return None;
-                };
-                Some((
-                    path,
-                    LayingRun {
-                        from: at,
-                        kept,
-                        at_start,
-                    },
-                ))
+            .filter(|&path| world.get(path).is_some_and(|p| same_kind(p, preset)))
+            .find_map(|path| Some((path, run_at_end(world, path, at)?)))
+    }
+
+    /// Two railways drawn apart whose ends meet (from above): each pair
+    /// once, the first in the tree first, with where they meet. "Join
+    /// into one track" makes each pair one ([`Self::join_ends`]), so no
+    /// buffer stops stand between them and one Train runs through.
+    pub(super) fn meeting_tracks(&self) -> Vec<(InstanceId, InstanceId, Vec3, Vec3)> {
+        let world = &self.world;
+        let rails: Vec<InstanceId> = world
+            .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
+            .into_iter()
+            .filter(|&p| road_of_a_spline(world, p))
+            .filter(|&p| {
+                world
+                    .get(p)
+                    .and_then(PathSettings::of)
+                    .is_some_and(|s| s.surface == Surface::Track)
             })
+            .collect();
+        let ends = |path: InstanceId| -> Vec<Vec3> {
+            open_ends(world, path).map_or(Vec::new(), |(_, first, last)| vec![first, last])
+        };
+        let tracks =
+            |path: InstanceId| world.get(path).and_then(PathSettings::of).map(|s| s.tracks);
+        let mut out = Vec::new();
+        for (k, &a) in rails.iter().enumerate() {
+            for &b in &rails[k + 1..] {
+                if tracks(a) != tracks(b) {
+                    continue;
+                }
+                let meets = ends(a).into_iter().find_map(|e| {
+                    ends(b)
+                        .into_iter()
+                        .find(|&f| {
+                            axcenity_render::glam::Vec2::new(e.x - f.x, e.z - f.z).length()
+                                <= MEET_WITHIN
+                        })
+                        .map(|f| (e, f))
+                });
+                if let Some((e, f)) = meets {
+                    out.push((a, b, e, f));
+                }
+            }
+        }
+        out
+    }
+
+    /// Makes the railway `other`, whose end at `theirs` meets `path`'s at
+    /// `at`, part of `path`: its points carry `path` on and its Spline
+    /// goes, so it's one track with `path`'s settings (whatever stood on
+    /// `other`, its Stations or a Train, stands on `path`). One undo step,
+    /// "Join tracks".
+    pub(super) fn join_ends(
+        &mut self,
+        path: InstanceId,
+        other: InstanceId,
+        (at, theirs): (Vec3, Vec3),
+    ) -> bool {
+        let before = self.world.clone();
+        if !self.join_into(path, other, (at, theirs)) {
+            return false;
+        }
+        self.history
+            .record_world(&mut self.world, tr("Join tracks").to_owned(), before);
+        self.generate_frame();
+        true
+    }
+
+    /// [`Self::join_ends`]'s work, without an undo step of its own.
+    pub(super) fn join_into(
+        &mut self,
+        path: InstanceId,
+        other: InstanceId,
+        (at, theirs): (Vec3, Vec3),
+    ) -> bool {
+        let (Some(run), Some(other_run)) = (
+            run_at_end(&self.world, path, at),
+            run_at_end(&self.world, other, theirs),
+        ) else {
+            return false;
+        };
+        let Some(spline) = self.world.get(path).and_then(|p| p.parent()) else {
+            return false;
+        };
+        self.take_in(spline, run.at_start, other, &other_run);
+        if let Some(settings) = self.world.get(path).and_then(PathSettings::of) {
+            let name = self
+                .world
+                .get(spline)
+                .map(|s| s.name().to_owned())
+                .unwrap_or_default();
+            self.apply_path_to_terrains(path, &settings, &name);
+        }
+        true
     }
 
     /// A grid of `preset` roads, one through each of `streets` (its ring
@@ -1900,6 +1993,10 @@ pub(super) struct LayingRun {
 /// How near (units, from above) a drawn point must be to a road's end to
 /// carry that road on: the Road ends snap puts it right on it.
 const CARRY_ON_WITHIN: f32 = 0.25;
+/// How near (units, from above) two railways' ends must be to count as
+/// meeting, for "Join into one track": a metre, as a line's route joins
+/// them.
+const MEET_WITHIN: f32 = 1.0 / 0.35;
 
 fn near_from_above(a: Vec3, b: Vec3) -> bool {
     axcenity_render::glam::Vec2::new(a.x - b.x, a.z - b.z).length() <= CARRY_ON_WITHIN
@@ -1942,4 +2039,95 @@ pub(super) fn put_drawn_points(
             world.set_parent(id, Some(spline))
         };
     }
+}
+
+/// Whether a drawing with `preset` carries the road `path` on: one set up
+/// as that preset, or a railway of as many tracks. A railway's own
+/// settings (its line speed, laid for its line's trains, its ties or
+/// rust) are its own: drawing more of it keeps them, as one track (found
+/// by Paul, 2026-12-29: the Transit panel lays track at the line's speed,
+/// so drawing on from its end made a second track, buffer stops back to
+/// back).
+pub(super) fn same_kind(path: &axcenity_core::Instance, preset: PathPreset) -> bool {
+    if PathPreset::of(path) == Some(preset) {
+        return true;
+    }
+    let Some(settings) = PathSettings::of(path) else {
+        return false;
+    };
+    let wanted = preset.properties();
+    let tracks = wanted
+        .iter()
+        .find(|(name, _)| *name == "Tracks")
+        .and_then(|(_, v)| v.as_number());
+    preset.surface() == Surface::Track
+        && settings.surface == Surface::Track
+        && tracks.is_some_and(|t| t.round() as u32 == settings.tracks)
+}
+
+fn road_of_a_spline(world: &World, path: InstanceId) -> bool {
+    world.get(path).is_some_and(|p| {
+        p.class() == ClassName::TerrainPath
+            && p.parent().is_some_and(|spline| {
+                world
+                    .get(spline)
+                    .is_some_and(|s| s.class() == ClassName::Spline)
+            })
+    })
+}
+
+/// The open road `path`'s Spline points and where its first and last are,
+/// if it has two or more and isn't a ring.
+fn open_ends(world: &World, path: InstanceId) -> Option<(Vec<InstanceId>, Vec3, Vec3)> {
+    let spline = world.get(path)?.parent()?;
+    if world.get(spline)?.property("Closed") == Some(&Value::Bool(true)) {
+        return None;
+    }
+    let kept = crate::splines::points(world, spline);
+    if kept.len() < 2 {
+        return None;
+    }
+    let first = position(world, kept[0])?;
+    let last = position(world, *kept.last()?)?;
+    Some((kept, first, last))
+}
+
+/// How the open road `path` is carried on from its end at `at` (from
+/// above), if it has one there.
+fn run_at_end(world: &World, path: InstanceId, at: Vec3) -> Option<LayingRun> {
+    let (kept, first, last) = open_ends(world, path)?;
+    let at_start = if near_from_above(last, at) {
+        false
+    } else if near_from_above(first, at) {
+        true
+    } else {
+        return None;
+    };
+    Some(LayingRun {
+        from: at,
+        kept,
+        at_start,
+    })
+}
+
+/// The open ends of the roads (not `laying`) that a road of `preset`
+/// drawn from or to them carries on ([`EditorApp::carried_on`]).
+pub(super) fn carry_on_ends(
+    world: &World,
+    preset: PathPreset,
+    laying: Option<InstanceId>,
+) -> Vec<Vec3> {
+    world
+        .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
+        .into_iter()
+        .filter(|&path| Some(path) != laying && road_of_a_spline(world, path))
+        .filter(|&path| world.get(path).is_some_and(|p| same_kind(p, preset)))
+        .filter_map(|path| open_ends(world, path))
+        .flat_map(|(_, first, last)| [first, last])
+        .collect()
+}
+
+/// Where the open road `path` was drawn to: its last Spline point.
+pub(super) fn drawn_to(world: &World, path: InstanceId) -> Option<Vec3> {
+    open_ends(world, path).map(|(_, _, last)| last)
 }

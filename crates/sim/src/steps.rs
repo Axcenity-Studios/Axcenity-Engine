@@ -391,7 +391,7 @@ fn combat(ctx: &mut FrameCtx) {
         &mut sim.scripts,
         &mut sim.world,
         &mut sim.characters,
-        Some(&sim.animators),
+        Some(&mut sim.animators),
         ctx.seconds,
     );
 }

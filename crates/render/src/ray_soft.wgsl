@@ -5,7 +5,9 @@
 // buffer as `soft_scene`.
 //
 // `soft_scene`, all vec4s (u32s as their bits):
-// - [0]: x the top BVH's root, y how many items.
+// - [0]: x the top BVH's root, y how many items, z 1 to walk each node's
+//   children in their stored order rather than the nearer first (to measure
+//   it: `AXCENITY_SOFT_RAYS_STORED_ORDER`).
 // - A node: two vec4s, (its box's least corner, a) then (its greatest
 //   corner, count). With count 0 its two children are at a and a + 2;
 //   otherwise it's a leaf of `count` things from a: triangles (three vec4s
@@ -107,32 +109,83 @@ fn soft_triangle(at: u32, origin: vec3<f32>, direction: vec3<f32>) -> SoftMeshHi
     return SoftMeshHit(t, det > 0.0, cross(e1, e2));
 }
 
+// Puts the children of a node (at `first` and `first + 2`) that the ray
+// enters before `reach` on the walk's stack above `depth`, the nearer last
+// so it's walked first: its hits shorten the ray before the farther one
+// is looked at, and a farther child entered past a nearer hit is passed
+// over without reading it again. In their stored order, a ray could walk
+// boxes all along its length, past the hit in front of it, before finding
+// that hit. Returns the new depth. With no room for both on
+// the stack, neither goes on (no BVH is built that deep).
+fn soft_push_children(
+    stack: ptr<function, array<u32, SOFT_STACK>>,
+    entered: ptr<function, array<f32, SOFT_STACK>>,
+    depth: u32,
+    first: u32,
+    origin: vec3<f32>,
+    inverse: vec3<f32>,
+    reach: f32,
+    stored: bool,
+) -> u32 {
+    if depth + 2u > SOFT_STACK {
+        return depth;
+    }
+    if stored {
+        // As before 2026-12-29: both, the second walked first, each box
+        // looked at once it's taken off (-1).
+        (*stack)[depth] = first;
+        (*entered)[depth] = -1.0;
+        (*stack)[depth + 1u] = first + 2u;
+        (*entered)[depth + 1u] = -1.0;
+        return depth + 2u;
+    }
+    let a = soft_box(soft_scene[first].xyz, soft_scene[first + 1u].xyz, origin, inverse, reach);
+    let b = soft_box(soft_scene[first + 2u].xyz, soft_scene[first + 3u].xyz, origin, inverse, reach);
+    let a_first = a <= b;
+    var top = depth;
+    let far = max(a, b);
+    if far <= reach {
+        (*stack)[top] = select(first, first + 2u, a_first);
+        (*entered)[top] = far;
+        top += 1u;
+    }
+    let near = min(a, b);
+    if near <= reach {
+        (*stack)[top] = select(first + 2u, first, a_first);
+        (*entered)[top] = near;
+        top += 1u;
+    }
+    return top;
+}
+
 // The nearest hit (or, with `any_hit`, the first found) of a ray in a
 // mesh's own space with the mesh whose BVH's root is `root`, nearer than
 // `t_max`. A cut-out's triangles (`cut_out`) are passed half the time, by `seed`.
-fn soft_mesh(root: u32, origin: vec3<f32>, direction: vec3<f32>, t_max: f32, any_hit: bool, cut_out: bool, seed: u32) -> SoftMeshHit {
+fn soft_mesh(root: u32, origin: vec3<f32>, direction: vec3<f32>, t_max: f32, any_hit: bool, cut_out: bool, seed: u32, stored: bool) -> SoftMeshHit {
     var best = SoftMeshHit(3.4e38, false, vec3<f32>(0.0));
     var reach = t_max;
     let inverse = soft_inverse(direction);
     var stack: array<u32, SOFT_STACK>;
+    var entered: array<f32, SOFT_STACK>;
     stack[0] = root;
+    entered[0] = soft_box(soft_scene[root].xyz, soft_scene[root + 1u].xyz, origin, inverse, reach);
     var depth = 1u;
     while depth > 0u {
         depth -= 1u;
+        // Entered past the nearest hit found since it was put here.
+        if entered[depth] > reach {
+            continue;
+        }
         let node = stack[depth];
         let low = soft_scene[node];
         let high = soft_scene[node + 1u];
-        if soft_box(low.xyz, high.xyz, origin, inverse, reach) > reach {
+        if entered[depth] < 0.0 && soft_box(low.xyz, high.xyz, origin, inverse, reach) > reach {
             continue;
         }
         let first = soft_u32(low.w);
         let count = soft_u32(high.w);
         if count == 0u {
-            if depth + 2u <= SOFT_STACK {
-                stack[depth] = first;
-                stack[depth + 1u] = first + 2u;
-                depth += 2u;
-            }
+            depth = soft_push_children(&stack, &entered, depth, first, origin, inverse, reach, stored);
             continue;
         }
         for (var k = 0u; k < count; k++) {
@@ -167,24 +220,27 @@ fn soft_trace(origin: vec3<f32>, direction: vec3<f32>, t_max: f32, mask: u32, an
     let seed = soft_hash(bitcast<u32>(origin.x) ^ soft_hash(bitcast<u32>(origin.y)
         ^ soft_hash(bitcast<u32>(direction.x) ^ soft_hash(bitcast<u32>(direction.z)))));
     var stack: array<u32, SOFT_STACK>;
-    stack[0] = soft_u32(header.x);
+    var entered: array<f32, SOFT_STACK>;
+    let root = soft_u32(header.x);
+    let stored = soft_u32(header.z) == 1u;
+    stack[0] = root;
+    entered[0] = soft_box(soft_scene[root].xyz, soft_scene[root + 1u].xyz, origin, inverse, found.t);
     var depth = 1u;
     while depth > 0u {
         depth -= 1u;
+        if entered[depth] > found.t {
+            continue;
+        }
         let node = stack[depth];
         let low = soft_scene[node];
         let high = soft_scene[node + 1u];
-        if soft_box(low.xyz, high.xyz, origin, inverse, found.t) > found.t {
+        if entered[depth] < 0.0 && soft_box(low.xyz, high.xyz, origin, inverse, found.t) > found.t {
             continue;
         }
         let first = soft_u32(low.w);
         let count = soft_u32(high.w);
         if count == 0u {
-            if depth + 2u <= SOFT_STACK {
-                stack[depth] = first;
-                stack[depth + 1u] = first + 2u;
-                depth += 2u;
-            }
+            depth = soft_push_children(&stack, &entered, depth, first, origin, inverse, found.t, stored);
             continue;
         }
         for (var k = 0u; k < count; k++) {
@@ -201,7 +257,7 @@ fn soft_trace(origin: vec3<f32>, direction: vec3<f32>, t_max: f32, mask: u32, an
             let o = vec3<f32>(dot(r0.xyz, origin) + r0.w, dot(r1.xyz, origin) + r1.w,
                 dot(r2.xyz, origin) + r2.w);
             let d = vec3<f32>(dot(r0.xyz, direction), dot(r1.xyz, direction), dot(r2.xyz, direction));
-            let hit = soft_mesh(item.x, o, d, found.t, any_hit, item.w == 1u, seed ^ item.z);
+            let hit = soft_mesh(item.x, o, d, found.t, any_hit, item.w == 1u, seed ^ item.z, stored);
             if hit.t < found.t {
                 // Transform local normal to world space by the inverse-transpose
                 // (transpose of the world-to-mesh 3x3 rows r0, r1, r2).

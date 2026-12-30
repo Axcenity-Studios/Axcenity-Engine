@@ -76,6 +76,9 @@ struct Station {
     along: f64,
     name: String,
     lines: Vec<usize>,
+    /// Its railway's settings with its own platforms: a Station's where
+    /// it is one (its signs stand along those), else the railway's.
+    path: PathSettings,
 }
 
 /// A railway as [`railways`] gives it.
@@ -226,6 +229,44 @@ fn board_rows(
     rows
 }
 
+/// Each platform's side of `station` and its board's rows. A platform no
+/// line's trains leave from (where a turn-back line comes in and goes
+/// out again across the way) shows the trains of the other, saying so,
+/// rather than standing blank.
+fn platform_rows(
+    station: &Station,
+    lines: &[Line],
+    rail: (&[DVec3], &[f64], &[f64]),
+) -> Vec<(f64, Vec<Row>)> {
+    let mut all: Vec<(f64, Vec<Row>)> = sides(station.path.platforms)
+        .iter()
+        .map(|&side| (side, board_rows(station, lines, rail, side)))
+        .collect();
+    let leaving = |rows: &[Row]| rows.iter().any(|r| r.timing.is_some());
+    let others: Vec<Vec<Row>> = (0..all.len())
+        .map(|k| {
+            all.iter()
+                .enumerate()
+                .filter(|&(j, (_, rows))| j != k && leaving(rows))
+                .flat_map(|(_, (_, rows))| rows.iter().filter(|r| r.timing.is_some()))
+                .map(|r| Row {
+                    row: BoardRow {
+                        destination: format!("{}, other platform", r.row.destination),
+                        ..r.row.clone()
+                    },
+                    timing: r.timing,
+                })
+                .collect()
+        })
+        .collect();
+    for ((_, rows), other) in all.iter_mut().zip(others) {
+        if !leaving(rows) && !other.is_empty() {
+            *rows = other;
+        }
+    }
+    all
+}
+
 /// One row of a board, and when its trains come from: the line (its
 /// place among the lines), the leg and the stop of the leg, read from
 /// the line's timetable in a game.
@@ -272,20 +313,50 @@ fn gather(world: &World) -> (Vec<Line>, Vec<Railway>, Vec<Station>) {
             {
                 Some(station) if !station.lines.contains(&k) => station.lines.push(k),
                 Some(_) => {}
-                None => stations.push(Station {
-                    railway: on.railway,
-                    along: on.along,
-                    name: rails
-                        .get(on.railway)
-                        .map_or_else(String::new, |(_, _, path)| {
-                            path.station_name.trim().to_owned()
-                        }),
-                    lines: vec![k],
-                }),
+                None => {
+                    let Some((id, piece, path)) = rails.get(on.railway) else {
+                        continue;
+                    };
+                    let path = station_path(world, *id, piece, path, on.along);
+                    stations.push(Station {
+                        railway: on.railway,
+                        along: on.along,
+                        name: path.station_name.trim().to_owned(),
+                        lines: vec![k],
+                        path,
+                    });
+                }
             }
         }
     }
     (all, rails, stations)
+}
+
+/// The settings the signs of the station `along` the railway `id` stand
+/// by: the railway's own, or for a Station (which lays its platforms as
+/// though they were the railway's), the railway's with that Station's
+/// platforms, their place and its name.
+fn station_path(
+    world: &World,
+    id: InstanceId,
+    piece: &super::route::RailPiece,
+    path: &PathSettings,
+    along: f64,
+) -> PathSettings {
+    let mut path = path.clone();
+    let length = alongs_of(&piece.line).last().copied().unwrap_or(0.0);
+    let found = crate::rail::station::stations_on(world, id)
+        .into_iter()
+        .find(|s| s.id != id && along >= s.from - 1.0 && along <= s.to + 1.0);
+    if let Some(station) = found
+        && length > 0.0
+    {
+        path.platforms = station.platforms;
+        path.platform_length = (station.to - station.from) as f32;
+        path.platform_at = (station.middle() / length) as f32;
+        path.station_name = station.name;
+    }
+    path
 }
 
 /// Makes the signs of each station whose first line is `id`.
@@ -311,9 +382,10 @@ pub(crate) fn make_line_signs(
     let mut results = Vec::new();
     let mut models = Vec::new();
     for station in stations.iter().filter(|s| s.lines.first() == Some(&mine)) {
-        let Some((_, piece, path)) = rails.get(station.railway) else {
+        let Some((_, piece, _)) = rails.get(station.railway) else {
             continue;
         };
+        let path = &station.path;
         let alongs = alongs_of(&piece.line);
         let rail = (
             piece.line.as_slice(),
@@ -331,8 +403,7 @@ pub(crate) fn make_line_signs(
                 models.push(model);
             }
         }
-        for &side in sides(path.platforms) {
-            let rows = board_rows(station, &all, rail, side);
+        for (side, rows) in platform_rows(station, &all, rail) {
             let shown: Vec<BoardRow> = rows.iter().map(|r| r.row.clone()).collect();
             let Some((case, screen, spot)) = board(path, piece.rail_top, rail, side, &shown) else {
                 continue;
@@ -386,7 +457,7 @@ pub(crate) fn all_words(world: &World) -> Vec<String> {
     let (lines, rails, stations) = gather(world);
     let mut words = std::collections::BTreeSet::new();
     for station in &stations {
-        let Some((_, piece, path)) = rails.get(station.railway) else {
+        let Some((_, piece, _)) = rails.get(station.railway) else {
             continue;
         };
         let alongs = alongs_of(&piece.line);
@@ -395,8 +466,8 @@ pub(crate) fn all_words(world: &World) -> Vec<String> {
             alongs.as_slice(),
             piece.middles.as_slice(),
         );
-        for &side in sides(path.platforms) {
-            for row in board_rows(station, &lines, rail, side) {
+        for (_, rows) in platform_rows(station, &lines, rail) {
+            for row in rows {
                 if row.timing.is_some() {
                     let b = &row.row;
                     words.insert(announce::platform_words(&b.badge.name, &b.destination));
