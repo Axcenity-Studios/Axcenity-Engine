@@ -245,20 +245,21 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
     // Stains down the face, as decals of pictures in the project.
     let streaks = of(ClassName::ProjectedDecal);
     assert!(!streaks.is_empty());
-    // The turf lip over the soil's edge, a part a square, not solid (so
-    // ground grass still grows under it).
-    let turf = named("Cliff Turf");
-    assert!(!turf.is_empty());
-    for &part in &turf {
-        assert_eq!(
-            app.world.get(part).unwrap().property("CanCollide"),
-            Some(&Value::Bool(false))
-        );
-    }
-    assert_eq!(
-        rocks.len() + plants.len() + turf.len() + streaks.len(),
-        children.len()
+    // The face drawn as one surface, not solid (so grass grows up to its
+    // edge; its turf lip is in it), beside see-through parts it collides
+    // as.
+    let property = |id: InstanceId, name: &str| app.world.get(id).unwrap().property(name).cloned();
+    assert!(
+        rocks
+            .iter()
+            .any(|&id| property(id, "CanCollide") == Some(Value::Bool(false)))
     );
+    assert!(
+        rocks
+            .iter()
+            .any(|&id| property(id, "Transparency") == Some(Value::Number(1.0)))
+    );
+    assert_eq!(rocks.len() + plants.len() + streaks.len(), children.len());
     // A model or two a stretch of it, each holding many blocks.
     assert!(rocks.len() >= 2, "{} models", rocks.len());
     assert!(

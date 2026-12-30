@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use axcenity_assets::{ModelMaterial, Primitive};
-use axcenity_terrain::coast_rocks::{BARE, CoastRock, RockPlace, STONES, TOP_STONE, WET_STONE};
+use axcenity_terrain::coast_rocks::{BARE, CoastRock, RockPlace, TOP_STONE, WET_STONE};
 use glam::{EulerRot, Quat, Vec3};
 
 /// The side of the squares (world X and Z, units) whose rocks are one
@@ -21,11 +21,6 @@ pub const TILE: f32 = 7.0;
 /// How far up a face looks to be weathered as a top ([`TOP_STONE`]):
 /// about 45 degrees.
 const LOOKS_UP: f32 = 0.7;
-
-/// The name of the material for stone `index` of [`STONES`].
-pub fn stone_material(index: usize) -> String {
-    format!("CliffStone{index}")
-}
 
 /// One model of the face: its objects (`CliffFace`, then a `CliffFace_COL…`
 /// piece a rock) in units about `middle` (world), its box's middle.
@@ -49,6 +44,7 @@ fn rotation(rock: &CoastRock) -> Quat {
 }
 
 mod fracture;
+pub mod relief;
 
 /// `rock`'s solid: its faces, each a convex polygon counter-clockwise seen
 /// from outside, in world space. Its collision, and its drawing far away.
@@ -73,9 +69,21 @@ fn to_world(rock: &CoastRock, faces: Vec<Vec<Vec3>>) -> Vec<Vec<Vec3>> {
 
 /// [`solid`] in `rock`'s own frame (about its middle, unturned).
 fn local_solid(rock: &CoastRock) -> Vec<Vec<Vec3>> {
-    let h = rock.size * 0.5;
+    let mut faces = box_faces(rock.size * 0.5);
+    for cut in &rock.cuts {
+        let clipped = clip(&faces, cut.normal, cut.offset);
+        // A cut that would leave too little of it is passed over.
+        if clipped.len() >= 4 {
+            faces = clipped;
+        }
+    }
+    faces
+}
+
+/// The faces of a box `h` from its middle each way (outward wound).
+fn box_faces(h: Vec3) -> Vec<Vec<Vec3>> {
     let corner = |x: f32, y: f32, z: f32| Vec3::new(x * h.x, y * h.y, z * h.z);
-    let mut faces = vec![
+    vec![
         // +X, -X, +Y, -Y, +Z, -Z.
         vec![
             corner(1., -1., -1.),
@@ -113,15 +121,7 @@ fn local_solid(rock: &CoastRock) -> Vec<Vec<Vec3>> {
             corner(1., 1., -1.),
             corner(1., -1., -1.),
         ],
-    ];
-    for cut in &rock.cuts {
-        let clipped = clip(&faces, cut.normal, cut.offset);
-        // A cut that would leave too little of it is passed over.
-        if clipped.len() >= 4 {
-            faces = clipped;
-        }
-    }
-    faces
+    ]
 }
 
 /// `faces` (a convex solid's) with what lies past the plane `normal · p =
@@ -243,16 +243,10 @@ impl Gathered {
     }
 }
 
-/// Stone `index`'s material: its colour over the texture, rough, not metal.
+/// Stone `index`'s material: its colour over the plain rock picture, as
+/// the surface's ([`relief`]).
 fn material(index: usize) -> ModelMaterial {
-    let [r, g, b] = STONES[index.min(STONES.len() - 1)];
-    ModelMaterial {
-        name: stone_material(index),
-        base_color: [r, g, b, 1.0],
-        roughness: 1.0,
-        metalness: 0.0,
-        ..ModelMaterial::default()
-    }
+    relief::rock_material(index)
 }
 
 /// The face's models: `rocks` in [`CHUNK`] squares by where they stand,
@@ -317,10 +311,14 @@ pub fn face_models(rocks: &[CoastRock]) -> Vec<FaceModel> {
                         .iter()
                         .cloned()
                         .partition(|f| weathers && newell(f).normalize_or(Vec3::Y).y > LOOKS_UP);
-                    gathered
-                        .entry(rock.stone)
-                        .or_default()
-                        .add(&rest, middle, shift);
+                    // (The colour the surface has there: the rubble at
+                    // its foot is of the same stone.)
+                    let stone = if rock.stone == WET_STONE {
+                        WET_STONE
+                    } else {
+                        relief::patch_stone(rock.middle)
+                    };
+                    gathered.entry(stone).or_default().add(&rest, middle, shift);
                     if !up.is_empty() {
                         gathered
                             .entry(TOP_STONE)
@@ -370,10 +368,12 @@ pub const TURF_MATERIAL: &str = "CliffTurf";
 pub const SOIL_MATERIAL: &str = "CliffSoil";
 /// The turf's and its soil's colours over the ground's own grass and dirt
 /// textures (the editor gives the materials those maps): the grass the
-/// Grass layer's tint, so the lip is the ground beside it. Plain colours,
-/// it read as lime-green slabs in the engine (2026-12-29).
-pub const TURF_TINT: [f32; 3] = [0.7, 0.8, 0.6];
-pub const SOIL_TINT: [f32; 3] = [0.8, 0.72, 0.62];
+/// Grass layer's tint a little darker (the blades shade the ground beside
+/// it), so the lip is the ground beside it. Plain colours, it read as
+/// lime-green slabs in the engine (2026-12-29); as the tint itself, as a
+/// yellow rug laid along the edge (2026-12-30).
+pub const TURF_TINT: [f32; 3] = [0.56, 0.64, 0.46];
+pub const SOIL_TINT: [f32; 3] = [0.6, 0.5, 0.42];
 
 /// A plain material of colour `rgb`: rough, not metal, both sides drawn
 /// (a root is a thin card).

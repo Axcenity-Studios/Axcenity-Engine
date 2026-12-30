@@ -78,17 +78,24 @@ fn rocks_near_each_other_are_one_model_with_a_primitive_a_stone_and_a_piece_a_ro
     assert_eq!(models.len(), 2);
     let first = &models[0];
     assert_eq!(first.objects[0].0, "CliffFace");
-    // A primitive a stone, and one for what looks up (weathered darker).
-    assert_eq!(first.objects[0].1.len(), 3);
-    assert_eq!(
-        first.objects[0].1[2].material.name,
-        stone_material(TOP_STONE)
+    // A primitive a stone (the surface's colour where each lies, not its
+    // own), and one for what looks up (weathered darker).
+    let stones: std::collections::BTreeSet<usize> = rocks[..2]
+        .iter()
+        .map(|r| relief::patch_stone(r.middle))
+        .collect();
+    assert_eq!(first.objects[0].1.len(), stones.len() + 1);
+    assert!(
+        first.objects[0]
+            .1
+            .iter()
+            .any(|p| p.material.name == relief::rock_material_name(TOP_STONE))
     );
     // The drawn face, its far copy (plain, a primitive a stone too), then
     // a collision piece a rock.
     assert_eq!(first.objects.len(), 4);
     assert_eq!(first.objects[1].0, "CliffFace_LOD1");
-    assert_eq!(first.objects[1].1.len(), 3);
+    assert_eq!(first.objects[1].1.len(), stones.len() + 1);
     assert!(first.objects[2].0.starts_with("CliffFace_COL"));
     // Broken up, the drawn face has more than the far copy's two boxes.
     let far: usize = first.objects[1].1.iter().map(|p| p.indices.len() / 3).sum();
@@ -100,7 +107,11 @@ fn rocks_near_each_other_are_one_model_with_a_primitive_a_stone_and_a_piece_a_ro
     // The texture at one scale in world units: the front face (the box's
     // last, -Z; its top is the weathered primitive's), 4 wide and 6 high,
     // spans 4 and 6 over the tile.
-    let primitive = &first.objects[1].1[0];
+    let primitive = first.objects[1]
+        .1
+        .iter()
+        .find(|p| p.material.name != relief::rock_material_name(TOP_STONE))
+        .unwrap();
     let front = &primitive.uvs[primitive.uvs.len() - 4..];
     let span = |axis: usize| {
         let (lo, hi) = front.iter().fold((f32::MAX, f32::MIN), |(lo, hi), uv| {

@@ -809,18 +809,8 @@ pub fn keep(planned: &mut CoastPlan, data: &TerrainData, placement: &Placement, 
     if kept.is_empty() {
         return;
     }
-    let (size_x, _) = data.size();
     let heights = data.heights();
-    // How much of the old ground stays at a sample: 1 within a kept
-    // stretch, easing to 0 past it.
-    let share = |index: usize| {
-        let grid = Vec2::new((index % size_x) as f32, (index / size_x) as f32);
-        let at = placement.to_world_xz(data, grid);
-        kept.iter()
-            .filter_map(|k| distance_beside(&k.curve, at).map(|d| (d - k.reach) / KEPT_EASE))
-            .map(|past| 1.0 - smoothstep(past.clamp(0.0, 1.0)))
-            .fold(0.0f32, f32::max)
-    };
+    let share = |index: usize| kept_share(data, placement, kept, index);
     planned.ground.changes.retain_mut(|(index, height)| {
         let old = heights[*index];
         let share = share(*index);
@@ -828,6 +818,53 @@ pub fn keep(planned: &mut CoastPlan, data: &TerrainData, placement: &Placement, 
         share < 1.0
     });
     planned.paint.retain(|&(index, _)| share(index) < 0.5);
+}
+
+/// How much of the ground as it was stays at sample `index` beside
+/// `kept`: 1 within a kept stretch, easing to 0 over [`KEPT_EASE`] past
+/// its reach.
+pub fn kept_share(data: &TerrainData, placement: &Placement, kept: &[Kept], index: usize) -> f32 {
+    let (size_x, _) = data.size();
+    let grid = Vec2::new((index % size_x) as f32, (index / size_x) as f32);
+    let at = placement.to_world_xz(data, grid);
+    kept.iter()
+        .filter_map(|k| distance_beside(&k.curve, at).map(|d| (d - k.reach) / KEPT_EASE))
+        .map(|past| 1.0 - smoothstep(past.clamp(0.0, 1.0)))
+        .fold(0.0f32, f32::max)
+}
+
+/// Puts back the ground of `kept` as it was in `before` (a copy of
+/// `data`'s heights) where something laid after the coast's own shaping,
+/// such as a cliff's soil past its ends, changed it.
+pub fn keep_heights(data: &mut TerrainData, placement: &Placement, kept: &[Kept], before: &[f32]) {
+    if kept.is_empty() {
+        return;
+    }
+    let changed: Vec<(usize, f32)> = data
+        .heights()
+        .iter()
+        .zip(before)
+        .enumerate()
+        .filter(|(_, (now, was))| now != was)
+        .filter_map(|(i, (&now, &was))| {
+            let share = kept_share(data, placement, kept, i);
+            (share > 0.0).then_some((i, now + (was - now) * share))
+        })
+        .collect();
+    if changed.is_empty() {
+        return;
+    }
+    let (size_x, _) = data.size();
+    let (x0, z0, x1, z1) = changed
+        .iter()
+        .fold((usize::MAX, usize::MAX, 0, 0), |r, &(i, _)| {
+            let (x, z) = (i % size_x, i / size_x);
+            (r.0.min(x), r.1.min(z), r.2.max(x + 1), r.3.max(z + 1))
+        });
+    let heights = data.heights_mut_in(SampleRect::new(x0, z0, x1, z1));
+    for (i, height) in changed {
+        heights[i] = height;
+    }
 }
 
 /// Shapes `coast` into `data` and returns what it did.

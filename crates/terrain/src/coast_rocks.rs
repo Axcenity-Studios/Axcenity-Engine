@@ -1200,7 +1200,7 @@ pub fn lay_soil(
     water: f32,
 ) -> Option<SampleRect> {
     let soil = lay_soil_over(data, placement, rocks);
-    let cleared = clear_faces(data, placement, rocks, water);
+    let cleared = clear_faces(data, placement, rocks, water, false);
     let holed = hole_walls(data, placement, rocks);
     [soil, cleared, holed].into_iter().flatten().reduce(|a, b| {
         SampleRect::new(
@@ -1210,6 +1210,342 @@ pub fn lay_soil(
             a.z1.max(b.z1),
         )
     })
+}
+
+/// One station along the top edge of a cliff face drawn as one surface
+/// (`procedural::cliff_face::relief`), a column apart: the soil is laid
+/// from these rather than from the blocks' tops, so it follows the face's
+/// own edge, rolled back into the ground, with no steps between blocks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SoilEdge {
+    /// The face's top at its front (world).
+    pub at: Vec3,
+    /// Seaward, across the cliff (world X, Z; a unit long).
+    pub out: Vec2,
+    /// How far back from `at` the soil's ragged edge stands, in units.
+    pub lip: f32,
+    /// At an end of a run of the face (its first or last column): along
+    /// the edge, away from the run (a unit long); zero elsewhere.
+    pub beyond: Vec2,
+}
+
+/// How far under the face's top the ground is cut in front of the
+/// soil's edge (under the rock rolling over there).
+const EDGE_CUT: f32 = 1.5;
+/// How far back from its edge the soil eases from one level over the top
+/// to the land behind, with [`SOIL_EASE`].
+const EDGE_FLAT: f32 = 5.0;
+
+/// How far along the edge from its nearest station a point may be and
+/// still lie in front of it (stations are a column apart: further is
+/// where the edge turns a corner, behind another part of it).
+const STATION_BESIDE: f32 = 1.0;
+/// How far further back than soil built up behind a cliff's top its paint
+/// is read from (the land's, not the cliff's rock it covers).
+const LAND_PAINT_BACK: f32 = 20.0;
+/// How far behind a face's top edge the soil reaches at most: over land
+/// lower than the top, it slopes down at [`SOIL_SLOPE`] for up to this.
+const FILL_REACH: f32 = 50.0;
+/// How far back from its front a cliff face's top runs under the soil, and
+/// how far down it has dropped by then (units; `procedural::cliff_face::
+/// relief`'s top strip, its rows past the face's): steeply enough that
+/// land falling away behind a cliff still covers it. The soil keeps over
+/// it.
+pub const EDGE_STRIP: [(f32, f32); 4] = [(1.0, 0.1), (3.5, 0.5), (8.0, 1.8), (14.0, 4.0)];
+
+/// How far the top strip has dropped `back` units behind the face's
+/// front ([`EDGE_STRIP`], straight between its rows), or `None` past it.
+fn strip_drop(back: f32) -> Option<f32> {
+    let mut last = (0.0, 0.0);
+    for &(at, drop) in &EDGE_STRIP {
+        if back <= at {
+            let t = ((back - last.0) / (at - last.0)).max(0.0);
+            return Some(last.1 + (drop - last.1) * t);
+        }
+        last = (at, drop);
+    }
+    None
+}
+
+/// The station of `edge` nearest world `at` (X, Z): its index, how far
+/// seaward of it `at` is, how far past the edge's end (0 within it), and
+/// how far along the edge from it.
+fn nearest_station(edge: &[SoilEdge], at: Vec2) -> Option<(usize, f32, f32, f32)> {
+    let (k, station) = edge.iter().enumerate().min_by(|a, b| {
+        let da = Vec2::new(a.1.at.x, a.1.at.z).distance_squared(at);
+        let db = Vec2::new(b.1.at.x, b.1.at.z).distance_squared(at);
+        da.total_cmp(&db)
+    })?;
+    let rel = at - Vec2::new(station.at.x, station.at.z);
+    let across = rel.dot(station.out);
+    let beside = rel.dot(station.out.perp()).abs();
+    let past = past_end(station, rel);
+    Some((k, across, past, beside))
+}
+
+/// Lays the soil along a cliff face's top `edge` in `data`: level,
+/// [`SOIL_OVER`] over the face's top, out to the edge's ragged line, cut
+/// under the top in front of it (the rock rolls over there, and turf
+/// hangs over it, the caller's), and eased to the land behind and past
+/// its ends; then shapes the ground to `rocks`' scree slopes ([`clear_faces`];
+/// the surface hides the ground in front of the blocks) and cuts out the
+/// cells that would hang as a wall over the edge. The samples it changed,
+/// or `None`.
+pub fn lay_soil_along(
+    data: &mut TerrainData,
+    placement: &Placement,
+    edge: &[SoilEdge],
+    rocks: &[CoastRock],
+    water: f32,
+) -> Option<SampleRect> {
+    let soil = soil_along(data, placement, edge);
+    // Only the scree slopes: the surface stands at the blocks' fronts or
+    // in front of them (it closes the recesses they leave), so the ground
+    // in front of a block is behind it, and clearing it dug pits in the
+    // soil behind the top and, at a cliff's end, inside the surface's own
+    // collision, where a walker fell through the world (2026-12-30).
+    let cleared = clear_faces(data, placement, rocks, water, true);
+    let holed = holes_along(data, placement, edge);
+    [soil, cleared, holed].into_iter().flatten().reduce(|a, b| {
+        SampleRect::new(
+            a.x0.min(b.x0),
+            a.z0.min(b.z0),
+            a.x1.max(b.x1),
+            a.z1.max(b.z1),
+        )
+    })
+}
+
+/// The sample rect round `edge`, `reach` units out, clamped to `data`.
+fn rect_round(
+    data: &TerrainData,
+    placement: &Placement,
+    edge: &[SoilEdge],
+    reach: f32,
+    last: (usize, usize),
+) -> Option<(usize, usize, usize, usize)> {
+    let (mut low, mut high) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
+    for s in edge {
+        low = low.min(placement.to_grid(data, s.at.x - reach, s.at.z - reach));
+        high = high.max(placement.to_grid(data, s.at.x + reach, s.at.z + reach));
+    }
+    let x0 = (low.x.floor().max(0.0) as usize).min(last.0);
+    let z0 = (low.y.floor().max(0.0) as usize).min(last.1);
+    let x1 = (high.x.ceil().max(0.0) as usize).min(last.0);
+    let z1 = (high.y.ceil().max(0.0) as usize).min(last.1);
+    (x1 > x0 && z1 > z0).then_some((x0, z0, x1, z1))
+}
+
+/// How far past the end of its run of the face `rel` (from `station`)
+/// lies, beyond half a column: 0 for a station within a run, or beside
+/// the run rather than beyond it.
+fn past_end(station: &SoilEdge, rel: Vec2) -> f32 {
+    (rel.dot(station.beyond) - 0.6).max(0.0)
+}
+
+/// The soil's height `away` units behind `station`'s soil edge, `behind`
+/// units behind its top's front, over ground at `here`: from the edge's
+/// level, easing up to land standing higher over [`SOIL_EASE`], as over
+/// the blocks' tops; over land lower (the shaped ground dips behind a
+/// cliff's top, under where the blocks stood) level for [`EDGE_FLAT`] and
+/// [`SOIL_EASE`], then sloping down to it at [`SOIL_SLOPE`] (2026-12-30:
+/// easing straight down to it left a dip a walker couldn't climb out of);
+/// and over the face's top running back under the ground, where it's
+/// right behind the station: fading out by [`STRIP_SIDE`] `beside` it
+/// (and none past a run's end).
+fn soil_height(station: &SoilEdge, here: f32, away: f32, behind: f32, beside: f32) -> f32 {
+    let level = station.at.y + SOIL_OVER;
+    let eased = if here >= level {
+        level + (here - level) * smoothstep((away / SOIL_EASE).min(1.0))
+    } else {
+        (level - (away - EDGE_FLAT - SOIL_EASE).max(0.0) * SOIL_SLOPE).max(here)
+    };
+    let close = 1.0 - smoothstep(((beside - STATION_BESIDE) / STRIP_SIDE).clamp(0.0, 1.0));
+    match strip_drop(behind) {
+        Some(drop) if close > 0.0 => eased.max(eased + (station.at.y - drop + 0.3 - eased) * close),
+        _ => eased,
+    }
+}
+
+/// How far beside a station its top strip fades out, past
+/// [`STATION_BESIDE`], in units: stations along the line a little
+/// either side of a sample still shape it, but not one far down the
+/// line that it only lies behind by its facing.
+const STRIP_SIDE: f32 = 3.0;
+
+fn soil_along(
+    data: &mut TerrainData,
+    placement: &Placement,
+    edge: &[SoilEdge],
+) -> Option<SampleRect> {
+    let (size_x, size_z) = data.size();
+    let reach = FILL_REACH;
+    let (x0, z0, x1, z1) = rect_round(data, placement, edge, reach, (size_x - 1, size_z - 1))?;
+    let heights = data.heights();
+    let paint = data.paint();
+    let grass = data.grass();
+    let mut changes = Vec::new();
+    let mut repaint = Vec::new();
+    for z in z0..=z1 {
+        for x in x0..=x1 {
+            let world = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
+            let here = placement.world_y(heights[z * size_x + x]);
+            let Some((k, across, past, beside)) = nearest_station(edge, world) else {
+                continue;
+            };
+            let station = &edge[k];
+            let back = -across - station.lip;
+            let new = if back < 0.0 {
+                // In front of the soil's edge: under the rock, near it
+                // (and only right in front of a station: beside one where
+                // the edge turns a corner is behind another).
+                if past > 0.0 || across > 3.0 || beside > STATION_BESIDE {
+                    continue;
+                }
+                here.min(station.at.y - EDGE_CUT)
+            } else {
+                // Behind it: see `soil_height`.
+                if back.max(past) >= FILL_REACH {
+                    continue;
+                }
+                // What each station near it would make of it, evened by
+                // how near each is: the nearest alone changing from one to
+                // the next left a wall in the ground where the top drops
+                // quickly (toward a cliff's end) or where one run of the
+                // surface ends and the next starts a step higher
+                // (2026-12-30).
+                let spread = 1.0 + 0.5 * back.max(past);
+                let nearest = Vec2::new(station.at.x, station.at.z).distance(world);
+                let (mut sum, mut weights) = (0.0, 0.0);
+                for s in edge {
+                    let rel = world - Vec2::new(s.at.x, s.at.z);
+                    let d = (rel.length() - nearest) / spread;
+                    if d > 3.0 {
+                        continue;
+                    }
+                    let across = rel.dot(s.out);
+                    let back = -across - s.lip;
+                    if back < 0.0 {
+                        continue;
+                    }
+                    let past = past_end(s, rel);
+                    // How far from this station's edge, counting how far
+                    // beside it too: by its facing alone, a station far
+                    // down the line counted a sample beside its own stretch
+                    // as right behind it, and eased the land there down to
+                    // its top (2026-12-30: a later cliff's end dug a trench
+                    // in the top of an earlier one beside it).
+                    let side = rel.dot(s.out.perp()).abs();
+                    let away = back.max(past).max(side - STRIP_SIDE);
+                    let beside = if past > 0.0 { f32::MAX } else { side };
+                    let w = (-d * d).exp();
+                    sum += soil_height(s, here, away, -across, beside) * w;
+                    weights += w;
+                }
+                if weights <= 0.0 {
+                    continue;
+                }
+                sum / weights
+            };
+            if (new - here).abs() > 1e-4 {
+                changes.push((z * size_x + x, placement.height_of(new).clamp(0.0, 1.0)));
+            }
+            // Soil behind the top, and soil built up over the shaped ground
+            // further back (painted as the cliff's rock, it grew no grass):
+            // the land's paint and painted grass, from well behind it.
+            if across < -edge[k].lip && (new > here + 0.2 || -across < EDGE_FLAT + SOIL_EASE + 4.0)
+            {
+                let out = edge[k].out;
+                let land = placement.to_grid(
+                    data,
+                    world.x - out.x * LAND_PAINT_BACK,
+                    world.y - out.y * LAND_PAINT_BACK,
+                );
+                let (lx, lz) = (land.x.round(), land.y.round());
+                if lx >= 0.0 && lz >= 0.0 && (lx as usize) < size_x && (lz as usize) < size_z {
+                    let from = lz as usize * size_x + lx as usize;
+                    repaint.push((z * size_x + x, paint[from], grass.get(from).copied()));
+                }
+            }
+        }
+    }
+    if changes.is_empty() {
+        return None;
+    }
+    let rect = SampleRect::new(x0, z0, x1 + 1, z1 + 1);
+    let heights = data.heights_mut_in(rect);
+    for (i, height) in changes {
+        heights[i] = height;
+    }
+    if !repaint.is_empty() {
+        let paint = data.paint_mut_in(rect);
+        for &(i, weights, _) in &repaint {
+            paint[i] = weights;
+        }
+        // And its painted grass, if the terrain has any.
+        if data.has_grass() {
+            let grass = data.grass_mut_in(rect);
+            for (i, _, weights) in repaint {
+                if let Some(weights) = weights {
+                    grass[i] = weights;
+                }
+            }
+        }
+    }
+    Some(rect)
+}
+
+/// Cuts out the cells over a face's top `edge` whose corners differ by
+/// over [`HOLE_SPAN`], their highest on the top or just in front of it:
+/// the ground from the soil down to the cleared foot in front, which
+/// would hang as a smooth wall over the rock.
+fn holes_along(
+    data: &mut TerrainData,
+    placement: &Placement,
+    edge: &[SoilEdge],
+) -> Option<SampleRect> {
+    let (size_x, size_z) = data.size();
+    let (x0, z0, x1, z1) = rect_round(data, placement, edge, 4.0, (size_x - 2, size_z - 2))?;
+    let mut cut = Vec::new();
+    for z in z0..=z1 {
+        for x in x0..=x1 {
+            if data.is_hole(x, z) {
+                continue;
+            }
+            let corners = [(x, z), (x + 1, z), (x, z + 1), (x + 1, z + 1)]
+                .map(|(cx, cz)| placement.sample_point(data, cx, cz));
+            let lowest = corners.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+            let top = corners
+                .iter()
+                .copied()
+                .fold(corners[0], |a, b| if b.y > a.y { b } else { a });
+            if top.y - lowest < HOLE_SPAN {
+                continue;
+            }
+            let Some((k, across, past, beside)) = nearest_station(edge, Vec2::new(top.x, top.z))
+            else {
+                continue;
+            };
+            let station = &edge[k];
+            if past == 0.0
+                && beside <= STATION_BESIDE
+                && across <= 0.8
+                && across >= -(station.lip + 1.5)
+                && top.y <= station.at.y + SOIL_OVER + 0.4
+            {
+                cut.push((x, z));
+            }
+        }
+    }
+    if cut.is_empty() {
+        return None;
+    }
+    let rect = SampleRect::new(x0, z0, x1 + 1, z1 + 1);
+    let holes = data.holes_mut_in(rect);
+    for (x, z) in &cut {
+        holes[z * size_x + x] = true;
+    }
+    Some(rect)
 }
 
 /// How much a cell's corners may differ in height, over a rock, before it's
@@ -1302,12 +1638,14 @@ const CLEAR_OVER: f32 = 0.8;
 /// a recess set back into it, or where a front leans back over it): down
 /// into the rock it stands in front of, or to [`CLEAR_OVER`] over the
 /// `water`, so none of it shows; or, on a scree slope ([`RockPlace::Scree`]),
-/// to the slope. Only lowers it, but onto a scree slope.
+/// to the slope. Only lowers it, but onto a scree slope. With `only_scree`,
+/// only shapes the scree slopes.
 fn clear_faces(
     data: &mut TerrainData,
     placement: &Placement,
     rocks: &[CoastRock],
     water: f32,
+    only_scree: bool,
 ) -> Option<SampleRect> {
     let faces: Vec<&CoastRock> = rocks
         .iter()
@@ -1355,6 +1693,9 @@ fn clear_faces(
                 }
             }
             if here <= floor + 0.2 {
+                continue;
+            }
+            if only_scree {
                 continue;
             }
             let near: Vec<&CoastRock> = faces
