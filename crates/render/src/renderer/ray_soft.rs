@@ -67,12 +67,16 @@ fn stored_order() -> bool {
 }
 
 /// A plant or a scattered thing whose bounding sphere is smaller than this
-/// (a radius in units, about 0.7 m) adds next to no bounce light, so GI
-/// traced in software leaves it out (2026-12-30): grass tufts, ferns, small
-/// bushes, litter, pebbles. Trees, hedges and big rocks stay. A plant is an
-/// item that sways or one painted with a cull distance; nothing else is
-/// left out however small, so a room's props still block light.
-pub(super) const SMALL_PLANT_RADIUS: f32 = 2.0;
+/// (a radius in units, about 2 m) adds little bounce light, so GI traced in
+/// software leaves it out (2026-12-30): grass tufts, ferns, bushes, litter,
+/// pebbles. Trees, tall hedges and big rocks stay. A plant is an item that
+/// sways or one painted with a cull distance; nothing else is left out
+/// however small, so a room's props still block light. On the owner's
+/// forest leaving its bushes out (3.6 to 7.7 units wide) made the
+/// shade 1.2% lighter under a tree and 2.5% beside a bush, at its edge no
+/// different, and bounce light 2.49 to 2.12 ms in play (PC, `softgi2.sh`,
+/// `softgi4.sh`); 2 left nothing out there.
+pub(super) const SMALL_PLANT_RADIUS: f32 = 6.0;
 
 /// Whether `item` is a plant: it sways, or it's painted or scattered with a
 /// cull distance (not a terrain chunk).
@@ -86,9 +90,8 @@ pub(super) fn is_plant(item: &crate::DrawItem) -> bool {
 /// sets [`SMALL_PLANT_RADIUS`] (0 keeps every plant), and
 /// `AXCENITY_SOFT_GI_PLANT_REACH=<units>` keeps plants only that near the
 /// camera (the ray tracing distance otherwise), and
-/// `AXCENITY_SOFT_GI_STAND_INS_FROM=<units>` traces plants only that far
-/// and farther by rough stand-ins ([`stand_in`]; every plant by default,
-/// `off` none).
+/// `AXCENITY_SOFT_GI_STAND_INS_FROM=<units>` traces plants that far and
+/// farther by rough stand-ins ([`stand_in`]; 0 traces every plant so).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct LeftOut {
     /// Plants with a bounding sphere smaller than this, in units.
@@ -105,7 +108,7 @@ impl Default for LeftOut {
         Self {
             small_radius: SMALL_PLANT_RADIUS,
             plant_reach: None,
-            stand_ins_from: Some(0.0),
+            stand_ins_from: None,
         }
     }
 }
@@ -123,10 +126,7 @@ impl LeftOut {
             Self {
                 small_radius: units("AXCENITY_SOFT_GI_SMALL_RADIUS").unwrap_or(SMALL_PLANT_RADIUS),
                 plant_reach: units("AXCENITY_SOFT_GI_PLANT_REACH"),
-                stand_ins_from: match std::env::var("AXCENITY_SOFT_GI_STAND_INS_FROM") {
-                    Ok(value) if value.trim() == "off" => None,
-                    _ => units("AXCENITY_SOFT_GI_STAND_INS_FROM").or(Some(0.0)),
-                },
+                stand_ins_from: units("AXCENITY_SOFT_GI_STAND_INS_FROM"),
             }
         })
     }
@@ -865,8 +865,13 @@ fn stand_in(triangles: &[[Vec3; 3]], light: f32) -> Option<StandIn> {
 /// straight down, but light from the side crosses more of a real crown's
 /// leaves than a box's two faces let on: with all of it the owner's forest
 /// shade came out 3.5% lighter under a tree and 6.5% beside a bush than
-/// with every leaf traced, with 80% 8.4% and 4.9% darker (PC pictures,
-/// `softgi3.sh`, `softgi4.sh`).
+/// with every leaf traced, with 80% 8.4% and 4.9% darker, with 90% 4.0%
+/// darker and 1.7% lighter, but a deciduous forest's 14% darker under an
+/// oak (PC pictures, `softgi3.sh` to `softgi5.sh`). A box is too rough a
+/// shape for any one share: measured from below real Tree Studio trees,
+/// the sky seen through it was 7 to 35% off even with each face's share
+/// measured along its own axis, its corners blocking what a round crown
+/// lets past. So stand-ins are off unless asked for.
 const STAND_IN_LIGHT: f32 = 0.9;
 
 /// [`STAND_IN_LIGHT`], or `AXCENITY_SOFT_GI_STAND_IN_LIGHT=<share>` (read

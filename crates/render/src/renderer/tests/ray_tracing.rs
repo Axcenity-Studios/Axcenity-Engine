@@ -2146,12 +2146,12 @@ mod global_illumination {
         }
     }
 
-    /// A plant traced by its rough stand-in (2026-12-30: a box over its
-    /// crown, letting through as much light as its leaves) shades and
-    /// colours the probes under it about as its own leaves do: a tree of 200
-    /// triangles over the probes, its leaves cut-outs, traced as itself and
-    /// as its stand-in of 12. Small leafy plants round them are left out of
-    /// the scene, and change the probes by little.
+    /// A plant traced by its rough stand-in when asked for (2026-12-30: a
+    /// box over its crown, letting through as much light as its leaves)
+    /// shades and colours the probes under it about as its own leaves do: a
+    /// tree of 200 triangles over the probes, its leaves cut-outs, traced as
+    /// itself and as its stand-in of 12. Small leafy plants round them are
+    /// left out of the scene by default, and change the probes by little.
     #[test]
     fn traced_in_software_a_plants_stand_in_shades_like_its_leaves_and_small_plants_are_left_out() {
         let Some((device, queue)) = test_device() else {
@@ -2198,7 +2198,6 @@ mod global_illumination {
         };
         let exact = crate::renderer::ray_soft::LeftOut {
             small_radius: 0.0,
-            stand_ins_from: None,
             ..Default::default()
         };
         let rough = crate::renderer::ray_soft::LeftOut {
@@ -2208,13 +2207,7 @@ mod global_illumination {
         let (as_itself, itself) = held(&bare, exact);
         let (as_stand_in, stood) = held(&bare, rough);
         let (tufts_kept, kept) = held(&tufted, exact);
-        let (tufts_out, out) = held(
-            &tufted,
-            crate::renderer::ray_soft::LeftOut {
-                stand_ins_from: None,
-                ..Default::default()
-            },
-        );
+        let (tufts_out, out) = held(&tufted, crate::renderer::ray_soft::LeftOut::default());
         // The yard's two blocks and the tree; with the tufts, 16 more kept
         // or 16 left out.
         assert_eq!((itself.items, itself.small_plants), (3, 0), "{itself:?}");
