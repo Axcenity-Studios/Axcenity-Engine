@@ -387,6 +387,7 @@ pub(in crate::app) fn hedge_drawing() -> crate::viewport::road::RoadDrawing<'sta
         raise: None,
         carry_on_ends: &[],
         carry_on_words: "",
+        track: false,
     }
 }
 
