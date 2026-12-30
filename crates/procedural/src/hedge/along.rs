@@ -83,7 +83,7 @@ pub fn along(
                 .iter()
                 .enumerate()
                 .map(|(level, &(step, share, grow))| {
-                    let mut inside = form.mesh(shell_span, step);
+                    let mut inside = form.mesh(shell_span, step, level > 0);
                     let mut leaves = sprigs::place(&form, recipe, span, level as u64, share, grow);
                     for mesh in [&mut inside, &mut leaves] {
                         path.bend(mesh, size.x / 2.0, origin);

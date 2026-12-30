@@ -68,23 +68,48 @@ fn a_long_hedge_comes_in_pieces_and_each_copy_is_simpler() {
 
 #[test]
 fn every_sprig_and_the_shell_face_out() {
-    let hedge = generate(&privet(), GARDEN);
-    let middle = Vec3::new(0.0, GARDEN.y / 2.0, 0.0);
+    for look in HedgeLook::ALL {
+        for seed in [1, 2, 3, 9] {
+            shell_faces_out(look, seed);
+        }
+    }
+}
+
+fn shell_faces_out(look: HedgeLook, seed: u32) {
+    let recipe = HedgeRecipe {
+        look,
+        seed,
+        growth: 1.0,
+        ..privet()
+    };
+    let hedge = generate(&recipe, GARDEN);
     for piece in &hedge.pieces {
         let (inside, _) = &piece.levels[0];
         let mut wrong = 0;
-        for tri in inside.indices.chunks(3) {
+        let all = inside
+            .indices
+            .iter()
+            .chain(&inside.sides)
+            .chain(&inside.deep);
+        let all: Vec<u32> = all.copied().collect();
+        for tri in all.chunks(3) {
             let p = [tri[0], tri[1], tri[2]].map(|k| Vec3::from(inside.positions[k as usize]));
             let facing = (p[1] - p[0]).cross(p[2] - p[0]);
             let centre = (p[0] + p[1] + p[2]) / 3.0;
-            // Outward from the middle line of the hedge.
-            let away = centre - Vec3::new(centre.x.clamp(-5.0, 5.0), middle.y.min(centre.y), 0.0);
+            // Outward from a box well inside the hedge.
+            let inner = Vec3::new(GARDEN.x / 2.0 - 1.0, GARDEN.y - 1.0, GARDEN.z / 2.0 - 0.6);
+            let away = centre - centre.clamp(Vec3::new(-inner.x, 1.0, -inner.z), inner);
             if facing.dot(away) < 0.0 {
                 wrong += 1;
             }
         }
         // Not one: a triangle turned in is a hole to the sky.
-        assert_eq!(wrong, 0, "{wrong} of {} face in", inside.triangles());
+        assert_eq!(
+            wrong,
+            0,
+            "{look:?} seed {seed}: {wrong} of {} face in",
+            inside.triangles()
+        );
     }
 }
 
@@ -216,5 +241,29 @@ fn a_closed_hedge_round_a_square_has_no_gap() {
             .map(|p| p.distance(at))
             .fold(f32::INFINITY, f32::min);
         assert!(nearest < 0.5, "corner {outer:?}: nearest {nearest}");
+    }
+}
+
+#[test]
+fn a_simpler_copy_is_one_draw_in_the_far_atlas() {
+    for look in HedgeLook::ALL {
+        let recipe = HedgeRecipe { look, ..privet() };
+        let hedge = generate(&recipe, GARDEN);
+        let objects = hedge.pieces[0].objects(look, Vec3::ZERO);
+        assert!(
+            objects[0].1.len() >= 3,
+            "{look:?}: the full copy keeps its materials"
+        );
+        for (name, primitives) in &objects[1..] {
+            assert_eq!(primitives.len(), 1, "{look:?} {name}: one draw");
+            let primitive = &primitives[0];
+            assert_eq!(primitive.material.name, look.far_material());
+            for uv in &primitive.uvs {
+                assert!(
+                    uv.iter().all(|c| (0.0..=1.0).contains(c)),
+                    "{look:?} {name}: {uv:?} is in the atlas"
+                );
+            }
+        }
     }
 }

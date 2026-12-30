@@ -135,6 +135,23 @@ impl HedgeLook {
         format!("{}HedgeSide", self.name())
     }
 
+    /// Its simpler copies' one material, which is the inside and the sprigs
+    /// together: one draw a copy.
+    pub fn far_material(self) -> String {
+        format!("{}HedgeFar", self.name())
+    }
+
+    /// The far material's atlas: the sprigs and the inside's top, sides
+    /// and hollows (`shell::FAR_REGIONS`).
+    pub fn far_maps(self) -> [String; 3] {
+        let f = self.file();
+        [
+            format!("hedge_{f}_far.png"),
+            format!("hedge_{f}_far_normal.jpg"),
+            format!("hedge_{f}_far_orm.jpg"),
+        ]
+    }
+
     /// Its sprigs' maps (colour with cut-out alpha, normal, ORM) and its
     /// inside's, in `assets/hedges/textures/`.
     pub fn leaf_maps(self) -> [String; 3] {
@@ -180,8 +197,9 @@ impl HedgeLook {
             HedgeLook::Boxwood => LookShape {
                 sprig: 0.15,
                 density: 40.0,
-                // Lumps about 15 cm, so the face isn't felt from afar.
-                bulge: 0.1,
+                // Lumps about 15 cm, so the face isn't felt from afar;
+                // shallow, or from 10 m they read as holes.
+                bulge: 0.07,
                 bulge_size: 0.45,
                 tile: 0.4,
                 hollows: 0.0,
@@ -332,7 +350,7 @@ pub fn generate_in_pieces(recipe: &HedgeRecipe, size: Vec3, piece: f32) -> Hedge
             .iter()
             .enumerate()
             .map(|(level, &(step, share, grow))| {
-                let inside = form.mesh(shell_span, step);
+                let inside = form.mesh(shell_span, step, level > 0);
                 let leaves = sprigs::place(&form, recipe, span, level as u64, share, grow);
                 (inside, leaves)
             })
@@ -393,6 +411,7 @@ impl HedgePiece {
             side: side_material(look),
             deep: deep_material(look),
             leaves: leaf_material(look),
+            far: far_material(look),
         };
         self.objects_with(&materials, offset)
     }
@@ -412,10 +431,64 @@ impl HedgePiece {
                     0 => "Hedge".to_owned(),
                     _ => format!("Hedge_LOD{index}"),
                 };
-                (name, level_primitives(level, materials, offset))
+                let primitives = if index == 0 {
+                    level_primitives(level, materials, offset)
+                } else {
+                    far_primitive(level, &materials.far, offset)
+                        .into_iter()
+                        .collect()
+                };
+                (name, primitives)
             })
             .collect()
     }
+}
+
+/// A simpler copy's inside (already in the far atlas) and its sprigs as
+/// one primitive, moved by `offset`.
+fn far_primitive(
+    (inside, leaves): &(HedgeMesh, HedgeMesh),
+    material: &ModelMaterial,
+    offset: Vec3,
+) -> Option<Primitive> {
+    let moved = |p: &[f32; 3]| (Vec3::from(*p) + offset).to_array();
+    let positions: Vec<_> = inside
+        .positions
+        .iter()
+        .chain(&leaves.positions)
+        .map(moved)
+        .collect();
+    if positions.is_empty() {
+        return None;
+    }
+    let normals = inside
+        .normals
+        .iter()
+        .chain(&leaves.normals)
+        .copied()
+        .collect();
+    let uvs = inside
+        .uvs
+        .iter()
+        .copied()
+        .chain(leaves.uvs.iter().map(|&uv| shell::far_sprig_uv(uv)))
+        .collect();
+    let first = inside.positions.len() as u32;
+    let indices = inside
+        .indices
+        .iter()
+        .chain(&inside.sides)
+        .chain(&inside.deep)
+        .copied()
+        .chain(leaves.indices.iter().map(|k| k + first))
+        .collect();
+    Some(Primitive::new(
+        positions,
+        normals,
+        uvs,
+        indices,
+        material.clone(),
+    ))
 }
 
 /// One copy's inside, hollows and sprigs as primitives, moved by `offset`.
@@ -509,6 +582,19 @@ pub fn side_material(look: HedgeLook) -> ModelMaterial {
     ModelMaterial {
         name: look.side_material(),
         base_color: [side, side, side, 1.0],
+        ..inside_material(look)
+    }
+}
+
+/// The simpler copies' one material: the far atlas, cut out (its sprigs;
+/// its inside's tiles are solid), from both sides, lit as a plain surface,
+/// as the inside is. Its tiles have the sides' and the hollows' shade in
+/// them, so it's white.
+pub fn far_material(look: HedgeLook) -> ModelMaterial {
+    ModelMaterial {
+        name: look.far_material(),
+        alpha_mode: AlphaMode::Mask { cutoff: 0.5 },
+        double_sided: true,
         ..inside_material(look)
     }
 }

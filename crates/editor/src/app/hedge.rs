@@ -138,6 +138,7 @@ pub(crate) fn make_into_project(
     let at = |name: &str| Some(format!("textures/{name}"));
     let [leaf, leaf_normal, leaf_orm] = look.leaf_maps();
     let [inside, inside_normal, inside_orm] = look.inside_maps();
+    let [far, far_normal, far_orm] = look.far_maps();
     let maps = vec![
         (
             look.leaf_material(),
@@ -168,6 +169,16 @@ pub(crate) fn make_into_project(
                 normal: at(&inside_normal),
                 metal_rough: at(&inside_orm),
                 occlusion: at(&inside_orm),
+                ..MaterialMaps::default()
+            },
+        ),
+        (
+            look.far_material(),
+            MaterialMaps {
+                base_color: at(&far),
+                normal: at(&far_normal),
+                metal_rough: at(&far_orm),
+                occlusion: at(&far_orm),
                 ..MaterialMaps::default()
             },
         ),

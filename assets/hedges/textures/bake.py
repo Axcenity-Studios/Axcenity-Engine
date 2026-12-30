@@ -17,7 +17,10 @@
 #   hedge_<look>_normal.jpg  OpenGL normal map
 #   hedge_<look>_orm.jpg     occlusion, roughness, metalness
 #   hedge_<look>_inside.jpg, _inside_normal.jpg, _inside_orm.jpg  the
-#                            inside's tile, 512 pixels square
+#                            inside's tile, 512 pixels square (privet's 1024)
+#   hedge_<look>_far.png, _far_normal.jpg, _far_orm.jpg  the simpler
+#                            copies' atlas: sprigs and inside in one
+#                            (`far_atlas`)
 #
 #   pip install pillow numpy
 #   python3 -I bake.py [out folder]
@@ -295,6 +298,69 @@ def even_out(rgb, across=0.2):
     return np.clip(rgb * (lum.mean() / np.maximum(broad, 1e-3))[..., None], 0.0, 1.0)
 
 
+# How dark the sides and the hollows are under the top: hedge/mod.rs
+# `LookShape::side` and `DEEP` (the near copies' side and deep materials).
+SIDE = {'privet': 0.8, 'boxwood': 0.72, 'yew': 0.92}
+DEEP = 0.16
+
+
+def far_atlas(name, sprigs, inside):
+    """The simpler copies' atlas, one material for their inside and their
+    sprigs (hedge/shell.rs `FAR_REGIONS`, `far_sprig_uv`): the four sprig
+    cells shrunk into the top left quarter, each with a clear border; the
+    inside's tile, at 256, in the middle of each other quarter, which is
+    filled with it so mipmaps at the tile's edge run on into more of it
+    (top right the top's, bottom left the sides', bottom right the
+    hollows', each as dark as its near material). `sprigs` and `inside`
+    are (colour, normal, ORM) float images; colour RGBA for the sprigs."""
+    def resize(a, size):
+        mode_8 = (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)
+        im = Image.fromarray(mode_8)
+        return np.asarray(im.resize((size, size), Image.LANCZOS), np.float32) / 255
+
+    def quarter(tile):
+        # The tile repeated so one copy of it sits at 128..384.
+        k = np.arange(512)
+        idx = (k - 128) % 256
+        return tile[idx][:, idx]
+
+    outs = []
+    for which in range(3):
+        cell = sprigs[which]
+        channels = 4 if which == 0 else 3
+        atlas = np.zeros((1024, 1024, channels), np.float32)
+        if which == 1:
+            atlas[..., :] = (0.5, 0.5, 1.0)
+        for cy in range(2):
+            for cx in range(2):
+                part = cell[cy * 512:(cy + 1) * 512, cx * 512:(cx + 1) * 512]
+                if which == 0:
+                    # Shrink colour weighted by coverage, so the clear
+                    # border's black doesn't creep into the leaves' edge.
+                    a = part[..., 3:4]
+                    rgb = resize(part[..., :3] * a, 192)
+                    alpha = resize(a[..., 0], 192)[..., None]
+                    small = np.concatenate([rgb / np.maximum(alpha, 1e-3), alpha], axis=2)
+                    small[..., :3] = np.where(alpha > 0.02, small[..., :3], 0.0)
+                else:
+                    small = resize(part, 192)
+                y, x = cy * 256 + 32, cx * 256 + 32
+                atlas[y:y + 192, x:x + 192] = small
+        if which == 2:
+            # Matte: lit as a plain surface (not as a leaf, whose least
+            # roughness keeps it from mirroring the sky edge-on), a glossy
+            # sprig seen edge-on showed the sky as a bright dot.
+            atlas[:512, :512, 1] = np.maximum(atlas[:512, :512, 1], 0.95)
+        tile = resize(inside[which], 256)
+        for (qy, qx), dark in (((0, 512), 1.0), ((512, 0), SIDE[name]), ((512, 512), DEEP)):
+            q = quarter(tile)
+            if which == 0:
+                q = np.concatenate([q * dark, np.ones((512, 512, 1), np.float32)], axis=2)
+            atlas[qy:qy + 512, qx:qx + 512] = q
+        outs.append(atlas)
+    return outs
+
+
 def bake(name, look):
     rng = np.random.default_rng(7 + sum(map(ord, name)))
     atlas = np.zeros((SIZE, SIZE, 4), np.float32)
@@ -327,6 +393,11 @@ def bake(name, look):
     Image.fromarray(to8(rgba[..., :3]), 'RGB').save(f'{out}/hedge_{name}_inside.jpg', quality=90)
     Image.fromarray(to8(n * 0.5 + 0.5), 'RGB').save(f'{out}/hedge_{name}_inside_normal.jpg', quality=90)
     Image.fromarray(to8(o), 'RGB').save(f'{out}/hedge_{name}_inside_orm.jpg', quality=90)
+    color, far_n, far_o = far_atlas(name, (atlas, normal * 0.5 + 0.5, orm),
+                                    (rgba[..., :3], n * 0.5 + 0.5, o))
+    Image.fromarray(to8(color), 'RGBA').save(f'{out}/hedge_{name}_far.png', optimize=True)
+    Image.fromarray(to8(far_n), 'RGB').save(f'{out}/hedge_{name}_far_normal.jpg', quality=90)
+    Image.fromarray(to8(far_o), 'RGB').save(f'{out}/hedge_{name}_far_orm.jpg', quality=90)
     print('wrote', name)
 
 

@@ -7,7 +7,9 @@ use std::sync::{Arc, OnceLock};
 
 use axcenity_assets::{Channel, ChannelTexture, Image, ModelMaterial};
 
-use super::{HedgeLook, deep_material, inside_material, leaf_material, side_material};
+use super::{
+    HedgeLook, deep_material, far_material, inside_material, leaf_material, side_material,
+};
 
 macro_rules! maps {
     ($($name:literal),* $(,)?) => {
@@ -16,33 +18,45 @@ macro_rules! maps {
 }
 
 /// Every map's file name and bytes.
-pub const TEXTURES: [(&str, &[u8]); 18] = maps![
+pub const TEXTURES: [(&str, &[u8]); 27] = maps![
     "hedge_privet.png",
     "hedge_privet_normal.jpg",
     "hedge_privet_orm.jpg",
     "hedge_privet_inside.jpg",
     "hedge_privet_inside_normal.jpg",
     "hedge_privet_inside_orm.jpg",
+    "hedge_privet_far.png",
+    "hedge_privet_far_normal.jpg",
+    "hedge_privet_far_orm.jpg",
     "hedge_boxwood.png",
     "hedge_boxwood_normal.jpg",
     "hedge_boxwood_orm.jpg",
     "hedge_boxwood_inside.jpg",
     "hedge_boxwood_inside_normal.jpg",
     "hedge_boxwood_inside_orm.jpg",
+    "hedge_boxwood_far.png",
+    "hedge_boxwood_far_normal.jpg",
+    "hedge_boxwood_far_orm.jpg",
     "hedge_yew.png",
     "hedge_yew_normal.jpg",
     "hedge_yew_orm.jpg",
     "hedge_yew_inside.jpg",
     "hedge_yew_inside_normal.jpg",
     "hedge_yew_inside_orm.jpg",
+    "hedge_yew_far.png",
+    "hedge_yew_far_normal.jpg",
+    "hedge_yew_far_orm.jpg",
 ];
 
-/// A look's materials, textured: its inside, its hollows and its sprigs.
+/// A look's materials, textured: its inside, its sides, its hollows, its
+/// sprigs and its simpler copies'.
 pub struct Textured {
     pub inside: ModelMaterial,
     pub side: ModelMaterial,
     pub deep: ModelMaterial,
     pub leaves: ModelMaterial,
+    /// The simpler copies': inside and sprigs in one.
+    pub far: ModelMaterial,
 }
 
 /// `look`'s materials with their maps, decoded the first time a look is
@@ -63,6 +77,7 @@ pub fn textured(look: HedgeLook) -> &'static Textured {
             side,
             deep,
             leaves: with_maps(leaf_material(look), &look.leaf_maps()),
+            far: with_maps(far_material(look), &look.far_maps()),
         }
     })
 }

@@ -136,10 +136,7 @@ impl Form {
         // Rounded along the top and the ends' upright edges, square where it
         // meets the ground.
         let (back, front) = self.corner_ends;
-        let start = if back > 0.0 { h.x } else { h.x - r };
-        let end = if front > 0.0 { h.x } else { h.x - r };
-        let low = Vec3::new(-start, -h.y, -h.z + r);
-        let high = Vec3::new(end, h.y - r, h.z - r);
+        let (low, high) = self.flat();
         let p = q.clamp(low, high);
         let d = q - p;
         let (point, normal) = if r > 1e-4 && d.length_squared() > 1e-10 {
@@ -176,6 +173,32 @@ impl Form {
             || face.out.x > 0.5 && self.corner_ends.1 > 0.0
     }
 
+    /// The box the rounded edges are rounded round: a box point outside it
+    /// is on a rounded edge, `radius` from it.
+    fn flat(&self) -> (Vec3, Vec3) {
+        let (h, r) = (self.half, self.radius);
+        let (back, front) = self.corner_ends;
+        let start = if back > 0.0 { h.x } else { h.x - r };
+        let end = if front > 0.0 { h.x } else { h.x - r };
+        (
+            Vec3::new(-start, -h.y, -h.z + r),
+            Vec3::new(end, h.y - r, h.z - r),
+        )
+    }
+
+    /// How deep a dent at the box point `q` may go: on a rounded edge no
+    /// deeper than half its radius, or the surface, moved in along
+    /// normals that turn round the edge, folds over itself (holes to the
+    /// sky where it does).
+    fn deepest_dent(&self, q: Vec3) -> f32 {
+        let (low, high) = self.flat();
+        if q.clamp(low, high).distance_squared(q) > 1e-10 {
+            0.5 * self.radius
+        } else {
+            f32::INFINITY
+        }
+    }
+
     /// How far out the bulges push the surface at `p`, in units.
     fn bulge_at(&self, p: Vec3) -> f32 {
         let s = self.shape.bulge_size;
@@ -196,7 +219,7 @@ impl Form {
             } else {
                 self.bulge_at(p) - self.hollow(p) * self.shape.sprig * HOLLOW_DEPTH
             };
-            p + n * bulge
+            p + n * bulge.max(-self.deepest_dent(q))
         };
         let p = at(a, b);
         let e = 0.05;
@@ -245,16 +268,27 @@ impl Form {
         0.55 + 0.45 * t.sqrt()
     }
 
-    /// The shell between `span`'s ends as a grid `step` units apart.
-    pub(crate) fn mesh(&self, span: (f32, f32, bool, bool), step: f32) -> HedgeMesh {
+    /// The shell between `span`'s ends as a grid `step` units apart. In
+    /// the far copies (`far`) each grid square shows the inside tile once
+    /// from its own place in the far atlas ([`FAR_REGIONS`]), the top's,
+    /// the sides' or the hollows', so the whole copy is one material with
+    /// its sprigs: the grid is then a whole number of tiles.
+    pub(crate) fn mesh(&self, span: (f32, f32, bool, bool), step: f32, far: bool) -> HedgeMesh {
         let mut mesh = HedgeMesh::default();
         let tile = self.shape.tile;
+        let step = if far {
+            (step / tile).round().max(1.0) * tile
+        } else {
+            step
+        };
         for face in self.faces(span) {
-            let na = ((face.a.1 - face.a.0) / step).ceil().max(1.0) as u32;
-            let nb = ((face.b.1 - face.b.0) / step).ceil().max(1.0) as u32;
-            let first = mesh.positions.len() as u32;
-            let mut hollows = Vec::with_capacity(((na + 1) * (nb + 1)) as usize);
-            let mut smooth = Vec::with_capacity(hollows.capacity());
+            let count = |length: f32| {
+                let n = length / step;
+                (if far { n.round() } else { n.ceil() }).max(1.0) as u32
+            };
+            let na = count(face.a.1 - face.a.0);
+            let nb = count(face.b.1 - face.b.0);
+            let mut grid = Vec::with_capacity(((na + 1) * (nb + 1)) as usize);
             for j in 0..=nb {
                 for i in 0..=na {
                     let a = face.a.0 + (face.a.1 - face.a.0) * i as f32 / na as f32;
@@ -262,58 +296,127 @@ impl Form {
                     let (p, n) = self.point(&face, a, b);
                     let q = face.origin + face.along * a + face.up * b;
                     let (on, facing) = self.rounded(q, face.out);
-                    hollows.push(self.hollow(on));
-                    smooth.push(facing);
                     // A little deeper in shade than its sprigs (the tile itself is
                     // leaves over darker leaves).
                     let open = self.openness(p.y) * 0.85;
-                    mesh.push(p, n, [a / tile, -b / tile], [open, 0.0, 0.0, 0.5]);
+                    grid.push(Corner {
+                        p,
+                        n,
+                        uv: [a / tile, -b / tile],
+                        color: [open, 0.0, 0.0, 0.5],
+                        hollow: self.hollow(on),
+                        smooth: facing,
+                    });
+                }
+            }
+            let first = mesh.positions.len() as u32;
+            if !far {
+                for c in &grid {
+                    mesh.push(c.p, c.n, c.uv, c.color);
                 }
             }
             let row = na + 1;
             for j in 0..nb {
                 for i in 0..na {
-                    let v = first + j * row + i;
+                    let v = j * row + i;
                     let quad = [v, v + 1, v + row + 1, v + row];
-                    // Counter-clockwise seen from outside.
-                    let p = |k: u32| Vec3::from(mesh.positions[k as usize]);
-                    let facing = (p(quad[1]) - p(quad[0])).cross(p(quad[3]) - p(quad[0]));
-                    // Wound to face out by the smooth shape's normal: a
-                    // bulge's or a hollow's steep side has a normal that
-                    // may point along the face, and a quad wound inward
-                    // from it is culled, a hole to the sky.
-                    let n = smooth[(quad[0] - first) as usize];
-                    let triangles = if facing.dot(n) >= 0.0 {
-                        [[quad[0], quad[1], quad[2]], [quad[0], quad[2], quad[3]]]
-                    } else {
-                        [[quad[0], quad[2], quad[1]], [quad[0], quad[3], quad[2]]]
-                    };
+                    // Where each corner is in its square, for the far atlas.
+                    const IN_SQUARE: [[f32; 2]; 4] =
+                        [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+                    // Each triangle wound to face out by the smooth
+                    // shape's normal, on its own: a bulge's or a hollow's
+                    // steep side folds a square, so one of its triangles
+                    // can face the other way from the square, and wound
+                    // inward it is culled, a hole to the sky.
+                    let p = |k: usize| grid[quad[k] as usize].p;
+                    let n = grid[quad[0] as usize].smooth;
+                    let triangles = [[0, 1, 2], [0, 2, 3]].map(|[a, b, c]| {
+                        let facing = (p(b) - p(a)).cross(p(c) - p(a));
+                        if facing.dot(n) >= 0.0 {
+                            [a, b, c]
+                        } else {
+                            [a, c, b]
+                        }
+                    });
                     // Each triangle on its own, so a hollow's edge steps
                     // half as coarsely as the grid.
                     for triangle in triangles {
-                        let depth: f32 = triangle
+                        let corners = triangle.map(|k| &grid[quad[k] as usize]);
+                        let depth: f32 = corners.iter().map(|c| c.hollow).sum();
+                        let up = corners
                             .iter()
-                            .map(|&k| hollows[(k - first) as usize])
-                            .sum();
-                        let up: f32 = triangle
-                            .iter()
-                            .map(|&k| mesh.normals[k as usize][1])
+                            .map(|c| c.n.normalize_or(Vec3::Y).y)
                             .sum::<f32>()
                             / 3.0;
-                        let into = if depth > 1.5 {
-                            &mut mesh.deep
+                        let kind = if depth > 1.5 {
+                            Region::Deep
                         } else if up < SIDE_FROM {
-                            &mut mesh.sides
+                            Region::Side
                         } else {
-                            &mut mesh.indices
+                            Region::Top
                         };
-                        into.extend(triangle);
+                        let indices = if far {
+                            let [u0, v0, u1, v1] = FAR_REGIONS[kind as usize];
+                            triangle.map(|k| {
+                                let c = &grid[quad[k] as usize];
+                                let [s, t] = IN_SQUARE[k];
+                                // The tile's up is the picture's up.
+                                let uv = [u0 + (u1 - u0) * s, v1 - (v1 - v0) * t];
+                                mesh.push(c.p, c.n, uv, c.color)
+                            })
+                        } else {
+                            triangle.map(|k| first + quad[k])
+                        };
+                        let into = match (far, kind) {
+                            (true, _) | (false, Region::Top) => &mut mesh.indices,
+                            (false, Region::Side) => &mut mesh.sides,
+                            (false, Region::Deep) => &mut mesh.deep,
+                        };
+                        into.extend(indices);
                     }
                 }
             }
         }
         mesh
     }
+}
+
+/// A grid corner of the shell, before it's a vertex.
+struct Corner {
+    p: Vec3,
+    n: Vec3,
+    uv: [f32; 2],
+    color: [f32; 4],
+    hollow: f32,
+    smooth: Vec3,
+}
+
+/// Which of the inside's looks a shell triangle has.
+#[derive(Clone, Copy)]
+enum Region {
+    Top,
+    Side,
+    Deep,
+}
+
+/// Where the top's, the sides' and the hollows' tiles are in a look's far
+/// atlas (`bake.py`'s `far_atlas`), as (u, v) from and to: one tile each
+/// in the middle of a quarter of the atlas filled with it, so its edges'
+/// mipmaps run on into more of it. The sprigs are the top left quarter.
+pub(crate) const FAR_REGIONS: [[f32; 4]; 3] = [
+    [0.625, 0.125, 0.875, 0.375],
+    [0.125, 0.625, 0.375, 0.875],
+    [0.625, 0.625, 0.875, 0.875],
+];
+
+/// Where a sprig atlas's (u, v) is in the far atlas: its four cells, each
+/// shrunk into a quarter of the top left quarter with a clear border.
+pub(crate) fn far_sprig_uv([u, v]: [f32; 2]) -> [f32; 2] {
+    let cell = |x: f32| {
+        let k = (x * 2.0).floor().clamp(0.0, 1.0);
+        (k * 256.0 + 32.0 + (x * 2.0 - k) * 192.0) / 1024.0
+    };
+    [cell(u), cell(v)]
 }
 
 fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
