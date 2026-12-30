@@ -252,7 +252,7 @@ pub(crate) fn places_clear_of(
                         on_ground(along - LENGTH / 2.0) && on_ground(along + LENGTH / 2.0)
                     })
                     .filter(|&along| {
-                        cuts.crossings.iter().all(|&(a, b)| {
+                        cuts.crossings.iter().chain(&cuts.tracks).all(|&(a, b)| {
                             along + LENGTH / 2.0 < a.min(b) - 1.0
                                 || along - LENGTH / 2.0 > a.max(b) + 1.0
                         })

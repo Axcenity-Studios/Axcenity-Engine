@@ -5077,9 +5077,14 @@ mod tests {
         // About a real room's daylight factor by a window, 5 to 10% (0.071
         // measured, 2026-12-25, with the hole's own cell its sill's room).
         assert!(near > 0.05, "by the opening: {near}");
-        // About a real room's daylight factor, 1 to 3% (0.018 measured,
-        // 2026-12-25): the walls between soak up the rest.
-        assert!(far > 0.01, "across the room: {far}");
+        // Some of it, on the floor straight across: the hole is 3 by 3, 8.5
+        // units off, which gives the floor about 0.9% of the sky (0.0091
+        // measured 2026-12-30, kept as 0.0044, the code's first step; the
+        // room bounce adds what the walls give on). 0.018 until then, when
+        // one of only 8 ways round happened to run straight through the
+        // hole, and the cells beside it took next to none (the pale band
+        // between two windows in the architecture thread's house).
+        assert!(far > 0.004, "across the room: {far}");
         assert!(near > far, "{near} against {far}");
     }
 

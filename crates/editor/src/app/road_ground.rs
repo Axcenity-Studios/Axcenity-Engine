@@ -390,10 +390,15 @@ impl EditorApp {
             .filter(|over| over.abs() > axcenity_procedural::elevation::ON_GROUND_WITHIN)
             .map(|over| (f64::from(over) * 100.0).round() / 100.0)
             .unwrap_or(0.0);
+        // On another road's end, what letting go does.
+        let label = match self.road_end_joining() {
+            Some(road) => axcenity_locale::tr_args("Let go to join {road}", &[("road", &road)]),
+            None => crate::viewport::road::raise_text(over),
+        };
         Some(crate::viewport::road::LiftHandle {
             point,
             at: Vec3::new(at.x, at.y, at.z),
-            label: crate::viewport::road::raise_text(over),
+            label,
         })
     }
 
@@ -410,8 +415,19 @@ impl EditorApp {
         let _ = self
             .world
             .set_property(point, "Position", Value::Vector3(to));
-        // Raised, it keeps its height over the ground it's dragged over.
-        let raised = self.road_drag.as_ref().and_then(|drag| drag.raise);
+        // Raised, it keeps its height over the ground it's dragged over;
+        // on the ground, it stays on the ground as its road reads it
+        // (beside itself): left on the bumps under the mouse, a point
+        // dragged over open ground read "-1.19 under the ground" and its
+        // road dipped into a cut there (Paul 2026-12-30). Lifted by its
+        // handle, it stays where that put it.
+        // Snapped onto another road's end to join it, it goes right there.
+        let onto_an_end = self.dragged_onto_an_end(Vec3::new(to.x, to.y, to.z));
+        let raised = self
+            .road_drag
+            .as_ref()
+            .filter(|drag| drag.lifted.is_none() && !onto_an_end)
+            .map(|drag| drag.raise.unwrap_or(0.0));
         if let Some(raise) = raised
             && let Some(path) = self.roads_changed_by(point).first().copied()
             && let Some(over) = self.point_over_ground(path, point)
@@ -462,11 +478,27 @@ impl EditorApp {
                 }
             }
         }
-        let name = self
-            .world
-            .get(point)
-            .map(|p| p.name().to_owned())
-            .unwrap_or_default();
+        // Let go on another road's end: the two are one road now, one step
+        // with the move.
+        let joined = self
+            .roads_changed_by(point)
+            .first()
+            .copied()
+            .and_then(|path| self.join_at_let_go(path, point));
+        let name = match &joined {
+            Some(_) => axcenity_locale::tr("Join roads").to_owned(),
+            None => format!(
+                "Move {}",
+                self.world
+                    .get(point)
+                    .map(|p| p.name().to_owned())
+                    .unwrap_or_default()
+            ),
+        };
+        if joined.is_some() {
+            self.toasts
+                .success(axcenity_locale::tr("Joined into one road"));
+        }
         // Putting the ground back takes a while in a town (2.6 s): it's
         // done on a thread of its own, and lands in the world after this
         // step is recorded, which is still the step's world (it keeps the
@@ -491,7 +523,7 @@ impl EditorApp {
             };
             pressed.kept.insert(point, over);
             self.history
-                .record_world(&mut self.world, format!("Move {name}"), drag.before);
+                .record_world(&mut self.world, name, drag.before);
             let step = self.history.last_number();
             let mut was = drag.laid.clone();
             if let Some(earlier) = self.cancel_ground() {
@@ -506,7 +538,7 @@ impl EditorApp {
         }
         self.put_ground_back(&drag.laid);
         self.history
-            .record_world(&mut self.world, format!("Move {name}"), drag.before);
+            .record_world(&mut self.world, name, drag.before);
         true
     }
 

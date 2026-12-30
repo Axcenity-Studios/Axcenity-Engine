@@ -664,7 +664,7 @@ fn placement(world: &World, id: InstanceId) -> (Vec3, Quat, Vec3) {
 }
 
 /// An `Orientation` (degrees: Z, then X, then Y) as a rotation.
-fn rotation_of(orientation: Vec3) -> Quat {
+pub(super) fn rotation_of(orientation: Vec3) -> Quat {
     let [x, y, z] = orientation.to_array().map(f32::to_radians);
     Quat::from_euler(EulerRot::YXZ, y, x, z)
 }

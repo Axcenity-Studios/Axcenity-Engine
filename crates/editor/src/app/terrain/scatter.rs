@@ -77,7 +77,24 @@ impl EditorApp {
             let Ok(rule) = self.world.create(ClassName::ScatterRule) else {
                 continue;
             };
-            for (property, value) in preset.properties(height) {
+            // Spaced by the crowns of the trees it names as this project
+            // has them (a tree kept at its old height there is planted
+            // as close as before), or as their species grow them.
+            let properties = preset.properties_spaced(height, &|entry: &str| {
+                let crown = crate::app::built_in_crown(entry)?;
+                let mesh_id = entry.trim();
+                let there = self
+                    .project
+                    .as_ref()
+                    .is_some_and(|project| project.folder.join(mesh_id).is_file());
+                Some(
+                    match there.then(|| self.assets.model_blocking(mesh_id)).flatten() {
+                        Some(model) => (model.size[0] + model.size[2]) * 0.5,
+                        None => crown,
+                    },
+                )
+            });
+            for (property, value) in properties {
                 if in_biome && property == "MaxHeight" {
                     continue;
                 }

@@ -301,11 +301,11 @@ pub(in crate::app) fn items() -> impl Iterator<Item = Item> {
                 vehicle: None,
             })
     });
-    // The bed plants, after the shrubs and palms.
+    // The bed plants and the topiary, after the shrubs and palms.
     let garden = super::place_plants::GARDEN_PLANTS.iter().map(|plant| Item {
         piece: plant.id,
         category: Category::Plants,
-        section: tr_key("Garden plants"),
+        section: plant.section,
         label: plant.name,
         about: plant.about,
         plan: None,
@@ -1375,37 +1375,50 @@ fn debris_look(
 }
 
 /// A garden plant's ghost look standing at its own origin: the plant
-/// itself, read from the editor's copy and kept in `assets` in memory under
-/// a name of its own (`place_plants::garden_plant_model`).
+/// itself (in its pot, if it's potted), read from the editor's copy or
+/// grown, and kept in `assets` in memory under names of its own
+/// (`place_plants::garden_plant_parts`).
 fn garden_look(
     assets: &axcenity_assets::Assets,
     piece: &str,
     camera: axcenity_render::Camera,
 ) -> Option<Look> {
     let name = piece.strip_prefix(super::place_plants::GARDEN)?;
-    let mesh_id = format!(":runtime/place-garden/{name}.glb");
-    let model = match assets.model_slot(&mesh_id) {
-        axcenity_assets::Slot::Ready(model) => model,
-        _ => assets.insert(
-            &mesh_id,
-            super::place_plants::garden_plant_model(piece).ok()?,
-        ),
-    };
-    let [x, y, z] = model.size;
-    let [cx, cy, cz] = model.center;
     let mut scratch = Scratch::of(&World::new(), &[]);
     let workspace = scratch.world.workspace();
-    let id = scratch.world.create(ClassName::MeshPart).ok()?;
-    for (property, value) in [
-        ("MeshId", Value::String(mesh_id)),
-        ("Size", Value::Vector3(Vector3::new(x, y, z))),
-        ("Position", Value::Vector3(Vector3::new(cx, cy, cz))),
-    ] {
-        let _ = scratch.world.set_property(id, property, value);
+    let mut ids = Vec::new();
+    let mut top: f32 = 0.0;
+    for (k, lift) in super::place_plants::garden_plant_lifts(piece)
+        .into_iter()
+        .enumerate()
+    {
+        let mesh_id = format!(":runtime/place-garden/{name}-{k}.glb");
+        let model = match assets.model_slot(&mesh_id) {
+            axcenity_assets::Slot::Ready(model) => model,
+            _ => {
+                let (_, model) = super::place_plants::garden_plant_parts(piece)
+                    .ok()?
+                    .into_iter()
+                    .nth(k)?;
+                assets.insert(&mesh_id, model)
+            }
+        };
+        let [x, y, z] = model.size;
+        let [cx, cy, cz] = model.center;
+        top = top.max(lift + y);
+        let id = scratch.world.create(ClassName::MeshPart).ok()?;
+        for (property, value) in [
+            ("MeshId", Value::String(mesh_id)),
+            ("Size", Value::Vector3(Vector3::new(x, y, z))),
+            ("Position", Value::Vector3(Vector3::new(cx, cy + lift, cz))),
+        ] {
+            let _ = scratch.world.set_property(id, property, value);
+        }
+        scratch.world.set_parent(id, Some(workspace)).ok()?;
+        ids.push(id);
     }
-    scratch.world.set_parent(id, Some(workspace)).ok()?;
-    let items = scratch.draw_items(assets, camera, &[id]);
-    (!items.is_empty()).then_some((items, scratch, y))
+    let items = scratch.draw_items(assets, camera, &ids);
+    (!items.is_empty()).then_some((items, scratch, top))
 }
 
 /// A tree's ghost look standing at its own origin: a blueprint stand-in

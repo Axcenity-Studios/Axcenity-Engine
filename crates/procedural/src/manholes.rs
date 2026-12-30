@@ -105,7 +105,8 @@ pub(crate) fn places(
         .chain(&cuts.paint)
         .chain(&cuts.sink)
         .chain(&cuts.surface)
-        .chain(&cuts.crossings);
+        .chain(&cuts.crossings)
+        .chain(&cuts.tracks);
     let spans: Vec<(f64, f64)> = spans.copied().collect();
     let on_ground = |along: f64| {
         let i = walked.partition_point(|&w| w < along).min(walked.len() - 1);

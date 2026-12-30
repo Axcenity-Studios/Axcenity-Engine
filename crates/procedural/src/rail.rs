@@ -157,6 +157,33 @@ pub fn track_middles(path: &PathSettings) -> Vec<f64> {
         .collect()
 }
 
+/// Each track's rails' middles, units right of the line: its left rail's
+/// then its right's, as [`track_middles`] orders the tracks and [`lay`]
+/// lays them.
+pub(crate) fn rail_offsets(path: &PathSettings) -> Vec<[f64; 2]> {
+    track_middles(path)
+        .into_iter()
+        .map(|middle| {
+            [
+                middle - u(GAUGE / 2.0 + HEAD / 2.0),
+                middle + u(GAUGE / 2.0 + HEAD / 2.0),
+            ]
+        })
+        .collect()
+}
+
+/// Units from a track's middle to its ties' ends.
+pub(crate) fn tie_half(path: &PathSettings) -> f64 {
+    u(path.ties.size().0 / 2.0)
+}
+
+/// A long timber's width under a diamond (metres).
+const TIMBER_WIDE: f64 = 0.25;
+/// A rail head's width, and the bed's shoulder past the ties' ends, in
+/// units.
+pub(crate) const HEAD_UNITS: f64 = HEAD / 0.35;
+pub(crate) const SHOULDER_UNITS: f64 = SHOULDER / 0.35;
+
 /// The height of the ties' tops above the line (metres).
 fn tie_top(path: &PathSettings) -> f64 {
     UNDER_TIES + path.ties.size().1
@@ -199,7 +226,7 @@ pub fn bed(path: &PathSettings) -> Vec<DVec2> {
 }
 
 /// Units from the line to the edge of the bed's flat top, each side.
-fn bed_crest(path: &PathSettings) -> f64 {
+pub(crate) fn bed_crest(path: &PathSettings) -> f64 {
     let middles = track_middles(path);
     let outmost = middles.iter().fold(0.0_f64, |a, m| a.max(m.abs()));
     outmost + u(path.ties.size().0 / 2.0 + SHOULDER)
@@ -593,7 +620,7 @@ fn spill(
 /// A box in `frame`'s axes (along, up, right), its middle `at`, half its
 /// size along each (units): 24 corners, 12 triangles, textured across
 /// each face.
-fn brick(body: &mut Body, at: DVec3, axes: [DVec3; 3], half: [f64; 3]) {
+pub(crate) fn brick(body: &mut Body, at: DVec3, axes: [DVec3; 3], half: [f64; 3]) {
     let corner = |s: [f64; 3]| {
         at + axes[0] * (half[0] * s[0]) + axes[1] * (half[1] * s[1]) + axes[2] * (half[2] * s[2])
     };
@@ -724,13 +751,16 @@ fn put(pieces: &mut Vec<Piece>, name: &'static str, part: Body, look: (Material,
 /// Lays the track of `path` along `open` (its line, `length` units seen
 /// from above, `closed` for a ring) where its bed is (`keep`: the
 /// stretches not taken away, as a road's surface is): each track's ties,
-/// their pads and clips or tie plates and spikes, and its two rails.
+/// their pads and clips or tie plates and spikes, and its two rails, each
+/// making way where other tracks cross it as `crossed` says
+/// ([`rail_crossings`](crate::rail_crossings)).
 pub(crate) fn lay(
     path: &PathSettings,
     open: &[DVec3],
     length: f64,
     closed: bool,
     keep: &[(f64, f64)],
+    crossed: &crate::rail_crossings::Crossed,
     pieces: &mut Vec<Piece>,
 ) -> Result<(), String> {
     let (tie_long, tie_deep, tie_wide, pitch) = path.ties.size();
@@ -757,7 +787,13 @@ pub(crate) fn lay(
     }
     // What spilled past its foot: a sheet in the bed's look, and loose
     // stones of the bed's colour.
-    let (sheet, stones) = spill(path, open, &cant.alongs, &stretches);
+    // Not onto a crossing track's bed.
+    let spilled = if closed {
+        stretches.clone()
+    } else {
+        kept(length, &[keep, &crossed.bed])
+    };
+    let (sheet, stones) = spill(path, open, &cant.alongs, &spilled);
     put(pieces, "Surface", sheet, bed_look_pair(path));
     put(
         pieces,
@@ -771,8 +807,10 @@ pub(crate) fn lay(
             middle - u(GAUGE / 2.0 + HEAD / 2.0),
             middle + u(GAUGE / 2.0 + HEAD / 2.0),
         ];
-        // The rails, swept along each stretch on their seats.
-        for &(a, b) in &stretches {
+        // The rails, swept along each stretch on their seats, each with a
+        // gap where another track's rail crosses it.
+        let runs = crate::rail_crossings::rail_runs(&stretches, crossed.gaps.get(track));
+        for &(a, b, laid) in &runs {
             let run = if closed {
                 open[..open.len().saturating_sub(1)].to_vec()
             } else {
@@ -787,7 +825,10 @@ pub(crate) fn lay(
                 tile: TILE,
                 ..Sweep::default()
             };
-            for x in rails {
+            for (side, x) in rails.into_iter().enumerate() {
+                if !laid[side] {
+                    continue;
+                }
                 // Each rail along its own line, risen where it's canted.
                 let line = rail_line(&run, start, closed, &cant, middle, x);
                 let outline: Vec<DVec2> = rail_shape
@@ -869,11 +910,32 @@ pub(crate) fn lay(
                     // Hand-laid: a few centimetres off their spacing.
                     along += u(0.03) * (noise(track, k, 1) * 2.0 - 1.0);
                 }
+                // None where another track crosses: its long timbers, or
+                // the through track's, carry the rails there.
+                if crossed.ties.iter().any(|&(f, t)| (f..=t).contains(&along)) {
+                    continue;
+                }
                 // Square to the line, tilted with its cant.
                 let Some((base, way, right, up)) = tilted_frame(open, &cant, along, middle) else {
                     continue;
                 };
+                let timber = crossed.timber_at(along);
+                if let Some(reach) = timber
+                    && track == 0
+                    && let Some((line, way, right, up)) = tilted_frame(open, &cant, along, 0.0)
+                {
+                    // Under a diamond, one long timber across the whole
+                    // bed for every tie, laid by the first track.
+                    let tone = (noise(track, k, 5) * 3.0) as usize % 3;
+                    brick(
+                        &mut wood[tone],
+                        line + up * u(top - tie_deep / 2.0),
+                        [way, up, right],
+                        [u(TIMBER_WIDE / 2.0), u(tie_deep / 2.0), reach],
+                    );
+                }
                 match path.ties {
+                    _ if timber.is_some() => {}
                     Ties::Concrete => {
                         // Deep under each rail seat, thinner and a little
                         // narrower between them.

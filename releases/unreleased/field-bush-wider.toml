@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Tree Studio: the Field Bush is a wider dome over fanning stems"
+details = "The Field Bush's stems now come up across a wider clump and fan out into a dome about half again as wide as tall, open below, with bigger shoots breaking its top, at about the same cost."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
