@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "audio"
+title = "Footsteps keep time with the walk"
+details = "The default character's footsteps were heard up to 0.3 seconds after its foot met the ground, and unevenly, because a foot on the ground still sinks a little as the body rides over it. A step is now heard as the foot meets the ground, so a walk's steps come evenly."
+features = ["audio.sound"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
