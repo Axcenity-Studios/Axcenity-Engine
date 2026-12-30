@@ -1,0 +1,90 @@
+{
+  "de": {
+    "Its end is {metres} m from {name}'s: join them into one track.": "Sein Ende ist {metres} m von dem von {name} entfernt: Verbinde sie zu einem Gleis.",
+    "Its end meets {name}'s, but they're separate tracks: join them into one.": "Sein Ende trifft das von {name}, aber es sind getrennte Gleise: Verbinde sie zu einem.",
+    "Join these two tracks": "Diese zwei Gleise verbinden",
+    "Joined into one track": "Zu einem Gleis verbunden",
+    "Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step.": "Macht die zwei Gleise zu einem: Die Lücke schließt sich, und die Bahnhöfe und Züge auf beiden bleiben darauf. Ein Rückgängig-Schritt.",
+    "Two tracks end {metres} m apart but are separate, so trains stop at buffer stops there.": "Zwei Gleise enden {metres} m voneinander entfernt, sind aber getrennt, also halten Züge dort an Prellböcken."
+  },
+  "es": {
+    "Its end is {metres} m from {name}'s: join them into one track.": "Su final está a {metres} m del de {name}: únelas en una sola vía.",
+    "Its end meets {name}'s, but they're separate tracks: join them into one.": "Su final toca el de {name}, pero son vías separadas: únelas en una.",
+    "Join these two tracks": "Unir estas dos vías",
+    "Joined into one track": "Unidas en una sola vía",
+    "Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step.": "Hace de las dos vías una: el hueco se cierra, y las estaciones y los trenes de ambas siguen en ella. Un paso de deshacer.",
+    "Two tracks end {metres} m apart but are separate, so trains stop at buffer stops there.": "Dos vías terminan a {metres} m una de otra pero están separadas, así que los trenes se paran en topes allí."
+  },
+  "fr": {
+    "Its end is {metres} m from {name}'s: join them into one track.": "Son bout est à {metres} m de celui de {name} : joignez-les en une seule voie.",
+    "Its end meets {name}'s, but they're separate tracks: join them into one.": "Son bout touche celui de {name}, mais ce sont des voies séparées : joignez-les en une seule.",
+    "Join these two tracks": "Joindre ces deux voies",
+    "Joined into one track": "Jointes en une seule voie",
+    "Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step.": "Fait des deux voies une seule : l'écart se ferme, et les gares et les trains des deux y restent. Une étape d'annulation.",
+    "Two tracks end {metres} m apart but are separate, so trains stop at buffer stops there.": "Deux voies finissent à {metres} m l'une de l'autre mais sont séparées, donc les trains s'arrêtent à des heurtoirs là."
+  },
+  "it": {
+    "Its end is {metres} m from {name}'s: join them into one track.": "La sua fine è a {metres} m da quella di {name}: uniscili in un solo binario.",
+    "Its end meets {name}'s, but they're separate tracks: join them into one.": "La sua fine tocca quella di {name}, ma sono binari separati: uniscili in uno.",
+    "Join these two tracks": "Unisci questi due binari",
+    "Joined into one track": "Uniti in un solo binario",
+    "Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step.": "Fa dei due binari uno solo: il vuoto si chiude, e le stazioni e i treni di entrambi ci restano. Un passo di annullamento.",
+    "Two tracks end {metres} m apart but are separate, so trains stop at buffer stops there.": "Due binari finiscono a {metres} m l'uno dall'altro ma sono separati, quindi i treni si fermano ai respingenti lì."
+  },
+  "ja": {
+    "Its end is {metres} m from {name}'s: join them into one track.": "この端は {name} の端から {metres} m です。つないで 1 本の線路にしましょう。",
+    "Its end meets {name}'s, but they're separate tracks: join them into one.": "この端は {name} の端と接していますが、別々の線路です。つないで 1 本にしましょう。",
+    "Join these two tracks": "この 2 本の線路をつなぐ",
+    "Joined into one track": "1 本の線路につなぎました",
+    "Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step.": "2 本の線路を 1 本にします。すき間がふさがり、両方の駅と列車はそのまま残ります。元に戻すは 1 回です。",
+    "Two tracks end {metres} m apart but are separate, so trains stop at buffer stops there.": "2 本の線路が {metres} m 離れて終わっていて別々なので、列車はそこで車止めに止まります。"
+  },
+  "ko": {
+    "Its end is {metres} m from {name}'s: join them into one track.": "이 끝은 {name}의 끝에서 {metres} m 떨어져 있습니다. 이어서 하나의 선로로 만드세요.",
+    "Its end meets {name}'s, but they're separate tracks: join them into one.": "이 끝은 {name}의 끝과 맞닿아 있지만 따로 있는 선로입니다. 하나로 이으세요.",
+    "Join these two tracks": "이 두 선로 잇기",
+    "Joined into one track": "하나의 선로로 이었습니다",
+    "Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step.": "두 선로를 하나로 만듭니다. 틈이 메워지고 양쪽의 역과 열차는 그대로 남습니다. 실행 취소 한 번입니다.",
+    "Two tracks end {metres} m apart but are separate, so trains stop at buffer stops there.": "두 선로가 {metres} m 떨어져 끝나며 따로 있어서, 열차가 그곳의 차막이에서 멈춥니다."
+  },
+  "pl": {
+    "Its end is {metres} m from {name}'s: join them into one track.": "Jego koniec jest {metres} m od końca {name}: połącz je w jeden tor.",
+    "Its end meets {name}'s, but they're separate tracks: join them into one.": "Jego koniec styka się z końcem {name}, ale to osobne tory: połącz je w jeden.",
+    "Join these two tracks": "Połącz te dwa tory",
+    "Joined into one track": "Połączono w jeden tor",
+    "Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step.": "Robi z dwóch torów jeden: przerwa się zamyka, a stacje i pociągi z obu zostają na nim. Jeden krok cofania.",
+    "Two tracks end {metres} m apart but are separate, so trains stop at buffer stops there.": "Dwa tory kończą się {metres} m od siebie, ale są osobne, więc pociągi zatrzymują się tam na kozłach oporowych."
+  },
+  "pt-BR": {
+    "Its end is {metres} m from {name}'s: join them into one track.": "O fim dela está a {metres} m do fim de {name}: una as duas em uma só via.",
+    "Its end meets {name}'s, but they're separate tracks: join them into one.": "O fim dela encosta no de {name}, mas são vias separadas: una as duas em uma.",
+    "Join these two tracks": "Unir estas duas vias",
+    "Joined into one track": "Unidas em uma só via",
+    "Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step.": "Faz das duas vias uma só: o vão se fecha, e as estações e os trens das duas continuam nela. Um passo de desfazer.",
+    "Two tracks end {metres} m apart but are separate, so trains stop at buffer stops there.": "Duas vias terminam a {metres} m uma da outra, mas estão separadas, então os trens param nos para-choques ali."
+  },
+  "ru": {
+    "Its end is {metres} m from {name}'s: join them into one track.": "Его конец в {metres} м от конца {name}: соедините их в один путь.",
+    "Its end meets {name}'s, but they're separate tracks: join them into one.": "Его конец сходится с концом {name}, но это раздельные пути: соедините их в один.",
+    "Join these two tracks": "Соединить эти два пути",
+    "Joined into one track": "Соединено в один путь",
+    "Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step.": "Делает из двух путей один: разрыв закрывается, а станции и поезда обоих остаются на нём. Один шаг отмены.",
+    "Two tracks end {metres} m apart but are separate, so trains stop at buffer stops there.": "Два пути кончаются в {metres} м друг от друга, но они раздельные, поэтому поезда там останавливаются у тупиковых упоров."
+  },
+  "tr": {
+    "Its end is {metres} m from {name}'s: join them into one track.": "Ucu {name} ucundan {metres} m uzakta: onları tek hatta birleştirin.",
+    "Its end meets {name}'s, but they're separate tracks: join them into one.": "Ucu {name} ucuyla buluşuyor ama ayrı hatlar: onları tek hatta birleştirin.",
+    "Join these two tracks": "Bu iki hattı birleştir",
+    "Joined into one track": "Tek hatta birleştirildi",
+    "Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step.": "İki hattı tek hat yapar: boşluk kapanır, ikisindeki istasyonlar ve trenler üzerinde kalır. Tek geri alma adımı.",
+    "Two tracks end {metres} m apart but are separate, so trains stop at buffer stops there.": "İki hat birbirinden {metres} m uzakta bitiyor ama ayrı, bu yüzden trenler orada tampon durdurucularda duruyor."
+  },
+  "zh-Hans": {
+    "Its end is {metres} m from {name}'s: join them into one track.": "它的末端距 {name} 的末端 {metres} 米：把它们连成一条轨道。",
+    "Its end meets {name}'s, but they're separate tracks: join them into one.": "它的末端与 {name} 的末端相接，但它们是分开的轨道：把它们连成一条。",
+    "Join these two tracks": "连接这两条轨道",
+    "Joined into one track": "已连成一条轨道",
+    "Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step.": "把两条轨道合成一条：缺口合上，两条轨道上的车站和列车都留在上面。一步撤销。",
+    "Two tracks end {metres} m apart but are separate, so trains stop at buffer stops there.": "两条轨道的末端相距 {metres} 米但彼此分开，所以列车会停在那里的车挡前。"
+  }
+}
