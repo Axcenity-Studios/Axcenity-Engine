@@ -1,6 +1,0 @@
-category = "improvement"
-subsystem = "terrain"
-title = "Water: pale shallows over the sand, and a wet sheen where a wave draws back"
-details = "Shallow water over a beach now shows the sand under it instead of turning dark navy right at the waterline, and the sand under the water is no longer drawn darker than wet sand. Each time the surf comes in, the sand it runs up shines with a film of water that drains away over a couple of seconds as the wave goes back."
-features = ["terrain.studio"]
-prs = [2037]

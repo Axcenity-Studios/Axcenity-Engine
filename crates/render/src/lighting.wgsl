@@ -4334,18 +4334,6 @@ const WET_GATHER_HOLLOW: f32 = 0.12;
 // of the soaked colour on a porous surface).
 const WET_GATHERED_ROUGHNESS: vec2<f32> = vec2<f32>(0.05, 0.25);
 const WET_GATHERED_DARKENING: f32 = 0.5;
-
-// Seconds between a shore's swashes, out of step along it: the water's
-// surf (water.wgsl) and the sheen it leaves on the sand (terrain.wgsl)
-// keep the same time.
-const SURF_PERIOD: f32 = 9.0;
-// Where the swash at `rest` (world X and Z) is in its coming and going at
-// `time`, in radians: `0.5 + 0.5 * sin` of it is how far it's come in, 1
-// at the top of its run.
-fn shore_surge_angle(rest: vec2<f32>, time: f32) -> f32 {
-    let phase = 6.2832 * cloud_noise2(rest * 0.012 + vec2<f32>(-4.1, 2.2));
-    return 6.2832 * time / SURF_PERIOD + 3.0 * phase;
-}
 fn gathered_roughness(roughness: f32, film: f32, gathered: f32) -> f32 {
     let standing = mix(WET_GATHERED_ROUGHNESS.y, WET_GATHERED_ROUGHNESS.x, gathered);
     return mix(film, min(roughness, standing), smoothstep(0.0, 0.35, gathered));

@@ -1316,6 +1316,7 @@ fn water_foam_noise(p: vec2<f32>, spread: f32) -> f32 {
 // is). Never solid white: until 2026-12-29 it was one band, white over
 // the shallowest part of `look.foam`, broken by holes a unit across with
 // hard edges, which read as spilt paint beside photographs of surf.
+const SURF_PERIOD: f32 = 9.0;
 fn water_shore_surf(
     rest: vec2<f32>,
     depth: f32,
@@ -1328,7 +1329,8 @@ fn water_shore_surf(
     let drift = vec2<f32>(0.15, 0.11) * time * look.speed + look.current * time;
     // Each stretch of shore surges in its own time.
     let clump = water_foam_noise(rest * 0.04 + vec2<f32>(7.3, 1.9), footprint * 0.04);
-    let surge = 0.5 + 0.5 * sin(shore_surge_angle(rest, time));
+    let phase = 6.2832 * water_foam_noise(rest * 0.012 + vec2<f32>(-4.1, 2.2), footprint * 0.012);
+    let surge = 0.5 + 0.5 * sin(6.2832 * time / SURF_PERIOD + 3.0 * phase);
     // The swash's front: from near the waterline (drawn back) out to a
     // third of the reach (run up), a thin line torn by a coarse noise.
     let front = reach * (0.06 + 0.3 * (1.0 - surge));
