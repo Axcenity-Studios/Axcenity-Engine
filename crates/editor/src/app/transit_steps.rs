@@ -66,6 +66,14 @@ pub(in crate::app) enum Card {
     Later,
 }
 
+/// Where the panel's line was when the Console last spoke of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::app) enum Said {
+    Drawing,
+    Adding,
+    Idle,
+}
+
 /// One step's card: its number (a tick when done), its title, a short
 /// summary on the right, and what's inside.
 pub(in crate::app) fn card(
@@ -564,6 +572,66 @@ impl EditorApp {
         Some((eye.as_vec3(), target.as_vec3()))
     }
 
+    /// When the panel's line goes from one step to the next, the Console
+    /// says what to do now, so the status bar's message follows the step
+    /// (it kept "Draw Double Track: click where the track starts…" after
+    /// Done adding). Drawing says its own words (`toggle_road_tool`).
+    fn say_transit_step(&mut self) {
+        let Some(line) = self.edited_line() else {
+            self.transit.said_step = None;
+            return;
+        };
+        let bus = self.edited_line_is_bus();
+        let now = if self.transit.drawing_track && self.road_tool.is_some() {
+            Said::Drawing
+        } else if self.transit.adding {
+            Said::Adding
+        } else {
+            Said::Idle
+        };
+        let before = self.transit.said_step.replace((line, now));
+        if before.is_none_or(|(was, _)| was != line) {
+            return;
+        }
+        if before.map(|(_, said)| said) == Some(now) {
+            return;
+        }
+        let name = LineSettings::of(&self.world, line)
+            .map(|s| s.name)
+            .unwrap_or_default();
+        // What keeps it from running, if anything: its first problem, or
+        // too few stops.
+        let (ready, problem, stops) = self.edited_route().map_or((false, None, 0), |(_, found)| {
+            (
+                found.route.is_some() && found.problems.is_empty(),
+                found.problems.first().map(|p| p.text.clone()),
+                found.stops.len(),
+            )
+        });
+        let words = match now {
+            Said::Drawing => return,
+            Said::Adding if bus => tr_args(
+                "{line}: click beside a road where each stop goes, in the order buses call there.",
+                &[("line", &name)],
+            ),
+            Said::Adding => tr_args(
+                "{line}: click on the track where each station goes, in the order trains call there.",
+                &[("line", &name)],
+            ),
+            Said::Idle if ready => tr_args(
+                "{line} is ready: press Play to watch it run.",
+                &[("line", &name)],
+            ),
+            Said::Idle => match problem {
+                Some(problem) => problem,
+                None if stops >= 2 => return,
+                None if bus => tr("One more stop first.").to_owned(),
+                None => tr("One more station first.").to_owned(),
+            },
+        };
+        self.output.info(words);
+    }
+
     /// Each frame: when drawing the track ends with a railway made, step 2
     /// starts by itself; Play once seen offers riding next.
     pub(in crate::app) fn follow_transit_steps(&mut self) {
@@ -593,6 +661,7 @@ impl EditorApp {
                 }
             }
         }
+        self.say_transit_step();
     }
 
     /// The guided steps for `line` (None: no line yet, so step 1 makes
