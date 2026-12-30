@@ -366,6 +366,7 @@ impl ScenePipeline {
             keep_still_cascades: !lamp_shadows::sun_redrawn_every_frame(),
             sun_kept: [None; SHADOW_CASCADES],
             sun_matrices: [None; SHADOW_CASCADES],
+            caster_places: Default::default(),
             shadow_clear_pipeline,
             eye: EyeTurn::Whole,
             eye_lamps: Vec::new(),
@@ -1877,11 +1878,9 @@ impl ScenePipeline {
         if self.eye != EyeTurn::Second {
             self.casters_planned = casters.iter().map(Vec::len).sum();
         }
-        // Swaying casters move with the clock while the wind blows.
-        // Something pushing through plants moves them too: a sun cascade
-        // with any of them in it can't be kept.
-        let windy = glam::Vec2::new(list.wind.x, list.wind.z).length() >= 1e-3
-            || !list.plant_touches.is_empty();
+        // Swaying casters move with the clock while the wind blows, and
+        // those something pushes through (`Movers::touches`).
+        let windy = glam::Vec2::new(list.wind.x, list.wind.z).length() >= 1e-3;
         // The farthest cascade draws casters at the level of detail their
         // size in its map calls for (`GraphicsSettings::shadow_lod`).
         let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
@@ -1912,16 +1911,59 @@ impl ScenePipeline {
         let clustered = |mesh: MeshKey| {
             virtual_meshes.resident_mesh(mesh, |key| gpu_mesh_in(meshes, custom_meshes, key))
         };
+        // A caster placed elsewhere than last frame, or whose mesh was
+        // written over (cloth, a rope), moves too, for a while after.
+        let frame = self.frame;
+        let lately_at = |at: Option<u64>| {
+            at.is_some_and(|at| frame.saturating_sub(at) < lamp_shadows::BENT_FOR)
+        };
+        // (The second eye plans none for the sun: the first's are kept.)
+        let first_eye = self.eye != EyeTurn::Second;
+        let last_places = if first_eye {
+            std::mem::take(&mut self.caster_places)
+        } else {
+            Default::default()
+        };
+        let mut places = CasterPlaces::default();
+        places.reserve(last_places.len());
+        for caster in (casters.iter().flatten()).filter(|caster| first_eye && caster.id != 0) {
+            let key = (caster.id, caster.mesh);
+            let moved_at = match last_places.get(&key) {
+                Some((model, _)) if *model != caster.raw.model => Some(frame),
+                Some((_, at)) => *at,
+                None => None,
+            };
+            places.insert(key, (caster.raw.model, moved_at));
+        }
+        let lately = |caster: &lighting::Caster| {
+            let moved = caster.id != 0
+                && lately_at(
+                    places
+                        .get(&(caster.id, caster.mesh))
+                        .and_then(|(_, at)| *at),
+                );
+            moved
+                || lately_at(
+                    gpu_mesh_in(meshes, custom_meshes, caster.mesh).and_then(|gpu| gpu.bent_at),
+                )
+        };
         let mut view_casters = casters_in_views(
             &casters,
             &shadow_view_list,
             self.cut_out_cascades,
-            windy,
+            lighting::Movers {
+                windy,
+                touches: &list.plant_touches,
+                lately: Some(&lately),
+            },
             (
                 by_map_size,
                 virtual_geometry.then_some(&clustered as lighting::ClusteredMesh<'_>),
             ),
         );
+        if first_eye {
+            self.caster_places = places;
+        }
         cpu.lap(CpuSection::Casters);
         // Water reflecting the screen traces rays too, with the GPU (LE5).
         let water_rays = water_mode.traces_rays(&self.graphics);
@@ -4660,6 +4702,7 @@ impl ScenePipeline {
                             gpu,
                             source.as_ref(),
                         );
+                        gpu.bent_at = Some(frame);
                     }
                 }
                 Entry::Vacant(slot) => {

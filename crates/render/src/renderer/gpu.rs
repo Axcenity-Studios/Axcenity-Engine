@@ -1594,6 +1594,7 @@ pub(super) fn upload_buffers(
         vertex_count: corners.len() as u32,
         index_format,
         version: 0,
+        bent_at: None,
         skin: None,
         foliage: None,
         _foliage_bytes: None,

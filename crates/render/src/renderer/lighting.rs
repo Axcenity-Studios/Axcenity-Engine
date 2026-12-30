@@ -1113,6 +1113,47 @@ pub(super) struct ViewCasters {
     pub(super) spheres: Vec<Sphere>,
 }
 
+/// What makes a caster's shadow move every frame, for a shadow view to
+/// draw it apart from the still ones ([`ViewCasters::still_groups`]).
+#[derive(Clone, Copy, Default)]
+pub(super) struct Movers<'a> {
+    /// The wind blows: what sways moves with the clock.
+    pub(super) windy: bool,
+    /// What pushes through plants (`DrawList::plant_touches`): a swaying
+    /// caster it reaches moves. A character stands among plants all through
+    /// Play, so counting every plant as moving then drew the cascades whole.
+    pub(super) touches: &'a [crate::PlantTouch],
+    /// Whether a caster moved lately, `None` for none: it was placed
+    /// elsewhere (a car driving, a door swinging), or its mesh's corners
+    /// were written over (cloth, a rope: `GpuMesh::bent_at`). A garment
+    /// simulated as cloth is a new mesh each frame with the same key, in
+    /// the world: counted still, it changed every cascade's fingerprint
+    /// every frame, and in Play no cascade was ever kept or drawn in part
+    /// (PR 2068).
+    pub(super) lately: Option<&'a (dyn Fn(&Caster) -> bool + Sync)>,
+}
+
+impl Movers<'_> {
+    /// Whether `caster`'s shadow moves every frame
+    /// (`lamp_shadows::moves`, or it moved lately).
+    pub(super) fn move_it(&self, caster: &Caster) -> bool {
+        let touched = || {
+            let (center, radius) = caster.sphere;
+            self.touches.iter().any(|touch| {
+                let (min, max) = touch.level_bounds();
+                let at = Vec2::new(center.x, center.z);
+                at.cmpge(min - radius).all()
+                    && at.cmple(max + radius).all()
+                    && center.y + radius >= touch.bottom
+                    && center.y - radius <= touch.top
+            })
+        };
+        super::lamp_shadows::moves(&caster.raw, self.windy)
+            || (caster.raw.sway[2] > 0.0 && touched())
+            || self.lately.is_some_and(|lately| lately(caster))
+    }
+}
+
 /// The mesh on the GPU with a full mesh's clusters, by the full mesh: it,
 /// or its page (`VirtualGeometry::resident_mesh`).
 pub(super) type ClusteredMesh<'a> = &'a (dyn Fn(MeshKey) -> Option<MeshKey> + Sync);
@@ -1130,8 +1171,8 @@ pub(super) type ClusteredMesh<'a> = &'a (dyn Fn(MeshKey) -> Option<MeshKey> + Sy
 /// first `cut_out_cascades` cascades, and whole past them, unless it's a
 /// hair card or near the end of its shadow's reach
 /// ([`CutOutCaster::every_cascade`]). Every view puts the casters that
-/// move every frame last (`windy`: the wind blows, or something pushes
-/// through plants, so swaying ones do).
+/// move every frame last ([`Movers`]: posed, swaying while the wind blows
+/// or something pushes through plants, or bent lately).
 /// Each view and each share of the casters is its own job for the CPU's
 /// threads.
 ///
@@ -1145,7 +1186,7 @@ pub(super) fn casters_in_views(
     casters: &[Vec<Caster>],
     views: &[ShadowView],
     cut_out_cascades: usize,
-    windy: bool,
+    movers: Movers<'_>,
     (by_map_size, clustered): (Option<FarCascadeLods<'_>>, Option<ClusteredMesh<'_>>),
 ) -> Vec<ViewCasters> {
     let share = worth_sharing(casters.iter().map(Vec::len).sum());
@@ -1207,7 +1248,7 @@ pub(super) fn casters_in_views(
             for (at, caster) in casters.iter().enumerate() {
                 let drawn = view.touches(caster.sphere).then(|| how(caster)).flatten();
                 if let Some((mesh, material, fuller)) = drawn {
-                    let moving = super::lamp_shadows::moves(&caster.raw, windy);
+                    let moving = movers.move_it(caster);
                     let key = caster_order(moving, material, mesh, first + at as u32);
                     kept.push((key, caster, fuller));
                 } else {
@@ -1994,6 +2035,8 @@ pub(super) fn shadow_level(size: f32) -> usize {
 /// A solid item that casts a shadow, whether or not the camera sees it.
 #[derive(Clone, Copy)]
 pub(super) struct Caster {
+    /// Its item's ID ([`DrawItem::id`], 0 for none).
+    pub(super) id: u64,
     pub(super) mesh: MeshKey,
     /// The level of detail it's drawn with in the camera's view (0 for its
     /// own mesh), and its mesh's simpler copies (`MeshSource::lod`), for
@@ -2515,6 +2558,7 @@ fn plan_part<'a>(
             let mut raw = raw;
             raw.emissive_fade[3] = draw.shadow;
             part.casters.push(Caster {
+                id: item.id,
                 mesh,
                 level: draw.level.unwrap_or(0) as u8,
                 lods: caster_lods(item),

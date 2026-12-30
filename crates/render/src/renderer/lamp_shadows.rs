@@ -203,6 +203,13 @@ pub(super) fn casters_reaching(
     kept
 }
 
+/// How many frames a mesh whose corners were written over (cloth, a rope)
+/// counts as moving after ([`super::lighting::Movers::bent`]): a cloth
+/// that settles, or one simulated less often than the frames are drawn,
+/// doesn't flip between still and moving, which draws a cascade whole
+/// each time.
+pub(super) const BENT_FOR: u64 = 30;
+
 /// Whether a caster's shadow moves every frame: it's posed (its corners
 /// are worked out each frame; `skin`'s second number is 1, or pending), or
 /// it sways while the wind blows (`windy`: it moves with the clock).
