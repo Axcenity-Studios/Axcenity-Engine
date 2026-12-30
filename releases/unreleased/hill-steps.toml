@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Steep footpaths lay steps you can walk up smoothly"
+details = "A footpath, trail or concrete path that climbs steeper than about 1 in 7 now lays a flight of even steps about 15 cm high: landscape timbers holding treads of the path's own gravel or earth, or cast concrete steps on a concrete path. Characters walk up and down them in one smooth slope instead of bumping at each step. Turn HillSteps off on a path to keep it a plain slope."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

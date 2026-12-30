@@ -326,6 +326,14 @@ TerrainPath.PlankGap: number
 
 Units between a boardwalk's boards (0.05 by default, about 18 mm; 0 to 0.3). Each board is 0.4 units (14 cm) along the walk.
 
+#### HillSteps
+
+```luau
+TerrainPath.HillSteps: boolean
+```
+
+Whether a path people walk (no wider than 8 units, without curbs or sidewalks, painted or `Concrete`, not `WheelTracks`) lays steps where it climbs steeper than 1 in 7 (on by default): even steps about 150 mm high, landscape timbers holding treads of its own gravel or earth on a painted path, cast concrete steps on a concrete one. They're walked on by an unseen slab along their front edges (`StepsRamp`), so a character goes up and down them in one smooth slope.
+
 #### BikeLanes
 
 ```luau

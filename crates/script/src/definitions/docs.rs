@@ -4705,6 +4705,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "HillSteps",
+        "Whether a path people walk (no wider than 8 units, without curbs or sidewalks, painted or `Concrete`, not `WheelTracks`) lays steps where it climbs steeper than 1 in 7 (on by default): even steps about 150 mm high, landscape timbers holding treads of its own gravel or earth on a painted path, cast concrete steps on a concrete one. They're walked on by an unseen slab along their front edges (`StepsRamp`), so a character goes up and down them in one smooth slope.",
+    ),
+    (
+        ClassName::TerrainPath,
         "StripBenches",
         "Whether a paver planting strip 1.2 m or wider holds benches: a backed bench of wooden slats on cast iron ends, facing the sidewalk, in every third gap between its trees (or every 30 m with none), clear of junctions and street lights. On by default.",
     ),

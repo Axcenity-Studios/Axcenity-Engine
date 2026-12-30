@@ -2234,6 +2234,12 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         }
     };
     let bare = !strip.is_empty();
+    // Steps up a steep footpath.
+    let steps = crate::hill_steps::pieces(
+        &path,
+        &line.iter().map(|p| p.as_dvec3()).collect::<Vec<_>>(),
+    );
+    let bare = bare || !steps.is_empty();
     if !path.builds() && props.is_none() && path.wear <= 0.0 && !holds && !bare {
         return nothing;
     }
@@ -2321,6 +2327,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     .and_then(
         |mut pieces| {
             pieces.extend(strip);
+            pieces.extend(steps);
             if let Some(props) = &props {
                 let ground = road_props::ground_reader(world);
                 pieces.extend(road_props::pieces(
@@ -2447,6 +2454,10 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             ("CanCollide", Value::Bool(piece.collides)),
             ("CastShadow", Value::Bool(piece.shadow)),
         ];
+        // Walked on, never seen.
+        if piece.name == crate::hill_steps::RAMP_NAME {
+            properties.push(("Transparency", Value::Number(1.0)));
+        }
         if !piece.variant.is_empty() {
             properties.push(("MaterialVariant", Value::String(piece.variant)));
         }

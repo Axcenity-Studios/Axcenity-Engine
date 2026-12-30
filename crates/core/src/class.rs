@@ -4196,6 +4196,9 @@ impl ClassName {
                 ),
                 ("RailingPostSpacing", Value::Number(5.0)),
                 ("PlankGap", Value::Number(0.05)),
+                // A path people walk (a footpath, trail or concrete path)
+                // lays steps where it climbs steeper than 1 in 7.
+                ("HillSteps", Value::Bool(true)),
                 // Bike lanes along each edge (bikeways): None, Painted (a
                 // 1.5 m lane behind a solid line) or Buffered (and a
                 // hatched 600 mm buffer); BikeLaneGreen paints them green;

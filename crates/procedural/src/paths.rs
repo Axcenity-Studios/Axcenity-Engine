@@ -108,6 +108,9 @@ pub struct PathSettings {
     pub railing: Railing,
     pub railing_posts: f32,
     pub plank_gap: f32,
+    /// Whether a path people walk lays steps where it's steep
+    /// ([`hill_steps`](crate::hill_steps)).
+    pub hill_steps: bool,
     /// Curb ramps with tactile pads at its curbed corners.
     pub curb_ramps: bool,
     /// Bike lanes along each edge ([`bikeways`](crate::bikeways)), and
@@ -670,6 +673,7 @@ impl PathSettings {
             railing: Railing::from_name(item("BoardwalkRailing")),
             railing_posts: number("RailingPostSpacing", 5.0).clamp(2.0, 60.0),
             plank_gap: number("PlankGap", 0.05).clamp(0.0, 0.3),
+            hill_steps: instance.property("HillSteps") != Some(&Value::Bool(false)),
             curb_ramps: instance.property("CurbRamps") != Some(&Value::Bool(false)),
             bike_lanes: BikeLane::from_name(item("BikeLanes")),
             bike_lane_green: on("BikeLaneGreen"),

@@ -29,6 +29,9 @@ pub mod bare_paths;
 #[cfg(test)]
 mod bare_paths_tests;
 mod bend;
+pub mod hill_steps;
+#[cfg(test)]
+mod hill_steps_tests;
 mod breakable;
 pub mod cliff_face;
 #[cfg(test)]
