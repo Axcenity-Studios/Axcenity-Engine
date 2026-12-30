@@ -94,52 +94,90 @@ pub fn under(cab: bool) -> Vec<Part> {
     // black fuel tank on straps.
     let (mut kit, mut pale, mut black) = (Body::default(), Body::default(), Body::default());
     let (mut seams, mut handles, mut pipes) = (Body::default(), Body::default(), Body::default());
-    // Cooler group with its grille slats.
-    add_box(&mut black, [-5.6, 0.52, -1.1], [-3.7, 0.98, 1.1], 0.03);
+    // Packed between the bogies' frames, hanging to about axle height
+    // and out nearly to the body's side, with small gaps between: the
+    // cooler group at one end, then the engine with its silencer, the
+    // equipment boxes and the gearbox on one side, the fuel tank and the
+    // battery box on the other, and the air reservoirs at the far end.
+    let (low, top, out) = (0.44, 0.98, 1.16);
+    // Cooler group with its grille slats, the whole width.
+    add_box(&mut black, [-5.95, low, -out], [-4.0, top, out], 0.03);
     for k in 0..8 {
-        let x = -5.45 + 0.22 * k as f64;
+        let x = -5.8 + 0.235 * k as f64;
         for z in [-1.0, 1.0] {
             add_box(
                 &mut kit,
-                [x - 0.03, 0.56, z * 1.1 - 0.02],
-                [x + 0.03, 0.94, z * 1.1 + 0.02],
+                [x - 0.035, low + 0.05, z * out - 0.02],
+                [x + 0.035, top - 0.05, z * out + 0.02],
                 0.005,
             );
         }
     }
-    // The engine, its sump and its exhaust silencer with the pipe from
-    // it up into the body.
-    add_box(&mut kit, [-3.4, 0.55, -0.8], [-0.4, 0.98, 0.8], 0.06);
-    add_box(&mut kit, [-3.0, 0.45, -0.5], [-0.9, 0.56, 0.5], 0.03);
-    drum(&mut kit, [-1.9, 0.72, 1.0], 0.17, 1.6);
-    for x in [-2.5, -1.3] {
-        strap(&mut kit, [x, 0.72, 1.0], 0.17);
+    // The engine between, its sump below, and its side covers.
+    add_box(&mut kit, [-3.92, 0.5, -0.75], [-0.45, top, 0.75], 0.06);
+    add_box(&mut kit, [-3.4, 0.4, -0.5], [-1.0, 0.52, 0.5], 0.03);
+    add_box(
+        &mut kit,
+        [-3.92, low + 0.04, -out],
+        [-2.3, top, -0.78],
+        0.04,
+    );
+    covered(
+        &mut seams,
+        &mut handles,
+        [-3.92, -2.3],
+        [low + 0.04, top],
+        -out,
+    );
+    add_box(
+        &mut kit,
+        [-2.22, low + 0.04, -out],
+        [-0.45, top, -0.78],
+        0.04,
+    );
+    covered(
+        &mut seams,
+        &mut handles,
+        [-2.22, -0.45],
+        [low + 0.04, top],
+        -out,
+    );
+    // The silencer, big and on straps, and the pipe from it up into the
+    // body; a box behind it.
+    drum(&mut black, [-2.15, 0.7, 0.9], 0.26, 2.9);
+    for x in [-3.1, -1.2] {
+        strap(&mut kit, [x, 0.7, 0.9], 0.26);
     }
+    add_box(&mut kit, [-3.92, 0.82, 0.6], [-0.45, top, out - 0.05], 0.02);
     let pipe = [
-        DVec3::new(-2.7, 0.72, 1.0),
-        DVec3::new(-2.95, 0.74, 0.95),
-        DVec3::new(-3.1, 0.85, 0.85),
-        DVec3::new(-3.12, 1.0, 0.85),
+        DVec3::new(-3.6, 0.7, 0.9),
+        DVec3::new(-3.8, 0.74, 0.85),
+        DVec3::new(-3.86, 0.86, 0.8),
+        DVec3::new(-3.87, 1.0, 0.8),
     ];
     shapes::add(
         &mut kit,
-        shapes::tube(&pipe.map(|p| p * m(1.0)), m(0.06), 10),
+        shapes::tube(&pipe.map(|p| p * m(1.0)), m(0.07), 10),
     );
-    // The fuel tank on one side on two straps, its filler and gauge
-    // on its outer face.
-    add_box(&mut black, [0.2, 0.5, -1.14], [3.2, 0.96, -0.15], 0.12);
-    for x in [0.9, 2.5] {
+    // The fuel tank, on two straps, its filler and gauge on its face.
+    add_box(
+        &mut black,
+        [-0.37, low, -out],
+        [3.2, top - 0.02, -0.12],
+        0.12,
+    );
+    for x in [0.4, 2.4] {
         add_box(
             &mut kit,
-            [x - 0.04, 0.48, -1.16],
-            [x + 0.04, 0.98, -0.13],
+            [x - 0.04, low - 0.02, -out - 0.02],
+            [x + 0.04, top, -0.1],
             0.01,
         );
     }
     shapes::add(
         &mut kit,
         shapes::lathe(
-            DVec3::new(m(2.9), m(0.86), m(-1.14)),
+            DVec3::new(m(2.9), m(0.84), m(-out)),
             -DVec3::Z,
             &[
                 (0.0, m(0.07)),
@@ -152,30 +190,44 @@ pub fn under(cab: bool) -> Vec<Part> {
             false,
         ),
     );
-    add_box(&mut pale, [1.6, 0.6, -1.155], [1.7, 0.9, -1.14], 0.005);
-    // Equipment boxes on the other side, the gearbox, the battery box
-    // ribbed, and the air reservoirs on straps.
-    let doors = [([0.2, 1.55], [0.6, 0.97]), ([1.75, 3.2], [0.6, 0.97])];
-    for ([x0, x1], [y0, y1]) in doors {
-        add_box(&mut pale, [x0, y0, 0.2], [x1, y1, 1.14], 0.03);
-        covered(&mut seams, &mut handles, [x0, x1], [y0, y1], 1.14);
+    add_box(
+        &mut pale,
+        [1.4, 0.58, -out - 0.015],
+        [1.5, 0.88, -out],
+        0.005,
+    );
+    // Equipment boxes, and the gearbox, on the other side.
+    for [x0, x1] in [[-0.37, 1.25], [1.33, 2.95]] {
+        add_box(&mut pale, [x0, low, 0.15], [x1, top, out], 0.03);
+        covered(&mut seams, &mut handles, [x0, x1], [low, top], out);
     }
-    add_box(&mut kit, [3.5, 0.55, -0.5], [4.6, 0.95, 0.5], 0.05);
-    add_box(&mut pale, [3.5, 0.62, -1.12], [5.4, 0.97, -0.6], 0.03);
-    for k in 0..7 {
-        let x = 3.62 + 0.27 * k as f64;
+    add_box(&mut kit, [3.03, 0.48, -0.05], [4.3, 0.96, out - 0.06], 0.05);
+    // The battery box, ribbed, beyond the tank.
+    add_box(&mut pale, [3.28, low + 0.06, -out], [5.0, top, -0.5], 0.03);
+    for k in 0..6 {
+        let x = 3.42 + 0.29 * k as f64;
         add_box(
             &mut pale,
-            [x - 0.025, 0.64, -1.14],
-            [x + 0.025, 0.95, -1.11],
+            [x - 0.025, low + 0.08, -out - 0.02],
+            [x + 0.025, top - 0.02, -out + 0.01],
             0.005,
         );
     }
-    covered(&mut seams, &mut handles, [3.5, 5.4], [0.62, 0.97], -1.12);
-    drum(&mut black, [4.6, 0.75, 0.88], 0.2, 1.6);
-    for x in [4.1, 5.1] {
-        strap(&mut kit, [x, 0.75, 0.88], 0.2);
+    covered(
+        &mut seams,
+        &mut handles,
+        [3.28, 5.0],
+        [low + 0.06, top],
+        -out,
+    );
+    // Two air reservoirs side by side, on straps, at the far end.
+    for z in [-0.6, 0.6] {
+        drum(&mut black, [5.15, 0.68, z], 0.22, 1.5);
+        for x in [4.7, 5.6] {
+            strap(&mut kit, [x, 0.68, z], 0.22);
+        }
     }
+    add_box(&mut kit, [5.08, 0.86, -0.3], [5.92, top, 0.3], 0.02);
     // Brake and main reservoir pipes along inside each solebar between
     // the bogies.
     let run = BOGIE_CENTRES - 2.0;
@@ -193,8 +245,8 @@ pub fn under(cab: bool) -> Vec<Part> {
     shapes::add(
         &mut kit,
         shapes::bar(
-            DVec3::new(m(4.6), m(0.7), 0.0),
-            DVec3::new(m(axle - 0.2), m(WHEEL), 0.0),
+            DVec3::new(m(4.3), m(0.7), 0.3),
+            DVec3::new(m(axle - 0.2), m(WHEEL), 0.3),
             m(0.11),
             m(0.11),
             DVec3::Y,

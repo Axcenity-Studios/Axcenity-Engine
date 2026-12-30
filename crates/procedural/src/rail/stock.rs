@@ -21,8 +21,10 @@ use crate::street_kit::{Fixture, Part, m, shapes};
 
 mod bogies;
 mod interior;
+mod layers;
 mod looks;
 pub mod metro;
+pub use layers::{INSIDE_DRAWN_WITHIN, Layer, NEAR_DRAWN_WITHIN, left_out_from, thin_far};
 mod roof_gear;
 mod running_gear;
 mod seats;
