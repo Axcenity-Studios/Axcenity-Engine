@@ -441,7 +441,7 @@ fn a_click_calls_at_a_station_puts_a_new_one_or_says_why_not() {
 /// clear of the others, on the track picked if there is one.
 #[test]
 fn a_placed_station_never_overlaps_another_and_keeps_to_the_track_picked() {
-    use crate::rail::station::{STATION_GAP, STATION_LENGTH, station_at, stations_on};
+    use crate::rail::station::{STATION_GAP, STATION_LENGTH, TooClose, station_at, stations_on};
     let mut world = World::new();
     let track = railway(&mut world, &[(0.0, 0.0), (3000.0, 0.0)], None);
     station_at(&mut world, track, 1000.0, "Elm Park");
@@ -482,6 +482,16 @@ fn a_placed_station_never_overlaps_another_and_keeps_to_the_track_picked() {
         station_place(&world, DVec3::new(500.0, 0.0, 300.0), STATION_LENGTH, None),
         None
     );
+    // Elm Park with Oak Hill just past its far end: the only room is past
+    // Oak Hill, far from the click, so it says there's no room here
+    // rather than going there (the 2026-12-30 walk).
+    let mut crowded = world.clone();
+    station_at(&mut crowded, track, 1000.0 + STATION_LENGTH + gap + 1.0, "Oak Hill");
+    station_at(&mut crowded, track, 1000.0 - STATION_LENGTH - gap - 1.0, "Ash Lane");
+    assert!(matches!(
+        station_place(&crowded, DVec3::new(1000.0, 0.0, 5.0), STATION_LENGTH, None),
+        Some(StationClick::Blocked { why: TooClose::NearStation { .. }, .. })
+    ));
     // A short track with a station on it already: no room, and why.
     let short = railway(&mut world, &[(0.0, -900.0), (600.0, -900.0)], None);
     station_at(&mut world, short, 300.0, "Quarry Road");

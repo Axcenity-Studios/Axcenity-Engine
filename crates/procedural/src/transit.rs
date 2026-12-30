@@ -354,7 +354,9 @@ pub fn station_click(world: &World, p: DVec3, long: f64) -> Option<StationClick>
 /// station"): on the railway `chosen` (the one selected) or else the one
 /// nearest within [`STOP_REACH`], as near the click as platforms `long`
 /// units long fit clear of its ends and of every other station on it,
-/// either way along it, so never on top of one; or why none fits there,
+/// just past the one in the way either side (never further than one and a
+/// half platforms from the click), so never on top of one; or why none
+/// fits there,
 /// with where its platforms would have gone. None when no railway is
 /// chosen or that near.
 pub fn station_place(
@@ -385,10 +387,15 @@ pub fn station_place(
     let found = first.or_else(|why| {
         // Just past each station there, either side: the nearest that
         // fits. A hair more than the gap, so it isn't refused for it.
+        // Only beside where it was clicked: a jump to a gap further along
+        // the line isn't the place picked (the 2026-12-30 walk's click on
+        // Station 1 put it 560 m away), so that says there's no room.
         let gap = STATION_GAP / 0.35 + 0.01;
+        let reach = long * 1.5 + gap;
         stations_on(world, railway)
             .iter()
             .flat_map(|s| [s.to + gap + long / 2.0, s.from - gap - long / 2.0])
+            .filter(|at| (at - along).abs() <= reach)
             .filter_map(|at| Some((at, station_footprint(world, railway, at, long).ok()?)))
             .min_by(|a, b| (a.0 - along).abs().total_cmp(&(b.0 - along).abs()))
             .ok_or(why)
