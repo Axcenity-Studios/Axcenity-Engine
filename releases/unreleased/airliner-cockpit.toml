@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Airliner cockpit you can walk into"
+details = "The parked Airliner now has a cockpit: you can see into it through its windows from outside, and walk into it through its open door once the stairs are up. It has a wall-to-wall panel with six lit screens, the glareshield's controls, a centre pedestal with thrust levers, side consoles with side sticks, two pilots' seats with sheepskin covers and an overhead panel of switches. Its inside, and the cabin's seats, are only drawn up close, so a parked plane far away stays cheap."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

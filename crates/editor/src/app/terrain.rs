@@ -501,6 +501,7 @@ impl EditorApp {
             TerrainAction::KeepFill => self.keep_fill(),
             TerrainAction::CancelFill => self.cancel_fill_preview(),
             TerrainAction::ClearPaintedWater(terrain) => self.clear_painted_water(terrain),
+            TerrainAction::WaterLook(terrain, name) => self.water_look(terrain, name),
             TerrainAction::StartGenerate => self.start_generate(),
             TerrainAction::StartErode => self.start_erode(),
             TerrainAction::ApplyPreview => self.apply_preview(),

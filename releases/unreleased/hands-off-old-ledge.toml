@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "gameplay"
+title = "Hands come down after climbing over a wall"
+details = "With HandPlacement on, a character that pulled itself up onto a wall, walked across the top and dropped off the far side used to keep both hands raised over its head from then on. They now come down to its sides as it lands."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = [2107]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

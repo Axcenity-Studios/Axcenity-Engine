@@ -457,6 +457,9 @@ impl EditorApp {
     /// ghost: call at the station there, put a new one (its platforms
     /// drawn blue), or why none fits (orange).
     pub(in crate::app) fn follow_station_ghost(&mut self) {
+        if self.transit.moving_station.is_some() {
+            return;
+        }
         let spot = self.viewport.line_tool.track_spot();
         let Some(view) = self.transit.view.as_ref() else {
             return;
@@ -642,11 +645,22 @@ impl EditorApp {
             tr("Draw the track")
         };
         let land_note = !bus && (railways == 0 || drawing) && self.land_too_small();
-        // Railways drawn apart whose ends meet: one click joins them.
+        // Railways drawn apart whose ends meet, or nearly: one click
+        // joins them (the selected track's first).
         let meeting = if bus || railways < 2 {
-            Vec::new()
+            None
         } else {
-            self.meeting_tracks()
+            let selected = self
+                .selected
+                .and_then(|id| super::roads::railway_of(&self.world, id));
+            selected
+                .into_iter()
+                .chain(
+                    transit::railways(&self.world)
+                        .into_iter()
+                        .map(|(path, ..)| path),
+                )
+                .find_map(|path| super::roads::track_join_for(&self.world, path))
         };
         let mut join = None;
         let carrying_on = drawing && self.viewport.road_tool.carry_on.is_some();
@@ -721,19 +735,27 @@ impl EditorApp {
             if !bus && drawing {
                 self.curve_note(ui, playing);
             }
-            if !bus
-                && !drawing
-                && let Some(&meet) = meeting.first()
-            {
-                ui.label(
-                    egui::RichText::new(tr(
-                        "Two tracks meet end to end but are separate, so trains stop at buffer stops there.",
-                    ))
-                    .weak(),
-                );
+            if !bus && let Some(meet) = meeting {
+                let (one, other) = meet.names(&self.world);
+                let words = if meet.touching() {
+                    tr_args(
+                        "{one} touches {other}, but they're two tracks, so trains stop at buffer stops there.",
+                        &[("one", &one), ("other", &other)],
+                    )
+                } else {
+                    tr_args(
+                        "{one} ends {metres} m from {other}, but they're two tracks, so trains stop at buffer stops there.",
+                        &[
+                            ("one", &one),
+                            ("metres", &meet.metres().round()),
+                            ("other", &other),
+                        ],
+                    )
+                };
+                ui.label(egui::RichText::new(words).weak());
                 ui.add_enabled_ui(!playing, |ui| {
                     if ui
-                        .button(tr("Join into one track"))
+                        .button(tr("Join these two tracks"))
                         .tip(tr("Makes them one track with the first one's settings, so trains run through."))
                         .clicked()
                     {
@@ -742,8 +764,13 @@ impl EditorApp {
                 });
             }
         });
-        if let Some((path, other, at, theirs)) = join {
-            self.join_ends(path, other, (at, theirs));
+        if let Some(meet) = join {
+            // Drawing is put down first: the join is a step of its own.
+            if self.road_tool.is_some() {
+                self.road_tool = None;
+                self.viewport.road_tool.stop();
+            }
+            self.join_track_pair(meet);
         }
         if draw {
             if drawing {

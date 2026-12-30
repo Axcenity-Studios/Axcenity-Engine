@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **Place panel Furniture** (`editor` `app/place_furniture.rs`, `app/place_browser.rs`, `app/back_to_wall.rs` `Body`, `asset_browser.rs` `asset_hover_view`). The bedroom click count found furniture only in the Assets panel, dropped with no preview of where it lands. The Place panel's new fifth group lists the project's own prefabs and models by folder, and an armed piece's ghost is placed by the same steps as an Assets panel drop: the wall logic now works on a `Body` (the piece's boxes and where its own origin went), so the ghost (a scratch-world look standing at its origin) and the click (`put_furniture`, the same rigid move made to the real parts) agree. The pose is cached by mouse ray and turn, since it casts 48 rays round the piece per step. Piece names are `&'static str`, so a project's are kept once for the run. `docs/editor/place.md`, `docs/editor/assets.md`.

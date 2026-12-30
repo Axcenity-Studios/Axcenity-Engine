@@ -79,6 +79,8 @@ mod grid;
 pub mod guide_tool;
 mod headset;
 mod input;
+#[cfg(test)]
+pub(crate) use input::line_train_model;
 pub mod lane_lines;
 mod legend;
 mod light_handles;
@@ -317,6 +319,9 @@ pub struct ViewportOutput {
     /// With a transit line's Add stops on: a stop clicked, or adding
     /// stopped (`line_tool.rs`).
     pub line_tool: Option<line_tool::LineToolAction>,
+    /// A Station's platforms dragged: move it along a track
+    /// (`app/transit_station_card.rs`).
+    pub station_drag: Option<InstanceId>,
     /// A Spline's curve or point clicked, or a point dragged or added.
     pub spline: Option<SplineAction>,
     /// With a road selected: one of its painted lines picked, or a picked
@@ -436,6 +441,9 @@ pub enum SplineAction {
     /// The segment bar's Break segment: the selected stretches are taken
     /// out, a road splitting into two there.
     Break,
+    /// "Join these two tracks" at the gap between the selected railway's
+    /// end and another's ([`ViewportScene::track_join`]).
+    JoinTracks,
     /// A stretch's own button along the road: `act` on the stretches
     /// picked, when `start`'s is one of them, else on `start`'s alone.
     OnStretch { start: InstanceId, act: StretchAct },
@@ -669,6 +677,9 @@ pub struct ViewportScene<'a> {
     /// The Spline whose points are being edited: the one selected, or the
     /// one a selected SplinePoint is in.
     pub spline_editing: Option<InstanceId>,
+    /// Where the selected railway's end and another's lie close (the
+    /// gap's middle): a "Join these two tracks" button stands there.
+    pub track_join: Option<Vec3>,
     /// The selected road's painted lines, to pick and change one by one
     /// (`lane_lines.rs`).
     pub lane_lines: Option<lane_lines::LaneView<'a>>,
@@ -929,18 +940,32 @@ fn shows_editor_icons(tool: bool, game_camera: bool) -> bool {
 /// the line is selected the whole time it's made, so selecting it doesn't
 /// show them.
 fn light_icon_shown(world: &World, selection: &[InstanceId], id: InstanceId) -> bool {
-    let Some(maker) = axcenity_core::spline::generator_of(world, id) else {
+    let Some((maker, owner)) = transit_lamp_owner(world, id) else {
         return true;
     };
+    let class = world.get(maker).map(|m| m.class());
+    if owner == maker && class == Some(ClassName::TransitLine) {
+        // A line's lamp in no train of its own: only the lamp itself.
+        return selection.contains(&id);
+    }
+    selection
+        .iter()
+        .any(|&picked| picked == owner || picked == id || world.is_descendant_of(picked, owner))
+}
+
+/// What made the light `id`, and what it's part of, when it's a train's
+/// or a station's own lamp (made by a Train, TransitLine or Station): its
+/// train (the Model nearest above it, below what made it), else what made
+/// it. `None` for any other light.
+fn transit_lamp_owner(world: &World, id: InstanceId) -> Option<(InstanceId, InstanceId)> {
+    let maker = axcenity_core::spline::generator_of(world, id)?;
     let class = world.get(maker).map(|m| m.class());
     if !matches!(
         class,
         Some(ClassName::Train | ClassName::TransitLine | ClassName::Station)
     ) {
-        return true;
+        return None;
     }
-    // What the lamp is part of: its train (the Model nearest above it,
-    // below what made it), else what made it.
     let mut owner = maker;
     let mut at = world.get(id).and_then(|i| i.parent());
     while let Some(current) = at.filter(|&c| c != maker) {
@@ -953,13 +978,65 @@ fn light_icon_shown(world: &World, selection: &[InstanceId], id: InstanceId) -> 
         }
         at = world.get(current).and_then(|i| i.parent());
     }
-    if owner == maker && class == Some(ClassName::TransitLine) {
-        // A line's lamp in no train of its own: only the lamp itself.
-        return selection.contains(&id);
+    Some((maker, owner))
+}
+
+/// A selected train's lamps (or a station's) crowd into a row when it's
+/// seen from afar: sixteen icons along it hid the train (2026-12-30 walk).
+/// Until the camera is close enough for its icons to stand apart, each
+/// train shows one icon, the lamp nearest the middle of them; a lamp of
+/// it selected shows them all. Other lights are kept as they are.
+fn one_icon_per_far_train<T: Clone>(
+    world: &World,
+    selection: &[InstanceId],
+    icons: Vec<(T, InstanceId, egui::Pos2)>,
+) -> Vec<T> {
+    let mut groups: Vec<(InstanceId, Vec<usize>)> = Vec::new();
+    for (k, (_, id, _)) in icons.iter().enumerate() {
+        if let Some((_, owner)) = transit_lamp_owner(world, *id) {
+            match groups.iter_mut().find(|(o, _)| *o == owner) {
+                Some((_, members)) => members.push(k),
+                None => groups.push((owner, vec![k])),
+            }
+        }
     }
-    selection
-        .iter()
-        .any(|&picked| picked == owner || picked == id || world.is_descendant_of(picked, owner))
+    let mut dropped = vec![false; icons.len()];
+    for (_, members) in &groups {
+        if members.len() < 2 || members.iter().any(|&k| selection.contains(&icons[k].1)) {
+            continue;
+        }
+        let crowded = members.iter().enumerate().any(|(i, &a)| {
+            members[i + 1..]
+                .iter()
+                .any(|&b| icons[a].2.distance(icons[b].2) < LIGHT_ICON_RADIUS * 2.0)
+        });
+        if !crowded {
+            continue;
+        }
+        let middle = members
+            .iter()
+            .fold(egui::Vec2::ZERO, |sum, &k| sum + icons[k].2.to_vec2())
+            / members.len() as f32;
+        let middle = middle.to_pos2();
+        let kept = members
+            .iter()
+            .copied()
+            .min_by(|&a, &b| {
+                let da = icons[a].2.distance(middle);
+                let db = icons[b].2.distance(middle);
+                da.total_cmp(&db)
+            })
+            .unwrap_or(members[0]);
+        for &k in members {
+            dropped[k] = k != kept;
+        }
+    }
+    icons
+        .into_iter()
+        .zip(dropped)
+        .filter(|(_, dropped)| !dropped)
+        .map(|((icon, ..), _)| icon)
+        .collect()
 }
 
 /// Keeps a drag from resizing free-standing lights and emitters: they have
@@ -1067,6 +1144,10 @@ struct DragInput {
     in_use: bool,
     /// A part grabbed by its body this frame, to select.
     grabbed: Option<InstanceId>,
+    /// A Station's platforms grabbed this frame: it's moved along a track
+    /// as its card's Move does (`app/transit_station_card.rs`), not
+    /// carried off as a part.
+    station: Option<InstanceId>,
     edit: Option<DragEdit>,
     ui_edit: Option<UiDragEdit>,
     released: bool,
@@ -2053,6 +2134,7 @@ impl Viewport {
             clearances,
             section: section_cut,
             spline_editing,
+            track_join,
             lane_lines,
             floor_plan,
             sketch: sketch_editing,
@@ -2338,14 +2420,17 @@ impl Viewport {
         // just off screen can still shine into view. Only those standing
         // free (or keeping their own place on a part) have an icon: one
         // sitting on a part is picked and moved by its part.
-        let lights: Vec<(LightMarker, egui::Pos2)> = markers
+        let lights = markers
             .iter()
             .filter(|marker| marker.part.is_none() || marker.offset)
             .filter_map(|marker| {
                 let at = screen.point(marker.position)?;
-                rect.contains(at).then(|| (marker.clone(), at))
+                rect.contains(at)
+                    .then(|| ((marker.clone(), at), marker.id, at))
             })
-            .collect();
+            .collect::<Vec<_>>();
+        let lights: Vec<(LightMarker, egui::Pos2)> =
+            one_icon_per_far_train(world, selection, lights);
         // What of the view cube is under the mouse, while editing: a click
         // on it turns the camera instead of selecting what's behind it.
         let editing = play_camera.is_none() && tool.is_some();
@@ -2838,6 +2923,11 @@ impl Viewport {
         if self.opening {
             target.renderer.preload(&draw_list);
         }
+        // What an edit made again (a road's pieces, an undo) goes to the
+        // GPU in the frame that draws it, so what it replaces shows till
+        // then: left to the upload thread, a road made again showed only
+        // its curbs for a few frames, the grass where its sidewalks were.
+        target.renderer.upload_at_once(self.terrain.replaced_meshes());
         if let Err(error) = target.renderer.render(&draw_list) {
             log::error!("could not render the viewport: {error:#}");
         }
@@ -3291,6 +3381,10 @@ impl Viewport {
                 &mut self.stretch_button_rects,
             )
         });
+        // Two tracks close end to end: join them, right at the gap.
+        let join_button = track_join
+            .filter(|_| editing)
+            .and_then(|at| segment_bar::join_tracks_button(ui, rect, &screen, at));
         if let Some(area) = self.box_being_dragged(ui) {
             if let Some(preview) = &self.box_preview {
                 box_select::paint_preview(ui, rect, &screen, &occluders, eye, preview, selection);
@@ -3463,7 +3557,8 @@ impl Viewport {
             road_tool: road_action,
             utility_line: utility_action,
             line_tool: line_action,
-            spline: spline.or(segment_bar),
+            station_drag: drag.station,
+            spline: spline.or(segment_bar).or(join_button),
             lane_line,
             plan,
             sketch,

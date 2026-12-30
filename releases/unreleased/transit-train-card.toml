@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "A picked train has its own card"
+details = "Picking a line's train showed only generic Model properties. Now a card at the top of Properties says which line it runs on and its next station, and has the line's Cars (− and +, the platforms fitted too) and Top speed, Ride it (Play, standing on the first platform as a train comes in) and Remove from the line (the line runs one train fewer). The Model's own groups are under it."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

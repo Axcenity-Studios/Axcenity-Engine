@@ -223,11 +223,11 @@ fn a_loose_part_on_its_car_deck_goes_with_it() {
 }
 
 #[test]
-fn a_ferry_without_a_destination_is_one_part_as_before() {
+fn a_ferry_without_a_destination_is_one_part_and_its_details_as_before() {
     let (mut world, assets, mut generators, ferry, _) = crossing();
     set(&mut world, ferry, "Destination", Value::Instance(None));
     generators.update(&mut world, &assets);
-    assert_eq!(world.get(ferry).unwrap().children().len(), 1);
+    assert_eq!(world.get(ferry).unwrap().children().len(), 2);
     // A ferry whose Destination is the slip it lies at stays put too.
     let slips = world.all_below(world.workspace(), |c| c == ClassName::FerrySlip);
     set(
@@ -237,7 +237,7 @@ fn a_ferry_without_a_destination_is_one_part_as_before() {
         Value::Instance(Some(slips[0])),
     );
     generators.update(&mut world, &assets);
-    assert_eq!(world.get(ferry).unwrap().children().len(), 1);
+    assert_eq!(world.get(ferry).unwrap().children().len(), 2);
 }
 
 #[test]
@@ -315,8 +315,8 @@ fn land_between_the_slips_or_shallow_water_keeps_a_ferry_in_its_slip_and_says_wh
         "{:?}",
         check.problem
     );
-    // It stands in its slip as one part, and says so.
-    assert_eq!(world.get(ferry).unwrap().children().len(), 1);
+    // It stands in its slip as one part and its details, and says so.
+    assert_eq!(world.get(ferry).unwrap().children().len(), 2);
 
     // Water everywhere, but only 2 m deep.
     let (world, ferry, _) = with_seas(&[(
