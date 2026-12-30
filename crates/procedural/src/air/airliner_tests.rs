@@ -59,6 +59,9 @@ const OPEN: &[&str] = &[
     "AirlinerCabinWindows",
     "AirlinerCabinExits",
     "AirlinerCabinCeiling",
+    "AirlinerWindowFrames",
+    "AirlinerWindowShades",
+    "AirlinerServicePanels",
 ];
 
 #[test]

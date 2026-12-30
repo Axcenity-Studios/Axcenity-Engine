@@ -138,12 +138,12 @@ fn every_seat_is_under_a_bin_its_sitter_clears() {
             let (top, z) = (FLOOR + PAN_HIGH + 0.97, row.hip() - 0.1);
             let outer = x + 0.08;
             assert!(wall_at(z, top) > outer + 0.03, "{row:?} {x}");
-            // The bins' undersides slope from their fronts up to the
-            // wall: under the head, at least 3 cm over it.
-            let wall_low = wall_at(z, FLOOR + BIN_LOW - 0.08);
-            let t = ((outer - BIN_IN) / (wall_low - BIN_IN)).clamp(0.0, 1.0);
-            let under = FLOOR + BIN_LOW - 0.08 * t;
-            assert!(x + 0.08 < BIN_IN || under > top + 0.03, "{row:?} {x}");
+            // The bins' undersides curve up from the wall to their lips:
+            // under the head, at least 3 cm over it.
+            assert!(
+                x + 0.08 < BIN_IN || bin_under(outer) > top + 0.03,
+                "{row:?} {x}"
+            );
         }
     }
 }
@@ -248,4 +248,30 @@ fn the_way_from_the_front_doors_to_the_cockpit_is_clear() {
             assert!(within, "{name} {unit:?}");
         }
     }
+}
+
+#[test]
+fn every_row_of_seats_is_a_copy_of_one_detailed_model_within_its_budget() {
+    let models = super::placed::parked_seats();
+    // Leaning rows and the upright rows ahead of the exits' ways out.
+    assert_eq!(models.len(), 2);
+    let copies: usize = models.iter().map(|(_, at)| at.len()).sum();
+    assert_eq!(
+        copies,
+        cabin().rows.len() * 2,
+        "a copy each side of each row"
+    );
+    for (fixture, _) in &models {
+        let triangles: usize = fixture.parts.iter().map(|p| p.body.indices.len() / 3).sum();
+        // Three seats with headrests, trays, pockets and belts: under
+        // 4,000 triangles, so 54 copies stay near 200,000 up close.
+        assert!(triangles < 4_000, "{triangles}");
+        // Far away, simpler copies.
+        let model = fixture.model().unwrap();
+        assert!(model.primitives.iter().any(|p| !p.lods.is_empty()));
+    }
+    let mut parts = Vec::new();
+    super::cabin_build::cabin_parts(&mut parts, true);
+    let triangles: usize = parts.iter().map(|p| p.body.indices.len() / 3).sum();
+    assert!(triangles < 60_000, "the cabin's fittings: {triangles}");
 }
