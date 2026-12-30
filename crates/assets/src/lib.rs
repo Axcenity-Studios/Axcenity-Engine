@@ -148,6 +148,7 @@ pub use model::{
     simplify_triangles, split_derived, srgb_to_linear, strip_tags, tangents, texture_pack_name,
     texture_roles, without_cooked_images,
 };
+pub use model::{ModelWrinkles, WRINKLE_REGIONS, WrinkleTerm};
 pub use model_presets::{
     BringIn, DEFAULT_MODEL_PRESET, ImportCollision, LAST_MODEL_PRESET_FILE, ModelSettings, UpAxis,
     built_in_model_presets, last_model_preset, presets_file_with_model_preset,

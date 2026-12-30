@@ -2744,6 +2744,10 @@ pub struct Skin {
     /// One weight per blend shape target ([`MorphView::target`] indexes
     /// them), applied before the joints. Empty for none.
     morph_weights: Vec<f32>,
+    /// How strongly each of a face's wrinkle regions shows
+    /// ([`SkinShading::wrinkles`]), in 255ths, or `None` for a skin whose
+    /// model has no wrinkle map.
+    wrinkles: Option<[u8; WRINKLE_REGIONS]>,
 }
 
 impl Skin {
@@ -2759,6 +2763,7 @@ impl Skin {
             joints,
             normals,
             morph_weights: Vec::new(),
+            wrinkles: None,
         }
     }
 
@@ -2772,6 +2777,21 @@ impl Skin {
 
     pub fn morph_weights(&self) -> &[f32] {
         &self.morph_weights
+    }
+
+    /// Shows each of the face's wrinkle regions by `weights` (0 to 1, in
+    /// the order the wrinkle map's region index counts them,
+    /// [`SkinShading::wrinkles`]), or none with `None`. The weights ride
+    /// with the pose, not the material, so a face that moves every frame
+    /// keeps its one material.
+    pub fn set_wrinkles(&mut self, weights: Option<&[f32; WRINKLE_REGIONS]>) {
+        self.wrinkles = weights
+            .map(|weights| weights.map(|weight| (weight.clamp(0.0, 1.0) * 255.0).round() as u8));
+    }
+
+    /// The wrinkle regions' weights in 255ths ([`Skin::set_wrinkles`]).
+    pub fn wrinkles(&self) -> Option<&[u8; WRINKLE_REGIONS]> {
+        self.wrinkles.as_ref()
     }
 
     /// Changes this to another pose, reusing its buffers: `normals` are
@@ -3502,6 +3522,29 @@ pub struct SkinShading {
     /// ages (ADR-0048). It takes the occlusion map's place, so a skin with
     /// an occlusion map of its own draws its colour map alone.
     pub second_colour: Option<(Arc<dyn TextureSource>, f32)>,
+    /// A face's wrinkles (`docs/rendering/skin.md`, wrinkles): fine folds
+    /// that show as its expression moves the skin, each region by its
+    /// weight in the pose ([`Skin::set_wrinkles`]). `None` draws none.
+    pub wrinkles: Option<Wrinkles>,
+}
+
+/// How many wrinkle regions a face has: eight places (the forehead in
+/// three, between the brows, the nose, beside the nose, the eye's outer
+/// corner, under the eye), each on two sides.
+pub const WRINKLE_REGIONS: usize = 16;
+
+/// A face's wrinkle map ([`SkinShading::wrinkles`]), placed like the
+/// material's base colour map. Red and green hold each wrinkle's slope at
+/// full strength in tangent space (0.5 flat, 0 and 1 `slope` either way),
+/// blue which region a texel belongs to (`15 × (r + 1)` for region `r`, 0
+/// for none; the nearest texel's, never blended), and alpha how much of
+/// the light its crease takes at full strength. It takes the specular map's place,
+/// so a skin with a defined normal map draws no wrinkles.
+#[derive(Clone, Debug)]
+pub struct Wrinkles {
+    pub map: Arc<dyn TextureSource>,
+    /// The slope red and green 0 and 1 stand for.
+    pub slope: f32,
 }
 
 impl Default for SkinShading {
@@ -3512,6 +3555,7 @@ impl Default for SkinShading {
             normal_blend: 0.0,
             layers: None,
             second_colour: None,
+            wrinkles: None,
         }
     }
 }
