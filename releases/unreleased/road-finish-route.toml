@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Finish a route between two road ends"
+details = "A selected road whose end points out towards another road's end gets a Finish the route button at the gap. It works out the shortest way that kind of road can take, leaving one end and arriving at the other the way they point, and bending no tighter than the road allows; for a railway that is what its line speed takes. The route shows first as the road's strip, or red with the reason when it can't be built, and Build this route lays it as one road in one undo step. It goes over open ground; going round buildings and water comes later."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

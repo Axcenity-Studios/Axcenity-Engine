@@ -1514,6 +1514,7 @@ impl EditorApp {
         // The road the Draw Road tool would lay, or one being reshaped.
         self.viewport.lift_handle = self.road_lift_handle();
         self.viewport.road_join_ends = self.road_join_ends();
+        self.drop_stale_route();
         if let Some(wait) = self.update_road_ghost() {
             ctx.request_repaint_after(wait);
         }
@@ -1621,6 +1622,8 @@ impl EditorApp {
         let track_join = self
             .track_join_offer()
             .map(|join| (join.middle(), join.railway(&self.world)));
+        // Or a route on to another road's end, offered or shown.
+        let route = self.route_view();
         self.viewport.spline_segments = self.live_segments(spline_editing);
         // A ceiling light or wall fixture goes in the storey a house is
         // opened to (`app/inside_cutaway.rs`), else the plan selected.
@@ -1787,6 +1790,7 @@ impl EditorApp {
                             section: self.section,
                             spline_editing,
                             track_join,
+                            route,
                             lane_lines: self.lane_lines.view(),
                             floor_plan,
                             sketch,
