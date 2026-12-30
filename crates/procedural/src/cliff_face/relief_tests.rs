@@ -50,6 +50,10 @@ fn the_face_is_one_surface_along_the_line_drawn_in_pieces_apart_from_its_collisi
     // behind the edge).
     assert_eq!(made.drawn.len(), 2);
     assert!(made.collision.len() > 2 * 2, "{}", made.collision.len());
+    let turf = [
+        crate::cliff_face::TURF_MATERIAL,
+        crate::cliff_face::SOIL_MATERIAL,
+    ];
     for model in &made.drawn {
         assert_eq!(model.objects[0].0, "CliffFace");
         assert_eq!(model.objects[1].0, "CliffFace_LOD1");
@@ -58,8 +62,26 @@ fn the_face_is_one_surface_along_the_line_drawn_in_pieces_apart_from_its_collisi
         for (_, primitives) in &model.objects {
             for p in primitives {
                 assert!(p.positions.iter().flatten().all(|c| c.is_finite()));
+                assert!(
+                    !turf.contains(&p.material.name.as_str()),
+                    "the turf is apart"
+                );
             }
         }
+    }
+    // The turf beside each, apart so it isn't bedded into the ground as
+    // the rock is.
+    assert_eq!(made.turf.len(), 2);
+    for model in &made.turf {
+        assert_eq!(model.objects.len(), 1);
+        assert_eq!(model.objects[0].0, "CliffTurf");
+        assert!(
+            model.objects[0]
+                .1
+                .iter()
+                .all(|p| turf.contains(&p.material.name.as_str()))
+        );
+        assert!(model.triangles > 50, "{}", model.triangles);
     }
     for model in &made.collision {
         assert!(model.objects.len() >= 2);

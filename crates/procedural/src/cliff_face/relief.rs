@@ -11,7 +11,7 @@
 use axcenity_assets::{ModelMaterial, Primitive};
 use axcenity_terrain::coast_plants::{LipKind, LipPlant};
 use axcenity_terrain::coast_rocks::{
-    CoastRock, EDGE_STRIP, RockPlace, SOIL_OVER, STONES, SoilEdge, TOP_STONE, WET_STONE,
+    self, CoastRock, EDGE_STRIP, RockPlace, SOIL_OVER, STONES, SoilEdge, TOP_STONE, WET_STONE,
 };
 use glam::{Vec2, Vec3};
 
@@ -789,10 +789,11 @@ type Faces = Vec<Vec<Vec3>>;
 /// grey shelf between the turf and the grass (2026-12-30).
 pub(super) const TURF_BACK: f32 = 4.8;
 
-/// How far behind the soil's edge the turf lies over the ground, in units,
-/// and how high over the soil's level ([`TURF_RISE`]); behind that it runs
-/// down under the ground to [`TURF_BACK`].
-pub(super) const TURF_OVER: f32 = 3.2;
+/// How far behind the soil's edge the turf lies over the ground, in units
+/// (the soil laid to it, `coast_rocks::TURF_OVER`), and how high over the
+/// soil's level ([`TURF_RISE`]); behind that it runs down under the ground
+/// to [`TURF_BACK`].
+pub(super) const TURF_OVER: f32 = coast_rocks::TURF_OVER;
 const TURF_RISE: f32 = 0.12;
 
 /// The turf hanging over the soil's edge, `edge`, over columns `cols`:
@@ -1009,10 +1010,16 @@ pub(super) fn rock_material(index: usize) -> ModelMaterial {
 /// A cliff's face drawn as one surface ([`relief`]).
 #[derive(Default)]
 pub struct Relief {
-    /// The surface, the loose blocks on its ledges and the turf over its
-    /// edge, a model every [`PIECE`] units along: to be drawn, not
-    /// collided with (so grass grows up to its edge).
+    /// The surface and the loose blocks on its ledges, a model every
+    /// [`PIECE`] units along: to be drawn, not collided with (so grass
+    /// grows up to its edge).
     pub drawn: Vec<FaceModel>,
+    /// The turf over its edge, a model beside each drawn one: drawn, not
+    /// collided with, and apart from the rock so it isn't bedded into the
+    /// ground as the rock is (`TerrainBlend`: lying just over the ground,
+    /// it took the ground's look, its photographs stretched in streaks,
+    /// 2026-12-30).
+    pub turf: Vec<FaceModel>,
     /// What it collides as, a model each beside the drawn ones: their
     /// `_COL` pieces, round a single triangle as large as they are (the
     /// part is to be fully transparent).
@@ -1072,30 +1079,15 @@ pub fn relief(rocks: &[CoastRock], water: f32, line: &[Vec2]) -> Relief {
                     .corners
                     .iter()
                     .flat_map(|row| &row[a..=b])
-                    .chain(turf.iter().flatten())
-                    .chain(soil.iter().flatten())
                     .chain(blocks.iter().flatten()),
             );
             let middle = (low + high) * 0.5;
             let mut near = mesh(&surface, water, middle, 1, cols);
-            let mut far = mesh(&surface, water, middle, 3, cols);
+            let far = mesh(&surface, water, middle, 3, cols);
             if !blocks.is_empty() {
                 let mut loose = Gathered::default();
                 loose.add(&blocks, middle, [0.0, 0.0]);
                 near.push(loose.primitive(rock_material(patch_stone(middle))));
-            }
-            for (faces, material) in [
-                (&turf, super::plain(super::TURF_MATERIAL, super::TURF_TINT)),
-                (&soil, super::plain(super::SOIL_MATERIAL, super::SOIL_TINT)),
-            ] {
-                if faces.is_empty() {
-                    continue;
-                }
-                for into in [&mut near, &mut far] {
-                    let mut gathered = Gathered::default();
-                    gathered.add(faces, middle, [0.0, 0.0]);
-                    into.push(gathered.primitive(material.clone()));
-                }
             }
             out.drawn.push(model(
                 vec![
@@ -1105,6 +1097,24 @@ pub fn relief(rocks: &[CoastRock], water: f32, line: &[Vec2]) -> Relief {
                 low,
                 high,
             ));
+            if !turf.is_empty() || !soil.is_empty() {
+                let (low, high) = bounds(turf.iter().flatten().chain(soil.iter().flatten()));
+                let middle = (low + high) * 0.5;
+                let mut primitives = Vec::new();
+                for (faces, material) in [
+                    (&turf, super::plain(super::TURF_MATERIAL, super::TURF_TINT)),
+                    (&soil, super::plain(super::SOIL_MATERIAL, super::SOIL_TINT)),
+                ] {
+                    if !faces.is_empty() {
+                        let mut gathered = Gathered::default();
+                        gathered.add(faces, middle, [0.0, 0.0]);
+                        primitives.push(gathered.primitive(material));
+                    }
+                }
+                // Small enough to draw as it is far off too: no simpler copy.
+                out.turf
+                    .push(model(vec![("CliffTurf".to_owned(), primitives)], low, high));
+            }
             // Its collision, beside it: a few columns wide, the pieces
             // under the top one model and the top's another, so that no
             // model's box reaches the soil behind the edge (a model's box

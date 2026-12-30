@@ -1283,6 +1283,32 @@ fn nearest_station(edge: &[SoilEdge], at: Vec2) -> Option<(usize, f32, f32, f32)
     Some((k, across, past, beside))
 }
 
+/// How far behind the soil's edge the ground is kept up to the turf's
+/// level, in units: the turf over the edge lies just over it this far,
+/// then runs down under the ground (`soil_along`). Behind that it eases
+/// down at [`SOIL_SLOPE`].
+const TURF_FLOOR: f32 = 4.0;
+/// How far behind the soil's edge the cliff's turf lies level over the
+/// ground, in units (`procedural::cliff_face::relief`), before it runs
+/// down under it: the soil there is kept no higher than the turf, then
+/// may rise at [`TURF_CAP_SLOPE`] to higher land.
+pub const TURF_OVER: f32 = 3.2;
+const TURF_CAP_SLOPE: f32 = 0.5;
+/// How far beside a station its turf counts toward that level, in units,
+/// and how quickly it counts for less (the spread of its weight): the turf
+/// runs straight back from each station, so a sample takes the level of
+/// the ones it lies between.
+const TURF_BESIDE: f32 = 2.0;
+const TURF_SPREAD: f32 = 0.7;
+/// How far beside a column of the face's top strip the soil is kept over
+/// that column's own height, in units: half the columns' spacing, so
+/// straight behind one (`soil_along`).
+const STRIP_NEAR: f32 = 0.35;
+
+/// How far behind another station's soil edge a sample beside the
+/// nearest is laid as soil behind that one, in units (`soil_along`).
+const TURN_REACH: f32 = 8.0;
+
 /// How far behind the soil's edge [`clear_rim_paint`] takes the cliff's
 /// paint off the ground, in units.
 const RIM_PAINT_BACK: f32 = 3.0;
@@ -1293,7 +1319,8 @@ const RIM_PAINT_BACK: f32 = 3.0;
 /// steeply to the face (or into a notch where the edge steps back), so a
 /// rock layer that shows on steep ground showed there, a pale grey shelf
 /// with no grass between the turf and the grass behind it (2026-12-30).
-/// Its shape is left as it is. The rect it changed, if any.
+/// Ground lower than the cut under the soil's edge keeps it. Its shape is
+/// left as it is. The rect it changed, if any.
 pub fn clear_rim_paint(
     data: &mut TerrainData,
     placement: &Placement,
@@ -1317,7 +1344,11 @@ pub fn clear_rim_paint(
             let Some((k, across, past, _)) = nearest_station(edge, world) else {
                 continue;
             };
-            if past <= 0.0 && (-(edge[k].lip + RIM_PAINT_BACK)..=1.0).contains(&across) {
+            // Not on ground lower than the cut under the soil's edge: a
+            // wall or slot the turf can't cover keeps its rock (its grass
+            // and soil photographs stretched down it in streaks).
+            let deep = placement.world_y(data.heights()[i]) < edge[k].at.y - EDGE_CUT - 0.5;
+            if past <= 0.0 && !deep && (-(edge[k].lip + RIM_PAINT_BACK)..=1.0).contains(&across) {
                 clear.push(i);
             }
         }
@@ -1517,10 +1548,24 @@ fn soil_along(
             };
             let station = &edge[k];
             let back = -across - station.lip;
-            let new = if back < 0.0 {
+            // Beside the nearest station, where the edge turns a corner, but
+            // straight behind another's soil edge: soil, as behind that
+            // one. Left as it was, the ground there stayed down at the
+            // face's foot, a slot seen into from the top with streaked
+            // walls (2026-12-30, a notch where the edge steps back).
+            let behind_another = back < 0.0
+                && past <= 0.0
+                && beside > STATION_BESIDE
+                && edge.iter().any(|s| {
+                    let rel = world - Vec2::new(s.at.x, s.at.z);
+                    let behind = -rel.dot(s.out) - s.lip;
+                    (0.0..TURN_REACH).contains(&behind)
+                        && rel.dot(s.out.perp()).abs() <= STATION_BESIDE
+                        && past_end(s, rel) <= 0.0
+                });
+            let new = if back < 0.0 && !behind_another {
                 // In front of the soil's edge: under the rock, near it
-                // (and only right in front of a station: beside one where
-                // the edge turns a corner is behind another).
+                // (and only right in front of a station).
                 if past > 0.0 || across > 3.0 || beside > STATION_BESIDE {
                     continue;
                 }
@@ -1544,6 +1589,16 @@ fn soil_along(
                 // apart from the evening, which brought it under the top
                 // where stations beside it had none to keep.
                 let mut strip = f32::MIN;
+                let (mut strip_sum, mut strip_weights) = (0.0, 0.0);
+                // Right behind the edge, at the turf laid over it (the
+                // caller's), as level as the turf the sample lies under:
+                // evened, the soil dipped under it where one run of the
+                // face's top meets the next a step lower, and the turf
+                // stood over the ground like a board, or rose over a lower
+                // run's turf next to a higher one, a bank with a dark slot
+                // at its foot (2026-12-30). Easing down behind it, or up to
+                // higher land, at slopes the rock paint doesn't show on.
+                let (mut turf_sum, mut cap_sum, mut turf_weights) = (0.0, 0.0, 0.0);
                 for s in edge {
                     let rel = world - Vec2::new(s.at.x, s.at.z);
                     let d = (rel.length() - nearest) / spread;
@@ -1564,11 +1619,31 @@ fn soil_along(
                     // in the top of an earlier one beside it).
                     let side = rel.dot(s.out.perp()).abs();
                     let away = back.max(past).max(side - STRIP_SIDE);
+                    // Over the strip as it runs between the columns near
+                    // it, weighted as the turf is, and over it straight
+                    // behind a column: the highest within a station's
+                    // reach beside it raised the ground over a lower run's
+                    // turf beside a higher one (2026-12-30).
                     if past <= 0.0
-                        && side <= STATION_BESIDE
+                        && side < TURF_BESIDE
                         && let Some(drop) = strip_drop(-across)
                     {
-                        strip = strip.max(s.at.y - drop + 0.3);
+                        let w = (-(side / TURF_SPREAD).powi(2)).exp();
+                        strip_sum += w * (s.at.y - drop + 0.3);
+                        strip_weights += w;
+                        if side <= STRIP_NEAR {
+                            strip = strip.max(s.at.y - drop + 0.3);
+                        }
+                    }
+                    if past <= 0.0 && side < TURF_BESIDE {
+                        let w = (-(side / TURF_SPREAD).powi(2)).exp();
+                        turf_sum += w
+                            * (s.at.y + SOIL_OVER
+                                - 0.1
+                                - (back - TURF_FLOOR).max(0.0) * SOIL_SLOPE);
+                        cap_sum +=
+                            w * (s.at.y + SOIL_OVER + (back - TURF_OVER).max(0.0) * TURF_CAP_SLOPE);
+                        turf_weights += w;
                     }
                     let w = (-d * d).exp();
                     sum += soil_height(s, ground, away) * w;
@@ -1577,7 +1652,15 @@ fn soil_along(
                 if weights <= 0.0 {
                     continue;
                 }
-                (sum / weights).max(strip)
+                let (turf, cap) = if turf_weights > 0.0 {
+                    (turf_sum / turf_weights, cap_sum / turf_weights)
+                } else {
+                    (f32::MIN, f32::MAX)
+                };
+                if strip_weights > 0.0 {
+                    strip = strip.max(strip_sum / strip_weights);
+                }
+                (sum / weights).min(cap).max(strip).max(turf)
             };
             if (new - here).abs() > 1e-4 {
                 changes.push((z * size_x + x, placement.height_of(new).clamp(0.0, 1.0)));
