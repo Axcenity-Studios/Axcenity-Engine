@@ -830,6 +830,8 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "ExposureBrightenSpeed",
             "ExposureDarkKeep",
             "LocalExposure",
+            "AutoWhiteBalance",
+            "WhiteBalanceStrength",
         ],
     ),
     (
@@ -1634,8 +1636,12 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
             | "ExposureAdaptationSpeed"
             | "ExposureBrightenSpeed"
             | "ExposureDarkKeep"
-            | "LocalExposure",
+            | "LocalExposure"
+            | "AutoWhiteBalance",
         ) => off("AutoExposure"),
+        (ClassName::Lighting, "WhiteBalanceStrength") => {
+            off("AutoExposure") || off("AutoWhiteBalance")
+        }
         (ClassName::Lighting, "Exposure") => !off("AutoExposure"),
         // The sun's lux only count in physical light units.
         (ClassName::Lighting, "SunIlluminance") => instance

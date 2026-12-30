@@ -1898,6 +1898,12 @@ impl ClassName {
                 // How much of the gap between the picture's bright and dark
                 // areas it evens out, 0 to 1 (0: none).
                 ("LocalExposure", Value::Number(0.0)),
+                // With AutoExposure on: takes out some of the light's
+                // colour, metered from the picture's near-grey parts, as
+                // eyes and cameras adapt (off for worlds made before it).
+                ("AutoWhiteBalance", Value::Bool(false)),
+                // How much of it, 0 to 1.
+                ("WhiteBalanceStrength", Value::Number(0.5)),
                 // Classic for worlds saved without it; the editor's templates
                 // set Neutral.
                 ("ToneMapping", Value::ToneMapping(ToneMapping::Classic)),
