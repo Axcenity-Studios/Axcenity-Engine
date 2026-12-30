@@ -409,6 +409,40 @@ pub fn show(
             {
                 edit = Some(Edit::FlattenTerrainAlong);
             }
+            // A railway (or its Spline, as a click on it selects) whose
+            // end lies close to another's: one track.
+            if !playing
+                && matches!(instance.class(), ClassName::TerrainPath | ClassName::Spline)
+                && let Some(join) = crate::app::railway_of(world, id)
+                    .and_then(|path| crate::app::track_join_for(world, path))
+            {
+                let name = world
+                    .get(join.other)
+                    .and_then(|o| o.parent())
+                    .and_then(|s| world.get(s))
+                    .map_or_else(String::new, |s| s.name().to_owned());
+                let words = if join.metres() < 1.0 {
+                    axcenity_locale::tr_args(
+                        "Its end meets {name}'s, but they're separate tracks: join them into one.",
+                        &[("name", &name)],
+                    )
+                } else {
+                    axcenity_locale::tr_args(
+                        "Its end is {metres} m from {name}'s: join them into one track.",
+                        &[("metres", &join.metres().round()), ("name", &name)],
+                    )
+                };
+                ui.label(egui::RichText::new(words).weak());
+                if ui
+                    .button(theme::with_icon(icons::ARROWS_MERGE, tr("Join these two tracks")))
+                    .tip(tr(
+                        "Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step.",
+                    ))
+                    .clicked()
+                {
+                    edit = Some(Edit::JoinTracks);
+                }
+            }
             if !playing && instance.class() == ClassName::TerrainPath {
                 // One click sets every road setting (in one undo step);
                 // the kind it's set up as now is lit.

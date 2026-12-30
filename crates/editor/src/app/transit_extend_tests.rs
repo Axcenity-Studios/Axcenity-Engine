@@ -249,7 +249,9 @@ fn tracks_that_meet_end_to_end_join_into_one_track_in_one_click() {
     assert_eq!(meeting.len(), 1, "{meeting:?}");
     let (path, other, here, theirs) = meeting[0];
     assert_eq!((path, other), (first, second));
-    assert!(app.join_ends(path, other, (here, theirs)));
+    let join = super::roads::track_join_for(&app.world, path).expect("an offer to join");
+    assert_eq!((join.other, join.at, join.theirs), (other, here, theirs));
+    assert!(app.join_track_pair(join));
     app.history.seal();
     assert_eq!(railways(&app), vec![first], "one track");
     assert_eq!(spline_points(&app, first).len(), 3);
@@ -385,4 +387,62 @@ fn draw_more_track_behind_the_end_starts_a_track_beside_it() {
     tool.follow_carry_on();
     assert!(tool.carry_on.is_none());
     assert_eq!(tool.points.len(), 2);
+}
+
+/// Coordinator 2026-12-29: two tracks a little apart end to end (as on
+/// an older build) offer "Join these two tracks" on their own once one is
+/// selected: at the gap in the Scene View, in its Properties and on the
+/// Transit panel's first card. One click makes one track, the stations on
+/// both kept; one undo puts both back. A track beside it isn't offered.
+#[test]
+fn a_selected_track_near_another_offers_join_these_two_tracks() {
+    let (mut app, terrain) = wooded_ground();
+    let first = panel_track(&mut app, terrain);
+    let end = spline_points(&app, first).last().copied().unwrap();
+    // 14 m on, a second track carrying on the same way.
+    let (a, b) = (at(&app, terrain, end.x + 40.0), at(&app, terrain, 230.0));
+    let second = app.draw_road(PathPreset::DoubleTrack, &[a, b]).unwrap();
+    // And one beside the first, as far from its end.
+    let beside = app
+        .draw_road(
+            PathPreset::DoubleTrack,
+            &[
+                at(&app, terrain, -100.0) + Vec3::new(0.0, 0.0, 40.0 / 0.35),
+                at(&app, terrain, end.x) + Vec3::new(0.0, 0.0, 40.0 / 0.35),
+            ],
+        )
+        .unwrap();
+    let station_2 =
+        axcenity_procedural::rail::station::station_at(&mut app.world, second, 60.0, "Station 2");
+    app.generate_frame();
+    app.history.seal();
+    assert_eq!(railways(&app).len(), 3);
+
+    // Nothing selected: nothing offered in the Scene View.
+    app.selected = None;
+    assert!(app.track_join_offer().is_none());
+    // The one beside: no join (its gap runs across, not along).
+    app.selected = Some(beside);
+    assert!(app.track_join_offer().is_none(), "not a track beside it");
+    // The first track, by its Spline as a click on it selects.
+    app.selected = app.world.get(first).and_then(|p| p.parent());
+    let offer = app.track_join_offer().expect("offered at the gap");
+    assert_eq!((offer.path, offer.other), (first, second));
+    assert!((offer.metres() - 14.0).abs() < 0.5, "{}", offer.metres());
+    let middle = offer.middle();
+    assert!(middle.x > end.x && middle.x < a.x, "{middle:?}");
+    // Its Properties and the card find the same pair.
+    assert_eq!(super::roads::track_join_for(&app.world, first), Some(offer));
+
+    app.spline_action(crate::viewport::SplineAction::JoinTracks);
+    app.history.seal();
+    assert_eq!(railways(&app).len(), 2, "first and second are one");
+    assert!(railways(&app).contains(&first) && !railways(&app).contains(&second));
+    assert_eq!(railway_of(&app, station_2), Some(first), "its station kept");
+    assert_eq!(app.history.undo_label(), Some("Join tracks"));
+    assert!(app.track_join_offer().is_none(), "nothing left to join");
+
+    app.undo();
+    assert_eq!(railways(&app).len(), 3, "one undo step puts both back");
+    assert_eq!(railway_of(&app, station_2), Some(second));
 }
