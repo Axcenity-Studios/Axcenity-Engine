@@ -147,6 +147,8 @@ mod project_upgrade;
 mod point_keys;
 mod road_changes;
 mod road_ground;
+mod road_join_drag;
+mod road_route;
 mod road_ghost;
 mod road_laying;
 mod road_reshape;
@@ -294,7 +296,7 @@ pub(crate) use debris::debris_model_in_memory;
 pub(crate) use place_plants::{garden_plant_bytes, garden_plant_model};
 pub(crate) use road_panel::{KIND_TILES_SHOWN, kind_tile};
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
-pub(crate) use roads::{railway_of, track_join_for};
+pub(crate) use roads::{road_of, track_join_for};
 pub(crate) use version_history::local_when;
 mod scene_pill;
 mod viewport_bar;
@@ -697,6 +699,9 @@ pub struct EditorApp {
     measure_tool: Option<measure::MeasureTool>,
     /// A road point being dragged, held as one step with its ground.
     road_drag: Option<road_ground::RoadDrag>,
+    /// A route to another road's end worked out and shown, not yet built
+    /// (`app/road_route.rs`).
+    route_preview: Option<road_route::RoutePreview>,
     /// Selected Spline points being moved by the arrow keys, until the
     /// keys stop (`app/point_keys.rs`).
     point_nudge: Option<point_keys::PointNudge>,
@@ -1754,6 +1759,7 @@ impl EditorApp {
             constraint_tool: None,
             measure_tool: None,
             road_drag: None,
+            route_preview: None,
             point_nudge: None,
             road_edit: None,
             spline_segments: Vec::new(),
@@ -3674,6 +3680,10 @@ mod intersections_tests;
 mod road_change_ground_tests;
 #[cfg(test)]
 mod undo_pieces_tests;
+#[cfg(test)]
+mod road_join_drag_tests;
+#[cfg(test)]
+mod road_route_tests;
 #[cfg(test)]
 mod road_ground_tests;
 #[cfg(test)]

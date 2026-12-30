@@ -1507,7 +1507,7 @@ impl EditorApp {
     /// end of `other` there (`other_run`) left out as `spline`'s own end is
     /// on it; then `other`'s Spline goes. Its ground stays: this road lays
     /// it now.
-    fn take_in(
+    pub(super) fn take_in(
         &mut self,
         spline: InstanceId,
         at_start: bool,
@@ -2176,7 +2176,7 @@ pub(super) fn same_kind(path: &axcenity_core::Instance, preset: PathPreset) -> b
         && tracks.is_some_and(|t| t.round() as u32 == settings.tracks)
 }
 
-fn road_of_a_spline(world: &World, path: InstanceId) -> bool {
+pub(super) fn road_of_a_spline(world: &World, path: InstanceId) -> bool {
     world.get(path).is_some_and(|p| {
         p.class() == ClassName::TerrainPath
             && p.parent().is_some_and(|spline| {
@@ -2189,7 +2189,7 @@ fn road_of_a_spline(world: &World, path: InstanceId) -> bool {
 
 /// The open road `path`'s Spline points and where its first and last are,
 /// if it has two or more and isn't a ring.
-fn open_ends(world: &World, path: InstanceId) -> Option<(Vec<InstanceId>, Vec3, Vec3)> {
+pub(super) fn open_ends(world: &World, path: InstanceId) -> Option<(Vec<InstanceId>, Vec3, Vec3)> {
     let spline = world.get(path)?.parent()?;
     if world.get(spline)?.property("Closed") == Some(&Value::Bool(true)) {
         return None;
@@ -2205,7 +2205,7 @@ fn open_ends(world: &World, path: InstanceId) -> Option<(Vec<InstanceId>, Vec3, 
 
 /// How the open road `path` is carried on from its end at `at` (from
 /// above), if it has one there.
-fn run_at_end(world: &World, path: InstanceId, at: Vec3) -> Option<LayingRun> {
+pub(super) fn run_at_end(world: &World, path: InstanceId, at: Vec3) -> Option<LayingRun> {
     let (kept, first, last) = open_ends(world, path)?;
     let at_start = if near_from_above(last, at) {
         false
@@ -2268,6 +2268,11 @@ pub(crate) struct TrackJoin {
 }
 
 impl TrackJoin {
+    /// Whether it joins railways (else roads), for its words.
+    pub(crate) fn railway(&self, world: &World) -> bool {
+        is_railway(world, self.path)
+    }
+
     /// The middle of the gap, where its button stands.
     pub(crate) fn middle(&self) -> Vec3 {
         (self.at + self.theirs) * 0.5
@@ -2308,6 +2313,43 @@ fn is_railway(world: &World, path: InstanceId) -> bool {
             .is_some_and(|s| s.surface == Surface::Track)
 }
 
+/// The road or railway drawn with a Spline that `id` is, or is part of:
+/// it, its Spline, or one of its points.
+pub(crate) fn road_of(world: &World, id: InstanceId) -> Option<InstanceId> {
+    let instance = world.get(id)?;
+    let path = match instance.class() {
+        ClassName::TerrainPath => id,
+        ClassName::Spline => *instance.children().iter().find(|&&c| {
+            world
+                .get(c)
+                .is_some_and(|c| c.class() == ClassName::TerrainPath)
+        })?,
+        ClassName::SplinePoint => return road_of(world, instance.parent()?),
+        _ => return None,
+    };
+    road_of_a_spline(world, path).then_some(path)
+}
+
+/// Whether the roads `a` and `b` can be made one: railways of as many
+/// tracks, or roads of one kind (one width and surface, for roads set
+/// up by hand). Joined, the one road takes the first's settings, so two
+/// kinds meeting stay two roads, meeting at a junction.
+pub(crate) fn joinable(world: &World, a: InstanceId, b: InstanceId) -> bool {
+    let (Some(ia), Some(ib)) = (world.get(a), world.get(b)) else {
+        return false;
+    };
+    let (Some(sa), Some(sb)) = (PathSettings::of(ia), PathSettings::of(ib)) else {
+        return false;
+    };
+    if sa.surface == Surface::Track || sb.surface == Surface::Track {
+        return sa.surface == sb.surface && sa.tracks == sb.tracks;
+    }
+    match (PathPreset::of(ia), PathPreset::of(ib)) {
+        (Some(x), Some(y)) => x == y,
+        _ => sa.surface == sb.surface && (sa.width - sb.width).abs() < 0.01,
+    }
+}
+
 /// The railway `id` is, or is part of: a railway, its Spline, or one of
 /// its points.
 pub(crate) fn railway_of(world: &World, id: InstanceId) -> Option<InstanceId> {
@@ -2345,16 +2387,16 @@ fn ends_out(world: &World, path: InstanceId) -> Vec<(InstanceId, Vec3, Vec3)> {
     out
 }
 
-/// The nearest end of another railway (as many tracks) to one of the
-/// railway `path`'s ends that makes one track with it: meeting it, or
-/// within [`JOIN_REACH`] straight on from it with that track coming
-/// toward it (so not a track laid beside it).
+/// The nearest end of another road ([`joinable`]: a railway of as many
+/// tracks, a road of its kind) to one of the road `path`'s ends that
+/// makes one road with it: meeting it, or within [`JOIN_REACH`] straight
+/// on from it with that road coming toward it (so not a road laid beside
+/// it).
 pub(crate) fn track_join_for(world: &World, path: InstanceId) -> Option<TrackJoin> {
-    let tracks = |p: InstanceId| world.get(p).and_then(PathSettings::of).map(|s| s.tracks);
     let mine = ends_out(world, path);
     let mut best: Option<(f32, TrackJoin)> = None;
     for other in world.all_below(world.workspace(), |class| class == ClassName::TerrainPath) {
-        if other == path || !is_railway(world, other) || tracks(other) != tracks(path) {
+        if other == path || !road_of_a_spline(world, other) || !joinable(world, path, other) {
             continue;
         }
         for &(point, at, out) in &mine {
@@ -2384,13 +2426,15 @@ pub(crate) fn track_join_for(world: &World, path: InstanceId) -> Option<TrackJoi
 }
 
 impl EditorApp {
-    /// "Join these two tracks" for the railway selected (or its Spline or
-    /// a point of it), when one of its ends lies close to another's.
+    /// "Join these two tracks" (or roads) for the road selected (or its
+    /// Spline or a point of it), when one of its ends lies close to
+    /// another's. Not while one of its points is dragged: letting go on
+    /// another's end joins them then.
     pub(in crate::app) fn track_join_offer(&self) -> Option<TrackJoin> {
-        if self.playing() || self.road_tool.is_some() {
+        if self.playing() || self.road_tool.is_some() || self.road_drag.is_some() {
             return None;
         }
-        let path = railway_of(&self.world, self.selected?)?;
+        let path = road_of(&self.world, self.selected?)?;
         track_join_for(&self.world, path)
     }
 
@@ -2413,11 +2457,21 @@ impl EditorApp {
             self.world = before;
             return false;
         }
+        let railway = is_railway(&self.world, join.path);
+        let step = if railway {
+            tr("Join tracks")
+        } else {
+            tr("Join roads")
+        };
         self.history
-            .record_world(&mut self.world, tr("Join tracks").to_owned(), before);
+            .record_world(&mut self.world, step.to_owned(), before);
         self.selected = Some(join.path);
         self.selection = vec![join.path];
-        self.toasts.success(tr("Joined into one track"));
+        self.toasts.success(if railway {
+            tr("Joined into one track")
+        } else {
+            tr("Joined into one road")
+        });
         self.generate_frame();
         true
     }
