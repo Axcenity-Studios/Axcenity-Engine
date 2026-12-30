@@ -103,7 +103,7 @@ pub use fracture_graph::{
     FRACTURE_GRAPH_VERSION, FractureGraph, GraphLink, GraphPiece, fracture_graph_path,
 };
 pub use headless::{leave_out_model_images, model_images_left_out};
-pub use hidden::{COVERED, RegionHiding, hidden_mesh_id, split_hidden};
+pub use hidden::{COVERED, RegionHiding, TUCKED_IN_SHAPE, hidden_mesh_id, split_hidden};
 pub use import::{
     AUDIO_EXTENSIONS, ImportError, MESH_EDIT_FOLDER_SUFFIX, MESH_EDIT_SUFFIX, MODELS_FOLDER,
     PROJECT_AUDIO_FOLDER, PROJECT_SKY_FOLDER, PROJECT_TEXTURES_FOLDER, TEXTURE_EXTENSIONS,
@@ -148,6 +148,7 @@ pub use model::{
     simplify_triangles, split_derived, srgb_to_linear, strip_tags, tangents, texture_pack_name,
     texture_roles, without_cooked_images,
 };
+pub use model::{ModelWrinkles, WRINKLE_REGIONS, WrinkleTerm};
 pub use model_presets::{
     BringIn, DEFAULT_MODEL_PRESET, ImportCollision, LAST_MODEL_PRESET_FILE, ModelSettings, UpAxis,
     built_in_model_presets, last_model_preset, presets_file_with_model_preset,

@@ -61,7 +61,7 @@ pub const RAMP_FLARE: f64 = 1.5 / 0.35;
 const RAMP_SLOPE: f64 = 12.0;
 /// The most of the sidewalk a ramp's run may take, so a landing is left
 /// behind it.
-const RAMP_MOST: f64 = 0.85;
+pub(crate) const RAMP_MOST: f64 = 0.85;
 /// Units a dropped curb stands above the gutter at its foot (about 7 mm):
 /// flush to a wheel.
 const LIP: f64 = 0.02;
@@ -801,6 +801,39 @@ fn apart(a: &[DVec2; 4], b: &[DVec2; 4], gap: f64) -> bool {
 /// and its flares shortened (to half at least) where it needs the room.
 /// `None` where the curb is too short.
 pub(crate) fn ramp_on(round: &[DVec3], crossings: &[Crossing], margin: f64) -> Option<Ramp> {
+    ramp_flared(round, crossings, margin, RAMP_FLARE)
+}
+
+/// The curb ramps along `round` (as [`ramp_on`]) for `crossings`: one at
+/// each, facing its crosswalk, where they fit apart with curb between
+/// (their flares down to half their length), else one for all of them.
+pub(crate) fn ramps_on(round: &[DVec3], crossings: &[Crossing], margin: f64) -> Vec<Ramp> {
+    if crossings.len() > 1 {
+        let mut sorted = crossings.to_vec();
+        sorted.sort_by(|a, b| a.along.total_cmp(&b.along));
+        for most in [RAMP_FLARE, RAMP_FLARE * 0.75, RAMP_FLARE / 2.0] {
+            let each: Option<Vec<Ramp>> = sorted
+                .iter()
+                .map(|crossing| {
+                    ramp_flared(round, std::slice::from_ref(crossing), margin, most)
+                        .filter(|ramp| ramp.flare >= most - 1e-9)
+                })
+                .collect();
+            if let Some(each) = each
+                && each.windows(2).all(|w| w[0].to + RAMPS_APART <= w[1].from)
+            {
+                return each;
+            }
+        }
+    }
+    ramp_on(round, crossings, margin).into_iter().collect()
+}
+
+/// Units of full curb at least between two ramps on one corner.
+const RAMPS_APART: f64 = 1.0;
+
+/// [`ramp_on`] with flares `most` long at most.
+fn ramp_flared(round: &[DVec3], crossings: &[Crossing], margin: f64, most: f64) -> Option<Ramp> {
     let length: f64 = round.windows(2).map(|p| flat(p[0], p[1])).sum();
     let mut crossings: Vec<Crossing> = if crossings.is_empty() {
         vec![Crossing {
@@ -835,12 +868,12 @@ pub(crate) fn ramp_on(round: &[DVec3], crossings: &[Crossing], margin: f64) -> O
         hi = hi.max(right + 0.1).max(crossing.along + RAMP_WIDTH / 2.0);
     }
     let room = length - 2.0 * margin - (hi - lo) + 1e-9;
-    let flare = if room >= 2.0 * RAMP_FLARE {
-        RAMP_FLARE
-    } else if room >= RAMP_FLARE {
+    let flare = if room >= 2.0 * most {
+        most
+    } else if room >= most {
         room / 2.0
     } else if crossings.len() > 1 {
-        return ramp_on(round, &[first], margin);
+        return ramp_flared(round, &[first], margin, most);
     } else {
         return None;
     };

@@ -1118,6 +1118,16 @@ fn shoot_project() {
             times.get(times.len() / 2).copied().unwrap_or_default()
         };
         let stats = renderer.stats();
+        println!(
+            "{}: exposure {:.2} stops{}",
+            parts[0],
+            stats.exposure.log2(),
+            if stats.exposure_adapting {
+                ", still adapting"
+            } else {
+                ""
+            }
+        );
         let mb = |bytes: u64| bytes as f64 / (1024.0 * 1024.0);
         println!(
             "{} ({width} × {height}, {quality:?})\n  {} of {} items drawn in {} batches; {} draw calls, {} triangles\n  shadow casters {} drawn, {} culled\n  GPU memory: textures {:.0} MB, meshes {:.0} MB, targets {:.0} MB\n  CPU build_draw_list {}\n  CPU ScenePipeline::draw {}\n  GPU frame {}",

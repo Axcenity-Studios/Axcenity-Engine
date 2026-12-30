@@ -390,6 +390,9 @@ pub struct Particles {
     touches: touches::PlantTouches,
     /// The ground round the camera's colours (`Lighting.GroundFromWorld`).
     ground: std::sync::Mutex<crate::ground_bounce::GroundBounce>,
+    /// The light bounced round the rooms round the camera
+    /// (`Lighting.RoomBounce`).
+    rooms: std::sync::Mutex<crate::room_light::RoomBounce>,
 }
 
 impl Default for Particles {
@@ -411,6 +414,7 @@ impl Particles {
             breaks: breaks::BreakDust::default(),
             touches: touches::PlantTouches::default(),
             ground: Default::default(),
+            rooms: Default::default(),
         }
     }
 
@@ -811,6 +815,9 @@ impl Particles {
     /// [`DrawList::particle_emitters`].
     pub fn draw(&self, list: &mut DrawList, world: &World, assets: &Assets) {
         self.light_from_ground(list, world);
+        if let Ok(mut rooms) = self.rooms.lock() {
+            list.room_light = rooms.light(self.weather.room_cells(), list, world);
+        }
         list.sprites.extend(self.sprites(world, assets));
         list.water_ripples.extend(self.splashes.ripples());
         list.water_wakes.extend(self.splashes.wakes());

@@ -163,6 +163,9 @@ fn the_second_eye_keeps_the_shadow_maps_and_the_frame_the_first_drew() {
     let mut list = room();
     let eyes = eyes();
     let mut renderer = headset_renderer(&device, &queue);
+    // Counts what the cascades draw each frame: none kept for standing
+    // still (`keep_still_cascades`).
+    renderer.scene.keep_still_cascades = false;
     let (_texture, right_view, _) = create_target_texture(&device, SIZE.0, SIZE.1);
     // A frame drawn alone draws the sun's casters and the lamp's six faces.
     renderer.render(&list).unwrap();

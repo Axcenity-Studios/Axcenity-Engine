@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Every crosswalk ends at a curb ramp, and the grass meets the back of the sidewalk"
+details = "At a sharp corner, such as a street joining another at 60 degrees, a crosswalk could end on the corner's asphalt with no curb or ramp. Crosswalks now always end at a curb, each end with its own ramp and tactile pad facing it, and the ground comes up to the back of the sidewalk instead of leaving its edge standing out of the grass. Apply roads again to lay the ground back under them."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
