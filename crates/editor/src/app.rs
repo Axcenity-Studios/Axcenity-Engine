@@ -50,6 +50,9 @@ mod character_round_trip;
 mod character_studio;
 mod character_workspace;
 mod chrome;
+mod coins;
+mod title_screen;
+mod game_result;
 mod clearances;
 mod collab_trust;
 mod collision_groups;
@@ -3769,6 +3772,12 @@ mod surface_paint_tests;
 mod template_tests;
 #[cfg(test)]
 mod landing_tests;
+#[cfg(test)]
+mod coin_tests;
+#[cfg(test)]
+mod title_screen_tests;
+#[cfg(test)]
+mod game_result_tests;
 #[cfg(test)]
 mod terrain_object_tests;
 #[cfg(test)]

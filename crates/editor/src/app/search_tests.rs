@@ -280,6 +280,9 @@ fn synonyms_and_descriptions_find_commands_and_tools() {
     );
     assert_eq!(best(&app, "> lava").0, "Insert Damage Zone");
     assert_eq!(best(&app, "> title").0, "Insert Label");
+    assert_eq!(best(&app, "> coin").0, "Insert Coin");
+    assert_eq!(best(&app, "> pickup").0, "Insert Coin");
+    assert_eq!(best(&app, "> score").0, "Insert Counter");
     assert!(best(&app, "> health").0.contains("Health"));
     // Tools are their own category, and say what they do.
     let (title, category) = best(&app, "> move tool");

@@ -42,6 +42,7 @@ Instance classes: everything that can be in the tree.
 | [Screen](classes/Screen.md) | The on-screen UI root, usually inside the World. |
 | [Panel](classes/Panel.md) | A rectangular UI element that can contain other UI elements. |
 | [Label](classes/Label.md) | A UI element that displays text. |
+| [Counter](classes/Counter.md) | A text label that counts a player stat, such as the Coins Pickups add to, as "Coins 3 / 10". |
 | [Button](classes/Button.md) | A clickable UI element. |
 | [Image](classes/Image.md) | A UI element that displays an image from the project. |
 | [TextInput](classes/TextInput.md) | A box the player can type in. |
@@ -125,6 +126,9 @@ Instance classes: everything that can be in the tree.
 | [PromptStyle](classes/PromptStyle.md) | How InteractPrompts look: a template to adjust in the Properties panel, no CSS needed. |
 | [Clickable](classes/Clickable.md) | Makes the part it's in clickable. |
 | [Mechanism](classes/Mechanism.md) | Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. |
+| [Pickup](classes/Pickup.md) | Inside a part: makes it something players collect by walking into it, such as a coin. |
+| [TitleScreen](classes/TitleScreen.md) | Inside a Screen: makes it the game's title screen. |
+| [GameResult](classes/GameResult.md) | Inside a Screen: makes it the game's Win or Lose screen. |
 | [Fighter](classes/Fighter.md) | Inside a character's Model: makes it fight hand to hand. |
 | [Tool](classes/Tool.md) | Something a character carries: a Model of parts with a Handle. |
 | [Inventory](classes/Inventory.md) | The Tools a character carries, put in the character's Model: up to Capacity Tools as its children, in hotbar order, and Equipped, the one in hand. |

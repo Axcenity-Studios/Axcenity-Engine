@@ -4427,6 +4427,85 @@ declare extern type Label extends Instance with
 	TextColor3: Color
 end
 
+--- A text label that counts a player stat, such as the Coins Pickups add to, as "Coins 3 / 10". The server works out its Total (every Pickup of its Stat, or GoalNumber) and who reaches it first (ReachedBy, firing GoalReached); each player's device shows their own count, then Message to the player who reached the goal and who did to everyone else. It's styled like a TextLabel.
+declare extern type Counter extends Instance with
+	--- Space-separated CSS class names used to style this UI Instance.
+	Class: string
+	--- The CSS identifier used to style this UI Instance.
+	Id: string
+	--- The top-left position relative to the parent, in scale and pixel offsets.
+	Position: Span2
+	--- The size relative to the parent, in scale and pixel offsets.
+	Size: Span2
+	--- The label's background color.
+	BackgroundColor: Color
+	--- The background opacity: 0 is opaque and 1 is transparent.
+	BackgroundTransparency: number
+	--- The text to display. With a TextKey, this is the source text, shown when the string table has no value for it.
+	Text: string
+	--- A key in the project's string table, such as "menu.play": shows its value in LocalizationService.Language instead of Text. Empty, or a key or language with no value, shows Text.
+	TextKey: string
+	--- The text color.
+	TextColor: Color
+	--- The text size in pixels.
+	TextSize: number
+	--- How see-through its text is, from 0 (solid) to 1 (invisible); its outline and shadows fade with it. The background and picture keep their own transparency, and CSS opacity still fades the whole element.
+	TextTransparency: number
+	--- If true, the text is drawn at the largest size up to TextSize (or CSS font-size) that fits its box.
+	TextScaled: boolean
+	--- If true, tags in Text style parts of it: <b>, <i>, <u>, <s>, <font color size face weight>, <stroke color thickness>, <uc> and <br/>. Write &lt; and &amp; for < and &.
+	RichText: boolean
+	--- If false, this label is hidden.
+	Visible: boolean
+	--- If false, it takes no hover or clicks (a button doesn't fire Activated, a text box can't be typed in) and CSS :disabled styles it.
+	Interactable: boolean
+	--- Text shown in a small box near the pointer after a short hover. Empty shows none. Style the box with a CSS Tooltip rule, such as #play Tooltip.
+	Tooltip: string
+	--- Its place among its siblings: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree. CSS `z-index` wins over it. Whole numbers; 1 by default.
+	ZIndex: number
+	--- Degrees clockwise: it and everything in it are drawn turned around its middle, and clicks hit the turned shape. Layout doesn't change, so its Position and Size are those of the upright box. 0 by default.
+	Rotation: number
+	--- The player stat it counts: the Stat of the Pickups it counts, such as "Coins".
+	Stat: string
+	--- The word shown before the count, as in "Coins 3 / 10".
+	Label: string
+	--- What it counts to: AllOfThem, every Pickup of its Stat in the world (they must all be gone at once, so Pickups that come back need a number), or Number, GoalNumber.
+	Goal: any
+	--- The goal while Goal is Number: the first player whose stat gets there reaches it.
+	GoalNumber: number
+	--- What it does when a player reaches the goal: Nothing, or ShowMessage, which shows Message to that player and "<name> reached the goal" to everyone else.
+	AtGoal: any
+	--- What the player who reached the goal sees, while AtGoal is ShowMessage.
+	Message: string
+	--- Read-only: the goal now, worked out by the server (the number of Pickups of its Stat with AllOfThem); 0 for none.
+	Total: number
+	--- Read-only: the Player who reached the goal first, or nil until someone has. With AllOfThem, whoever collected the most once they're all gone.
+	ReachedBy: Instance?
+	--- If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.
+	Selectable: boolean
+	--- The Id of the element focus moves to when up is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionUp: string
+	--- The Id of the element focus moves to when down is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionDown: string
+	--- The Id of the element focus moves to when left is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionLeft: string
+	--- The Id of the element focus moves to when right is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionRight: string
+	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
+	AccessibleName: string
+	--- Fires once on the server with the Player who reached the goal first.
+	GoalReached: Signal
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
+	MouseEnter: Signal
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
+	MouseLeave: Signal
+	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
+	--- @deprecated Use `TextColor`.
+	TextColor3: Color
+end
+
 --- A clickable UI element. Text and Image can each be empty; both filled shows an icon and a label. Fires Activated when clicked. The old name Button still loads.
 declare extern type Button extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
@@ -7872,6 +7951,79 @@ declare extern type Mechanism extends Instance with
 	function Unlock(self): ()
 end
 
+--- Inside a part: makes it something players collect by walking into it, such as a coin. The server decides who gets it, so two players can't take one: the first player whose character touches the part gets Amount added to their Stat (a number in their leaderstats, which the leaderboard shows), the part hides, its ParticleEmitters give off a sparkle and Collected fires. With a RespawnTime it comes back after that many seconds. A Counter on a Screen shows the count.
+declare extern type Pickup extends Instance with
+	--- Off: walking into its part does nothing.
+	Enabled: boolean
+	--- The player stat it adds to: a number of that name in the player's leaderstats folder (made when it's missing, so the leaderboard shows it too), such as "Coins". Read it with `player.leaderstats.Coins.Value`.
+	Stat: string
+	--- How much it adds to the stat of the player who collects it.
+	Amount: number
+	--- Seconds after it's collected before it comes back. 0: it stays collected until the game starts over.
+	RespawnTime: number
+	--- Read-only: true while it's collected (its part is hidden), until it comes back.
+	IsCollected: boolean
+	--- Fires on the server with the Player who collected it, after their stat went up, such as to play a sound or open a door.
+	Collected: Signal
+	[string]: any
+end
+
+--- Inside a Screen: makes it the game's title screen. As the game starts each player sees it, with Title, Subtitle and a Start button (ButtonText), and with HoldPlayer they can't move and nothing hurts them until they press Start: a click or a tap on the button, Enter, or a controller's A or Start. Then it hides on their device and Started fires on the server with that Player. Scripts call Show and Hide on the player's device.
+declare extern type TitleScreen extends Instance with
+	--- The game's name, shown big in the middle (the Screen's Label named Title).
+	Title: string
+	--- A line under the title (the Label named Subtitle); empty shows none.
+	Subtitle: string
+	--- The words on its Start button (the Button named Start).
+	ButtonText: string
+	--- On: until the player presses Start, their character can't move and nothing hurts it (the server keeps its Health Invulnerable).
+	HoldPlayer: boolean
+	--- Read-only: whether this device's player still sees it. Call Show or Hide to change it.
+	IsShowing: boolean
+	--- Fires on the server with the Player who pressed Start, once they can move (and be hurt).
+	Started: Signal
+	[string]: any
+	--- LocalScripts: shows it again to this device's player (with HoldPlayer, holding them still until they press Start again).
+	function Show(self): ()
+	--- LocalScripts: hides it, as pressing Start does (Started fires on the server).
+	function Hide(self): ()
+end
+
+--- Inside a Screen: makes it the game's Win or Lose screen. The server decides: a player wins when WinWhen says (they knock out the enemies, a Counter's goal is reached by them, or they touch WinPart) and loses when their Health runs out (LoseWhen). The winner sees WinText, everyone else who won, a player who lost LoseText, and they're held still while it shows. Play again (a click, a tap, Enter, or a controller's A or Start) starts the whole game over once the round is over: everything in the Workspace as it started, the enemies fresh, coins back, counts at 0, and every player on a SpawnPoint. Scripts on the server call Win and Lose, and hear Won and Lost.
+declare extern type GameResult extends Instance with
+	--- How a player wins: KnockOutEnemies (the first to knock out KnockOuts of the Fighters that aren't players'), CounterGoal (the player a Counter's goal is reached by), TouchPart (the first whose character touches WinPart) or Never (only a Script's Win).
+	WinWhen: any
+	--- With WinWhen KnockOutEnemies: how many enemies a player has to knock out; 0, all of them (then whoever knocked out the most wins).
+	KnockOuts: number
+	--- With WinWhen TouchPart: the part a player's character touches to win, such as a finish line.
+	WinPart: Instance?
+	--- How a player loses: HealthRunsOut (their character's Health reaches 0, by a Damage Zone, a fall or a fight) or Never (only a Script's Lose).
+	LoseWhen: any
+	--- What the winner sees (the Screen's Label named Result). Everyone else sees who won.
+	WinText: string
+	--- What a player who lost sees.
+	LoseText: string
+	--- On: the screen has a Play again button (the Button named PlayAgain). Once someone has won or everyone has lost it starts the whole game over; a player who lost while others play on tries again on their own.
+	PlayAgain: boolean
+	--- The words on its Play again button.
+	ButtonText: string
+	--- Read-only: the Player who won this round, nil until someone has. The server sets it.
+	Winner: Instance?
+	--- Read-only: 1 as the game starts, one more each time Play again starts the game over.
+	Round: number
+	--- Read-only: whether this device's player sees it (they won, lost, or someone else won).
+	IsShowing: boolean
+	--- Fires on the server with the Player who won, once the server has decided.
+	Won: Signal
+	--- Fires on the server with a Player who lost.
+	Lost: Signal
+	[string]: any
+	--- Scripts on the server: `player` wins this round, as reaching the goal does (Won fires).
+	function Win(self, player: Player): ()
+	--- Scripts on the server: `player` loses this round, as running out of Health does (Lost fires).
+	function Lose(self, player: Player): ()
+end
+
 --- Inside a character's Model: makes it fight hand to hand. ControlledBy Player: Primary attacks (hold it for a heavy attack) and Block holds the guard up. ControlledBy Computer: it fights by itself as an enemy, as well as its Skill says. Scripts call Attack, HeavyAttack and Block. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked, Parried and KnockedOut.
 declare extern type Fighter extends Instance with
 	--- Off, it doesn't attack, block or react, and its character moves as it would without it.
@@ -10816,6 +10968,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Screen") -> Screen)
 		& ((className: "Panel") -> Panel)
 		& ((className: "Label") -> Label)
+		& ((className: "Counter") -> Counter)
 		& ((className: "Button") -> Button)
 		& ((className: "Image") -> Image)
 		& ((className: "TextInput") -> TextInput)
@@ -10899,6 +11052,9 @@ declare extern type InstanceLibrary with
 		& ((className: "PromptStyle") -> PromptStyle)
 		& ((className: "Clickable") -> Clickable)
 		& ((className: "Mechanism") -> Mechanism)
+		& ((className: "Pickup") -> Pickup)
+		& ((className: "TitleScreen") -> TitleScreen)
+		& ((className: "GameResult") -> GameResult)
 		& ((className: "Fighter") -> Fighter)
 		& ((className: "Tool") -> Tool)
 		& ((className: "Inventory") -> Inventory)

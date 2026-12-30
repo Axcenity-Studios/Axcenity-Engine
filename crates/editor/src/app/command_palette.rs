@@ -469,6 +469,7 @@ fn ribbon_insertables() -> Vec<(&'static str, Vec<Insertable>)> {
                 &Insertable::SPLINES,
                 &Insertable::INTERACTION,
                 &Insertable::SEATS,
+                &[Insertable::Coin],
                 &Insertable::SPAWNING,
                 &Insertable::CHECKPOINTS,
                 &Insertable::CAMERAS,
@@ -496,6 +497,9 @@ fn ribbon_insertables() -> Vec<(&'static str, Vec<Insertable>)> {
                 Insertable::Dropdown,
                 Insertable::ProgressBar,
                 Insertable::HealthBar,
+                Insertable::Counter,
+                Insertable::TitleScreen,
+                Insertable::GameResult,
             ],
         ),
     ]
@@ -1613,6 +1617,12 @@ impl EditorApp {
                 match what {
                     Insertable::ParticleEmitter => aliases.push("Particles"),
                     Insertable::ScreenGui => aliases.push("Screen"),
+                    Insertable::TitleScreen => {
+                        aliases.extend(["Title", "Start screen", "Main menu", "Start button"]);
+                    }
+                    Insertable::GameResult => {
+                        aliases.extend(["Win", "Lose", "Game over", "You win", "Play again"]);
+                    }
                     // Its button in Transport ▸ Planes.
                     Insertable::Airliner => aliases.push("Parked airliner"),
                     // Its button beside Floor Plan, and its class.

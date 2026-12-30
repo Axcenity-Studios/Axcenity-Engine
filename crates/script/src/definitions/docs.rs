@@ -9429,6 +9429,151 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Read-only: how far open it is now, from 0 (closed) to 1 (OpenAmount). The server moves it over OpenTime. Its parts are placed at this much open: 0, closed, unless the editor left it open.",
     ),
     (
+        ClassName::Pickup,
+        "Enabled",
+        "Off: walking into its part does nothing.",
+    ),
+    (
+        ClassName::Pickup,
+        "Stat",
+        "The player stat it adds to: a number of that name in the player's leaderstats folder (made when it's missing, so the leaderboard shows it too), such as \"Coins\". Read it with `player.leaderstats.Coins.Value`.",
+    ),
+    (
+        ClassName::Pickup,
+        "Amount",
+        "How much it adds to the stat of the player who collects it.",
+    ),
+    (
+        ClassName::Pickup,
+        "RespawnTime",
+        "Seconds after it's collected before it comes back. 0: it stays collected until the game starts over.",
+    ),
+    (
+        ClassName::Pickup,
+        "IsCollected",
+        "Read-only: true while it's collected (its part is hidden), until it comes back.",
+    ),
+    (
+        ClassName::TitleScreen,
+        "Title",
+        "The game's name, shown big in the middle (the Screen's Label named Title).",
+    ),
+    (
+        ClassName::TitleScreen,
+        "Subtitle",
+        "A line under the title (the Label named Subtitle); empty shows none.",
+    ),
+    (
+        ClassName::TitleScreen,
+        "ButtonText",
+        "The words on its Start button (the Button named Start).",
+    ),
+    (
+        ClassName::TitleScreen,
+        "HoldPlayer",
+        "On: until the player presses Start, their character can't move and nothing hurts it (the server keeps its Health Invulnerable).",
+    ),
+    (
+        ClassName::TitleScreen,
+        "IsShowing",
+        "Read-only: whether this device's player still sees it. Call Show or Hide to change it.",
+    ),
+    (
+        ClassName::GameResult,
+        "WinWhen",
+        "How a player wins: KnockOutEnemies (the first to knock out KnockOuts of the Fighters the computer controls, the enemies), CounterGoal (the player a Counter's goal is reached by), TouchPart (the first whose character touches WinPart) or Never (only a Script's Win).",
+    ),
+    (
+        ClassName::GameResult,
+        "KnockOuts",
+        "With WinWhen KnockOutEnemies: how many enemies a player has to knock out; 0, all of them (then whoever knocked out the most wins).",
+    ),
+    (
+        ClassName::GameResult,
+        "WinPart",
+        "With WinWhen TouchPart: the part a player's character touches to win, such as a finish line.",
+    ),
+    (
+        ClassName::GameResult,
+        "LoseWhen",
+        "How a player loses: HealthRunsOut (their character's Health reaches 0, by a Damage Zone, a fall or a fight) or Never (only a Script's Lose).",
+    ),
+    (
+        ClassName::GameResult,
+        "WinText",
+        "What the winner sees (the Screen's Label named Result). Everyone else sees who won.",
+    ),
+    (
+        ClassName::GameResult,
+        "LoseText",
+        "What a player who lost sees.",
+    ),
+    (
+        ClassName::GameResult,
+        "PlayAgain",
+        "On: the screen has a Play again button (the Button named PlayAgain). Once someone has won or everyone has lost it starts the whole game over; a player who lost while others play on tries again on their own.",
+    ),
+    (
+        ClassName::GameResult,
+        "ButtonText",
+        "The words on its Play again button.",
+    ),
+    (
+        ClassName::GameResult,
+        "Winner",
+        "Read-only: the Player who won this round, nil until someone has. The server sets it.",
+    ),
+    (
+        ClassName::GameResult,
+        "Round",
+        "Read-only: 1 as the game starts, one more each time Play again starts the game over.",
+    ),
+    (
+        ClassName::GameResult,
+        "IsShowing",
+        "Read-only: whether this device's player sees it (they won, lost, or someone else won).",
+    ),
+    (
+        ClassName::Counter,
+        "Stat",
+        "The player stat it counts: the Stat of the Pickups it counts, such as \"Coins\".",
+    ),
+    (
+        ClassName::Counter,
+        "Label",
+        "The word shown before the count, as in \"Coins 3 / 10\".",
+    ),
+    (
+        ClassName::Counter,
+        "Goal",
+        "What it counts to: AllOfThem, every Pickup of its Stat in the world (they must all be gone at once, so Pickups that come back need a number), or Number, GoalNumber.",
+    ),
+    (
+        ClassName::Counter,
+        "GoalNumber",
+        "The goal while Goal is Number: the first player whose stat gets there reaches it.",
+    ),
+    (
+        ClassName::Counter,
+        "AtGoal",
+        "What it does when a player reaches the goal: Nothing, or ShowMessage, which shows Message to that player and \"<name> reached the goal\" to everyone else.",
+    ),
+    (
+        ClassName::Counter,
+        "Message",
+        "What the player who reached the goal sees, while AtGoal is ShowMessage.",
+    ),
+    (
+        ClassName::Counter,
+        "Total",
+        "Read-only: the goal now, worked out by the server (the number of Pickups of its Stat with AllOfThem); 0 for none.",
+    ),
+    (
+        ClassName::Counter,
+        "ReachedBy",
+        "Read-only: the Player who reached the goal first, or nil until someone has. With AllOfThem, whoever collected the most once they're all gone.",
+    ),
+    (
         ClassName::Tool,
         "Handle",
         "The part held in the hand and touched to pick the Tool up. nil uses its child part named \"Handle\".",
@@ -12044,6 +12189,31 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
         "Fires on the server with the Player and why (\"Locked\" or \"NoPower\") when a player tries to open or close it and can't, such as to play a rattle.",
     ),
     (
+        ClassName::Pickup,
+        "Collected",
+        "Fires on the server with the Player who collected it, after their stat went up, such as to play a sound or open a door.",
+    ),
+    (
+        ClassName::TitleScreen,
+        "Started",
+        "Fires on the server with the Player who pressed Start, once they can move (and be hurt).",
+    ),
+    (
+        ClassName::GameResult,
+        "Won",
+        "Fires on the server with the Player who won, once the server has decided.",
+    ),
+    (
+        ClassName::GameResult,
+        "Lost",
+        "Fires on the server with a Player who lost.",
+    ),
+    (
+        ClassName::Counter,
+        "GoalReached",
+        "Fires once on the server with the Player who reached the goal first.",
+    ),
+    (
         ClassName::PlanOpening,
         "Opened",
         "Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.",
@@ -12547,6 +12717,18 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Mechanism => {
             "Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. It turns around (Motion Hinge) or slides along (Slide) its Pivot Attachment's X axis by OpenAmount while IsOpen, over OpenTime seconds, from where its parts were placed (closed, unless the editor left it open). IsLocked keeps it as it is (a player holding its KeyItem unlocks it), and one that NeedsPower only moves while IsPowered. With Interactive, players open and close it with its Prompt. The server moves the parts, so every player sees the same; scripts call Open, Close, Toggle, Lock and Unlock and hear Opened, Closed, StateChanged and Denied. Its parts should be Anchored."
+        }
+        ClassName::Pickup => {
+            "Inside a part: makes it something players collect by walking into it, such as a coin. The server decides who gets it, so two players can't take one: the first player whose character touches the part gets Amount added to their Stat (a number in their leaderstats, which the leaderboard shows), the part hides, its ParticleEmitters give off a sparkle and Collected fires. With a RespawnTime it comes back after that many seconds. A Counter on a Screen shows the count."
+        }
+        ClassName::TitleScreen => {
+            "Inside a Screen: makes it the game's title screen. As the game starts each player sees it, with Title, Subtitle and a Start button (ButtonText), and with HoldPlayer they can't move and nothing hurts them until they press Start: a click or a tap on the button, Enter, or a controller's A or Start. Then it hides on their device and Started fires on the server with that Player. Scripts call Show and Hide on the player's device."
+        }
+        ClassName::GameResult => {
+            "Inside a Screen: makes it the game's Win or Lose screen. The server decides: a player wins when WinWhen says (they knock out the enemies, a Counter's goal is reached by them, or they touch WinPart) and loses when their Health runs out (LoseWhen). The winner sees WinText, everyone else who won, a player who lost LoseText, and they're held still while it shows. Play again (a click, a tap, Enter, or a controller's A or Start) starts the whole game over once the round is over: everything in the Workspace as it started, the enemies fresh, coins back, counts at 0, and every player on a SpawnPoint. Scripts on the server call Win and Lose, and hear Won and Lost."
+        }
+        ClassName::Counter => {
+            "A text label that counts a player stat, such as the Coins Pickups add to, as \"Coins 3 / 10\". The server works out its Total (every Pickup of its Stat, or GoalNumber) and who reaches it first (ReachedBy, firing GoalReached); each player's device shows their own count, then Message to the player who reached the goal and who did to everyone else. It's styled like a TextLabel."
         }
         ClassName::ClickDetector => {
             "Makes the part it's in clickable. Pointing at the part from within MaxActivationDistance fires MouseHoverEnter and shows CursorIcon; a left click fires MouseClick and a right click RightMouseClick. Clicks the game UI takes don't count."
