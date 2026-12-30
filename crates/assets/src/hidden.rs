@@ -278,14 +278,14 @@ impl Assets {
                 }
                 None => {
                     // A corner sinks no deeper than to `SINK_CLEAR` off
-                    // the body (its nearest corner, at rest).
+                    // the body (off its nearest corner's plane, at rest).
                     let near = self
                         .model_blocking(&hiding.skin)
                         .and_then(|body| crate::model::SkinNear::of(&body));
                     let sink = |at: glam::Vec3, _: [f32; 2]| {
                         near.as_ref()
-                            .and_then(|near| near.nearest(at))
-                            .map_or(SINK, |(off, _)| (off - SINK_CLEAR).clamp(0.0, SINK))
+                            .and_then(|near| near.standoff(at))
+                            .map_or(SINK, |off| (off - SINK_CLEAR).clamp(0.0, SINK))
                     };
                     // Tucked in, it is worn with its `Tucked_In`.
                     let worn: &[&str] = if hiding.whole.is_empty() {
