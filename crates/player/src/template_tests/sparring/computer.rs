@@ -228,9 +228,33 @@ fn write_player_vs_enemy_clip() {
     use axcenity_render::{Camera, GraphicsSettings, Quality, TextureRenderer};
     /// Units the player keeps from the enemy while it circles.
     const KEEP: f32 = 3.6;
-    /// When the player throws (seconds) and how many blows.
-    const THROWS: &[(f32, u32)] = &[(2.0, 1), (4.2, 2), (6.5, 1), (8.4, 3), (11.0, 1)];
-    const LONG: f32 = 13.0;
+    /// What the player does when (seconds), on its Fighter `me`: every kind
+    /// of blow in one fight. The 1.65 m player's punches can't reach up to
+    /// the 1.90 m enemy's head, so they go to its body; the enemy's land
+    /// on the player's head, or on its guard while it holds it up; the
+    /// shoulder charge at the end knocks the enemy down.
+    const ACTS: &[(f32, &str)] = &[
+        (
+            1.6,
+            "me:Attack() task.delay(0.32, function() me:Attack() end)",
+        ),
+        (
+            3.3,
+            "me:Block(true) task.delay(1.6, function() me:Block(false) end)",
+        ),
+        (
+            5.6,
+            "me:Attack() task.delay(0.32, function() me:Attack() end) \
+             task.delay(0.64, function() me:Attack() end)",
+        ),
+        (
+            7.8,
+            "me:Block(true) task.delay(1.6, function() me:Block(false) end)",
+        ),
+        (10.2, "me:Attack()"),
+        (11.6, "me:HeavyAttack()"),
+    ];
+    const LONG: f32 = 14.5;
     let dry = std::env::var_os("AXCENITY_STRIPS_DRY").is_some();
     let out = std::env::var_os("AXCENITY_CLIP").map_or_else(
         || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/enemy-clip"),
@@ -276,15 +300,7 @@ fn write_player_vs_enemy_clip() {
     let mut side: Option<Camera> = None;
     for step in 0..(LONG * 60.0) as usize {
         let seconds = step as f32 / 60.0;
-        if let Some(&(_, blows)) = THROWS.get(thrown).filter(|(at, _)| *at <= seconds) {
-            let presses: String = (0..blows)
-                .map(|n| {
-                    format!(
-                        "task.delay({}, function() me:Attack() end) ",
-                        0.32 * n as f32
-                    )
-                })
-                .collect();
+        if let Some(&(_, presses)) = ACTS.get(thrown).filter(|(at, _)| *at <= seconds) {
             run(
                 &mut app,
                 &format!("throw{thrown}"),
@@ -360,12 +376,14 @@ fn write_player_vs_enemy_clip() {
                 ahead.cross(to).y.atan2(ahead.dot(to)).to_degrees()
             });
             eprintln!(
-                "{name} {seconds:.2}: player {} {} off {off:.0} at {:.2?}; enemy {} {} at {:.2?}; apart {:.2}",
+                "{name} {seconds:.2}: player {} {} {:?} off {off:.0} at {:.2?}; enemy {} {} {:?} at {:.2?}; apart {:.2}",
                 health(world, me),
                 state(world, me),
+                reacting(world, me),
                 character_at(world, me),
                 health(world, enemy),
                 state(world, enemy),
+                reacting(world, enemy),
                 character_at(world, enemy),
                 Vec3::new(a.x - b.x, 0.0, a.z - b.z).length(),
             );
@@ -398,11 +416,35 @@ fn write_player_vs_enemy_clip() {
     }
 }
 
+/// The reactions `character` plays now (`Boxing...` and the knockdown).
+fn reacting(world: &World, character: InstanceId) -> Vec<String> {
+    let Some(animator) = world
+        .find_first_child(character, "Body")
+        .and_then(|body| world.find_first_child(body, "Animator"))
+        .and_then(|animator| world.animator(animator))
+    else {
+        return Vec::new();
+    };
+    animator
+        .tracks
+        .iter()
+        .filter(|&&track| world.animation_track(track).is_some_and(|t| t.playing))
+        .filter_map(|&track| Some(world.get(track)?.name().to_owned()))
+        .filter(|name| {
+            name.starts_with("BoxingHit") || name == "BoxingBlocked" || name == "KnockedDown"
+        })
+        .collect()
+}
+
 /// Which way `character`'s root part faces across the ground (its
 /// `Orientation` turns about Y first, and its front is -Z).
 fn facing(world: &World, character: InstanceId) -> Option<axcenity_render::glam::Vec3> {
     let root = world.find_first_child(character, "HumanoidRootPart")?;
     let turn = world.get(root)?.property("Orientation")?.as_vector3()?;
     let yaw = turn.y.to_radians();
-    Some(axcenity_render::glam::Vec3::new(-yaw.sin(), 0.0, -yaw.cos()))
+    Some(axcenity_render::glam::Vec3::new(
+        -yaw.sin(),
+        0.0,
+        -yaw.cos(),
+    ))
 }

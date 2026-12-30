@@ -164,10 +164,31 @@ const BOXER_HIT_HEAD: &str = "BoxingHitHead";
 const BOXER_HIT_LEFT: &str = "BoxingHitLeft";
 const BOXER_HIT_RIGHT: &str = "BoxingHitRight";
 const BOXER_HIT_BACK: &str = "BoxingHitBack";
-/// How much of a boxer's reaction a light blow (a jab) gives: under half
-/// of a cross's or hook's, so the harder blows read as harder (at 0.7 the
-/// strips' jab and cross looked alike).
-const BOXER_LIGHT: f32 = 0.45;
+/// A boxer's blow taken on its raised guard (the fists driven back to the
+/// face, the upper body rocked back) and one to its body (folded forward),
+/// so each kind of blow lands its own way (`contact_reactions.py`).
+const BOXER_BLOCKED: &str = "BoxingBlocked";
+const BOXER_HIT_BODY: &str = "BoxingHitBody";
+/// How much of `BoxingBlocked` a blow on the guard gives, by its weight:
+/// a jab's under a cross's, a hook's (or a guard broken) all of it.
+fn blocked_share(weight: Weight) -> f32 {
+    match weight {
+        Weight::Light => 0.6,
+        Weight::Medium => 0.85,
+        Weight::Heavy | Weight::Knockdown => 1.0,
+    }
+}
+/// How fast a light blow's reaction plays: a jab snaps the head back and
+/// lets it go quicker than a cross.
+const BOXER_LIGHT_SPEED: f32 = 1.3;
+/// Seconds after a blow drives a boxer back that it steps, the rear foot
+/// first: a blow that pushes it costs it a step back, not a slide.
+const GIVE_STEP_AT: f32 = 0.05;
+/// How much of a boxer's reaction a light blow (a jab) gives: less than a
+/// cross's or hook's, and quicker ([`BOXER_LIGHT_SPEED`]); the harder
+/// blows also cost a longer step back. At 0.45 a jab moved the head little
+/// more than the stance's own sway (`measure_how_each_blow_lands`).
+const BOXER_LIGHT: f32 = 0.7;
 /// Units a second a light blow pushes a boxer back by (a knockback fades
 /// over 0.4 s, so about 0.2 m): it gives ground with a step rather than
 /// bending away where it stands (2026-12-29, beside real boxers).
@@ -233,10 +254,15 @@ fn boxer_reaction(blow: &Landed) -> &'static str {
     let travel = Vec3::new(blow.travel.x, 0.0, blow.travel.z);
     let across = travel.dot(right);
     let length = travel.length().max(1e-6);
+    let straight = across.abs() < SIDE_BLOW * length;
     if travel.dot(facing) > BACK_BLOW * length {
         // Going the way it faces: it came from behind.
         BOXER_HIT_BACK
-    } else if across.abs() < SIDE_BLOW * length {
+    } else if body_bone(&blow.bone) && (straight || blow.bone != "UpperChest") {
+        // To the body: a straight blow to the chest, or any below it (a
+        // hook on the upper chest is on the shoulder: it turns it).
+        BOXER_HIT_BODY
+    } else if straight {
         BOXER_HIT_HEAD
     } else if across > 0.0 {
         // Going toward its right, it came in on its left.
@@ -244,6 +270,12 @@ fn boxer_reaction(blow: &Landed) -> &'static str {
     } else {
         BOXER_HIT_RIGHT
     }
+}
+
+/// Whether `bone` (a hurt capsule's) is the body's, below the neck and not
+/// a limb.
+fn body_bone(bone: &str) -> bool {
+    matches!(bone, "Hips" | "Spine" | "Chest" | "UpperChest")
 }
 
 /// Hand combat: see the module documentation. One per runtime;
@@ -1822,7 +1854,11 @@ impl State {
             && square.is_some()
             && match &phase {
                 Phase::Ready | Phase::Attacking { .. } => true,
-                Phase::Stunned { weight, .. } => *weight < Weight::Knockdown,
+                // Not while the guard stays up through a blow on it: the
+                // stance started over the guard's own reaction and hid it.
+                Phase::Stunned { weight, .. } => {
+                    *weight < Weight::Knockdown && self.runs[&fighter].guard_track.is_none()
+                }
                 Phase::Blocking { .. } => false,
             };
         if wants_stance && stance.is_none() {
@@ -1857,6 +1893,13 @@ impl State {
                     if let Some(state) = track.and_then(|t| world.animation_track_mut(t)) {
                         state.fade = f64::from(RISE_BLEND);
                     }
+                } else if let Some(reacting) = self.reactions.get(&me.holder).and_then(|r| r.track)
+                    && let Some(order) = world.animator_mut(animator).map(|a| a.start_order())
+                    && let Some(state) = world.animation_track_mut(reacting)
+                {
+                    // A reaction playing as the stance comes in (a guard
+                    // broken) stays over it.
+                    state.order = order;
                 }
                 self.runs
                     .get_mut(&fighter)
@@ -1993,12 +2036,22 @@ impl State {
         };
         run.lunging = (run.lunging - seconds).max(0.0);
         let walk = going.length();
-        let moving = run.lunging <= 0.0 && walk > WALKING;
+        // Driven back by a blow isn't walking: a boxer keeps its stance's
+        // legs and steps back (`react`). The push read as a walk and gave
+        // the hips to the walk, which leaned the body 14 degrees into the
+        // blow and hid its reaction.
+        let reeling = matches!(run.fighter.phase, Phase::Stunned { .. });
+        let moving = run.lunging <= 0.0 && walk > WALKING && !reeling;
         let shuffling = moving
             && matches!(run.fighter.phase, Phase::Ready)
             && run.stance_track.is_some()
             && run.squared.is_some_and(|face| face.while_moving);
-        let walking = moving && !shuffling;
+        // A boxer's punch keeps its own footwork on the move too: the hips
+        // turn into it and the rear heel comes up (the walk's legs under it
+        // turned the hips 110 degrees off the punch and stepped through it).
+        let boxing =
+            matches!(run.fighter.phase, Phase::Attacking { .. }) && run.stance_track.is_some();
+        let walking = moving && !shuffling && !boxing;
         run.shuffle = (run.shuffle - seconds).max(0.0);
         if shuffling
             && run.shuffle <= 0.0
@@ -2210,7 +2263,7 @@ impl State {
                     run.fighter.freeze(weight.hit_stop());
                     run.fighter.stun(down, weight);
                 }
-                self.react(world, assets, controllers, &blow, weight, boxer);
+                self.react(world, assets, controllers, &blow, weight, boxer, false);
                 self.feel.hit(
                     world,
                     controllers,
@@ -2236,7 +2289,11 @@ impl State {
                 if let Some(run) = self.runs.get_mut(&blow.fighter) {
                     run.fighter.freeze(Weight::Light.hit_stop());
                 }
+                // A boxer's guard (or its stance, raised at the last moment)
+                // takes it.
+                let mut boxer = false;
                 if let Some(run) = defender_fighter.and_then(|f| self.runs.get_mut(&f)) {
+                    boxer = run.guard_track.is_some() || run.stance_track.is_some();
                     run.fighter.freeze(Weight::Light.hit_stop());
                     run.fighter
                         .stun(stun, if broke { Weight::Heavy } else { Weight::Light });
@@ -2244,8 +2301,15 @@ impl State {
                         self.stop(world, track, FADE_IN);
                     }
                 }
-                if broke {
-                    self.react(world, assets, controllers, &blow, Weight::Medium, false);
+                // On the guard it pushes the fists back and rocks the body;
+                // a guard broken drives it back a step too.
+                let weight = if broke {
+                    Weight::Medium
+                } else {
+                    blow.attack.weight
+                };
+                if broke || boxer {
+                    self.react(world, assets, controllers, &blow, weight, boxer, true);
                 }
                 self.feel.blocked(
                     world,
@@ -2275,7 +2339,15 @@ impl State {
                     travel: -blow.travel,
                     bone: String::new(),
                 };
-                self.react(world, assets, controllers, &recoil, Weight::Light, false);
+                self.react(
+                    world,
+                    assets,
+                    controllers,
+                    &recoil,
+                    Weight::Light,
+                    false,
+                    false,
+                );
                 self.feel.parried(
                     world,
                     controllers,
@@ -2294,7 +2366,10 @@ impl State {
     }
 
     /// The one a blow landed on reacts by its weight; a `boxer` (in its
-    /// stance) with the boxer's reactions by where it was struck.
+    /// stance) with the boxer's reactions by where it was struck, or with
+    /// its guard's when it was `blocked` (on its guard: pushed only when
+    /// the guard broke, as `weight` Medium says).
+    #[allow(clippy::too_many_arguments)]
     fn react(
         &mut self,
         world: &mut World,
@@ -2303,6 +2378,7 @@ impl State {
         blow: &Landed,
         weight: Weight,
         boxer: bool,
+        blocked: bool,
     ) {
         let target = &blow.target;
         let machine = target
@@ -2313,7 +2389,13 @@ impl State {
             .unwrap_or_default()
             .to_owned();
         let boxing = (boxer && weight < Weight::Knockdown)
-            .then(|| boxer_reaction(blow))
+            .then(|| {
+                if blocked {
+                    BOXER_BLOCKED
+                } else {
+                    boxer_reaction(blow)
+                }
+            })
             .filter(|state| self.clip_of(assets, &machine, state).is_some());
         // A ragdoll that's off flinches from the blow where it landed (a
         // boxer's own reaction does instead: the flinch threw its arms).
@@ -2342,6 +2424,7 @@ impl State {
         }
         let head = blow.bone.contains("Head") || blow.bone.contains("Neck");
         let (state, weight_of_clip) = match weight {
+            _ if blocked && boxing.is_some() => (boxing, blocked_share(blow.attack.weight)),
             // A light blow gives way less.
             Weight::Light if boxing.is_some() => (boxing, BOXER_LIGHT),
             _ if boxing.is_some() => (boxing, 1.0),
@@ -2352,10 +2435,18 @@ impl State {
             Weight::Heavy => (Some(HIT_REACT), 1.0),
             Weight::Knockdown => (Some(KNOCKBACK), 1.0),
         };
-        let gives = weight == Weight::Light && boxing.is_some();
-        if (weight >= Weight::Medium || gives)
-            && let Some(controller) = target.controller
+        // On the guard it's only pushed when the guard broke.
+        let gives = weight == Weight::Light && boxing.is_some() && !blocked;
+        let pushed = weight >= Weight::Medium || gives;
+        // A boxer driven back steps back, the rear (right) foot first,
+        // rather than sliding on its feet.
+        if pushed
+            && boxing.is_some()
+            && let Some(run) = fighter_in(world, target.holder).and_then(|f| self.runs.get_mut(&f))
         {
+            run.step_feet = Some((GIVE_STEP_AT, ragdoll::Side::Right));
+        }
+        if pushed && let Some(controller) = target.controller {
             let mut push = blow.travel * if gives { BOXER_GIVE } else { knockback(weight) };
             // Driven back off its feet, not thrown: a lift of 2 units a
             // second takes the feet about 2.5 cm off the floor (6 did 13 cm,
@@ -2388,12 +2479,18 @@ impl State {
             self.stop(world, old, FADE_IN);
         }
         let knockdown = weight == Weight::Knockdown;
+        // A jab's snaps back quicker.
+        let speed = if weight == Weight::Light && boxing.is_some() && !blocked {
+            BOXER_LIGHT_SPEED
+        } else {
+            1.0
+        };
         let track = self.play_weighted(
             world,
             animator,
             &clip,
             length,
-            1.0,
+            speed,
             knockdown.then_some(length),
             weight_of_clip,
         );
@@ -2401,7 +2498,11 @@ impl State {
             target.holder,
             Reaction {
                 track,
-                left: if knockdown { weight.stun() } else { length },
+                left: if knockdown {
+                    weight.stun()
+                } else {
+                    length / speed
+                },
                 get_up: knockdown,
                 rising: false,
             },
