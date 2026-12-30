@@ -162,12 +162,12 @@ def srgb(c):
 LOOKS = {
     # Privet (Ligustrum ovalifolium): opposite oval leaves 3-5 cm long,
     # glossy mid green, on a sprig about 15 cm long.
-    'privet': dict(young=(86, 118, 46), old=(56, 88, 34), twig=(78, 66, 48),
+    'privet': dict(young=(86, 122, 46), old=(52, 86, 32), twig=(78, 66, 48),
                    leaf=(118, 50), shape=0.85, pairs=6, spread=(0.7, 1.0),
                    rough=0.45, inside=(20, 34, 12)),
     # Box (Buxus sempervirens): small rounded opposite leaves 1.5-2.5 cm,
     # yellow-green at the tips, darker deeper in.
-    'boxwood': dict(young=(104, 128, 44), old=(62, 92, 30), twig=(110, 104, 64),
+    'boxwood': dict(young=(112, 138, 46), old=(70, 100, 34), twig=(110, 104, 64),
                     leaf=(64, 36), shape=0.7, pairs=9, spread=(0.6, 0.9),
                     rough=0.55, inside=(22, 36, 12)),
     # Yew (Taxus baccata): flat needles 2-3 cm in two rows along the
@@ -221,23 +221,35 @@ def sprig(canvas, look, rng, ox, oy, scale, lean=0.0, age=1.0):
 
 
 def inside(canvas, look, rng):
-    """Leaves heaped in shade: dark, opaque, the leaves' edges catching a
-    little light. Wraps across and up, so it tiles."""
+    """Leaves over darker leaves: the clipped face between the sprigs. Drawn
+    from the deepest up, each leaf lighter and higher than those under it,
+    so the gaps between the top leaves are deep shade, never a surface.
+    Wraps across and up, so it tiles."""
     old = np.array(srgb(look['old']))
+    young = np.array(srgb(look['young']))
     leaf_len, leaf_w = look['leaf']
-    count = int(4200 * (40 / leaf_len) ** 1.5)
+    count = int(3400 * (40 / leaf_len) ** 1.5)
     for k in range(count):
+        depth = k / count
         x, y = rng.random() * CELL, rng.random() * CELL
         angle = rng.random() * math.tau
-        size = 0.6 + 0.5 * rng.random()
-        shade = 0.4 + 0.45 * (k / count)
+        size = 0.55 + 0.35 * rng.random()
+        # Deep leaves near black, the top ones the sprigs' own green, a few
+        # of the top ones new growth.
+        shade = 0.22 + 0.78 * depth ** 1.5
+        color = old + (young - old) * (0.5 * rng.random() * depth ** 3)
         for wx in (-CELL, 0, CELL):
             for wy in (-CELL, 0, CELL):
                 px, py = x + wx, y + wy
                 if -leaf_len < px < CELL + leaf_len and -leaf_len < py < CELL + leaf_len:
                     canvas.leaf((px, py), angle, leaf_len * size, leaf_w * size,
-                                old * shade, look['shape'], look['rough'] + 0.15,
-                                k / count, rng)
+                                color * shade, look['shape'], look['rough'] + 0.1,
+                                depth, rng)
+    # Occlusion by how deep each pixel's leaf lies.
+    canvas.occl[:] = 0.5 + 0.5 * np.clip(canvas.height / 1.3, 0.0, 1.0)
+    # Rough: a face of many small leaves at every angle scatters the sky
+    # rather than mirroring it (smoother, the shell read as a grey sheen).
+    canvas.rough[:] = 0.9
 
 
 def bake(name, look):

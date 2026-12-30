@@ -1,9 +1,9 @@
 //! A hedge's sprigs: the tips of the shoots the clippers cut back, each a
 //! small cut-out card of leaves (a cell of the look's atlas) rising out of
 //! the shell and lying mostly along it, so the face reads as leaves over
-//! leaves with shade between them. Upright faces' sprigs lean up, as new
-//! growth does; a hedge a season after its clip has some long shoots
-//! standing out.
+//! leaves with shade between them. They point every way, so the clipped
+//! face stays flat and only its outline is ragged; a hedge a season after
+//! its clip has some long shoots standing out.
 
 use glam::Vec3;
 
@@ -11,9 +11,9 @@ use super::shell::Form;
 use super::{HedgeMesh, HedgeRecipe};
 use crate::rng::Rng;
 
-/// How far off the surface a sprig rises, from its normal (radians): most
-/// lie along the face, a few stand up.
-const LIE: (f32, f32) = (0.95, 1.4);
+/// How far off the surface a sprig rises, from its normal (radians): they
+/// lie along the face (a clipped face is flat), turned every way.
+const LIE: (f32, f32) = (1.15, 1.45);
 /// A grown-out shoot's angle off the surface's normal, and how much longer
 /// it is.
 const SHOOT: (f32, f32, f32) = (0.25, 0.7, 1.6);
@@ -22,11 +22,8 @@ const SHOOT: (f32, f32, f32) = (0.25, 0.7, 1.6);
 const SINK: f32 = 0.06;
 /// The share of the atlas's cells that are its youngest, lightest sprig
 /// (cell 0) on the top and the upper sides, and elsewhere.
-const YOUNG_ON_TOP: f32 = 0.55;
-const YOUNG: f32 = 0.15;
-/// How much upright faces' sprigs lean up, as new growth does (0 none,
-/// 1 half way): a little, or the face reads as combed fur.
-const UP_LEAN: f32 = 0.3;
+const YOUNG_ON_TOP: f32 = 0.45;
+const YOUNG: f32 = 0.04;
 /// How far a sprig at the foot may reach into the ground, in units.
 const GROUND_SINK: f32 = 0.08;
 
@@ -97,20 +94,13 @@ fn sprig(
     } else {
         rng.range(LIE.0, LIE.1)
     };
-    // Which way along the surface it points: anywhere on the top, leaning
-    // up on the sides.
+    // Which way along the surface it points: any way (all one way reads
+    // as combed fur).
     let helper = if n.y.abs() > 0.9 { Vec3::X } else { Vec3::Y };
     let t1 = helper.cross(n).normalize();
     let t2 = n.cross(t1);
     let turn = rng.range(0.0, std::f32::consts::TAU);
-    let mut t = t1 * turn.cos() + t2 * turn.sin();
-    if out.y.abs() < 0.5 {
-        let upward = (Vec3::Y - n * n.y).normalize_or(t);
-        if t.dot(upward) < 0.0 {
-            t = -t;
-        }
-        t = (t + upward * UP_LEAN).normalize_or(t);
-    }
+    let t = t1 * turn.cos() + t2 * turn.sin();
     let up = (n * lie.cos() + t * lie.sin()).normalize();
     let side = up.cross(n).normalize_or(t1);
     // Twisted a little about its own length, so it doesn't lie flat.

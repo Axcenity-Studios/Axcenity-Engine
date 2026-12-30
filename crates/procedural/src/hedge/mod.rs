@@ -115,29 +115,30 @@ impl HedgeLook {
 
     pub(crate) fn shape(self) -> LookShape {
         match self {
-            // A privet sprig about 15 cm long.
+            // A privet sprig about 10 cm long: a clipped face is many
+            // short tips, so it reads as fine even leaf, not feathers.
             HedgeLook::Privet => LookShape {
-                sprig: 0.43,
-                density: 26.0,
+                sprig: 0.3,
+                density: 34.0,
                 bulge: 0.07,
                 bulge_size: 1.4,
-                tile: 0.43,
+                tile: 0.42,
             },
-            // A box sprig about 9 cm; box is clipped tight and fine.
+            // A box sprig about 6 cm; box is clipped tight and fine.
             HedgeLook::Boxwood => LookShape {
-                sprig: 0.26,
-                density: 60.0,
+                sprig: 0.18,
+                density: 70.0,
                 bulge: 0.05,
                 bulge_size: 0.9,
-                tile: 0.26,
+                tile: 0.25,
             },
-            // A yew shoot about 13 cm.
+            // A yew shoot about 10 cm.
             HedgeLook::Yew => LookShape {
-                sprig: 0.38,
-                density: 30.0,
+                sprig: 0.28,
+                density: 36.0,
                 bulge: 0.06,
                 bulge_size: 1.6,
-                tile: 0.38,
+                tile: 0.4,
             },
         }
     }
@@ -311,7 +312,11 @@ impl HedgePiece {
                 mesh.indices.clone(),
                 material.clone(),
             );
-            primitive.colors = mesh.colors.clone();
+            // Only a plant's packed data rides in the colours: the inside,
+            // lit as a plain surface, would take them as its colour.
+            if material.foliage_data {
+                primitive.colors = mesh.colors.clone();
+            }
             primitive
         };
         self.levels
@@ -350,16 +355,15 @@ impl Hedge {
     }
 }
 
-/// The inside: the dark heap of leaves under the sprigs, solid (no
-/// light passes a hedge), evergreen, still in the wind.
+/// The inside: the heap of leaves under the sprigs, solid (no light passes
+/// a hedge), lit as a plain surface: as a leaf, the renderer's crown
+/// lighting washed its tile grey. Snow settles on it as on a hedge.
 pub fn inside_material(look: HedgeLook) -> ModelMaterial {
     ModelMaterial {
         name: look.inside_material(),
         base_color: [1.0, 1.0, 1.0, 1.0],
         roughness: 1.0,
         metalness: 0.0,
-        foliage_data: true,
-        evergreen: true,
         ..ModelMaterial::default()
     }
 }

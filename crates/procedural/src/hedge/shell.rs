@@ -189,8 +189,9 @@ impl Form {
                     let a = face.a.0 + (face.a.1 - face.a.0) * i as f32 / na as f32;
                     let b = face.b.0 + (face.b.1 - face.b.0) * j as f32 / nb as f32;
                     let (p, n) = self.point(&face, a, b);
-                    // Deeper in shade than its sprigs: what shows between them.
-                    let open = self.openness(p.y) * 0.45;
+                    // A little deeper in shade than its sprigs (the tile itself is
+                    // leaves over darker leaves).
+                    let open = self.openness(p.y) * 0.85;
                     mesh.push(p, n, [a / tile, -b / tile], [open, 0.0, 0.0, 0.5]);
                 }
             }
