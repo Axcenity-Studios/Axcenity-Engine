@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Lakes and rivers have muddy banks"
+details = "A new terrain's lakes and rivers get a band of brown, wet soil along their banks, ragged in width, with stretches where the grass comes right down to the water, instead of an even ring of grey rock. Ground you painted by hand stays as you painted it. A terrain layer's automatic rule can now keep to the water or away from it (Ground step: \"and the water is … to … units away\")."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

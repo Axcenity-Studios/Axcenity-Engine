@@ -737,6 +737,11 @@ pub struct EditorApp {
     /// The road tool's ghost being made on its own thread
     /// (`app/road_ghost.rs`).
     road_ghost_job: road_ghost::RoadGhostJob,
+    /// The ground a let go road point's road leaves, being put back on a
+    /// thread of its own (`road_ground::GroundJob`).
+    ground_job: Option<road_ground::GroundJob>,
+    /// The ground the worlds kept by undo steps still need put back.
+    ground_owed: road_ground::Owed,
     /// Whether this test lays roads in the background, as the editor does
     /// (`road_laying`).
     lay_roads_in_tests: bool,
@@ -1748,6 +1753,8 @@ impl EditorApp {
             laying_road: None,
             laying_run: None,
             road_ghost_job: Default::default(),
+            ground_job: None,
+            ground_owed: road_ground::Owed::default(),
             lay_roads_in_tests: false,
             road_options: road_panel::RoadOptions::default(),
             picked_junction: None,
@@ -2635,6 +2642,9 @@ impl EditorApp {
         let ctx = &ui.ctx().clone();
         color_palette::install(ctx, &self.colors);
         style_pictures::keep_gpu(ctx, render_state);
+        // First, so whatever this frame's clicks and keys do sees the
+        // ground a let go road left put back.
+        self.ground_frame(ctx);
         self.plants_frame();
         // Fill the low ground's preview goes once the Water step isn't shown.
         self.settle_fill_preview();

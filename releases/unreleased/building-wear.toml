@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Aged houses are stained where real ones are"
+details = "Under a Weathering, floor plan houses pick up stains where water, rust, smoke and soil really leave them: dark streaks under window sills and copings, rust runs under meters and air conditioner disconnect boxes, soot on a chimney's top, grey lint round dryer vents, soil splashed up the foot of walls and white salt on brick and stone. They grow with the Weathering's Age, and a new house has none. Bake keeps them."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

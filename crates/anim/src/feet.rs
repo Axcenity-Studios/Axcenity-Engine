@@ -77,6 +77,20 @@ const STEP_RISE: f32 = 0.5;
 const STEP_LIFT_SHARE: f32 = 0.12;
 /// Such a step takes this many seconds.
 const STEP_TIME_TAKEN: f32 = 0.22;
+/// Past half way, a step waits in the air while the animation's foot is
+/// still moving along (as the walk blends into standing): at this speed
+/// (units a second) it goes on at half its pace, faster slower still.
+const STEP_WAIT_SPEED: f32 = 0.5;
+/// The longest a step waits so, in seconds.
+const STEP_MOST_WAIT: f32 = 0.3;
+/// It waits only while the other foot stays planted (else both were off
+/// the ground at once), and while the body is stopping, the box slowing by
+/// more than `STEP_WAIT_SLOWING` (units a second, each second), or stopped,
+/// slower than `STEP_WAIT_STILL` (units a second): setting off, the
+/// animation's feet slip along the ground as the body speeds up, and
+/// waiting on them slid the foot along.
+const STEP_WAIT_SLOWING: f32 = 2.0;
+const STEP_WAIT_STILL: f32 = 1.0;
 /// A step asked for (`Run::step_foot`: a punch's step-in, say) skims the
 /// floor: lifted by this share of how far it goes, at most
 /// `SKIM_LIFT_SHARE` of the leg (about 2.5 cm).
@@ -263,6 +277,15 @@ struct Hold {
     /// Whether that step keeps low and within the leg's reach (asked for,
     /// or taken while the other foot's asked step is under way).
     skim: bool,
+    /// How that step lifts: by this share of how far it goes, at most the
+    /// second share of the leg.
+    lifts: (f32, f32),
+    /// How much it was held when that step began.
+    from_weight: f32,
+    /// How long that step has waited for the animation's foot to settle.
+    waited: f32,
+    /// Where the animation had the ball of the foot last frame.
+    was_target: Option<Vec3>,
     /// How far (radians) the heel is turned up about the ball, and the toes
     /// about their tips to lift the ball, eased.
     heel: f32,
@@ -308,6 +331,8 @@ pub(crate) struct Run {
     stood: Option<(Vec3, Vec3)>,
     /// The feet asked to step this frame (`step_foot`), left then right.
     step_now: [bool; 2],
+    /// How fast the box went along the ground last frame (units a second).
+    box_speed: Option<f32>,
 }
 
 impl Run {
@@ -423,6 +448,18 @@ pub(crate) fn plant(
         _ => None,
     }
     .unwrap_or(0.0);
+    // How fast the box goes along the ground (units a second).
+    let box_speed = match (middle, run.stood) {
+        (Some(now), Some((was, _))) => {
+            Vec3::new(now.x - was.x, 0.0, now.z - was.z).length() / (dt as f32).max(1e-4)
+        }
+        _ => f32::INFINITY,
+    };
+    let stopping = box_speed < STEP_WAIT_STILL
+        || run
+            .box_speed
+            .is_some_and(|was| box_speed < was - STEP_WAIT_SLOWING * seconds);
+    run.box_speed = box_speed.is_finite().then_some(box_speed);
     // Put somewhere new (moved farther than half a leg in one frame): nothing
     // held is kept where it was.
     if let (Some(now), Some((was, _))) = (middle, run.stood)
@@ -495,6 +532,7 @@ pub(crate) fn plant(
         let other = run.holds[1 - side];
         let other_stepping = other.put.is_none() && other.step_left > 0.0;
         let other_skims = other_stepping && other.skim;
+        let other_held = other.put.is_some();
         // Asked while the other foot steps, it waits for it to land.
         let asked = step_now[side] && !other_stepping;
         run.step_now[side] |= step_now[side] && other_stepping && run.holds[side].put.is_some();
@@ -514,6 +552,8 @@ pub(crate) fn plant(
             Vec3::new(toe.x - ankles[side].x, 0.0, toe.z - ankles[side].z)
         });
         let pivot = target + to_ball;
+        // The ball of the animation's foot (its ankle without toes).
+        let ball = toes[side].unwrap_or(target);
         // Where the hip will be, and how long this leg is.
         let leg = legs.legs[side];
         let hip = in_world(joints[leg.thigh]) + Vec3::Y * run.hips;
@@ -597,20 +637,27 @@ pub(crate) fn plant(
         // Let go while still down (a stop or a turn), the other foot down
         // too, or asked to step: it steps across to the animation.
         if was_held && hold.put.is_none() && down && (both_down || asked) {
-            let far = Vec3::new(hold.at.x - target.x, 0.0, hold.at.z - target.z).length();
             // One that has to follow the other foot's asked step (the body
             // lunging on past it in a punch's step-in) keeps low too, as a
             // fighter's rear foot comes up behind.
             hold.skim = asked || other_skims;
-            let (rise, most) = if asked {
+            hold.lifts = if asked {
                 (SKIM_RISE, SKIM_LIFT_SHARE)
             } else if other_skims {
                 (FOLLOW_RISE, FOLLOW_LIFT_SHARE)
+            } else if other_stepping && box_speed < STEP_WAIT_STILL {
+                // One the body, stopped, has left out of reach while the
+                // other foot still steps (a stop's front foot) waits for it
+                // and then takes one small step, no higher than a follow.
+                // (Turning back needs the higher step: 5 cm slid 60 to 76.)
+                (STEP_RISE, FOLLOW_LIFT_SHARE)
             } else {
                 (STEP_RISE, STEP_LIFT_SHARE)
             };
-            hold.step = (far * rise).min(reach * most) * hold.weight;
+            hold.step = 0.0;
             hold.step_left = hold.weight;
+            hold.from_weight = hold.weight;
+            hold.waited = 0.0;
         } else if hold.put.is_some() {
             hold.step = 0.0;
             hold.step_left = 0.0;
@@ -618,8 +665,41 @@ pub(crate) fn plant(
         let mut lift = 0.0;
         if hold.put.is_none() && hold.step_left > 0.0 {
             // A step: across in a set time, eased at both ends, up and down
-            // again on the way, highest half way.
-            hold.step_left = (hold.step_left - seconds / STEP_TIME_TAKEN).max(0.0);
+            // again on the way, highest half way: lifted for as far as it
+            // goes, which grows if the animation's foot moves on meanwhile
+            // (as the feet blend into standing once the body stops).
+            let far = Vec3::new(hold.at.x - target.x, 0.0, hold.at.z - target.z).length();
+            let (rise, most) = hold.lifts;
+            hold.step = hold
+                .step
+                .max((far * rise).min(reach * most) * hold.from_weight);
+            // Landing on a foot the animation still carries along would
+            // slide it: wait for it, a little, up in the air. (By its ball,
+            // which stays put as a foot rolls off it.) A low step keeps the
+            // time it was given (a punch's step-in).
+            let speed = hold.was_target.map_or(0.0, |was| {
+                Vec3::new(ball.x - was.x, 0.0, ball.z - was.z).length() / seconds.max(1e-4)
+            });
+            let mut pace = 1.0;
+            // One let go while the other foot still steps waits for it to
+            // land before it lifts, so one foot is always down, while the
+            // leg still reaches it (past that the leg would drag it). A low
+            // step following an asked one comes on along the floor instead.
+            let waiting_to_start =
+                !hold.skim && other_stepping && hold.step_left >= hold.from_weight;
+            if waiting_to_start && hold.waited < STEP_MOST_WAIT {
+                pace = 0.0;
+                hold.waited += seconds;
+            } else if !hold.skim
+                && stopping
+                && other_held
+                && hold.step_left < 0.5
+                && hold.waited < STEP_MOST_WAIT
+            {
+                pace = STEP_WAIT_SPEED / (STEP_WAIT_SPEED + speed);
+                hold.waited += seconds * (1.0 - pace);
+            }
+            hold.step_left = (hold.step_left - seconds * pace / STEP_TIME_TAKEN).max(0.0);
             let done = 1.0 - hold.step_left;
             hold.weight = 1.0 - done * done * (3.0 - 2.0 * done);
             lift = hold.step * (done * std::f32::consts::PI).sin();
@@ -631,6 +711,7 @@ pub(crate) fn plant(
             };
             hold.weight += (wanted - hold.weight) * (1.0 - (-seconds / time).exp());
         }
+        hold.was_target = Some(ball);
         if hold.weight > 1e-4 {
             let held = hold.at;
             targets[side].x += (held.x - target.x) * hold.weight;

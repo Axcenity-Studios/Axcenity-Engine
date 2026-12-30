@@ -2105,8 +2105,8 @@ fn the_pages_have_a_row_for_who_the_items_are_made_for() {
     // (The row's own choice is drawn with its icon.)
     let marked = texts.iter().filter(|text| *text == "Female").count();
     assert_eq!(
-        marked, 10,
-        "ten tiles marked as made for the female body: four of MakeHuman's own and the six bobs"
+        marked, 11,
+        "eleven tiles marked as made for the female body: four of MakeHuman's own, the six bobs and the bun"
     );
     // The "nothing worn" tile stays: another wardrobe, not a search.
     assert!(texts.iter().any(|text| text == "Bald"), "{texts:?}");

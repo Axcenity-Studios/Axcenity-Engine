@@ -30,6 +30,7 @@ use crate::{ClassName, Instance, InstanceId, TerrainData, Value, Vector3, World}
 
 pub mod ground;
 pub mod presets;
+pub mod sizes;
 pub mod waves;
 
 pub use ground::{GroundCache, GroundMap};
@@ -133,6 +134,9 @@ enum Form {
         data: Arc<TerrainData>,
         placement: Footprint,
         flood: Option<f32>,
+        /// Its bodies of water's sizes, when it has waves and some of their
+        /// settings follow them (`sizes`), as the renderer fits them.
+        shapes: Option<(sizes::Follows, Arc<sizes::WaterShapes>)>,
     },
 }
 
@@ -175,9 +179,65 @@ impl WaterBody {
             point.z,
         );
         let rest = self.rest_over(lowered).or_else(|| self.rest_over(point))?;
+        let look = self.sized(look, point, rest);
         let (cell, depth) = self.drawn_at(point.x, point.z, rest);
         let surface = rest + look.height_over_depth(point.x, point.z, time, cell, depth);
         (point.y <= surface).then_some(surface)
+    }
+
+    /// `look` fitted to the size of the body of a terrain's water resting
+    /// at `rest` over `point` (`sizes`), as the renderer draws it.
+    fn sized(&self, look: WaveLook, point: Vector3, rest: f32) -> WaveLook {
+        let Form::Terrain {
+            data,
+            placement,
+            shapes: Some((follows, shapes)),
+            ..
+        } = &self.form
+        else {
+            return look;
+        };
+        let Some((gx, gz)) = placement.to_grid(data, point.x, point.z) else {
+            return look;
+        };
+        let (size_x, size_z) = data.size();
+        let (chunks_x, chunks_z) = data.chunk_counts();
+        let chunk = (
+            (gx as usize / crate::terrain::CHUNK_CELLS).min(chunks_x.saturating_sub(1)),
+            (gz as usize / crate::terrain::CHUNK_CELLS).min(chunks_z.saturating_sub(1)),
+        );
+        // Painted water where the surface is its cell's level, else the
+        // flood.
+        let cell = (
+            (gx.floor() as usize).min(size_x.saturating_sub(2)),
+            (gz.floor() as usize).min(size_z.saturating_sub(2)),
+        );
+        let painted = data
+            .water_at(cell.0, cell.1)
+            .is_some_and(|level| (placement.world_y(level) - rest).abs() < 1e-4);
+        let shape = if painted {
+            shapes.painted(chunk)
+        } else {
+            shapes.flood(chunk)
+        };
+        let Some(shape) = shape else {
+            return look;
+        };
+        let waves = shape.waves(
+            *follows,
+            sizes::SizedWaves {
+                height: look.height,
+                length: look.length,
+                direction: look.direction,
+                current: [0.0, 0.0],
+            },
+        );
+        WaveLook {
+            height: waves.height,
+            length: waves.length,
+            direction: waves.direction,
+            ..look
+        }
     }
 
     /// The drawn water grid's spacing over world (`x`, `z`), and how deep
@@ -210,6 +270,7 @@ impl WaterBody {
                 data,
                 placement,
                 flood,
+                ..
             } => placement.surface_over(data, *flood, point),
         }
     }
@@ -468,6 +529,14 @@ fn terrain_body(world: &World, id: InstanceId, terrain: &Instance) -> Option<Wat
     let (min_z, max_z) = placement.span_z();
     let physics = WaterPhysics::of(terrain);
     let waves = waves_of(terrain, &physics);
+    // Floats ride the waves as they're drawn: fitted to each body's size.
+    let follows = sizes::Follows::of(terrain);
+    let shapes = (waves.is_some() && follows.any()).then(|| {
+        let (size_x, _) = data.size();
+        let cell = placement.size.x / (size_x - 1) as f32;
+        let found = sizes::shapes(&data, flood, |h| placement.world_y(h), cell);
+        (follows, Arc::new(found))
+    });
     Some(WaterBody {
         source: id,
         priority: 0.0,
@@ -481,6 +550,7 @@ fn terrain_body(world: &World, id: InstanceId, terrain: &Instance) -> Option<Wat
             data,
             placement,
             flood,
+            shapes,
         },
     })
 }

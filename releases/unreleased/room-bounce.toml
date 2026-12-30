@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Rooms are lit by the light bounced round them"
+details = "A new Lighting setting, Room Bounce (on by default), bounces the daylight that comes in through a room's windows and doors, the sun's patch on its floor and the light of its lamps round the room, so a room lit by a window isn't blue-black inside when ray traced GI is off. The light is stronger near the window, patch or lamp, takes the colour of the room's own walls and floor, passes through open doorways into the next room, and fades over a moment when a door is shut. Porches, carports and sealed rooms aren't lit this way, and nothing shows on outside walls."
+features = ["renderer.sky"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "unknown"

@@ -125,13 +125,13 @@ fn into_the_terrains_flood_it_spreads_and_its_edge_takes_a_sand_layer() {
     app.terrain.river.points.push(start);
     let made = app.river_on(terrain, Some(end));
     assert_eq!(made.flood, Some(level));
-    // No layer is named for sand yet, so Automatic paints nothing.
+    // No layer is named for sand yet, and the Bank Mud lays itself along
+    // the water by its rule, so Automatic paints nothing.
     assert_eq!(made.edge, None);
     let layers = axcenity_terrain::materials::layers(&app.world, terrain);
-    let last = *layers.last().expect("a new terrain has layers");
-    app.world.set_name(last, "River Sand").unwrap();
+    app.world.set_name(layers[1], "River Sand").unwrap();
     let made = app.river_on(terrain, Some(end));
-    assert_eq!(made.edge, Some(layers.len() - 1));
+    assert_eq!(made.edge, Some(1));
     std::fs::remove_dir_all(folder).unwrap();
 }
 

@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use axcenity_assets::{Assets, Model, Posed, Slot};
+use axcenity_assets::{Assets, Model, ModelWrinkles, Posed, Slot, WRINKLE_REGIONS};
 use axcenity_core::InstanceId;
 use axcenity_render::{Shape, Skin};
 use rustc_hash::FxHashSet;
@@ -56,6 +56,7 @@ impl MeshCache {
             .map(|cached| cached.model.key())
             .collect();
         self.skins.rest.retain(|key, _| models.contains(key));
+        self.skins.wrinkles.retain(|key, _| models.contains(key));
     }
 
     /// Call once after drawing a frame when draw items are kept between
@@ -169,7 +170,47 @@ pub(crate) struct Skins {
     /// Each model's skin of its blend shapes' default weights, by model
     /// key, `None` when they're all 0.
     rest: HashMap<u64, Option<Arc<Skin>>>,
+    /// Each model's face wrinkles and where each blend shape's weight is in
+    /// a pose, by model key, `None` for a model without wrinkles.
+    wrinkles: HashMap<u64, Option<Arc<FaceWrinkles>>>,
     frame: u64,
+}
+
+/// A model's face wrinkles ([`ModelWrinkles`]) and its blend shapes' places
+/// among a pose's weights ([`Posed::morph_weights`], the model's
+/// `morph_targets` order), by name.
+pub(crate) struct FaceWrinkles {
+    wrinkles: ModelWrinkles,
+    shapes: HashMap<String, usize>,
+}
+
+impl FaceWrinkles {
+    /// The wrinkles of `model`'s first material that has some.
+    fn of(model: &Model) -> Option<Self> {
+        let wrinkles = model
+            .primitives
+            .iter()
+            .find_map(|primitive| primitive.material.wrinkles.clone())?;
+        let shapes = model
+            .morph_targets
+            .iter()
+            .enumerate()
+            .map(|(index, target)| (target.name.clone(), index))
+            .collect();
+        Some(FaceWrinkles { wrinkles, shapes })
+    }
+
+    /// Each region's strength in the pose whose blend shape weights are
+    /// `weights`.
+    pub(crate) fn strengths(&self, weights: &[f32]) -> [f32; WRINKLE_REGIONS] {
+        self.wrinkles.strengths(|shape| {
+            self.shapes
+                .get(shape)
+                .and_then(|&index| weights.get(index))
+                .copied()
+                .unwrap_or(0.0)
+        })
+    }
 }
 
 struct CachedSkin {
@@ -183,8 +224,15 @@ impl Skins {
     /// The MeshPart `id`'s skin for `posed`: the same one while the pose
     /// is the same, and otherwise last frame's buffers changed to the new
     /// pose when nothing else holds them any more.
-    pub(crate) fn get(&mut self, id: InstanceId, posed: &Posed) -> Arc<Skin> {
+    /// A model's wrinkles weigh in from its pose (`Skin::set_wrinkles`).
+    pub(crate) fn get(&mut self, id: InstanceId, posed: &Posed, model: &Model) -> Arc<Skin> {
         let frame = self.frame;
+        let face = self
+            .wrinkles
+            .entry(model.key())
+            .or_insert_with(|| FaceWrinkles::of(model).map(Arc::new))
+            .clone();
+
         let cached = self.by_part.entry(id).or_insert_with(|| CachedSkin {
             version: None,
             skin: Arc::new(Skin::default()),
@@ -193,16 +241,19 @@ impl Skins {
         cached.used = frame;
         if cached.version != Some(posed.version) {
             cached.version = Some(posed.version);
+            let strengths = face.map(|face| face.strengths(posed.morph_weights()));
             // Still held (by last frame's draw list, say): a new one.
             match Arc::get_mut(&mut cached.skin) {
                 Some(skin) => {
                     skin.set_pose(posed.joints(), posed.normal_matrices());
                     skin.set_morph_weights(posed.morph_weights());
+                    skin.set_wrinkles(strengths.as_ref());
                 }
                 None => {
                     let mut skin = Skin::default();
                     skin.set_pose(posed.joints(), posed.normal_matrices());
                     skin.set_morph_weights(posed.morph_weights());
+                    skin.set_wrinkles(strengths.as_ref());
                     cached.skin = Arc::new(skin);
                 }
             }
@@ -285,6 +336,46 @@ mod tests {
             Shape::Mesh(mesh) => mesh,
             shape => panic!("drawn as {shape:?}"),
         }
+    }
+
+    #[test]
+    fn a_faces_wrinkles_weigh_in_by_its_blend_shapes_places_in_the_pose() {
+        use axcenity_assets::{Image, ModelWrinkles, WrinkleTerm};
+        let term = |gain: f32, shapes: &[(&str, f32)]| WrinkleTerm {
+            gain,
+            shapes: shapes
+                .iter()
+                .map(|(name, power)| (name.to_string(), *power))
+                .collect(),
+        };
+        let face = super::FaceWrinkles {
+            wrinkles: ModelWrinkles {
+                map: Arc::new(Image::new(1, 1, vec![128, 128, 0, 0])),
+                slope: 1.0,
+                regions: vec![
+                    vec![
+                        term(0.5, &[("Smile", 1.0)]),
+                        term(1.4, &[("Smile", 1.0), ("Jaw", 1.0)]),
+                    ],
+                    vec![term(1.0, &[("Frown", 2.0)]), term(1.0, &[("Missing", 1.0)])],
+                ],
+            },
+            shapes: [("Jaw", 0), ("Frown", 1), ("Smile", 2)]
+                .into_iter()
+                .map(|(name, index)| (name.to_owned(), index))
+                .collect(),
+        };
+        // The pose's weights in the model's blend shape order.
+        let strengths = face.strengths(&[0.5, 0.5, 0.4]);
+        assert!(
+            (strengths[0] - (0.2 + 1.4 * 0.2)).abs() < 1e-6,
+            "{strengths:?}"
+        );
+        assert!((strengths[1] - 0.25).abs() < 1e-6, "{strengths:?}");
+        assert!(strengths[2..].iter().all(|&s| s == 0.0));
+        // Held to 1, and a pose with fewer weights reads the rest as 0.
+        assert_eq!(face.strengths(&[1.0, 1.0, 1.0])[0], 1.0);
+        assert_eq!(face.strengths(&[1.0])[0], 0.0);
     }
 
     #[test]

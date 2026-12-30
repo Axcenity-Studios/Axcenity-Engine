@@ -21,8 +21,11 @@
 //! It all comes from the samples, never from the camera or the level of
 //! detail drawn, so a wet band stays where it is however it's seen.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::{Arc, Mutex};
+
 use axcenity_core::water::StillVolume;
-use axcenity_core::{TerrainData, Vector3};
+use axcenity_core::{SampleRect, TerrainData, Vector3};
 
 use crate::Placement;
 
@@ -35,6 +38,247 @@ pub const DRY: f32 = 1.0e4;
 /// river, a hair over or under its level, shone with water standing on it
 /// in patches up to 15 units from the bank).
 pub const LEAST_RISE: f32 = 0.1;
+
+/// How far a sample with no water within reach counts as being from it:
+/// further than any rule asks about.
+pub const FAR_FROM_WATER: f32 = 1.0e9;
+
+/// The most units from the water a layer's rule looks
+/// (`TerrainLayer.MaxWaterDistance`, [`WaterDistances`]).
+pub const MOST_WATER_REACH: f32 = 64.0;
+
+/// How far each sample is from the terrain's own water (its flood and its
+/// painted water) across the ground, in units: 0 in it, and
+/// [`FAR_FROM_WATER`] past `reach`. The TerrainLayer rules that keep to
+/// the water or away from it (`MinWaterDistance`, `MaxWaterDistance`) read
+/// it: mud along a lake's bank, rock kept back from it.
+pub struct WaterDistances {
+    /// Changes whenever the distances can have.
+    pub key: u64,
+    size_x: usize,
+    distances: Vec<f32>,
+}
+
+impl PartialEq for WaterDistances {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key
+    }
+}
+
+impl std::fmt::Debug for WaterDistances {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WaterDistances")
+            .field("key", &self.key)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The last few fields made, so the many asking for the same terrain's
+/// each frame (its weights, its grass, footsteps) share one.
+static KEPT: Mutex<Vec<Arc<WaterDistances>>> = Mutex::new(Vec::new());
+const KEEP: usize = 4;
+
+impl WaterDistances {
+    /// `data`'s distances out to `reach` units (at most
+    /// [`MOST_WATER_REACH`]), `flood` its flood's surface (world Y) while
+    /// its `Water` is on. `None` with no water at all. The same terrain,
+    /// water and reach give the one kept before.
+    pub fn of(
+        data: &TerrainData,
+        placement: &Placement,
+        flood: Option<f32>,
+        reach: f32,
+    ) -> Option<Arc<WaterDistances>> {
+        if flood.is_none() && !data.has_water() {
+            return None;
+        }
+        let reach = reach.clamp(0.0, MOST_WATER_REACH);
+        let mut hasher = DefaultHasher::new();
+        ("water distances", data.uid(), data.size()).hash(&mut hasher);
+        let (chunks_x, chunks_z) = data.chunk_counts();
+        for cz in 0..chunks_z {
+            for cx in 0..chunks_x {
+                (
+                    data.chunk_height_version(cx, cz),
+                    data.chunk_water_version(cx, cz),
+                )
+                    .hash(&mut hasher);
+            }
+        }
+        for number in [
+            placement.position.y,
+            placement.size.x,
+            placement.size.y,
+            placement.size.z,
+            reach,
+            flood.unwrap_or(f32::NAN),
+        ] {
+            number.to_bits().hash(&mut hasher);
+        }
+        let key = hasher.finish();
+        let mut kept = KEPT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(found) = kept.iter().find(|field| field.key == key) {
+            return Some(found.clone());
+        }
+        // Made while the lock is held, so two asking at once make it once.
+        let distances = waterline_distances(data, placement, flood, reach)?;
+        let field = Arc::new(WaterDistances {
+            key,
+            size_x: data.size().0,
+            distances,
+        });
+        if kept.len() >= KEEP {
+            kept.remove(0);
+        }
+        kept.push(field.clone());
+        Some(field)
+    }
+
+    /// Sample (`x`, `z`)'s distance, in units.
+    pub fn at(&self, x: usize, z: usize) -> f32 {
+        self.distances
+            .get(z * self.size_x + x)
+            .copied()
+            .unwrap_or(FAR_FROM_WATER)
+    }
+
+    /// Changes whenever a distance in `rect`, or a sample round it, does:
+    /// what a chunk's weights read.
+    pub fn key_in(&self, rect: SampleRect) -> u64 {
+        let size_z = self.distances.len() / self.size_x.max(1);
+        let mut hasher = DefaultHasher::new();
+        for z in rect.z0.saturating_sub(1)..(rect.z1 + 1).min(size_z) {
+            for x in rect.x0.saturating_sub(1)..(rect.x1 + 1).min(self.size_x) {
+                self.at(x, z).to_bits().hash(&mut hasher);
+            }
+        }
+        hasher.finish()
+    }
+}
+
+/// How far each sample is across the ground from the nearest waterline of
+/// `data`'s own water (its flood at `flood` and its painted water), in
+/// units, row by row: 0 where its ground is under the water, and on dry
+/// ground the distance from where the ground meets the water's level
+/// between it and a sample under water (to a fraction of a cell, from how
+/// far each is over and under), carried on by two chamfer sweeps;
+/// [`FAR_FROM_WATER`] past `reach`. Unlike [`shore_samples`], painted
+/// water counts only where it stands over the ground: a lake's painted
+/// cells reach a cell or two up its bank past where its water shows, and a
+/// bank measured from them was that much wider (2026-12-30).
+fn waterline_distances(
+    data: &TerrainData,
+    placement: &Placement,
+    flood: Option<f32>,
+    reach: f32,
+) -> Option<Vec<f32>> {
+    let (size_x, size_z) = data.size();
+    if size_x == 0 || size_z == 0 {
+        return None;
+    }
+    let bottom = placement.position.y;
+    let tall = placement.size.y;
+    let cell = placement.cell_size(data);
+    let count = size_x * size_z;
+    // How far each sample's ground is under its water (above 0 in it).
+    let mut depth = vec![f32::NEG_INFINITY; count];
+    let mut any = false;
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let ground = bottom + data.height(x as isize, z as isize) * tall;
+            let mut level = flood;
+            for (dx, dz) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                if x < dx || z < dz {
+                    continue;
+                }
+                if let Some(painted) = data.water_at(x - dx, z - dz) {
+                    let painted = bottom + painted * tall;
+                    level = Some(level.map_or(painted, |held: f32| held.max(painted)));
+                }
+            }
+            if let Some(level) = level {
+                depth[z * size_x + x] = level - ground;
+                any |= level > ground;
+            }
+        }
+    }
+    if !any {
+        return None;
+    }
+    let diagonal = cell.length();
+    let around = [
+        (-1isize, 0isize, cell.x),
+        (1, 0, cell.x),
+        (0, -1, cell.y),
+        (0, 1, cell.y),
+        (-1, -1, diagonal),
+        (1, -1, diagonal),
+        (-1, 1, diagonal),
+        (1, 1, diagonal),
+    ];
+    let mut distance = vec![f32::INFINITY; count];
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let at = z * size_x + x;
+            if depth[at] > 0.0 {
+                distance[at] = 0.0;
+                continue;
+            }
+            // Dry beside water: from the waterline between them.
+            let rise = -depth[at];
+            for &(dx, dz, step) in &around {
+                let (nx, nz) = (x as isize + dx, z as isize + dz);
+                if nx < 0 || nz < 0 || nx >= size_x as isize || nz >= size_z as isize {
+                    continue;
+                }
+                let under = depth[nz as usize * size_x + nx as usize];
+                if under > 0.0 && rise.is_finite() {
+                    let from_line = step * rise / (rise + under);
+                    distance[at] = distance[at].min(from_line);
+                }
+            }
+        }
+    }
+    let forward = [
+        (-1isize, 0isize, cell.x),
+        (0, -1, cell.y),
+        (-1, -1, diagonal),
+        (1, -1, diagonal),
+    ];
+    let backward = forward.map(|(dx, dz, step)| (-dx, -dz, step));
+    let mut sweep = |order: &mut dyn Iterator<Item = (usize, usize)>,
+                     steps: &[(isize, isize, f32); 4]| {
+        for (x, z) in order {
+            let at = z * size_x + x;
+            for &(dx, dz, step) in steps {
+                let (nx, nz) = (x as isize + dx, z as isize + dz);
+                if nx < 0 || nz < 0 || nx >= size_x as isize || nz >= size_z as isize {
+                    continue;
+                }
+                let through = distance[nz as usize * size_x + nx as usize] + step;
+                if through < distance[at] {
+                    distance[at] = through;
+                }
+            }
+        }
+    };
+    sweep(
+        &mut (0..size_z).flat_map(|z| (0..size_x).map(move |x| (x, z))),
+        &forward,
+    );
+    sweep(
+        &mut (0..size_z)
+            .rev()
+            .flat_map(|z| (0..size_x).rev().map(move |x| (x, z))),
+        &backward,
+    );
+    Some(
+        distance
+            .into_iter()
+            .map(|d| if d <= reach { d } else { FAR_FROM_WATER })
+            .collect(),
+    )
+}
 
 /// Each sample's height above the nearest water and how far off it is, in
 /// units, row by row (X fastest). `flood` is the flood's surface (world Y)
@@ -245,6 +489,33 @@ mod tests {
         assert!((at(12)[1] - 5.0).abs() < 1e-4, "{:?}", at(12));
         // Past the reach: dry.
         assert_eq!(at(32), [DRY, 20.0]);
+    }
+
+    #[test]
+    fn a_bank_is_measured_from_where_the_water_meets_the_ground() {
+        let (mut data, placement) = ramp();
+        // The flood meets the ramp at x = 8.4.
+        let flood = waterline_distances(&data, &placement, Some(2.1), 20.0).expect("water");
+        let at = |d: &[f32], x: usize| d[16 * 33 + x];
+        assert_eq!(at(&flood, 8), 0.0);
+        assert!((at(&flood, 9) - 0.6).abs() < 1e-3, "{}", at(&flood, 9));
+        assert!((at(&flood, 12) - 3.6).abs() < 1e-3, "{}", at(&flood, 12));
+        assert_eq!(at(&flood, 32), FAR_FROM_WATER);
+        // Painted cells up to x = 6, their water a unit up: it shows up
+        // to x = 4, and the bank starts there, not past the cells.
+        let all = data.bounds();
+        let (size_x, _) = data.size();
+        let water = data.water_mut_in(all);
+        for z in 0..32 {
+            for x in 0..7 {
+                water[z * size_x + x] = 0.1;
+            }
+        }
+        let painted = waterline_distances(&data, &placement, None, 20.0).expect("water");
+        assert_eq!(at(&painted, 3), 0.0);
+        assert!((at(&painted, 7) - 3.0).abs() < 1e-3, "{}", at(&painted, 7));
+        let shore = shore_samples(&data, &placement, None, 20.0).expect("water");
+        assert_eq!(shore[16 * 33 + 7][1], 0.0, "the wet shore counts the cells");
     }
 
     #[test]
