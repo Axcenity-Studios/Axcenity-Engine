@@ -385,6 +385,8 @@ fn surfaces(rocks: &[&CoastRock], line: &Line) -> Vec<Surface> {
 
 /// The surface over columns `us` with tops `tops`, from `foot` up to at
 /// most `high`, round the blocks `hit` finds.
+// Grid loops index neighbouring rows and columns together.
+#[allow(clippy::needless_range_loop)]
 fn build(
     us: &[f32],
     tops: &[f32],
@@ -439,11 +441,11 @@ fn build(
     let recess = (RECESS_REACH / COLUMN) as usize;
     for row in front.iter_mut() {
         let was = row.clone();
-        for i in 0..columns {
+        for (i, d) in row.iter_mut().enumerate() {
             let lo = i.saturating_sub(recess);
             let hi = (i + recess).min(columns - 1);
             let most = was[lo..=hi].iter().copied().fold(f32::MIN, f32::max);
-            row[i] = row[i].max(most - RECESS_MOST);
+            *d = d.max(most - RECESS_MOST);
         }
     }
     // Rounded where the blocks meet: blurred along and a little up.
@@ -560,6 +562,8 @@ fn build(
 
 /// The surface's mesh, every `every`th corner of columns `cols` (a range,
 /// its last included): a primitive per stone.
+// Grid loops index neighbouring rows and columns together.
+#[allow(clippy::needless_range_loop)]
 fn mesh(
     surface: &Surface,
     water: f32,
@@ -862,27 +866,29 @@ fn collision_model(pieces: &[&Vec<Vec3>]) -> FaceModel {
     let (low, high) = bounds(pieces.iter().copied().flatten());
     let middle = (low + high) * 0.5;
     let corner = |p: Vec3| (p - middle).to_array();
-    let mut sized = Gathered::default();
-    sized.positions = vec![
-        corner(low),
-        corner(high),
-        corner(Vec3::new(low.x, high.y, low.z)),
-    ];
-    sized.normals = vec![[0.0, 1.0, 0.0]; 3];
-    sized.uvs = vec![[0.0, 0.0]; 3];
-    sized.indices = vec![0, 1, 2];
+    let sized = Gathered {
+        positions: vec![
+            corner(low),
+            corner(high),
+            corner(Vec3::new(low.x, high.y, low.z)),
+        ],
+        normals: vec![[0.0, 1.0, 0.0]; 3],
+        uvs: vec![[0.0, 0.0]; 3],
+        indices: vec![0, 1, 2],
+    };
     let mut objects = vec![(
         "CliffFace".to_owned(),
         vec![sized.primitive(rock_material(1))],
     )];
     for (n, piece) in pieces.iter().enumerate() {
-        let mut g = Gathered::default();
-        g.positions = piece.iter().map(|&p| corner(p)).collect();
-        g.normals = vec![[0.0, 1.0, 0.0]; piece.len()];
-        g.uvs = vec![[0.0, 0.0]; piece.len()];
-        g.indices = (1..piece.len() as u32 - 1)
-            .flat_map(|k| [0, k, k + 1])
-            .collect();
+        let g = Gathered {
+            positions: piece.iter().map(|&p| corner(p)).collect(),
+            normals: vec![[0.0, 1.0, 0.0]; piece.len()],
+            uvs: vec![[0.0, 0.0]; piece.len()],
+            indices: (1..piece.len() as u32 - 1)
+                .flat_map(|k| [0, k, k + 1])
+                .collect(),
+        };
         objects.push((
             format!("CliffFace_COL{}", n + 1),
             vec![g.primitive(rock_material(1))],

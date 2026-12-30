@@ -1,6 +1,0 @@
-category = "improvement"
-subsystem = "terrain"
-title = "Coast tool: cliff rocks with fractured stone, chipped edges, a gravel foot and grass over the lip"
-details = "The rock blocks of a cliff made with the Coast tool are now one fractured stone, with thin slabs between near-vertical cracks, and their edges are chipped so no long straight edge shows. Neighbouring blocks share the cracks between them, so they sit tight with no dark wedge gaps. In stretches a narrow strip of gravel beach lies at the cliff's foot with slabs fallen on it, and grass, sedge and low shrubs grow along the soil's edge, leaning out over the lip, and on ledges. Cliffs have fewer, wider stains, which costs fewer draws."
-features = ["terrain.studio"]
-prs = [1902]

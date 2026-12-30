@@ -1514,10 +1514,11 @@ fn soil_along(
                     // in the top of an earlier one beside it).
                     let side = rel.dot(s.out.perp()).abs();
                     let away = back.max(past).max(side - STRIP_SIDE);
-                    if past <= 0.0 && side <= STATION_BESIDE {
-                        if let Some(drop) = strip_drop(-across) {
-                            strip = strip.max(s.at.y - drop + 0.3);
-                        }
+                    if past <= 0.0
+                        && side <= STATION_BESIDE
+                        && let Some(drop) = strip_drop(-across)
+                    {
+                        strip = strip.max(s.at.y - drop + 0.3);
                     }
                     let w = (-d * d).exp();
                     sum += soil_height(s, ground, away) * w;
