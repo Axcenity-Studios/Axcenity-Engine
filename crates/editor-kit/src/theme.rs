@@ -2404,6 +2404,10 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::PromptStyle => icons::SLIDERS_HORIZONTAL,
         ClassName::ClickDetector => icons::CURSOR_CLICK,
         ClassName::Mechanism => icons::DOOR_OPEN,
+        ClassName::Pickup => icons::COIN,
+        ClassName::TitleScreen => icons::FLAG_BANNER,
+        ClassName::GameResult => icons::TROPHY,
+        ClassName::Counter => icons::HASH,
         ClassName::Fighter => icons::BOXING_GLOVE,
         ClassName::Tool => icons::SWORD,
         ClassName::Inventory => icons::BACKPACK,
@@ -2472,6 +2476,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::SplineFollower => icons::TRAIN,
         ClassName::SplineMesh => icons::ROAD_HORIZON,
         ClassName::SplineScatter => icons::TREE_EVERGREEN,
+        ClassName::Hedge => icons::PLANT,
         ClassName::Decal => icons::STICKER,
         ClassName::ProjectedDecal => icons::PROJECTOR_SCREEN,
         ClassName::Terrain => icons::MOUNTAINS,
@@ -2599,6 +2604,9 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         ClassName::ScreenGui
         | ClassName::Frame
         | ClassName::TextLabel
+        | ClassName::Counter
+        | ClassName::TitleScreen
+        | ClassName::GameResult
         | ClassName::TextButton
         | ClassName::ImageLabel
         | ClassName::TextBox
@@ -2650,6 +2658,7 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::TerrainLayer
         | ClassName::ScatterRule
         | ClassName::GrassLayer
+        | ClassName::Hedge
         | ClassName::Biome => pick((140, 200, 110), (60, 125, 35)),
         ClassName::ThirdPersonController
         | ClassName::FirstPersonController

@@ -85,6 +85,7 @@ const MENU: &[&[Entry]] = &[
                     Objects(&Insertable::HEALTH),
                     Objects(&Insertable::INTERACTION),
                     Objects(&Insertable::SEATS),
+                    Objects(&[Insertable::Coin]),
                 ],
                 &[
                     Objects(&Insertable::SPAWNING),

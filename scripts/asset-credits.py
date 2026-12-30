@@ -61,6 +61,7 @@ SURFACES = ASSETS / "surfaces"
 DEBRIS = ASSETS / "debris" / "textures"
 PLANTS = ASSETS / "plants"
 IVY = ASSETS / "ivy" / "textures"
+HEDGES = ASSETS / "hedges" / "textures"
 FINISHES = ASSETS / "finishes"
 ARCHITECTURE = ASSETS / "architecture"
 ROADS = ASSETS / "roads" / "textures"
@@ -211,6 +212,9 @@ PLANT_MODELS = {
     "Lavender": ([], []),
     "Hosta": ([], []),
     "HostaVariegated": ([], []),
+    "Geranium": ([], []),
+    "TerracottaPot": ([], []),
+    "SquarePlanter": ([], []),
     "FountainGrass": ([], []),
 }
 
@@ -695,6 +699,26 @@ def ivy(credited: set[str], problems: Problems) -> list[str]:
     )
     files = [path for path in tracked(IVY) if not path.endswith((".py", ".md", ".txt"))]
     problems.need(not files or len(files) >= 4, "assets/ivy/textures/ is missing some of its maps")
+    for path in files:
+        credited.add(path)
+    if files:
+        out.append(item(", ".join(Path(path).name for path in files) + "."))
+    return out
+
+
+def hedges(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Hedge leaves")
+    out.append(
+        fill(
+            "assets/hedges/textures/ (built into the editor and written into projects "
+            "with the hedges it makes from blocks) are drawn by bake.py beside them: "
+            "the privet, box and yew sprigs and the tiles of each hedge's shaded "
+            "inside, leaf by leaf, with no photograph or third-party source "
+            "(Axcenity Engine's own)."
+        )
+    )
+    files = [path for path in tracked(HEDGES) if not path.endswith((".py", ".md", ".txt"))]
+    problems.need(not files or len(files) >= 18, "assets/hedges/textures/ is missing some of its maps")
     for path in files:
         credited.add(path)
     if files:
@@ -1230,6 +1254,7 @@ def generate() -> tuple[str, Problems]:
         debris(credited, problems),
         plants(credited, problems),
         ivy(credited, problems),
+        hedges(credited, problems),
         finishes(credited, problems),
         architecture(credited, problems),
         wear_decals(credited, problems),

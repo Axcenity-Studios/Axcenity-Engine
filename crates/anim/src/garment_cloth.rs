@@ -373,6 +373,10 @@ struct Tie {
     /// How much of the corner's place the tie gives (the rest is its own
     /// skinning).
     share: f32,
+    /// Whether the skin there is drawn: every corner of its triangle is a
+    /// corner of a triangle the body draws (not all hidden under the
+    /// clothes, `Assets::hide_regions`).
+    drawn: bool,
 }
 
 impl Tied {
@@ -461,6 +465,20 @@ impl Tied {
                         .all(|(whole, drawn)| whole.positions.len() == drawn.positions.len())
             })
             .unwrap_or(model);
+        // Each skin corner, whether a triangle the body draws has it.
+        let drawn: Vec<Vec<bool>> = model
+            .primitives
+            .iter()
+            .map(|primitive| {
+                let mut drawn = vec![false; primitive.positions.len()];
+                for &corner in &primitive.indices {
+                    if let Some(drawn) = drawn.get_mut(corner as usize) {
+                        *drawn = true;
+                    }
+                }
+                drawn
+            })
+            .collect();
         let around: Vec<Vec<Vec<u32>>> = triangles
             .primitives
             .iter()
@@ -605,6 +623,9 @@ impl Tied {
                 bary,
                 offset,
                 share,
+                drawn: three
+                    .iter()
+                    .all(|&k| drawn[index].get(k).copied().unwrap_or(true)),
             });
         }
         if ties.is_empty() {
@@ -775,6 +796,7 @@ impl Tied {
         lean: &[Vec3],
     ) -> Vec<(u32, Vec3, Vec3)> {
         let mut under = Vec::new();
+        let mut on_drawn = Vec::new();
         if skin.model.key() != self.model_key {
             return under;
         }
@@ -843,6 +865,9 @@ impl Tied {
             };
             let on = a * tie.bary.x + b * tie.bary.y + c * tie.bary.z;
             under.push((tie.particle, on, frame.z_axis));
+            if tie.drawn {
+                on_drawn.push((tie.particle, on, frame.z_axis));
+            }
             let keep = reach
                 .and_then(|reach| reach.get(particle))
                 .copied()
@@ -874,7 +899,18 @@ impl Tied {
                 *target = target.lerp(*tied, *share);
             }
         }
+        // The smoothing rounds a crinkle off, but it also cuts in toward
+        // the skin: inside a sleeve bent at the elbow, a fisherman
+        // sweater's went from 7 mm off the forearm to 1, and the forearm
+        // showed through in specks in a run (2026-12-30). Where the skin
+        // is drawn, no tied corner ends nearer it than it was, or than
+        // [`FLOOR_GAP`]; where the clothes hide it (under a shirt), the
+        // smoothing goes on as before, flattening flaps the cloth folds
+        // in over itself.
+        let mut floor = SkinFloor::default();
+        floor.set(targets, &on_drawn, self.scale);
         self.unsqueeze(targets, &stretch, fade);
+        floor.keep_off(targets, None);
         under
     }
 

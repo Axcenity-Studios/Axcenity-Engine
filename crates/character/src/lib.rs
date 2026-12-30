@@ -493,6 +493,10 @@ const MAX_CARRY: f32 = 20.0;
 pub struct Controllers {
     /// What each grounded character stands on (Phase 73).
     footings: BTreeMap<InstanceId, Footing>,
+    /// How far what it stands on carried each character this step, so its
+    /// movement record says how it moved itself: a character standing
+    /// still on a moving train is standing, not running.
+    carried: BTreeMap<InstanceId, Vector3>,
     orbits: BTreeMap<InstanceId, Orbit>,
     falls: BTreeMap<InstanceId, Fall>,
     crouches: BTreeMap<InstanceId, Crouched>,
@@ -874,7 +878,8 @@ impl Controllers {
         if self.falls.get(&id).is_some_and(|fall| fall.grounded)
             && let Some(footing) = self.footings.get(&id)
         {
-            carry(world, &mut body, footing);
+            let shift = carry(world, &mut body, footing);
+            self.carried.insert(id, shift);
         }
         let limits = Limits::read(world, id);
         let mut speed = if let Some((_, stroke)) = &water {
@@ -1350,16 +1355,22 @@ impl Controllers {
     ) {
         let before = Body::read(world, id).map(|body| (body.pivot_x, body.feet_y, body.pivot_z));
         let landings = self.landings.len();
+        self.carried.remove(&id);
         self.move_character(world, assets, id, view, input, dt);
         let Some(body) = Body::read(world, id) else {
             self.asks.tracked.remove(&id);
             return;
         };
+        // Its own move: what it stands on carrying it doesn't count.
+        let carried = self
+            .carried
+            .remove(&id)
+            .unwrap_or(Vector3::new(0.0, 0.0, 0.0));
         let velocity = match before {
             Some((x, y, z)) if dt > 0.0 => Vector3::new(
-                (body.pivot_x - x) / dt,
-                (body.feet_y - y) / dt,
-                (body.pivot_z - z) / dt,
+                (body.pivot_x - x - carried.x) / dt,
+                (body.feet_y - y - carried.y) / dt,
+                (body.pivot_z - z - carried.z) / dt,
             ),
             _ => Vector3::new(0.0, 0.0, 0.0),
         };

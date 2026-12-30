@@ -45,6 +45,9 @@ struct Running {
     route: Arc<Route>,
     said: Arc<Vec<Announcement>>,
     announcer: Announcer,
+    /// How far along each leg its cars' middle goes, short of the ends of
+    /// their track (none: the whole leg).
+    reaches: Vec<(f64, f64)>,
 }
 
 impl Running {
@@ -52,7 +55,12 @@ impl Running {
     fn at(&self, now: f64) -> Option<DVec3> {
         let place = self.table.place(self.table.phase(self.train, now));
         let leg = self.route.legs.get(place.leg)?;
-        Some(point_at(&leg.line, &leg.alongs, place.along) + DVec3::Y * u(SPEAKERS_UP))
+        // With its cars, which stop short of the buffers.
+        let along = match self.reaches.get(place.leg) {
+            Some(&(lo, hi)) if lo <= hi => place.along.clamp(lo, hi),
+            _ => place.along,
+        };
+        Some(point_at(&leg.line, &leg.alongs, along) + DVec3::Y * u(SPEAKERS_UP))
     }
 }
 
@@ -112,26 +120,29 @@ impl Services {
 }
 
 /// Makes line `id`'s trains, as many as its timetable runs: a Model each,
-/// with its speakers where the train is now and its cars (in `trains`).
+/// with its speakers where the train is now and its cars (in `trains`);
+/// and what's wrong with them, in words its maker reads (a train too long
+/// for the track at an end stop).
 pub(crate) fn make_line_trains(
     world: &mut World,
     id: InstanceId,
     (services, trains): (&mut Services, &mut crate::rail::train::Trains),
     now: f64,
-) -> Vec<InstanceId> {
+) -> (Vec<InstanceId>, Option<String>) {
     services.forget(id);
     let lines = rail_lines(world);
     let Some(k) = lines.iter().position(|l| l.id == id) else {
-        return Vec::new();
+        return (Vec::new(), None);
     };
     let (Some(route), Some((table, said))) = (lines[k].route.route.clone(), line_round(&lines, k))
     else {
-        return Vec::new();
+        return (Vec::new(), None);
     };
     let heard = lines[k].settings.cars as f64 * CAR_SPACING / 2.0 + 10.0;
     let (route, table, said) = (Arc::new(route), Arc::new(table), Arc::new(said));
     let mut made = Vec::new();
     let mut running = Vec::new();
+    let mut problem = None;
     for train in 0..table.trains {
         let name = format!("Train {}", train + 1);
         let Some(holder) = add_instance(world, id, ClassName::Model, &name, Vec::new()) else {
@@ -143,6 +154,7 @@ pub(crate) fn make_line_trains(
             super::Mode::Train => Some(crate::rail::stock::Stock::Regional),
             super::Mode::Bus => None,
         };
+        let mut reaches = Vec::new();
         if let Some(stock) = stock {
             let run = crate::rail::train::RouteRun {
                 table: table.clone(),
@@ -150,7 +162,10 @@ pub(crate) fn make_line_trains(
                 stock,
                 cars: lines[k].settings.cars,
             };
-            crate::rail::train::make_on_route(world, holder, &route, run, trains);
+            let (_, _, short) =
+                crate::rail::train::make_on_route(world, holder, &route, run, trains);
+            problem = problem.or(short);
+            reaches = trains.leg_reaches(holder);
         }
         let Some(point) = add_instance(
             world,
@@ -178,6 +193,7 @@ pub(crate) fn make_line_trains(
             route: route.clone(),
             said: said.clone(),
             announcer,
+            reaches,
         };
         if let Some(at) = train.at(now) {
             let _ = world.set_property(point, "Position", Value::Vector3(vector3(at.as_vec3())));
@@ -185,7 +201,7 @@ pub(crate) fn make_line_trains(
         running.push(train);
     }
     services.lines.push((id, running));
-    made
+    (made, problem)
 }
 
 #[cfg(test)]

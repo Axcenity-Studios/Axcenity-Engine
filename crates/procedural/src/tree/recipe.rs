@@ -3045,6 +3045,55 @@ impl TreeRecipe {
 /// ([`sunlit`]).
 const SUNLIT_TRANSLUCENCY: f32 = 0.85;
 
+impl TreeRecipe {
+    /// `preset` at the size a street is planted with, if it has one: a
+    /// younger, smaller tree whose crown is lifted clear of the cars and
+    /// people under it, as a city prunes its street trees. Its leaves and
+    /// bark are the species' own size (a young tree's leaves are as big as
+    /// an old one's), and it keeps the species' name, so it opens in the
+    /// Tree Studio as that species at this size. Insert ▸ Nature offers it
+    /// beside the full-size tree.
+    pub fn street_size(preset: Preset) -> Option<Self> {
+        match preset {
+            Preset::Maple => {
+                let mut recipe = Self::preset(preset);
+                let (sink, leaves, tile) =
+                    (recipe.trunk.sink, recipe.leaves.size, recipe.bark.uv_tile);
+                recipe.set_height(MAPLE_STREET_HEIGHT);
+                (recipe.trunk.sink, recipe.leaves.size, recipe.bark.uv_tile) = (sink, leaves, tile);
+                // 0.38 m across at chest height.
+                recipe.trunk.radius = 0.5;
+                // Its crown starts higher up the trunk and is narrower, so
+                // its lowest leaves are 2.6 to 3.9 m up (seeds 0 to 5),
+                // clear of a van's roof and a walker's head, and it is
+                // about 10 m across, as tall as it is wide.
+                (recipe.growth.crown_base, recipe.growth.crown_width) = (0.4, 0.32);
+                // A smaller crown covered by fewer leaves. Its farther
+                // copies' budgets go down with its crown, a sixth of the
+                // full size's outline: at the full size's 12,000, 4,000 and
+                // 1,200 they drew as much leaf card area as the full-size
+                // tree's (32 layers deep instead of 7), so a street of them
+                // would cast shadows as dear as the big trees'. At these
+                // they're about as deep (10 layers and 7) and shade 98% of
+                // the ground the crown covers, for a third of the card area.
+                recipe.mesh.triangles = 60_000;
+                for (lod, triangles) in recipe.mesh.lods.iter_mut().zip([4_000, 1_500, 600]) {
+                    lod.triangles = triangles;
+                }
+                if let Some(proxy) = &mut recipe.mesh.proxy {
+                    proxy.triangles = 600;
+                }
+                Some(recipe)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The street-size Maple's trunk in units, for a tree 10.5 to 12.5 m tall
+/// ([`TreeRecipe::street_size`]).
+const MAPLE_STREET_HEIGHT: f32 = 29.0;
+
 /// The Maple's height in units: 20 m, an open-grown sugar maple's.
 const MAPLE_HEIGHT: f32 = 57.0;
 /// The Maple's card in units: a 90 cm shoot (the "Maple" look's).
