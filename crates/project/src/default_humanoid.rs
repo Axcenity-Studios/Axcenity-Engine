@@ -53,7 +53,7 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
     ("RightFootSocket", "RightFoot"),
 ];
 
-/// Its 112 starter animations (`HumanoidAnimations.glb`): the 84 takes of
+/// Its 113 starter animations (`HumanoidAnimations.glb`): the 84 takes of
 /// Quaternius's Universal Animation Library (CC0), baked onto this
 /// skeleton (`assets/characters/human/mocap.py`), its walk and jog again
 /// with root motion, a natural jump, fall and landing made from its own
@@ -64,7 +64,8 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
 /// from a ledge, going along it (`hang.py`) and pulling up from it
 /// (`pull_up.py`), a boxer's stance and guard (`fight_stance.py`), punches
 /// (`punches.py`), and a shoulder charge and a fall onto the back
-/// (`body_blows.py`) and getting up from it with the hands in, and a boxer struck (`hit_reactions.py`).
+/// (`body_blows.py`) and getting up from it with the hands in, a boxer struck (`hit_reactions.py`,
+/// `contact_reactions.py`), and the stance eased between exchanges (`stance_breath.py`).
 /// `assets/characters/human/README.md` lists every step.
 pub static DEFAULT_HUMANOID_ANIMATIONS: &[u8] =
     include_bytes!("../../../assets/characters/human/HumanoidAnimations.glb");
@@ -140,7 +141,7 @@ const STUDS: f64 = axcenity_core::units::UNITS_PER_METRE;
 /// every other take of the file, so each can be played by name. A state
 /// whose take doesn't loop says where it goes when the take has played
 /// ([`End`]).
-const STATES: [State; 112] = {
+const STATES: [State; 113] = {
     use End::*;
     const fn s(name: &'static str, take: &'static str, speed: f64, end: End) -> State {
         State {
@@ -263,6 +264,9 @@ const STATES: [State; 112] = {
         // (`contact_reactions.py`).
         t("BoxingBlocked", ReturnsToIdle),
         t("BoxingHitBody", ReturnsToIdle),
+        // The stance eased between exchanges: taller, the hands a little
+        // lower, breathing and rocking (`stance_breath.py`).
+        t("FightStanceEasy", Loops),
         t("PunchJab", ReturnsToIdle),
         t("PunchCross", ReturnsToIdle),
         t("Hook", GoesTo("HookRecover")),
@@ -774,7 +778,7 @@ mod tests {
         );
         // Every take of the file can be played by a state, but the
         // versions with root motion (clips of a creator's own).
-        assert_eq!(takes.len(), 114);
+        assert_eq!(takes.len(), 115);
         let played: std::collections::BTreeSet<&str> =
             STATES.iter().map(|state| state.take).collect();
         let unplayed: Vec<&str> = takes
@@ -1895,6 +1899,76 @@ mod tests {
             moved.z > 0.04 && moved.y < 0.02,
             "the chest folds: {moved:?}"
         );
+    }
+
+    /// Between exchanges the eased stance stands a little taller than the
+    /// stance, breathes (the shoulders rise and fall) and rocks its weight
+    /// over the feet, which stay where the stance's stand; it loops as
+    /// the stance does (`stance_breath.py`).
+    #[test]
+    fn the_easy_stance_breathes_and_shifts_its_weight_with_the_feet_still() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let take = |name: &str| takes.iter().find(|take| take.name == name).unwrap();
+        let posed = |name: &str, at: f32| {
+            let take = take(name);
+            let mut pose = rig.rest_pose();
+            take.sample(at, &take.bind(rig), rig, &mut pose);
+            pose
+        };
+        let place = |pose: &axcenity_assets::Pose, name: &str| {
+            rig.world(pose)[rig.bone(name).unwrap()].w_axis.truncate()
+        };
+        let length = take("FightStance").duration;
+        assert!((take("FightStanceEasy").duration - length).abs() < 0.02);
+        let (mut shoulders, mut hips, mut taller) = (Vec::new(), Vec::new(), f32::MAX);
+        for step in 0..=40 {
+            let at = length * step as f32 / 40.0;
+            let (stance, easy) = (posed("FightStance", at), posed("FightStanceEasy", at));
+            for foot in ["LeftFoot", "RightFoot"] {
+                let off = place(&easy, foot).distance(place(&stance, foot));
+                assert!(off < 0.01, "at {at:.2}: the {foot} moves {off:.3} m");
+            }
+            let rise = place(&easy, "LeftUpperArm").y - place(&stance, "LeftUpperArm").y;
+            shoulders.push(rise);
+            for hand in ["LeftHand", "RightHand"] {
+                let up = place(&easy, hand).y - place(&stance, hand).y;
+                assert!(up < 0.01, "at {at:.2}: the {hand} rises {up:.3} m");
+            }
+            hips.push(place(&easy, "Hips") - place(&stance, "Hips"));
+            taller = taller.min(place(&easy, "Head").y - place(&stance, "Head").y);
+        }
+        let range = |values: &[f32]| {
+            values.iter().copied().fold(f32::MIN, f32::max)
+                - values.iter().copied().fold(f32::MAX, f32::min)
+        };
+        assert!(
+            taller > 0.005,
+            "it stands taller: {taller:.3} m at the least"
+        );
+        assert!(range(&shoulders) > 0.01, "it breathes: {shoulders:.3?}");
+        let across: Vec<f32> = hips.iter().map(|h| h.x.hypot(h.z)).collect();
+        assert!(
+            across.iter().copied().fold(0.0, f32::max) > 0.035,
+            "the weight rocks: {hips:.3?}"
+        );
+        // It loops.
+        let (start, end) = (
+            posed("FightStanceEasy", 0.0),
+            posed("FightStanceEasy", length),
+        );
+        let off = place(&start, "Head").distance(place(&end, "Head"));
+        assert!(off < 0.01, "start and end {off:.3} m apart");
     }
 
     #[test]
