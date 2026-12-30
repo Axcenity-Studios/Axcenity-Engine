@@ -83,19 +83,19 @@ fn world_reach(pose: &Pose) -> Vec3 {
 /// its own origin went and how far it's turned, so the same move can be
 /// made to the real thing ([`Body::apply`]) or to a ghost's look.
 #[derive(Clone, Debug)]
-pub(in crate::app) struct Body {
+pub(crate) struct Body {
     boxes: Vec<Pose>,
     /// What rays pass through: the piece itself, when it's in the world.
     own: Vec<InstanceId>,
     /// Where the origin of the space it started in is now.
-    pub(in crate::app) origin: Vec3,
+    pub(crate) origin: Vec3,
     /// How far it's turned about Y from how it started, radians.
     pub(in crate::app) yaw: f32,
 }
 
 impl Body {
     /// The parts in `ids` (and inside them) where they are.
-    pub(in crate::app) fn of(world: &World, ids: &[InstanceId]) -> Option<Body> {
+    pub(crate) fn of(world: &World, ids: &[InstanceId]) -> Option<Body> {
         let own = with_descendants(world, ids);
         let boxes: Vec<Pose> = own
             .iter()
@@ -138,7 +138,7 @@ impl Body {
             .unwrap_or_default()
     }
 
-    pub(in crate::app) fn shift(&mut self, by: Vec3) {
+    pub(crate) fn shift(&mut self, by: Vec3) {
         for pose in &mut self.boxes {
             pose.position += by;
         }
@@ -265,6 +265,30 @@ fn out_of_walls(world: &World, assets: &Assets, body: &mut Body) {
         };
         body.shift(wall.normal * depth);
     }
+}
+
+/// How near a wall (in units, about 35 cm) a piece dragged by its body
+/// across a floor snaps back against it.
+pub(crate) const DRAG_REACH: f32 = 1.0;
+
+/// `body`, dragged across a floor, goes back against the nearest wall its
+/// side is within `reach` of (not turning), and out of every wall. False
+/// with none that near, when it's left where it is.
+pub(crate) fn snap_to_wall(world: &World, assets: &Assets, body: &mut Body, reach: f32) -> bool {
+    let near = walls_around(world, assets, body, reach)
+        .into_iter()
+        .find(|wall| (-reach..=1e-4).contains(&depth_in(body, wall)));
+    let inside = walls_around(world, assets, body, 0.1)
+        .iter()
+        .any(|wall| depth_in(body, wall) > 1e-4);
+    if let Some(wall) = near {
+        against(body, &wall);
+    }
+    if near.is_some() || inside {
+        out_of_walls(world, assets, body);
+        return true;
+    }
+    false
 }
 
 /// The walls `body` is against now.

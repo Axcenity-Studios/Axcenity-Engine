@@ -304,6 +304,8 @@ impl EditorApp {
         let position = Vector3::new(spot.point.x, spot.point.y, spot.point.z);
         let id = self.new_mesh_part(entry.path.clone(), &model, position);
         let _ = self.world.set_name(id, display_name(&entry.path));
+        // A lamp lights up (`bulbs.rs`).
+        super::bulbs::light_its_bulb(&mut self.world, id, &model);
         self.rest_on(&[id], spot);
         self.back_to_wall(&[id], spot);
         let workspace = self.world.workspace();

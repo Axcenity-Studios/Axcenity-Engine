@@ -270,3 +270,43 @@ fn near_a_floor_plans_wall_a_piece_sits_against_its_baseboard() {
         "on the floor at {floor}: {min}"
     );
 }
+
+/// Where a 2-unit crate dragged by its body ends with the mouse over the
+/// floor at `at` (its middle under the mouse).
+fn dragged_to(app: &mut EditorApp, crate_: InstanceId, at: Vec3) -> Vec3 {
+    let start = middle(app, crate_);
+    let mut place = crate::placing::PlaceDrag::start(&app.world, crate_, start).unwrap();
+    let down = axcenity_scene::Ray {
+        origin: at + Vec3::Y * 30.0,
+        direction: Vec3::NEG_Y,
+    };
+    let Some(Value::Vector3(to)) = place.update(&app.world, &app.assets, down, &app.snap) else {
+        panic!("the floor is under the pointer");
+    };
+    Vec3::new(to.x, to.y, to.z)
+}
+
+#[test]
+fn a_part_dragged_across_the_floor_near_a_wall_goes_back_against_it() {
+    let mut app = opened("back-to-wall-drag");
+    floor_and_wall(&mut app);
+    let crate_ = part(
+        &mut app,
+        "Crate",
+        AT + Vec3::new(-6.0, 1.0, 0.0),
+        Vec3::splat(2.0),
+    );
+    // Its side 0.7 units off the wall's face (at 10): it snaps back to it.
+    let near = dragged_to(&mut app, crate_, AT + Vec3::new(8.3, 0.0, 0.0));
+    assert!(
+        (near.x + 1.0 - (AT.x + 10.0)).abs() < 0.01,
+        "against the wall: {near}"
+    );
+    assert!((near.y - (AT.y + 1.0)).abs() < 0.01, "on the floor: {near}");
+    // Three units off it, it stays under the mouse.
+    let far = dragged_to(&mut app, crate_, AT + Vec3::new(6.0, 0.0, 0.0));
+    assert!((far.x - (AT.x + 6.0)).abs() < 0.01, "{far}");
+    // Pointed into the wall, it stays out of it.
+    let into = dragged_to(&mut app, crate_, AT + Vec3::new(9.8, 0.0, 0.0));
+    assert!(into.x + 1.0 <= AT.x + 10.0 + 0.01, "{into}");
+}
