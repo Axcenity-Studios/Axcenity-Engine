@@ -59,6 +59,11 @@ pub(crate) const MOST_TIP: f32 = 0.12;
 pub(crate) const ARMS_LAG: f32 = 0.1;
 pub(crate) const ARMS: f32 = 3.5;
 pub(crate) const MOST_ARMS: f32 = 0.2;
+/// Falling, the arms lift out from the sides by up to `AIR_ARMS` (radians),
+/// coming in over `AIR_ARMS_TIME` seconds and going again as fast once it
+/// lands.
+pub(crate) const AIR_ARMS: f32 = 0.18;
+pub(crate) const AIR_ARMS_TIME: f32 = 0.25;
 /// How far a spring of [`GIVE_SETTLE`] goes for each unit a second it
 /// starts at, times how quickly it swings.
 const GIVE_PER_SPEED: f32 = 0.414;
@@ -89,6 +94,8 @@ pub(crate) struct Give {
     /// to following it.
     moved: f32,
     arms: f32,
+    /// How far into lifting the arms for a fall it is, 0 to 1.
+    air: f32,
 }
 
 /// The bones the upper body takes a landing with.
@@ -122,7 +129,10 @@ impl Give {
     }
 
     pub(crate) fn busy(&self) -> bool {
-        self.dip.abs() > 1e-4 || self.speed.abs() > 1e-3 || self.arms.abs() > 1e-4
+        self.dip.abs() > 1e-4
+            || self.speed.abs() > 1e-3
+            || self.arms.abs() > 1e-4
+            || self.air > 1e-4
     }
 
     /// The give this frame: how far to move the hips down (negative) from
@@ -185,6 +195,7 @@ impl Give {
                 in_air: self.in_air,
                 landed: self.landed,
                 arms: self.arms,
+                air: self.air,
                 ..Self::default()
             };
         }
@@ -192,6 +203,12 @@ impl Give {
         self.arms += (self.moved - self.arms) * (1.0 - (-seconds / ARMS_LAG).exp());
         if self.arms.abs() <= 1e-4 {
             self.arms = 0.0;
+        }
+        let falls = in_air && frame.is_some_and(|frame| frame.kind == MoveKind::Fall);
+        let wanted = if falls { 1.0 } else { 0.0 };
+        self.air += (wanted - self.air) * (1.0 - (-seconds / AIR_ARMS_TIME).exp());
+        if self.air <= 1e-4 {
+            self.air = 0.0;
         }
         self.moved
     }
@@ -228,7 +245,8 @@ impl Give {
         // Only ever out from where the clip has them: in past that, the
         // hands would come against the thighs (on a broad body or in a
         // thick coat sooner).
-        let lift = (ARMS * (self.arms - self.moved) / leg).clamp(0.0, MOST_ARMS);
+        let lift =
+            (ARMS * (self.arms - self.moved) / leg).clamp(0.0, MOST_ARMS) + AIR_ARMS * self.air;
         if lift.abs() > 1e-5 {
             for (arm, out) in upper.arms.iter().zip([1.0, -1.0]) {
                 if let Some(arm) = *arm {
@@ -367,5 +385,21 @@ mod tests {
         assert!(behind > 0.02, "behind by {behind}");
         assert!(past < -0.005, "past by {past}");
         assert!(give.arms.abs() < 0.01, "settled at {}", give.arms);
+    }
+
+    #[test]
+    fn falling_the_arms_lift_and_come_down_after_it_lands() {
+        let mut give = Give::default();
+        let dt = 1.0 / 60.0;
+        let mut y = 10.0;
+        for _ in 0..30 {
+            y -= 5.0 * dt;
+            give.update(frame(false), y, 1.0, 0.0, 2.6, dt);
+        }
+        assert!(give.air > 0.8 && give.busy(), "lifted {}", give.air);
+        for _ in 0..30 {
+            give.update(frame(true), y, 1.0, 0.0, 2.6, dt);
+        }
+        assert!(give.air < 0.2, "still lifted {}", give.air);
     }
 }
