@@ -287,10 +287,17 @@ pub fn on_a_spawn_pad(world: &World, center: Vec3, size: Vec3) -> bool {
 /// What a new piece of play (a SpawnPoint, a Damage Zone) or a part that
 /// would land on a spawn pad stands on instead: open ground beside where
 /// the view is aimed, `None` when there's none within [`OPEN_REACH`].
-/// The point is on the ground, under the piece's middle.
+/// The point is on the ground, under the piece's middle, with
+/// [`BESIDE_ROOM`] of open ground round it, so a player stepping off the
+/// pad doesn't step straight into a Damage Zone.
 pub fn open_ground_beside(world: &World, at: Vec3, size: Vec3) -> Option<Vec3> {
-    open_ground_for(world, at, Vec2::new(size.x.abs(), size.z.abs()), OPEN_REACH)
+    let room = 2.0 * BESIDE_ROOM;
+    let footprint = Vec2::new(size.x.abs() + room, size.z.abs() + room);
+    open_ground_for(world, at, footprint, OPEN_REACH)
 }
+
+/// How much open ground [`open_ground_beside`] leaves round a piece.
+pub const BESIDE_ROOM: f32 = 2.0;
 
 #[cfg(test)]
 mod tests {
