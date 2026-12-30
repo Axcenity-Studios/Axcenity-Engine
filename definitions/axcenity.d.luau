@@ -7417,7 +7417,7 @@ declare extern type FaceControls extends Instance with
 	GazeWeight: number
 	--- Small movements a living face makes by itself (the eyes darting, the brows drifting), from 0 (none) to 1.
 	IdleMotion: number
-	--- How alive the character looks by itself, from 0 (only what's played on it, the default) to 1: blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.
+	--- How alive the character looks by itself, from 0 (only what's played on it) to 1 (0.5 by default): blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.
 	Liveliness: number
 	--- The share of Liveliness, 0 to 1, that goes to the eyes glancing away for a moment from what they look at (GazeMode Camera, Target or Position) and coming back, as people do in conversation. A big glance often comes with a blink.
 	GlanceAway: number
@@ -7595,6 +7595,8 @@ declare extern type FaceControls extends Instance with
 	Smile_Corner_Left: number
 	--- Brings the upper lip's edge down to meet the lower lip at the right corner of an open smile, 0 to 1, so the opening ends in a point; Laughing drives it fully.
 	Smile_Corner_Right: number
+	--- Raises both lips together over the teeth, 2.5 mm at 1, so a talking mouth shows its upper teeth and hides its lower ones; speech drives it fully while a line plays.
+	Lips_Up: number
 	[string]: any
 	--- Shows the expression `name` (a built-in one such as `"Happy"`, `"Sad"` or `"Sleepy"`, or a `*.expression.json` file's name or path) at `intensity` (0 to 1, 1 if left out), blending in over `duration` seconds (the expression's own time if left out). `options` may set `Weight` (0 to 1, how much it counts over the expressions under it), `Priority` (higher goes over lower; equal ones go in the order they were set) and `Asymmetry` (-1 shows only the left side, 1 only the right). Setting a shown expression again changes it.
 	function SetExpression(self, name: string, intensity: number?, duration: number?, options: { Weight: number?, Priority: number?, Asymmetry: number? }?): ()
@@ -7801,6 +7803,8 @@ declare extern type Mechanism extends Instance with
 	AutoCloseDelay: number
 	--- On, players open and close it with its Prompt during Play. Off, only scripts move it.
 	Interactive: boolean
+	--- How an Interactive one opens for players: "WhenUsed" (the default) with its Prompt, or "WhenNear" by itself as a player's character comes within 8 units of a part it moves, closing a second after the last one leaves. A WhenNear one makes no Prompt; a locked one opens only for a player near it holding its KeyItem.
+	Opens: any
 	--- The InteractPrompt players use it with. nil: one is made in its part (its Model's PrimaryPart, or first part) when the game starts, saying Open, Close, Locked or Unlock.
 	Prompt: Instance?
 	--- An item name, such as "Cellar Key". While it's locked, a player who holds one (in one of their item containers, or as a Tool of that name) unlocks and opens it with the prompt. Empty: no key unlocks it.
@@ -7828,7 +7832,7 @@ declare extern type Mechanism extends Instance with
 	function Unlock(self): ()
 end
 
---- Inside a character's Model: makes it fight hand to hand. ControlledBy Player: Primary attacks (hold it for a heavy attack) and Block holds the guard up. ControlledBy Computer: it fights by itself as an enemy, as well as its Skill says. Scripts call Attack, HeavyAttack and Block. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked and Parried.
+--- Inside a character's Model: makes it fight hand to hand. ControlledBy Player: Primary attacks (hold it for a heavy attack) and Block holds the guard up. ControlledBy Computer: it fights by itself as an enemy, as well as its Skill says. Scripts call Attack, HeavyAttack and Block. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked, Parried and KnockedOut.
 declare extern type Fighter extends Instance with
 	--- Off, it doesn't attack, block or react, and its character moves as it would without it.
 	Enabled: boolean
@@ -7862,6 +7866,8 @@ declare extern type Fighter extends Instance with
 	Blocked: Signal
 	--- Fires when the guard went up just as a blow arrived: the attacker, this Fighter, reels back. It gets the character that parried.
 	Parried: Signal
+	--- Fires when this Fighter's blow takes the other's Health to 0, with the character knocked out (after its Hit or Blocked): a win. A knockout by anything else (a Damage Zone, a script) fires only that Health's Died.
+	KnockedOut: Signal
 	[string]: any
 	--- Attacks: the next attack of the combo playing, or the moveset's first from rest; `name` starts that attack instead (such as "Hook"). Pressed a little early, it waits for the moment it can. In a ClientScript only the player's own character's Fighter.
 	function Attack(self, name: string?): ()
@@ -8998,7 +9004,7 @@ declare extern type TerrainPath extends Instance with
 	Falloff: number
 	--- If true (the default), Apply levels the strip to the height of its Spline's curve.
 	Flatten: boolean
-	--- The name of the TerrainLayer Apply paints the strip with. Empty (the default) paints nothing.
+	--- The name of the TerrainLayer Apply paints the strip with. Empty (the default) paints nothing. The editor adds a built-in path ground to the terrain when a path names it: `Path Gravel` (grey gravel, 5 to 20 mm stones, the Footpath preset's; such a path no wider than 8 units also lays loose bigger stones along its edges), `Packed Earth`, `Bark Mulch`, `Gravel` (a fine sandy gravel) or `Dirt`.
 	Layer: string
 	--- The name of the TerrainLayer Apply paints the road's shoulders with (gravel or dust, say): full at each edge and fading into the ground over Falloff, while the road's own Layer blends into it over the first quarter of that. Empty (the default) paints no shoulder, and Layer itself fades over Falloff.
 	ShoulderLayer: string
@@ -9511,6 +9517,8 @@ declare extern type PlanOpening extends Instance with
 	KeyItem: string
 	--- Whether players get a prompt in Play to open and close the door or window (true by default). Turn it off for ones only scripts move. The prompt's look comes from the game's PromptStyle.
 	Interactive: boolean
+	--- How an Interactive door or window opens for players: "WhenUsed" (the default) with its prompt, or "WhenNear" by itself as a player's character comes within 8 units of it, closing a second after the last one leaves. A WhenNear one has no prompt; a locked one opens only for a player near it holding its KeyItem.
+	Opens: any
 	--- Swaps its inside and outside: which way a door opens and which side a window's ledge is on. The inside is otherwise the side its wall closes a room on.
 	Flip: boolean
 	--- The color of a door's leaves.
@@ -9539,6 +9547,10 @@ declare extern type PlanOpening extends Instance with
 	Glass: any
 	--- If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.
 	Stool: boolean
+	--- What hangs inside a window (`PlanWindowDressing`), 5 to 8 cm behind the glass with a pale lining toward the street: None (the default), Curtains (one each side in soft folds, full height, a quarter to a third of the window each, sometimes nearly closed, on a thin rod), Blinds (a roller blind a quarter to three quarters of the way down) or Mixed (each window curtains, a thin sheer, a blind, curtains and a blind, or nothing). The cloth lets some light through. How far each window's are drawn and its cloth's shade differ a little from window to window, the same each time the house is made; far off each is one flat piece, not drawn past 120 m. Windows placed with the Floor Plan tools in an outside wall are Mixed.
+	Dressing: any
+	--- The cloth of a window's curtains or blind, each window a shade off it. A white linen by default.
+	DressingColor: Color
 	--- A model file in the project hung on each side of a window, outside, as tall as the window and half as wide, 0.04 units off its edge and just off the wall's face: the model's `Left` and `Right` objects (as seen from the front) if it has them, else the whole file on both sides. It faces out along its -Z with its back on +Z and Y up. A shutter that would run off its wall is left off. Empty (the default) for none.
 	Shutters: string
 	--- The shutters' paint: multiplies the color of their model's `Paint` material, keeping its grain.

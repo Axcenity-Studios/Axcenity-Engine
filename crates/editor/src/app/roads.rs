@@ -164,10 +164,10 @@ pub(in crate::app) const OLD_ROAD_PAINT_MAPS: [(&str, usize, u64); 1] = [
     ),
 ];
 
-/// The cobblestone, sidewalk, curb, paver and bridge stone and concrete
-/// maps older engines wrote into a project, as [`OLD_ASPHALT_MAPS`] are for
+/// The cobblestone, sidewalk, curb, paver, bridge stone and concrete and
+/// railway ballast maps older engines wrote into a project, as [`OLD_ASPHALT_MAPS`] are for
 /// the asphalt.
-pub(in crate::app) const OLD_ROAD_SURFACE_MAPS: [(&str, usize, u64); 15] = [
+pub(in crate::app) const OLD_ROAD_SURFACE_MAPS: [(&str, usize, u64); 16] = [
     // Before their once-a-copy patches, bands and drips were evened out,
     // 2026-12-26 (a grid where they tile).
     (
@@ -245,6 +245,12 @@ pub(in crate::app) const OLD_ROAD_SURFACE_MAPS: [(&str, usize, u64); 15] = [
         149_259,
         0x33ec_b5a4_8d55_e1ad,
     ),
+    // The railway ballast before it was drawn grey-brown, 2026-12-30.
+    (
+        "assets/rail/textures/ballast_color.jpg",
+        547_941,
+        0x34f3_72cc_98de_4e01,
+    ),
 ];
 
 /// The asphalt's material file as older engines wrote it: the smoother
@@ -259,10 +265,10 @@ pub(in crate::app) fn fnv1a(bytes: &[u8]) -> u64 {
     })
 }
 
-/// Replaces the asphalt and road paint an older engine wrote into the
-/// project in `folder` with today's where it's unchanged (its maps as
-/// written, the asphalt's material file as written): a project's own
-/// edits are kept. Returns the project paths it replaced (they need
+/// Replaces the asphalt, road paint and railway ballast an older engine
+/// wrote into the project in `folder` with today's where it's unchanged
+/// (its maps as written, the asphalt's and the ballast's material files as
+/// written): a project's own edits are kept. Returns the project paths it replaced (they need
 /// reading again).
 pub(in crate::app) fn refresh_old_road_maps(folder: &Path) -> Vec<String> {
     let mut replaced = Vec::new();
@@ -282,11 +288,17 @@ pub(in crate::app) fn refresh_old_road_maps(folder: &Path) -> Vec<String> {
     {
         replaced.push(ASPHALT_MATERIAL.to_owned());
     }
+    let path = folder.join(axcenity_procedural::rail::BALLAST_MATERIAL);
+    if std::fs::read_to_string(&path).is_ok_and(|text| text == old_ballast_json())
+        && std::fs::write(&path, axcenity_assets::material_json(&ballast_material())).is_ok()
+    {
+        replaced.push(axcenity_procedural::rail::BALLAST_MATERIAL.to_owned());
+    }
     replaced
 }
 
 /// The road surface sets [`OLD_ROAD_SURFACE_MAPS`] holds old versions of.
-pub(in crate::app) static ROAD_SURFACE_MAPS: [&[(&str, &[u8])]; 7] = [
+pub(in crate::app) static ROAD_SURFACE_MAPS: [&[(&str, &[u8])]; 8] = [
     &COBBLESTONE_MAPS,
     &SIDEWALK_MAPS,
     &CURB_MAPS,
@@ -294,6 +306,7 @@ pub(in crate::app) static ROAD_SURFACE_MAPS: [&[(&str, &[u8])]; 7] = [
     &BRIDGE_CONCRETE_MAPS,
     &BRIDGE_STONE_MAPS,
     &BRIDGE_PLAIN_STONE_MAPS,
+    &BALLAST_MAPS,
 ];
 
 /// Writes today's `maps` over each one in the project in `folder` that's
@@ -442,10 +455,31 @@ const BALLAST_MAPS: [(&str, &[u8]); 3] = [
     ),
 ];
 
-/// A railway bed's ballast material file: its maps cover 2 m (5.7 units)
-/// each way, stones about 45 mm across.
+/// A railway bed's ballast material file: its maps cover 4 m (11.4 units)
+/// each way, so its stones are 30 to 60 mm across, as real ballast is,
+/// their bumps and the hollows between them deepened, so they read as
+/// loose stones and not a flat picture on the bed's sloped sides.
 fn ballast_material() -> axcenity_assets::MaterialFile {
-    photographed_material(&BALLAST_MAPS, 2.0 / 0.35, None)
+    let mut material = photographed_material(&BALLAST_MAPS, BALLAST_COVERS, None);
+    if let Some(normal) = material.maps.normal.as_mut() {
+        normal.strength = Some(BALLAST_RELIEF.0);
+    }
+    if let Some(occlusion) = material.maps.occlusion.as_mut() {
+        occlusion.strength = Some(BALLAST_RELIEF.1);
+    }
+    material
+}
+
+/// How strongly the ballast's normal and occlusion maps show.
+const BALLAST_RELIEF: (f32, f32) = (1.6, 1.4);
+
+/// Units one copy of the ballast photograph covers.
+pub(in crate::app) const BALLAST_COVERS: f32 = 4.0 / 0.35;
+
+/// The ballast's material file as older engines wrote it: the photo
+/// every 2 m, its stones half their real size.
+pub(in crate::app) fn old_ballast_json() -> String {
+    axcenity_assets::material_json(&photographed_material(&BALLAST_MAPS, 2.0 / 0.35, None))
 }
 
 /// The worn road paint's material file: its maps cover 1.2 m (3.4 units)
@@ -483,6 +517,12 @@ static GRAVEL_GROUND_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
     std::sync::LazyLock::new(|| ground_maps("gravel"));
 static DIRT_GROUND_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
     std::sync::LazyLock::new(|| ground_maps("dirt"));
+static PATH_GRAVEL_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
+    std::sync::LazyLock::new(|| ground_maps("path_gravel"));
+static PACKED_EARTH_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
+    std::sync::LazyLock::new(|| ground_maps("packed_earth"));
+static BARK_MULCH_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
+    std::sync::LazyLock::new(|| ground_maps("bark_mulch"));
 
 /// A ground texture's material file: its maps (height in red, roughness in
 /// green, occlusion in blue) cover `covers` units each way, as its terrain
@@ -504,9 +544,12 @@ fn ground_material(maps: &[(&str, &[u8]); 3], covers: f32) -> axcenity_assets::M
 }
 
 /// The gravel and earth a painted path lays where there's no terrain.
-fn ground_materials() -> [Photographed; 2] {
-    use crate::terrain_studio::{DIRT, GRAVEL};
-    use axcenity_procedural::bare_paths::{DIRT_PATH_MATERIAL, GRAVEL_PATH_MATERIAL};
+fn ground_materials() -> [Photographed; 5] {
+    use crate::terrain_studio::{BARK_MULCH, DIRT, GRAVEL, PACKED_EARTH, PATH_GRAVEL};
+    use axcenity_procedural::bare_paths::{
+        BARK_MULCH_MATERIAL, DIRT_PATH_MATERIAL, GRAVEL_PATH_MATERIAL, PACKED_EARTH_MATERIAL,
+        PATH_GRAVEL_MATERIAL,
+    };
     [
         (
             &GRAVEL_GROUND_MAPS,
@@ -517,6 +560,21 @@ fn ground_materials() -> [Photographed; 2] {
             &DIRT_GROUND_MAPS,
             DIRT_PATH_MATERIAL,
             ground_material(&DIRT_GROUND_MAPS, DIRT.tile as f32),
+        ),
+        (
+            &PATH_GRAVEL_MAPS,
+            PATH_GRAVEL_MATERIAL,
+            ground_material(&PATH_GRAVEL_MAPS, PATH_GRAVEL.tile as f32),
+        ),
+        (
+            &PACKED_EARTH_MAPS,
+            PACKED_EARTH_MATERIAL,
+            ground_material(&PACKED_EARTH_MAPS, PACKED_EARTH.tile as f32),
+        ),
+        (
+            &BARK_MULCH_MAPS,
+            BARK_MULCH_MATERIAL,
+            ground_material(&BARK_MULCH_MAPS, BARK_MULCH.tile as f32),
         ),
     ]
 }
@@ -1032,40 +1090,60 @@ impl EditorApp {
     /// Dirt grow by themselves across the whole terrain (in patches, on
     /// slopes), so a road added them all over it until 2026-12-24.
     pub(super) fn add_path_layers(&mut self, preset: PathPreset) {
-        let folder = self.project.as_ref().map(|project| project.folder.clone());
         for wanted in preset.layers() {
-            let layer_preset = match *wanted {
-                "Dirt" => crate::terrain_studio::DIRT,
-                "Gravel" => crate::terrain_studio::GRAVEL,
-                _ => continue,
-            };
-            let layer_preset = crate::terrain_studio::LayerPreset {
-                rule: crate::terrain_studio::LayerRule::None,
-                ..layer_preset
-            };
-            for (terrain, _) in self.terrains() {
-                let layers = axcenity_terrain::materials::layers(&self.world, terrain);
-                let has = layers
-                    .iter()
-                    .any(|&layer| self.world.get(layer).is_some_and(|l| l.name() == *wanted));
-                if has || layers.len() >= axcenity_core::MAX_TERRAIN_LAYERS {
-                    continue;
-                }
-                let height = self
+            self.add_path_layer(wanted);
+        }
+    }
+
+    /// Adds the built-in ground layer named `wanted` (Gravel, Dirt, Path
+    /// Gravel, Packed Earth, Bark Mulch) to every terrain in the Workspace
+    /// that hasn't got a layer of that name, painted only. A terrain with
+    /// no room left for another layer is said in Output.
+    pub(super) fn add_path_layer(&mut self, wanted: &str) {
+        let Some(layer_preset) = crate::terrain_studio::path_layer(wanted) else {
+            return;
+        };
+        let folder = self.project.as_ref().map(|project| project.folder.clone());
+        let layer_preset = crate::terrain_studio::LayerPreset {
+            rule: crate::terrain_studio::LayerRule::None,
+            ..layer_preset
+        };
+        for (terrain, _) in self.terrains() {
+            let layers = axcenity_terrain::materials::layers(&self.world, terrain);
+            let has = layers.iter().any(|&layer| {
+                self.world
+                    .get(layer)
+                    .is_some_and(|l| l.name().eq_ignore_ascii_case(layer_preset.name))
+            });
+            if has {
+                continue;
+            }
+            if layers.len() >= axcenity_core::MAX_TERRAIN_LAYERS {
+                let name = self
                     .world
                     .get(terrain)
-                    .and_then(|t| t.property("Size"))
-                    .and_then(Value::as_vector3)
-                    .map_or(128.0, |size| size.y);
-                if let Some(layer) = super::terrain::new_layer(
-                    &mut self.world,
-                    folder.as_deref(),
-                    terrain,
-                    &layer_preset,
-                    height,
-                ) {
-                    let _ = self.world.set_parent(layer, Some(terrain));
-                }
+                    .map(|t| t.name().to_owned())
+                    .unwrap_or_default();
+                self.output.warning(tr_args(
+                    "{terrain} has no room for another layer, so the path's {layer} isn't painted on it. Remove a layer it doesn't use in the Terrain Studio.",
+                    &[("terrain", &name), ("layer", &layer_preset.name)],
+                ));
+                continue;
+            }
+            let height = self
+                .world
+                .get(terrain)
+                .and_then(|t| t.property("Size"))
+                .and_then(Value::as_vector3)
+                .map_or(128.0, |size| size.y);
+            if let Some(layer) = super::terrain::new_layer(
+                &mut self.world,
+                folder.as_deref(),
+                terrain,
+                &layer_preset,
+                height,
+            ) {
+                let _ = self.world.set_parent(layer, Some(terrain));
             }
         }
     }
@@ -1080,7 +1158,10 @@ impl EditorApp {
             return;
         };
         let before = self.world.clone();
+        let laid = self.laid_ground(&[path]);
         self.set_up_path(path, preset);
+        // Its old kind's ground goes back and the new kind's is laid.
+        self.lay_changed_ground(&laid);
         self.history.record_world(
             &mut self.world,
             format!("Make {name} a {}", preset.name()),

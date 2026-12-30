@@ -884,6 +884,16 @@ fn piece(
     }
 }
 
+/// `piece` in reflective sheeting or a lens (a delineator's band, a
+/// barrier's reflector, a terminal's marker), which shines back at
+/// headlights.
+fn reflective(piece: Piece) -> Piece {
+    Piece {
+        retroreflection: 1.0,
+        ..piece
+    }
+}
+
 /// A circle of `sides` corners `radius` across, round (0, 0).
 fn round(radius: f64, sides: usize) -> Vec<DVec2> {
     (0..sides)

@@ -698,10 +698,7 @@ impl EditorApp {
                 .set_property(path, "SurfaceMaterialVariant", Value::String(variant));
         }
         if !options.paved() && !preset.layers().contains(&options.layer.as_str()) {
-            self.add_path_layers(match options.layer.as_str() {
-                "Dirt" => PathPreset::DirtRoad,
-                _ => PathPreset::GravelRoad,
-            });
+            self.add_path_layer(&options.layer);
         }
         if let Some((options, variant)) = &self.road_variant
             && *options == self.road_options
@@ -950,9 +947,11 @@ impl EditorApp {
             return 0;
         }
         let before = self.world.clone();
+        let laid = self.laid_ground(&roads);
         for &road in &roads {
             self.set_up_as_own_kind(road, &kind);
         }
+        self.lay_changed_ground(&laid);
         self.history.record_world(
             &mut self.world,
             format!("Update {} {}", roads.len(), kind.name),
@@ -972,9 +971,11 @@ impl EditorApp {
             return 0;
         }
         let before = self.world.clone();
+        let laid = self.laid_ground(&roads);
         for &road in &roads {
             self.set_up_as_own_kind(road, &kind);
         }
+        self.lay_changed_ground(&laid);
         let label = match roads.as_slice() {
             [one] => {
                 let name = self

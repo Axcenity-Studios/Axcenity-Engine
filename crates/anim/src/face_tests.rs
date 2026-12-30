@@ -387,8 +387,14 @@ fn a_profile_that_doesnt_fit_says_what_is_wrong() {
 
 const FRAME: f64 = 1.0 / 60.0;
 
+/// A FaceControls on `part` with `set` changed, held still unless `set`
+/// says otherwise (Liveliness 0: its own small movements would move what
+/// the tests measure).
 fn face_controls(world: &mut World, part: InstanceId, set: &[(&str, f64)]) -> InstanceId {
     let face = world.create(ClassName::FaceControls).unwrap();
+    world
+        .set_property(face, "Liveliness", Value::Number(0.0))
+        .unwrap();
     for (name, value) in set {
         world
             .set_property(face, name, Value::Number(*value))
@@ -1452,55 +1458,147 @@ fn a_line_whose_mood_changes_moves_the_face_from_one_to_the_next() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
-/// No closed mouth on either default body shows a lip from behind or a
-/// tooth through a lip, seen straight on and from three-quarters each
-/// side: the masculine Grief once pushed its lower lip up through the
-/// upper one, which drew pale bumps along the upper lip (2026-12-30).
-/// An orthographic depth buffer over the mouth, a ray every half
-/// millimetre: the nearest surface on a ray mustn't be one of the Body's
-/// faces turned away (its skin seen through its skin), nor a tooth with
-/// the lip's surface less than 2.5 mm behind it (a tooth inside the lip,
-/// poking out). The feminine body's teeth are fitted to it when it's
-/// drawn, so only its skin is checked here.
-#[test]
-fn no_closed_mouth_shows_skin_or_teeth_through_its_lips() {
-    use axcenity_assets::{ModelFormat, Pick, load_models};
+/// The default human's Body and Teeth from `HumanParts.glb`, posed by
+/// face controls (each the morph target of its name) to check a mouth:
+/// an orthographic depth buffer over it, a ray every half millimetre,
+/// straight on and from 40 degrees each side.
+struct MouthCheck {
+    body: Piece,
+    teeth: Piece,
+    /// Which of the Body's corners are the mouth's inside (the lining
+    /// behind the lips, its own piece of the mesh).
+    lining: Vec<bool>,
+    /// The skin round the mouth's corners, beside and above and below
+    /// them, whose triangles mustn't stretch too far.
+    round_corners: Vec<[u32; 3]>,
+}
 
-    struct Piece {
-        rest: Vec<Vec3>,
-        indices: Vec<u32>,
-        shapes: std::collections::HashMap<String, Vec<Vec3>>,
+struct Piece {
+    rest: Vec<Vec3>,
+    indices: Vec<u32>,
+    shapes: std::collections::HashMap<String, Vec<Vec3>>,
+}
+
+/// What [`MouthCheck::faults`] finds, over the three looks.
+#[derive(Debug, Default)]
+struct MouthFaults {
+    /// Rays whose nearest surface is one of the Body's faces turned away
+    /// (its skin seen through its skin).
+    through: usize,
+    /// Rays whose nearest surface is a tooth with skin less than 2.5 mm
+    /// behind it (a tooth poking out through a lip).
+    teeth_out: usize,
+    /// Rays whose nearest surface is the mouth's inside with skin less
+    /// than 2.5 mm behind it (the inside poking out through the skin).
+    inside_out: usize,
+    /// How far the most stretched edge round the corners is drawn out,
+    /// posed length over rest length.
+    stretch: f32,
+}
+
+impl MouthFaults {
+    fn showing(&self) -> usize {
+        self.through + self.teeth_out + self.inside_out
     }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let bytes = std::fs::read(root.join("assets/characters/human/HumanParts.glb")).unwrap();
-    let piece = |name: &str| -> Piece {
-        let picks = [Pick::Objects(vec![format!("AxcenityHuman/{name}")])];
-        let model = &load_models(&bytes, Path::new("."), ModelFormat::Gltf, &picks).unwrap()[0];
-        let (size, center) = (Vec3::from(model.size), Vec3::from(model.center));
-        let part = &model.primitives[0];
-        let rest: Vec<Vec3> = part
-            .positions
-            .iter()
-            .map(|p| Vec3::from(*p) * size + center)
-            .collect();
-        let mut shapes = std::collections::HashMap::new();
-        for (target, morph_target) in model.morph_targets.iter().enumerate() {
-            let mut moves = vec![Vec3::ZERO; rest.len()];
-            for morph in part.morphs.iter().filter(|m| m.target as usize == target) {
-                for (&corner, delta) in morph.corners.iter().zip(&morph.positions) {
-                    moves[corner as usize] = Vec3::from(*delta) * size;
+}
+
+impl MouthCheck {
+    fn load() -> Self {
+        use axcenity_assets::{ModelFormat, Pick, load_models};
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let bytes = std::fs::read(root.join("assets/characters/human/HumanParts.glb")).unwrap();
+        let piece = |name: &str| -> Piece {
+            let picks = [Pick::Objects(vec![format!("AxcenityHuman/{name}")])];
+            let model = &load_models(&bytes, Path::new("."), ModelFormat::Gltf, &picks).unwrap()[0];
+            let (size, center) = (Vec3::from(model.size), Vec3::from(model.center));
+            let part = &model.primitives[0];
+            let rest: Vec<Vec3> = part
+                .positions
+                .iter()
+                .map(|p| Vec3::from(*p) * size + center)
+                .collect();
+            let mut shapes = std::collections::HashMap::new();
+            for (target, morph_target) in model.morph_targets.iter().enumerate() {
+                let mut moves = vec![Vec3::ZERO; rest.len()];
+                for morph in part.morphs.iter().filter(|m| m.target as usize == target) {
+                    for (&corner, delta) in morph.corners.iter().zip(&morph.positions) {
+                        moves[corner as usize] = Vec3::from(*delta) * size;
+                    }
                 }
+                shapes.insert(morph_target.name.clone(), moves);
             }
-            shapes.insert(morph_target.name.clone(), moves);
+            Piece {
+                rest,
+                indices: part.indices.clone(),
+                shapes,
+            }
+        };
+        let (body, teeth) = (piece("Body"), piece("Teeth"));
+        // The mesh's pieces (corners joined by triangles), by union-find.
+        let mut parent: Vec<usize> = (0..body.rest.len()).collect();
+        fn root_of(parent: &mut [usize], mut at: usize) -> usize {
+            while parent[at] != at {
+                parent[at] = parent[parent[at]];
+                at = parent[at];
+            }
+            at
         }
-        Piece {
-            rest,
-            indices: part.indices.clone(),
-            shapes,
+        for t in body.indices.chunks(3) {
+            for k in 0..2 {
+                let (a, b) = (
+                    root_of(&mut parent, t[k] as usize),
+                    root_of(&mut parent, t[k + 1] as usize),
+                );
+                parent[a] = b;
+            }
         }
-    };
-    let (body, teeth) = (piece("Body"), piece("Teeth"));
-    let posed = |piece: &Piece, controls: &[(String, f32)]| -> Vec<Vec3> {
+        let roots: Vec<usize> = (0..body.rest.len())
+            .map(|at| root_of(&mut parent, at))
+            .collect();
+        let mut pieces: std::collections::HashMap<usize, Vec<usize>> = Default::default();
+        for (at, &root) in roots.iter().enumerate() {
+            pieces.entry(root).or_default().push(at);
+        }
+        // The inside: the piece wholly within the mouth's box.
+        let inside = pieces
+            .values()
+            .filter(|corners| {
+                corners.len() > 400
+                    && corners.iter().all(|&at| {
+                        let p = body.rest[at];
+                        p.x.abs() < 0.045 && (1.52..1.625).contains(&p.y) && p.z > 0.03
+                    })
+            })
+            .max_by_key(|corners| corners.len())
+            .expect("the Body has a mouth inside");
+        let mut lining = vec![false; body.rest.len()];
+        for &at in inside {
+            lining[at] = true;
+        }
+        let round_corners = body
+            .indices
+            .chunks(3)
+            .filter(|t| {
+                let middle = (body.rest[t[0] as usize]
+                    + body.rest[t[1] as usize]
+                    + body.rest[t[2] as usize])
+                    / 3.0;
+                !lining[t[0] as usize]
+                    && (0.018..0.055).contains(&middle.x.abs())
+                    && (1.535..1.6).contains(&middle.y)
+                    && middle.z > 0.09
+            })
+            .map(|t| [t[0], t[1], t[2]])
+            .collect();
+        Self {
+            body,
+            teeth,
+            lining,
+            round_corners,
+        }
+    }
+
+    fn posed(piece: &Piece, controls: &[(String, f32)]) -> Vec<Vec3> {
         let mut points = piece.rest.clone();
         for (name, value) in controls {
             if let Some(moves) = piece.shapes.get(name) {
@@ -1510,128 +1608,495 @@ fn no_closed_mouth_shows_skin_or_teeth_through_its_lips() {
             }
         }
         points
-    };
-    let mut faces: Vec<(String, Vec<(String, f32)>)> = vec![("Rest".to_owned(), Vec::new())];
+    }
+
+    /// The faults of the mouth `controls` make on the body `frame` makes
+    /// (`Frame_Feminine`, 0 or 1), with the teeth when `with_teeth` (the
+    /// feminine body's teeth are fitted to it when it's drawn, so only the
+    /// masculine's are where the file has them).
+    fn faults(&self, controls: &[(String, f32)], frame: f32, with_teeth: bool) -> MouthFaults {
+        let mut controls = controls.to_vec();
+        if frame != 0.0 {
+            controls.push(("Frame_Feminine".to_owned(), frame));
+        }
+        let skin = Self::posed(&self.body, &controls);
+        // The body without the face's controls, for the stretch.
+        let body_only: Vec<(String, f32)> = controls
+            .iter()
+            .filter(|(name, _)| face_control(name).is_none())
+            .cloned()
+            .collect();
+        let rest_frame = Self::posed(&self.body, &body_only);
+        let mut faults = MouthFaults::default();
+        for t in &self.round_corners {
+            for k in 0..3 {
+                let (a, b) = (t[k] as usize, t[(k + 1) % 3] as usize);
+                let at_rest = (rest_frame[a] - rest_frame[b]).length();
+                // Not the lips' seam, whose short edges open with the mouth.
+                if at_rest > 0.002 {
+                    faults.stretch = faults.stretch.max((skin[a] - skin[b]).length() / at_rest);
+                }
+            }
+        }
+        // The lips' front, where the mouth is in this face.
+        let front = self
+            .body
+            .rest
+            .iter()
+            .zip(&skin)
+            .filter(|(r, _)| r.x.abs() < 0.004 && (1.55..1.58).contains(&r.y))
+            .map(|(_, p)| *p)
+            .max_by(|a, b| a.z.total_cmp(&b.z))
+            .unwrap();
+        let near =
+            |p: Vec3| p.x.abs() < 0.08 && (p.y - front.y).abs() < 0.07 && p.z > front.z - 0.07;
+        let teeth = with_teeth.then(|| Self::posed(&self.teeth, &controls));
+        for degrees in [0f32, 40.0, -40.0] {
+            let r = degrees.to_radians();
+            let along = Vec3::new(-r.sin(), 0.0, -r.cos());
+            let across = Vec3::Y.cross(along).normalize();
+            let up = along.cross(across);
+            // Half a millimetre a cell, 90 by 44 mm.
+            const CELL: f32 = 0.0005;
+            let (columns, rows) = (181usize, 89usize);
+            let corner = front - across * (90.0 * CELL) - up * (44.0 * CELL);
+            // The nearest surface on each ray: its depth and what it is
+            // (0 skin, 1 skin turned away, 2 tooth, 3 the mouth's inside).
+            let mut nearest = vec![(f32::INFINITY, 0u8); columns * rows];
+            // The nearest skin's (not the inside's) depth.
+            let mut skin_depth = vec![f32::INFINITY; columns * rows];
+            let mut draw = |points: &[Vec3], indices: &[u32], kind: &dyn Fn(&[u32], bool) -> u8| {
+                for t in indices.chunks(3) {
+                    let [a, b, c] = [0, 1, 2].map(|k| points[t[k] as usize]);
+                    if !near((a + b + c) / 3.0) {
+                        continue;
+                    }
+                    let away = (b - a).cross(c - a).dot(along) > 0.0;
+                    let what = kind(t, away);
+                    let flat =
+                        |p: Vec3| ((p - corner).dot(across) / CELL, (p - corner).dot(up) / CELL);
+                    let [(ax, ay), (bx, by), (cx, cy)] = [a, b, c].map(flat);
+                    let area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+                    if area.abs() < 1e-9 {
+                        continue;
+                    }
+                    let x0 = ax.min(bx).min(cx).ceil().max(0.0) as usize;
+                    let x1 = (ax.max(bx).max(cx).floor() as isize).min(columns as isize - 1);
+                    let y0 = ay.min(by).min(cy).ceil().max(0.0) as usize;
+                    let y1 = (ay.max(by).max(cy).floor() as isize).min(rows as isize - 1);
+                    if x1 < 0 || y1 < 0 {
+                        continue;
+                    }
+                    for y in y0..=y1 as usize {
+                        for x in x0..=x1 as usize {
+                            let (px, py) = (x as f32, y as f32);
+                            let wa = ((bx - px) * (cy - py) - (cx - px) * (by - py)) / area;
+                            let wb = ((cx - px) * (ay - py) - (ax - px) * (cy - py)) / area;
+                            let wc = 1.0 - wa - wb;
+                            if wa < 0.0 || wb < 0.0 || wc < 0.0 {
+                                continue;
+                            }
+                            let depth = (wa * a + wb * b + wc * c).dot(along);
+                            let cell = y * columns + x;
+                            if what <= 1 {
+                                skin_depth[cell] = skin_depth[cell].min(depth);
+                            }
+                            if depth < nearest[cell].0 {
+                                nearest[cell] = (depth, what);
+                            }
+                        }
+                    }
+                }
+            };
+            let lining = &self.lining;
+            draw(&skin, &self.body.indices, &|t, away| {
+                if lining[t[0] as usize] {
+                    3
+                } else {
+                    u8::from(away)
+                }
+            });
+            if let Some(teeth) = &teeth {
+                draw(teeth, &self.teeth.indices, &|_, _| 2);
+            }
+            for ((depth, what), skin) in nearest.iter().zip(&skin_depth) {
+                match what {
+                    1 if depth.is_finite() => faults.through += 1,
+                    2 if skin - depth < 0.0025 => faults.teeth_out += 1,
+                    3 if skin - depth < 0.0025 => faults.inside_out += 1,
+                    _ => {}
+                }
+            }
+        }
+        faults
+    }
+}
+
+/// Every face preset's controls, by name, from `crates/anim/faces/expressions`.
+fn face_presets() -> Vec<(String, Vec<(String, f32)>)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut files: Vec<_> = std::fs::read_dir(root.join("crates/anim/faces/expressions"))
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .collect();
     files.sort();
-    for file in files {
-        let preset: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        let controls: Vec<(String, f32)> = preset["controls"]
-            .as_object()
-            .unwrap()
-            .iter()
-            .map(|(name, value)| (name.clone(), value.as_f64().unwrap() as f32))
-            .collect();
-        let value = |name: &str| {
+    files
+        .into_iter()
+        .map(|file| {
+            let preset: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+            let controls = preset["controls"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .map(|(name, value)| (name.clone(), value.as_f64().unwrap() as f32))
+                .collect();
+            let name = file.file_name().unwrap().to_str().unwrap();
+            (name.split('.').next().unwrap().to_owned(), controls)
+        })
+        .collect()
+}
+
+/// No closed mouth on either default body shows a lip from behind, a
+/// tooth through a lip or the mouth's inside through the skin, seen
+/// straight on and from three-quarters each side: the masculine Grief
+/// once pushed its lower lip up through the upper one, which drew pale
+/// bumps along the upper lip (2026-12-30).
+#[test]
+fn no_closed_mouth_shows_skin_or_teeth_through_its_lips() {
+    let check = MouthCheck::load();
+    let mut faces: Vec<(String, Vec<(String, f32)>)> = vec![("Rest".to_owned(), Vec::new())];
+    for (name, controls) in face_presets() {
+        let value = |wanted: &str| {
             controls
                 .iter()
-                .find(|(n, _)| n == name)
+                .find(|(n, _)| n == wanted)
                 .map_or(0.0, |(_, v)| *v)
         };
         // Closed: the jaw shut and the lips not parted.
-        if value("Jaw_Open") > 0.05 || value("Mouth_Open") > 0.1 {
-            continue;
+        if value("Jaw_Open") <= 0.05 && value("Mouth_Open") <= 0.1 {
+            faces.push((name, controls));
         }
-        let name = file.file_name().unwrap().to_str().unwrap();
-        faces.push((name.split('.').next().unwrap().to_owned(), controls));
     }
     assert!(faces.len() > 25, "{} closed mouths", faces.len());
-    let looks = [0f32, 40.0, -40.0].map(|degrees| {
-        let r = degrees.to_radians();
-        Vec3::new(-r.sin(), 0.0, -r.cos())
-    });
     let mut problems = Vec::new();
-    for (frame, body_name) in [(0.0, "masculine"), (1.0, "feminine")] {
+    for (frame, body) in [(0.0, "masculine"), (1.0, "feminine")] {
         for (face, controls) in &faces {
-            let mut controls = controls.clone();
-            controls.push(("Frame_Feminine".to_owned(), frame));
-            let skin = posed(&body, &controls);
-            // The lips' front, where the mouth is this face.
-            let front = body
-                .rest
-                .iter()
-                .zip(&skin)
-                .filter(|(r, _)| r.x.abs() < 0.004 && (1.55..1.58).contains(&r.y))
-                .map(|(_, p)| *p)
-                .max_by(|a, b| a.z.total_cmp(&b.z))
-                .unwrap();
-            let near =
-                |p: Vec3| p.x.abs() < 0.07 && (p.y - front.y).abs() < 0.06 && p.z > front.z - 0.06;
-            let teeth_posed = (frame == 0.0).then(|| posed(&teeth, &controls));
-            for (look, along) in ["front", "left", "right"].into_iter().zip(looks) {
-                let across = Vec3::Y.cross(along).normalize();
-                let up = along.cross(across);
-                // A depth buffer: half a millimetre a cell, 56 by 24 mm.
-                const CELL: f32 = 0.0005;
-                let (columns, rows) = (113usize, 49usize);
-                let corner = front - across * (56.0 * CELL) - up * (24.0 * CELL);
-                let mut nearest = vec![(f32::INFINITY, 0u8); columns * rows];
-                let mut skin_depth = vec![f32::INFINITY; columns * rows];
-                let mut draw = |points: &[Vec3], indices: &[u32], tooth: bool| {
-                    for t in indices.chunks(3) {
-                        let [a, b, c] = [0, 1, 2].map(|k| points[t[k] as usize]);
-                        if !near((a + b + c) / 3.0) {
-                            continue;
-                        }
-                        let away = (b - a).cross(c - a).dot(along) > 0.0;
-                        let flat = |p: Vec3| {
-                            ((p - corner).dot(across) / CELL, (p - corner).dot(up) / CELL)
-                        };
-                        let [(ax, ay), (bx, by), (cx, cy)] = [a, b, c].map(flat);
-                        let area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
-                        if area.abs() < 1e-9 {
-                            continue;
-                        }
-                        let x0 = ax.min(bx).min(cx).ceil().max(0.0) as usize;
-                        let x1 = (ax.max(bx).max(cx).floor() as isize).min(columns as isize - 1);
-                        let y0 = ay.min(by).min(cy).ceil().max(0.0) as usize;
-                        let y1 = (ay.max(by).max(cy).floor() as isize).min(rows as isize - 1);
-                        if x1 < 0 || y1 < 0 {
-                            continue;
-                        }
-                        for y in y0..=y1 as usize {
-                            for x in x0..=x1 as usize {
-                                let (px, py) = (x as f32, y as f32);
-                                let wa = ((bx - px) * (cy - py) - (cx - px) * (by - py)) / area;
-                                let wb = ((cx - px) * (ay - py) - (ax - px) * (cy - py)) / area;
-                                let wc = 1.0 - wa - wb;
-                                if wa < 0.0 || wb < 0.0 || wc < 0.0 {
-                                    continue;
-                                }
-                                let depth = (wa * a + wb * b + wc * c).dot(along);
-                                let cell = y * columns + x;
-                                if !tooth {
-                                    skin_depth[cell] = skin_depth[cell].min(depth);
-                                }
-                                if depth < nearest[cell].0 {
-                                    nearest[cell] = (depth, u8::from(away) + 2 * u8::from(tooth));
-                                }
-                            }
+            let faults = check.faults(controls, frame, frame == 0.0);
+            if faults.showing() > 0 {
+                problems.push(format!("{face} ({body}): {faults:?}"));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// Every mouth shape of the built-in viseme map said over every face
+/// preset, on both default bodies, as the face's layers put them together
+/// while a line is said ([`crate::face_world::speak_over`], then the
+/// Dialogue layer over the Expression layer): no skin through skin, no
+/// mouth's inside through the cheeks (an "oo" over Happy's smile once tore
+/// red patches through both, the face film, 2026-12-30) and the skin round
+/// the corners stretched no further than the faces alone stretch it.
+#[test]
+fn speech_over_every_face_keeps_the_mouth_whole() {
+    use crate::face_play::LayerValues;
+    let check = MouthCheck::load();
+    let map = crate::lip_sync::default_viseme_map();
+    let index = |name: &str| face_control(name).unwrap();
+    // Every control the map moves is the line's while it's said.
+    let mut said: Vec<usize> = map
+        .visemes
+        .values()
+        .flat_map(|values| values.keys().map(|name| index(name)))
+        .collect();
+    said.push(index("Jaw_Open"));
+    said.sort_unstable();
+    said.dedup();
+    let share = map.jaw_share.clamp(0.0, 1.0) as f32;
+    let faces = face_presets();
+    let controls_of = |values: &[f32]| -> Vec<(String, f32)> {
+        FACE_CONTROLS
+            .iter()
+            .zip(values)
+            .filter(|(_, v)| **v > 0.0)
+            .map(|(c, v)| (c.name.to_owned(), *v))
+            .collect()
+    };
+    // The faces alone and the mouth shapes alone set how far the corners
+    // may stretch.
+    let mut stretch_alone = 0.0f32;
+    for (frame, _) in [(0.0, "masculine"), (1.0, "feminine")] {
+        for (_, controls) in &faces {
+            stretch_alone = stretch_alone.max(check.faults(controls, frame, false).stretch);
+        }
+        for shape in map.visemes.values() {
+            let mut controls: Vec<(String, f32)> =
+                shape.iter().map(|(n, v)| (n.clone(), *v)).collect();
+            if let Some(open) = controls.iter_mut().find(|(n, _)| n == "Mouth_Open") {
+                let value = open.1;
+                open.1 = value * (1.0 - share);
+                controls.push(("Jaw_Open".to_owned(), value * share));
+            }
+            stretch_alone = stretch_alone.max(check.faults(&controls, frame, false).stretch);
+        }
+    }
+    // What each mouth shape shows by itself, on each body: a pair may
+    // show no more than that and six rays (1.5 mm² over the three looks: a
+    // sliver at the pressed lips' seam, not a tear).
+    let mut alone = std::collections::HashMap::new();
+    for (frame, body) in [(0.0, "masculine"), (1.0, "feminine")] {
+        for (viseme, shape) in &map.visemes {
+            let mut controls: Vec<(String, f32)> =
+                shape.iter().map(|(n, v)| (n.clone(), *v)).collect();
+            if let Some(open) = controls.iter_mut().find(|(n, _)| n == "Mouth_Open") {
+                let value = open.1;
+                open.1 = value * (1.0 - share);
+                controls.push(("Jaw_Open".to_owned(), value * share));
+            }
+            alone.insert(
+                (viseme.clone(), body),
+                check.faults(&controls, frame, false).showing(),
+            );
+        }
+    }
+    let mut problems = Vec::new();
+    let mut worst = (0.0f32, String::new());
+    for (frame, body) in [(0.0, "masculine"), (1.0, "feminine")] {
+        for (face, preset) in &faces {
+            for (viseme, shape) in &map.visemes {
+                let mut expression = LayerValues::empty();
+                for (name, value) in preset {
+                    if let Some(control) = face_control(name) {
+                        expression.value[control] = *value;
+                        expression.cover[control] = 1.0;
+                    }
+                }
+                let mut dialogue = LayerValues::empty();
+                for &control in &said {
+                    dialogue.cover[control] = 1.0;
+                }
+                for (name, value) in shape {
+                    dialogue.value[index(name)] = *value;
+                }
+                let (mouth, jaw) = (index("Mouth_Open"), index("Jaw_Open"));
+                let open = dialogue.value[mouth];
+                dialogue.value[mouth] = open * (1.0 - share);
+                dialogue.value[jaw] = (dialogue.value[jaw] + open * share).min(1.0);
+                if std::env::var_os("AXCENITY_SPEECH_OLD").is_some() {
+                    // As before speak_over: only the smile's spread kept.
+                    for name in [
+                        "Lip_Corner_Pull_Left",
+                        "Lip_Corner_Pull_Right",
+                        "Mouth_Smile_Left",
+                        "Mouth_Smile_Right",
+                        "Mouth_Wide",
+                    ] {
+                        let control = index(name);
+                        if dialogue.cover[control] > 0.0 {
+                            dialogue.value[control] =
+                                dialogue.value[control].max(expression.value[control]);
                         }
                     }
-                };
-                draw(&skin, &body.indices, false);
-                if let Some(teeth_posed) = &teeth_posed {
-                    draw(teeth_posed, &teeth.indices, true);
+                } else {
+                    crate::face_world::speak_over(&mut dialogue, &mut expression);
                 }
-                let through = nearest
-                    .iter()
-                    .filter(|(depth, what)| depth.is_finite() && *what == 1)
-                    .count();
-                let poking = nearest
-                    .iter()
-                    .zip(&skin_depth)
-                    .filter(|((depth, what), skin)| *what >= 2 && **skin - *depth < 0.0025)
-                    .count();
-                if through + poking > 0 {
-                    problems.push(format!(
-                        "{face} ({body_name}, {look}): skin seen through skin on {through} rays, teeth through a lip on {poking}"
-                    ));
+                let mut out = vec![0.0f32; FACE_CONTROLS.len()];
+                for layer in [&expression, &dialogue] {
+                    for (control, out) in out.iter_mut().enumerate() {
+                        *out = *out * (1.0 - layer.cover[control]) + layer.value[control];
+                    }
                 }
+                for value in &mut out {
+                    *value = value.clamp(0.0, 1.0);
+                }
+                let faults = check.faults(&controls_of(&out), frame, false);
+                if faults.stretch > worst.0 {
+                    worst = (faults.stretch, format!("{viseme} over {face} ({body})"));
+                }
+                let allowed = alone[&(viseme.clone(), body)] + 6;
+                if faults.showing() > allowed || faults.stretch > stretch_alone * 1.05 {
+                    problems.push(format!("{viseme} over {face} ({body}): {faults:?}"));
+                }
+            }
+        }
+    }
+    eprintln!("the mouth shapes alone show {alone:?}");
+    eprintln!(
+        "corners stretched at most {stretch_alone:.2} by the faces alone, {:.2} with speech ({})",
+        worst.0, worst.1
+    );
+    assert!(
+        problems.is_empty(),
+        "{} of them:\n{}",
+        problems.len(),
+        problems.join("\n")
+    );
+}
+
+/// While a line is said over Happy, the smile still reads: its cheeks
+/// keep three quarters of their raise and an open vowel keeps three
+/// quarters of the corners' lift, while an "oo" draws the corners partly
+/// in and is said smaller, and Happy's own lip shapes and opening give
+/// way to speech's.
+#[test]
+fn a_smile_talks_with_its_cheeks_up_and_draws_its_corners_in_for_an_oo() {
+    use crate::face_play::LayerValues;
+    let index = |name: &str| face_control(name).unwrap();
+    let happy = |dialogue: &[(&str, f32)]| {
+        let mut expression = LayerValues::empty();
+        for (name, value) in [
+            ("Mouth_Smile_Left", 0.9),
+            ("Cheek_Raise_Left", 0.8),
+            ("Lower_Lip_Thin", 1.0),
+        ] {
+            expression.value[index(name)] = value;
+            expression.cover[index(name)] = 1.0;
+        }
+        let mut speech = LayerValues::empty();
+        for name in [
+            "Mouth_Open",
+            "Mouth_Narrow",
+            "Mouth_Pucker",
+            "Mouth_Press",
+            "Mouth_Wide",
+        ] {
+            speech.cover[index(name)] = 1.0;
+        }
+        for &(name, value) in dialogue {
+            speech.value[index(name)] = value;
+        }
+        crate::face_world::speak_over(&mut speech, &mut expression);
+        (expression, speech)
+    };
+    let (said, _) = happy(&[("Mouth_Open", 0.45), ("Mouth_Wide", 0.4)]);
+    assert!((said.value[index("Mouth_Smile_Left")] - 0.9 * 0.75).abs() < 1e-5);
+    assert!((said.value[index("Cheek_Raise_Left")] - 0.8 * 0.75).abs() < 1e-5);
+    assert_eq!(said.value[index("Lower_Lip_Thin")], 0.0);
+    // Under an "oo" the kept smile (0.675) makes the rounding smaller, by
+    // SMILE_SOFTENS_ROUNDING, and the smaller rounding takes back as much
+    // of the corners' lift.
+    let (oo, oo_said) = happy(&[("Mouth_Narrow", 1.0), ("Mouth_Pucker", 1.0)]);
+    let kept = 0.9 * 0.75;
+    let rounding = 1.0 - crate::face_world::SMILE_SOFTENS_ROUNDING * kept;
+    assert!((oo_said.value[index("Mouth_Pucker")] - rounding).abs() < 1e-5);
+    let corners = kept * (1.0 - crate::face_world::ROUNDING_TAKES_SPREAD * rounding);
+    assert!((oo.value[index("Mouth_Smile_Left")] - corners).abs() < 1e-5);
+    assert!(oo.value[index("Mouth_Smile_Left")] < said.value[index("Mouth_Smile_Left")]);
+    assert!((oo.value[index("Cheek_Raise_Left")] - 0.8 * 0.75).abs() < 1e-5);
+    // The smile's upper lip stays lifted under an open vowel (the larger
+    // of the two raises, the smile's less the quarter Lips_Up stands for,
+    // as speech raises both lips 2.5 mm) and comes down for an M; Lips_Up
+    // goes with the talking, pressed lips and all.
+    let lifted = |dialogue: &[(&str, f32)]| -> (f32, f32) {
+        let mut expression = LayerValues::empty();
+        expression.value[index("Upper_Lip_Raise")] = 0.5;
+        expression.cover[index("Upper_Lip_Raise")] = 1.0;
+        let mut speech = LayerValues::empty();
+        for name in ["Mouth_Open", "Mouth_Press", "Upper_Lip_Raise"] {
+            speech.cover[index(name)] = 1.0;
+        }
+        for &(name, value) in dialogue {
+            speech.value[index(name)] = value;
+        }
+        crate::face_world::speak_over(&mut speech, &mut expression);
+        let up = index("Lips_Up");
+        assert_eq!(speech.cover[up], 1.0);
+        (speech.value[index("Upper_Lip_Raise")], speech.value[up])
+    };
+    let lips_up = crate::face_world::LIPS_UP_TALKING;
+    let (raise, up) = lifted(&[("Mouth_Open", 0.45)]);
+    assert!(
+        (raise - (0.5 * 0.75 - 0.25 * lips_up)).abs() < 1e-5,
+        "{raise}"
+    );
+    assert_eq!(up, lips_up);
+    let (raise, _) = lifted(&[("Mouth_Open", 0.6), ("Upper_Lip_Raise", 0.6)]);
+    assert!((raise - 0.6).abs() < 1e-5, "{raise}");
+    assert_eq!(lifted(&[("Mouth_Press", 1.0)]), (0.0, lips_up));
+    // Silent, the face is all the expression's.
+    let mut expression = LayerValues::empty();
+    expression.value[index("Mouth_Smile_Left")] = 0.9;
+    let mut quiet = LayerValues::empty();
+    crate::face_world::speak_over(&mut quiet, &mut expression);
+    assert_eq!(expression.value[index("Mouth_Smile_Left")], 0.9);
+    assert_eq!(quiet.value[index("Lips_Up")], 0.0);
+    // Half way into a line (its fade), the lips are half way up.
+    let mut expression = LayerValues::empty();
+    let mut fading = LayerValues::empty();
+    fading.cover[index("Mouth_Open")] = 0.5;
+    crate::face_world::speak_over(&mut fading, &mut expression);
+    assert_eq!(
+        fading.value[index("Lips_Up")],
+        0.5 * crate::face_world::LIPS_UP_TALKING
+    );
+}
+
+/// The body shapes a character description's parameters (`frame`,
+/// `muscle`, `fat`, `age`) put on the human, as `Human.base.json`'s
+/// corners weigh them.
+fn body_shapes(parameters: &serde_json::Map<String, serde_json::Value>) -> Vec<(String, f32)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let base: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("assets/characters/human/Human.base.json")).unwrap(),
+    )
+    .unwrap();
+    let value = |name: &str| parameters.get(name).and_then(|v| v.as_f64()).unwrap_or(0.0);
+    let mut shapes = vec![("Frame_Feminine".to_owned(), value("frame") as f32)];
+    for corner in base["corners"].as_array().unwrap() {
+        let mut weight = 1.0;
+        for factor in corner["factors"].as_array().unwrap() {
+            let pair = |key: &str| {
+                let p = factor[key].as_array().unwrap();
+                (p[0].as_f64().unwrap(), p[1].as_f64().unwrap())
+            };
+            let ((from0, from1), (to0, to1)) = (pair("from"), pair("to"));
+            let t = ((value(factor["parameter"].as_str().unwrap()) - from0) / (from1 - from0))
+                .clamp(0.0, 1.0);
+            weight *= to0 + (to1 - to0) * t;
+        }
+        if weight > 0.0 {
+            shapes.push((corner["shape"].as_str().unwrap().to_owned(), weight as f32));
+        }
+    }
+    shapes
+}
+
+/// No body preset shows its mouth's inside through its cheeks, at rest or
+/// with its lips pressed shut: thin cheeks once showed a red dot beside
+/// each corner.
+#[test]
+fn no_body_shows_its_mouth_inside_through_its_cheeks() {
+    let check = MouthCheck::load();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut files: Vec<_> = std::fs::read_dir(root.join("assets/characters/benchmarks"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.to_str().unwrap().contains("-body-"))
+        .collect();
+    files.sort();
+    assert!(files.len() > 20, "{} body presets", files.len());
+    let mut problems = Vec::new();
+    for file in files {
+        let description: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        let shapes = body_shapes(description["parameters"].as_object().unwrap());
+        let name = file.file_name().unwrap().to_str().unwrap().to_owned();
+        // A rounded "oo" isn't here: the feminine bodies show a few rays of
+        // the lips' own back faces in it (14 on the default body, 26 on the
+        // old one), with or without an expression; that's the viseme's own,
+        // checked over every face by
+        // `speech_over_every_face_keeps_the_mouth_whole`.
+        for (mouth, controls) in [
+            ("at rest", vec![]),
+            ("saying m", vec![("Mouth_Press", 1.0)]),
+        ] {
+            let mut all = shapes.clone();
+            all.extend(controls.iter().map(|(n, v)| (n.to_string(), *v)));
+            // The frame is in the shapes already.
+            let faults = check.faults(&all, 0.0, false);
+            if faults.showing() > 6 {
+                problems.push(format!("{name} {mouth}: {faults:?}"));
             }
         }
     }

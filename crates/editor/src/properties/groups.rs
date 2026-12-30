@@ -1110,6 +1110,7 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
         tr_key("Use"),
         &[
             "Interactive",
+            "Opens",
             "Prompt",
             "AutoCloseDelay",
             "IsLocked",

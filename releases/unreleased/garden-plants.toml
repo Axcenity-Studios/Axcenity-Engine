@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Garden plants: lavender, hostas and fountain grass for beds"
+details = "The Place panel's Plants group has a Garden plants section with four bed plants drawn for the engine: lavender (a low grey-green mound with violet spikes on thin stems above it, green all winter), a hosta and a cream-edged hosta (deep mounds of broad, veined, heart-shaped leaves with lilac flower stalks, gone in winter) and fountain grass (arching blades with buff plumes that nod among them, straw in autumn). Click a tile and click the ground to stand one; it stays armed for the next. They sway in the wind and change with the seasons like the other plants."
+features = ["editor.asset-browser", "renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

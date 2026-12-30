@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **The lips go up while a character talks** (`assets/characters/human/lips_up.py`, `crates/anim/src/face_world.rs`, the face control `Lips_Up`): MakeHuman's lips meet at the upper teeth's edge and the lower lip's top lies 2.6 mm below the lower teeth's edge, so speech showed the lower teeth and hid the upper ones. A new shape raises both lips, the skin round them and the facial hair 2.5 mm, and speech turns it on while a line plays, easing with the line's fade; an expression's upper-lip raise gives up a quarter meanwhile, so a smile shows no red strip above the teeth. With the jaw at 0.3, the upper teeth show 48 mm² and the lower 36, where before they showed 0 and 112. Raising the rest lips instead was tried first and dropped: it lifted every expression's lips too.
