@@ -2268,6 +2268,32 @@ fn crowded_whorls_are_closer_together_toward_the_top() {
 }
 
 #[test]
+fn the_maples_trunk_is_as_thick_as_a_real_ones() {
+    // A 20 m street sugar maple is 0.6 to 0.8 m across at chest height,
+    // with a modest flare; ours was 1.24 m, reading as a baobab beside a
+    // 14 m road (the street review, 2026-12-30).
+    let metres = 0.35;
+    let recipe = TreeRecipe::preset(Preset::Maple);
+    let tree = generate(&recipe, 0);
+    let trunk = &tree.skeleton.stems[0];
+    let across = |m: f32| {
+        2.0 * trunk
+            .at((m / metres + recipe.trunk.sink) / trunk.length())
+            .2
+            * metres
+    };
+    let (chest, ground) = (across(1.3), across(0.0));
+    assert!(
+        (0.6..0.8).contains(&chest),
+        "{chest:.2} m across at chest height"
+    );
+    assert!(
+        (1.2..1.8).contains(&(ground / chest)),
+        "its foot {ground:.2} m across against {chest:.2} m at chest height"
+    );
+}
+
+#[test]
 fn root_ridges_are_round_and_sink_into_the_soil_without_overhanging_it() {
     // The grass thread's inserted Oak (2026-12-30): its roots ended as thin
     // flat boards with sharp tips lying on the ground, a dark gap under
@@ -2328,12 +2354,14 @@ fn root_ridges_are_round_and_sink_into_the_soil_without_overhanging_it() {
         }
         // How far a ridge stands out of the trunk round it, and how much
         // of the way round stands out over half that: a blade is narrow.
+        // (As a share of the trunk's radius there: a trunk whose buried foot
+        // spreads wider, as 1935's roots do, has ridges as much wider.)
         let ridge = |radii: &[f32]| {
             let min = radii.iter().copied().fold(f32::INFINITY, f32::min);
             let max = radii.iter().copied().fold(0.0, f32::max);
             let half = min + 0.5 * (max - min);
             let share = radii.iter().filter(|&&r| r > half).count() as f32 / radii.len() as f32;
-            (max - min, share)
+            ((max - min) / min.max(1e-3), share)
         };
         let ground = rings
             .iter()

@@ -576,9 +576,12 @@ def flatten_scan(leaves: list[Leaf], saturation: float):
 
 def broad_spray(canvas: Canvas, leaves, rng, target, *, count, leaf_len, width_scale=1.0,
                 angle=(35, 65), droop=0.0, stem_color=(0.06, 0.045, 0.025), side_shoots=1,
-                stalk_len=(0.08, 0.16), stem_len=0.82):
+                stalk_len=(0.08, 0.16), stem_len=0.82, young=1.0):
     """A twig with `count` alternate leaves (each about `leaf_len` of the
-    cell's height) and a few side shoots: a broadleaf's spray."""
+    cell's height) and a few side shoots: a broadleaf's spray. Above 1,
+    `young` makes the leaves toward each shoot's tip that much lighter and
+    yellower (the young leaves, in the sun), and those at its foot a little
+    deeper and cooler, the shoot's average kept."""
     w, h = canvas.w, canvas.h
     base = np.array([w * 0.5, h - 2 * SUPER], np.float32)
     lean = rng.normal(0, 0.12)
@@ -611,9 +614,12 @@ def broad_spray(canvas: Canvas, leaves, rng, target, *, count, leaf_len, width_s
             if pts is not stem:
                 size *= 0.8
             stalk = size * rng.uniform(*stalk_len)
-            pieces.append((rng.uniform(), p, ld, size, stalk, side))
+            pieces.append((rng.uniform(), p, ld, size, stalk, side, t))
     pieces.sort(key=lambda x: x[0])
-    for depth, p, ld, size, stalk, side in pieces:
+    young_tint = np.array([1.12, 1.1, 0.85], np.float32) * young
+    old_tint = np.array([0.94, 0.97, 1.04], np.float32) / max(young, 1.0) ** 0.5
+    for depth, p, ld, size, stalk, side, t in pieces:
+        shift = 1.0 if young <= 1.0 else old_tint + (young_tint - old_tint) * (t ** 1.5)
         leaf = leaves[rng.integers(len(leaves))]
         end = p + ld * stalk
         draw_stalk(canvas, [p, end], [1.8 * SUPER, 1.2 * SUPER], stem_color)
@@ -621,7 +627,7 @@ def broad_spray(canvas: Canvas, leaves, rng, target, *, count, leaf_len, width_s
         pitch = rng.uniform(-0.6, 0.5)
         draw_leaf(
             canvas, leaf, end, ld, size, roll, pitch, fold=rng.uniform(0.2, 0.5) * width_scale,
-            tint=leaf_tint(leaf, target, rng, 0.18) * (0.82 + 0.18 * depth),
+            tint=leaf_tint(leaf, target, rng, 0.18) * (0.82 + 0.18 * depth) * shift,
             mirror=bool(rng.integers(2)),
         )
 
@@ -1129,9 +1135,15 @@ def bake_shrub(root: Path):
 
 
 def bake_maple(root: Path):
-    """Maple sprays: a few big five-lobed leaves on long stalks near a
-    short twig's end, so the lobes still read 10 m off (LeafSet027's
-    scans, autumn-coloured, are taken to grey and painted summer green)."""
+    """Maple shoots: a 90 cm shoot of about 35 five-lobed leaves at their
+    real size (10 to 15 cm on a 20 m tree), on long stalks along a main
+    stem and three side shoots, so a crown of real height is covered with
+    real-size leaves in as many cards as its budget holds (2026-12-29
+    review: the old sprays of 7 to 9 leaves twice real size made a maple
+    read as a 6 m toy), lighter and yellower toward each shoot's tip and
+    deeper at its foot (`young`), so a crown isn't one even green (the
+    next review). LeafSet027's scans, autumn-coloured, are taken to
+    grey and painted summer green."""
     grid = [
         (c / 3, r / 3, (c + 1) / 3, (r + 1) / 3) for r in range(3) for c in range(3)
     ]
@@ -1142,8 +1154,9 @@ def bake_maple(root: Path):
     print(len(maple), "maple leaves")
 
     def maple_cell(c, rng, i):
-        broad_spray(c, maple, rng, MAPLE, count=int(rng.integers(7, 10)), leaf_len=0.27,
-                    angle=(15, 38), side_shoots=0, stalk_len=(0.15, 0.3), stem_len=0.72)
+        broad_spray(c, maple, rng, MAPLE, count=int(rng.integers(17, 22)), leaf_len=0.13,
+                    angle=(30, 60), side_shoots=3, stalk_len=(0.25, 0.45), stem_len=0.86,
+                    young=1.2)
 
     write_atlas("leaves_maple_sprays", cells(maple_cell, 27), (0.4, 0.62), paint=True)
 

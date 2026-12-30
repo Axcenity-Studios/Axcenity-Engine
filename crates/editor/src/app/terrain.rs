@@ -36,6 +36,7 @@ use crate::viewport::{TerrainBrush, TerrainPointer};
 
 mod biomes;
 mod built_in;
+pub(crate) use built_in::built_in_crown;
 mod coast_rocks;
 mod coasts;
 mod disk;
