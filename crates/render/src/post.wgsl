@@ -27,6 +27,8 @@ struct Post {
     // ahead is in the picture, from its middle; z: how far the picture is
     // faded to black; w: where the vignette is whole (0: at the corners).
     eye: vec4<f32>,
+    // rgb: automatic white balance's gains (all 1 when off).
+    balance: vec4<f32>,
 }
 
 @group(0) @binding(0) var source: texture_2d<f32>;
@@ -355,7 +357,7 @@ fn fs_composite(in: VertexOut) -> @location(0) vec4<f32> {
             color += lens_flare(in.uv, glow) * post.values.y;
         }
     }
-    color *= post.values.z;
+    color *= post.values.z * post.balance.rgb;
     if post.flags.y > 0.5 {
         color = tone_map(color);
     }

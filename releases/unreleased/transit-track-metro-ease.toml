@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Metro and track tools a beginner can follow"
+details = "A click just past a track's end extends it, and a click that does nothing says why in the status bar; pressing the track's button again while drawing lays what's drawn. The Trains, Metro, Buses and Ferries pages lead with the line button, then Single pieces. A train on no line says so and makes a line from the stations on its track in one click. Stations are named Station 1, Station 2 with platform lengths in metres, the first station takes the longest trains two stations fit, a railway's Properties lead with its own settings, and short land is said early."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

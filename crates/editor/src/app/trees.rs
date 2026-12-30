@@ -16,14 +16,14 @@ use axcenity_procedural::tree::{self, Preset, Tree, TreeRecipe, textures};
 use super::*;
 use crate::tree_studio::{
     GrowStats, Grown, PICTURE_SIZE, Picture, Subject, TreeAction, TreeDocument, model_of,
-    species_named,
+    species_named, street_species, street_stem,
 };
 
 pub(crate) use crate::tree_studio::TREES_FOLDER;
 
 /// The bark and leaf maps the built-in looks name, by their path relative
 /// to the trees folder (`assets/trees/textures/README.md`).
-const TEXTURES: [(&str, &[u8]); 50] = [
+const TEXTURES: [(&str, &[u8]); 58] = [
     (
         textures::OAK_BARK,
         include_bytes!("../../../../assets/trees/textures/bark_oak_color.jpg"),
@@ -99,6 +99,38 @@ const TEXTURES: [(&str, &[u8]); 50] = [
     (
         textures::BROAD_SPRAYS_PAINT,
         include_bytes!("../../../../assets/trees/textures/leaves_broad_sprays_paint.png"),
+    ),
+    (
+        textures::OAK_SHOOTS,
+        include_bytes!("../../../../assets/trees/textures/leaves_oak_shoots.png"),
+    ),
+    (
+        textures::OAK_SHOOTS_NORMAL,
+        include_bytes!("../../../../assets/trees/textures/leaves_oak_shoots_normal.jpg"),
+    ),
+    (
+        textures::OAK_SHOOTS_ORM,
+        include_bytes!("../../../../assets/trees/textures/leaves_oak_shoots_orm.jpg"),
+    ),
+    (
+        textures::OAK_SHOOTS_PAINT,
+        include_bytes!("../../../../assets/trees/textures/leaves_oak_shoots_paint.png"),
+    ),
+    (
+        textures::BIRCH_SHOOTS,
+        include_bytes!("../../../../assets/trees/textures/leaves_birch_shoots.png"),
+    ),
+    (
+        textures::BIRCH_SHOOTS_NORMAL,
+        include_bytes!("../../../../assets/trees/textures/leaves_birch_shoots_normal.jpg"),
+    ),
+    (
+        textures::BIRCH_SHOOTS_ORM,
+        include_bytes!("../../../../assets/trees/textures/leaves_birch_shoots_orm.jpg"),
+    ),
+    (
+        textures::BIRCH_SHOOTS_PAINT,
+        include_bytes!("../../../../assets/trees/textures/leaves_birch_shoots_paint.png"),
     ),
     (
         textures::MAPLE_SPRAYS,
@@ -320,6 +352,13 @@ pub(crate) fn tree_files(project: &Path, preset: Preset) -> Result<TreeFiles, St
     tree_files_named(project, &preset.file_stem(), || TreeRecipe::preset(preset))
 }
 
+/// [`tree_files`] for `preset` at its street size, if it has one.
+pub(crate) fn street_tree_files(project: &Path, preset: Preset) -> Result<TreeFiles, String> {
+    let recipe = TreeRecipe::street_size(preset)
+        .ok_or_else(|| format!("the {} has no street size", preset.name()))?;
+    tree_files_named(project, &street_stem(preset), || recipe)
+}
+
 /// [`tree_files`] for the recipe `assets/trees/<stem>.axtree`, made by
 /// `make` when the project hasn't one.
 pub(crate) fn tree_files_named(
@@ -366,16 +405,45 @@ pub(crate) fn tree_files_named(
 const TREE_GENERATOR: &str = "Axcenity Tree Studio";
 
 /// The model file of `tree`, grown from `recipe`, its materials linking
-/// `maps`, naming the generator that grew it.
+/// `maps`, naming the generator that grew it and the trunk length it was
+/// grown at (`Axcenity Tree Studio 50 (trunk 22)`), which
+/// [`refresh_old_trees`] keeps.
 fn tree_glb(tree: &Tree, recipe: &TreeRecipe, maps: &[(String, MaterialMaps)]) -> Vec<u8> {
-    let generator = format!("{TREE_GENERATOR} {}", tree::TREE_GENERATOR_VERSION);
+    let generator = format!(
+        "{TREE_GENERATOR} {} (trunk {})",
+        tree::TREE_GENERATOR_VERSION,
+        recipe.trunk.length
+    );
     axcenity_mesh_edit::write_objects_glb_by(&tree.objects(recipe), maps, &generator)
 }
 
 /// The version of the tree generator that grew the model at `path`, if it
-/// says ([`tree_glb`]: models an editor wrote before it did say none). Reads
-/// only the file's header and its glTF document, not its meshes.
+/// says ([`tree_glb`]: models an editor wrote before it did say none).
 fn grown_by(path: &Path) -> Option<u32> {
+    tree_generator_of(path)?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()
+}
+
+/// The trunk length the model at `path` was grown at, if it says (models
+/// written before 2026-12-29 don't).
+fn grown_trunk(path: &Path) -> Option<f32> {
+    let generator = tree_generator_of(path)?;
+    let (_, trunk) = generator.split_once("(trunk ")?;
+    trunk
+        .strip_suffix(')')?
+        .trim()
+        .parse()
+        .ok()
+        .filter(|n: &f32| n.is_finite() && *n > 0.0)
+}
+
+/// What follows [`TREE_GENERATOR`] in the model at `path`'s
+/// `asset.generator`. Reads only the file's header and its glTF document,
+/// not its meshes.
+fn tree_generator_of(path: &Path) -> Option<String> {
     use std::io::Read;
     let mut file = std::fs::File::open(path).ok()?;
     // A .glb: a 12-byte header, then its glTF document's chunk (length,
@@ -390,7 +458,7 @@ fn grown_by(path: &Path) -> Option<u32> {
     file.read_exact(&mut text).ok()?;
     let document: serde_json::Value = serde_json::from_slice(&text).ok()?;
     let generator = document.get("asset")?.get("generator")?.as_str()?;
-    generator.strip_prefix(TREE_GENERATOR)?.trim().parse().ok()
+    Some(generator.strip_prefix(TREE_GENERATOR)?.trim().to_owned())
 }
 
 /// Every built-in tree recipe an older editor wrote into a project, one
@@ -403,6 +471,9 @@ fn built_in_recipes() -> Vec<(String, TreeRecipe)> {
     Preset::ALL
         .into_iter()
         .map(|preset| (preset.file_stem(), TreeRecipe::preset(preset)))
+        .chain(Preset::ALL.into_iter().filter_map(|preset| {
+            TreeRecipe::street_size(preset).map(|recipe| (street_stem(preset), recipe))
+        }))
         .chain(
             super::terrain::TREE_VARIANTS
                 .iter()
@@ -424,9 +495,22 @@ pub(crate) fn refresh_old_trees(project: &Path) -> TreeRefresh {
     refresh_old_trees_listed(project, SHIPPED_RECIPES)
 }
 
-/// What [`refresh_old_trees`] did: each model it grew again (its project
-/// path, and its size), or why one couldn't be.
-pub(crate) type TreeRefresh = Vec<Result<(String, [f32; 3]), String>>;
+/// What [`refresh_old_trees`] did: each model it grew again, or why one
+/// couldn't be.
+pub(crate) type TreeRefresh = Vec<Result<Refreshed, String>>;
+
+/// A model [`refresh_old_trees`] grew again.
+#[derive(Debug)]
+pub(crate) struct Refreshed {
+    /// Its project path, `assets/trees/<Name>.glb`.
+    pub mesh_id: String,
+    /// Its box's size and middle, in units ([`axcenity_assets::Model`]).
+    pub size: [f32; 3],
+    pub center: [f32; 3],
+    /// Grown at the trunk length the old model had rather than its
+    /// species' own, so the project's trees keep their height.
+    pub kept_height: bool,
+}
 
 /// [`refresh_old_trees`], with `shipped` the list of recipes editors wrote.
 fn refresh_old_trees_listed(project: &Path, shipped: &str) -> TreeRefresh {
@@ -456,13 +540,36 @@ fn refresh_old_trees_listed(project: &Path, shipped: &str) -> TreeRefresh {
         if !has_model {
             continue;
         }
+        // The trees already in the project keep their height: placed
+        // ones, a terrain's rules' and painted ones all take theirs from
+        // this one model. So it's grown at the trunk length the old one
+        // was (its own word for it, or the old recipe's), and a species
+        // grown to its real height (the Maple, 2026-12-29) is that tall
+        // only in new projects, or once Reset in the Tree Studio.
+        let kept = grown_trunk(&model_path).or_else(|| {
+            (!today)
+                .then(|| std::str::from_utf8(&there).ok())
+                .flatten()
+                .and_then(|text| TreeRecipe::from_json(text).ok())
+                .map(|old| old.trunk.length)
+        });
+        let mut grow = recipe.clone();
+        let kept_height = kept.is_some_and(|kept| (kept - recipe.trunk.length).abs() > 1e-3);
+        if let Some(kept) = kept.filter(|_| kept_height) {
+            grow.set_height(kept);
+        }
         let grown = (|| {
-            let maps = texture_maps(&folder, &recipe)?;
-            let tree = tree::generate(&recipe, 0);
-            let size = tree.to_model(&recipe).map_err(|e| e.to_string())?.size;
-            std::fs::write(&model_path, tree_glb(&tree, &recipe, &maps))
+            let maps = texture_maps(&folder, &grow)?;
+            let tree = tree::generate(&grow, 0);
+            let model = tree.to_model(&grow).map_err(|e| e.to_string())?;
+            std::fs::write(&model_path, tree_glb(&tree, &grow, &maps))
                 .map_err(|e| e.to_string())?;
-            Ok((format!("{TREES_FOLDER}/{stem}.glb"), size))
+            Ok(Refreshed {
+                mesh_id: format!("{TREES_FOLDER}/{stem}.glb"),
+                size: model.size,
+                center: model.center,
+                kept_height,
+            })
         })();
         written.push(grown.map_err(|why: String| format!("`{stem}`: {why}")));
     }
@@ -648,6 +755,9 @@ fn grow_one(project: &Path, name: &str) -> Result<String, String> {
     });
     let files = match species {
         Some(preset) => tree_files(project, preset)?,
+        None if street_species(name).is_some() => {
+            street_tree_files(project, street_species(name).expect("matched"))?
+        }
         None => {
             let recipe = project.join(TREES_FOLDER).join(format!("{name}.axtree"));
             if !recipe.is_file() {
@@ -1074,19 +1184,25 @@ impl EditorApp {
         };
         self.tree_refresh = None;
         let mut grown = Vec::new();
+        let mut kept = Vec::new();
         for result in refreshed {
             match result {
-                Ok((mesh_id, size)) => {
+                Ok(refreshed) => {
+                    let mesh_id = refreshed.mesh_id;
                     let old = match self.assets.model_slot(&mesh_id) {
-                        axcenity_assets::Slot::Ready(model) => Some(model.size),
+                        axcenity_assets::Slot::Ready(model) => Some((model.size, model.center)),
                         _ => None,
                     };
                     self.assets.reload(&mesh_id);
                     if let Some(old) = old {
-                        self.resize_trees(&mesh_id, old, size);
+                        self.resize_trees(&mesh_id, old, (refreshed.size, refreshed.center));
                     }
                     let stem = mesh_id.rsplit('/').next().unwrap_or(&mesh_id);
-                    grown.push(stem.trim_end_matches(".glb").to_owned());
+                    let name = stem.trim_end_matches(".glb").to_owned();
+                    if refreshed.kept_height {
+                        kept.push(name.clone());
+                    }
+                    grown.push(name);
                 }
                 Err(why) => self
                     .output
@@ -1100,6 +1216,14 @@ impl EditorApp {
                 grown.join(", ")
             ));
         }
+        if !kept.is_empty() {
+            self.output.info(format!(
+                "Kept this project's {} at the height they were. Their species are now \
+                 their real height: open one in the Tree Studio and press Reset, then Save, \
+                 to grow it that tall.",
+                kept.join(", ")
+            ));
+        }
     }
 
     /// Inserts a tree of `species`: Insert > Nature's species list.
@@ -1111,6 +1235,27 @@ impl EditorApp {
             .is_some_and(|document| species_named(&document.recipe.name) != Some(species))
         {
             self.open_tree_species(species);
+        }
+        self.tree_studio.species = Some(species);
+        self.insert_tree(near);
+    }
+
+    /// Insert ▸ Nature ▸ a species ▸ Street size: `species` grown smaller,
+    /// its crown lifted clear of a street ([`TreeRecipe::street_size`]), as
+    /// its own recipe `assets/trees/<Species>Street.axtree`, so the
+    /// full-size trees of that species keep their size.
+    pub(super) fn insert_street_tree(&mut self, species: Preset, near: Option<InstanceId>) {
+        let Some(recipe) = TreeRecipe::street_size(species) else {
+            return self.insert_tree_species(species, near);
+        };
+        let stem = street_stem(species);
+        if self
+            .tree_studio
+            .document
+            .as_ref()
+            .is_none_or(|document| document.name() != stem)
+        {
+            self.open_built_in_tree(species, &stem, recipe);
         }
         self.tree_studio.species = Some(species);
         self.insert_tree(near);
@@ -1228,9 +1373,9 @@ impl EditorApp {
         document.grown = Some((grown.recipe.clone(), grown.glb));
         self.tree_studio.error = None;
         self.tree_studio.stats = Some(grown.stats);
-        let new_size = grown.model.size;
+        let new_size = (grown.model.size, grown.model.center);
         let old_size = match had_model.then(|| self.assets.model_slot(&mesh_id)) {
-            Some(axcenity_assets::Slot::Ready(model)) => Some(model.size),
+            Some(axcenity_assets::Slot::Ready(model)) => Some((model.size, model.center)),
             _ => None,
         };
         let model = self.assets.insert(&mesh_id, grown.model);
@@ -1242,12 +1387,18 @@ impl EditorApp {
 
     /// Resizes every MeshPart drawing `mesh_id` by how much its model's
     /// size changed from `old` to `new`, so each keeps its own scale.
-    pub(super) fn resize_trees(&mut self, mesh_id: &str, old: [f32; 3], new: [f32; 3]) {
-        if old
-            .iter()
-            .zip(&new)
-            .all(|(a, b)| (a - b).abs() <= a.abs() * 1e-4)
-        {
+    pub(super) fn resize_trees(
+        &mut self,
+        mesh_id: &str,
+        (old, old_center): ([f32; 3], [f32; 3]),
+        (new, new_center): ([f32; 3], [f32; 3]),
+    ) {
+        let same = |a: [f32; 3], b: [f32; 3]| {
+            a.iter()
+                .zip(&b)
+                .all(|(a, b)| (a - b).abs() <= a.abs().max(1.0) * 1e-4)
+        };
+        if same(old, new) && same(old_center, new_center) {
             return;
         }
         let root = self.world.root();
@@ -1273,7 +1424,37 @@ impl EditorApp {
                     }
                 };
                 let resized = Vector3::new(scale(0, size.x), scale(1, size.y), scale(2, size.z));
-                Some((id, vec![Edit::Property("Size", Value::Vector3(resized))]))
+                let mut edits = vec![Edit::Property("Size", Value::Vector3(resized))];
+                // A model is drawn with the middle of its box at the
+                // part's Position, so where the box's middle moved in the
+                // model (a crown grown wider one way), the part moves the
+                // other, keeping the trunk's foot where it stood.
+                if let Some(Value::Vector3(at)) = instance.property("Position") {
+                    let turn = match instance.property("Orientation") {
+                        Some(Value::Vector3(o)) => super::group_mesh::rotation_of(
+                            axcenity_render::glam::Vec3::new(o.x, o.y, o.z),
+                        ),
+                        _ => axcenity_render::glam::Quat::IDENTITY,
+                    };
+                    let per_unit = |axis: usize, value: f32| {
+                        if old[axis].abs() < 1e-6 {
+                            0.0
+                        } else {
+                            (new_center[axis] - old_center[axis]) * value / old[axis]
+                        }
+                    };
+                    let moved = turn
+                        * axcenity_render::glam::Vec3::new(
+                            per_unit(0, size.x),
+                            per_unit(1, size.y),
+                            per_unit(2, size.z),
+                        );
+                    if moved.length_squared() > 1e-8 {
+                        let to = Vector3::new(at.x + moved.x, at.y + moved.y, at.z + moved.z);
+                        edits.push(Edit::Property("Position", Value::Vector3(to)));
+                    }
+                }
+                Some((id, edits))
             })
             .collect();
         if !edits.is_empty() && self.play.is_none() {
@@ -1315,17 +1496,22 @@ impl EditorApp {
     /// Opens the recipe of `species` in the Tree Studio, writing the
     /// species' own into the project first if it hasn't one.
     pub(super) fn open_tree_species(&mut self, species: Preset) {
+        self.open_built_in_tree(species, &species.file_stem(), TreeRecipe::preset(species));
+    }
+
+    /// Opens `species`' recipe `stem` (its own, or its street size's),
+    /// writing `recipe` first if the project hasn't one.
+    fn open_built_in_tree(&mut self, species: Preset, stem: &str, recipe: TreeRecipe) {
         let Some(project) = self.project.as_ref().map(|project| project.folder.clone()) else {
             self.output
                 .warning("A tree's recipe is written into the project: save the project first.");
             return;
         };
-        let path = format!("{TREES_FOLDER}/{}.axtree", species.file_stem());
+        let path = format!("{TREES_FOLDER}/{stem}.axtree");
         if !project.join(&path).exists() {
             let folder = project.join(TREES_FOLDER);
-            let written = std::fs::create_dir_all(&folder).and_then(|()| {
-                std::fs::write(project.join(&path), TreeRecipe::preset(species).to_json())
-            });
+            let written = std::fs::create_dir_all(&folder)
+                .and_then(|()| std::fs::write(project.join(&path), recipe.to_json()));
             if let Err(err) = written {
                 self.output
                     .error(format!("Could not write `{path}`: {err}"));
@@ -1371,7 +1557,17 @@ impl EditorApp {
             .map_err(|e| e.to_string())
             .and_then(|text| TreeRecipe::from_json(&text));
         match recipe {
-            Ok(recipe) => {
+            Ok(mut recipe) => {
+                // A tree kept at its old height when its species grew
+                // ([`refresh_old_trees`]) opens at that height, so opening
+                // it doesn't change the trees in the scene; Reset gives
+                // its species' own.
+                let model = project.join(path).with_extension("glb");
+                if let Some(trunk) = grown_trunk(&model)
+                    && (trunk - recipe.trunk.length).abs() > 1e-3
+                {
+                    recipe.set_height(trunk);
+                }
                 self.tree_studio
                     .open(TreeDocument::new(path.to_owned(), recipe));
                 self.layout.open(Pane::TreeStudio);
@@ -1531,7 +1727,7 @@ impl EditorApp {
         }
         // The edited model the old kind's trees are drawn with now.
         let edited = match (old_grown || old_written).then(|| self.assets.model_slot(&old_mesh)) {
-            Some(axcenity_assets::Slot::Ready(model)) => Some(model.size),
+            Some(axcenity_assets::Slot::Ready(model)) => Some((model.size, model.center)),
             _ => None,
         };
         let mut document = TreeDocument::new(path.clone(), recipe);
@@ -1572,7 +1768,7 @@ impl EditorApp {
         if old_written {
             self.assets.forget(&old_mesh);
             if let (Some(edited), Some(saved)) = (edited, self.assets.model_blocking(&old_mesh)) {
-                self.resize_trees(&old_mesh, edited, saved.size);
+                self.resize_trees(&old_mesh, edited, (saved.size, saved.center));
                 self.history.seal();
             }
         }
@@ -1693,6 +1889,38 @@ mod tests {
         assert!(grow_one(&folder, "Nothing").is_err());
         assert!(grow_one(&folder, "X=Oak,size=3").is_err());
         assert!(grow_one(&folder, "../X=Oak").is_err());
+    }
+
+    #[test]
+    fn a_maples_street_size_is_a_recipe_of_its_own_beside_the_full_size_one() {
+        // Insert ▸ Nature ▸ Maple ▸ Full size or Street size (the street
+        // review, 2026-12-30): both are Maples, the street size its own
+        // recipe, so making one doesn't change the other's trees.
+        let folder = copy_of_example("touched", "tree-street-size");
+        let mut app = EditorApp::new(Some(&folder));
+        app.insert_tree_species(Preset::Maple, None);
+        app.insert_street_tree(Preset::Maple, None);
+        let full = trees_of(&app, "assets/trees/Maple.glb");
+        let street = trees_of(&app, "assets/trees/MapleStreet.glb");
+        assert_eq!((full.len(), street.len()), (1, 1));
+        let (tall, small) = (size_of(&app, full[0]).y, size_of(&app, street[0]).y);
+        assert!(small < tall * 0.6, "{small} against {tall}");
+        assert!(folder.join("assets/trees/MapleStreet.axtree").exists());
+        // It opens as a Maple, and Reset keeps it at its street size.
+        let document = app.tree_studio.document.as_ref().unwrap();
+        assert_eq!(document.path, "assets/trees/MapleStreet.axtree");
+        assert_eq!(document.species(), Preset::Maple);
+        assert_eq!(
+            document.species_recipe(),
+            TreeRecipe::street_size(Preset::Maple).unwrap()
+        );
+        // So does growing it without a window, by its name.
+        let line: serde_json::Value =
+            serde_json::from_str(&grow_one(&folder, "MapleStreet").unwrap()).unwrap();
+        assert_eq!(line["name"], "MapleStreet");
+        // A species without a street size inserts its full size.
+        app.insert_street_tree(Preset::Oak, None);
+        assert_eq!(trees_of(&app, "assets/trees/Oak.glb").len(), 1);
     }
 
     #[test]
@@ -2130,8 +2358,10 @@ mod tests {
         let first = tree_files(&project, Preset::Oak).unwrap();
         assert!(first.grown);
         assert_eq!(first.mesh_id, "assets/trees/Oak.glb");
+        // At its real height, about 22 m (62 units of trunk), since
+        // 2026-12-29.
         assert!(
-            first.size.y > 20.0 && first.size.y < 45.0,
+            first.size.y > 55.0 && first.size.y < 80.0,
             "{:?}",
             first.size
         );
@@ -2267,7 +2497,7 @@ mod tests {
 
         let list = format!("Juniper {:016x}\n", fnv1a(old));
         let grown = refresh_old_trees_listed(&project, &list);
-        let mut models: Vec<String> = grown.into_iter().map(|r| r.unwrap().0).collect();
+        let mut models: Vec<String> = grown.into_iter().map(|r| r.unwrap().mesh_id).collect();
         models.sort();
         assert_eq!(
             models,
@@ -2296,6 +2526,41 @@ mod tests {
             boxwood_written
         );
         // Once done, nothing's left to do.
+        assert!(refresh_old_trees_listed(&project, &list).is_empty());
+    }
+
+    #[test]
+    fn a_tree_brought_up_to_date_keeps_the_height_it_had() {
+        // The Maple grew to its real height (2026-12-29); a project's
+        // Maple from before is 22 units tall, and so are its trees.
+        let project = crate::character_studio::test_folder("tree-recipes-kept-height");
+        let folder = project.join(TREES_FOLDER);
+        std::fs::create_dir_all(&folder).unwrap();
+        let today = TreeRecipe::preset(Preset::Maple);
+        assert!(today.trunk.length > 50.0);
+        let mut old = today.clone();
+        old.set_height(22.0);
+        let old = old.to_json();
+        std::fs::write(folder.join("Maple.axtree"), &old).unwrap();
+        std::fs::write(folder.join("Maple.glb"), b"an older model").unwrap();
+        let list = format!("Maple {:016x}\n", fnv1a(old.as_bytes()));
+
+        let grown = refresh_old_trees_listed(&project, &list);
+        let [Ok(refreshed)] = grown.as_slice() else {
+            panic!("{grown:?}");
+        };
+        assert!(refreshed.kept_height);
+        // Its recipe is today's, its model grown at the old height.
+        assert_eq!(
+            std::fs::read_to_string(folder.join("Maple.axtree")).unwrap(),
+            today.to_json()
+        );
+        let model = folder.join("Maple.glb");
+        assert_eq!(grown_trunk(&model), Some(22.0));
+        assert_eq!(grown_by(&model), Some(tree::TREE_GENERATOR_VERSION));
+        assert!(refreshed.size[1] < 30.0, "{:?}", refreshed.size);
+        // Once done, nothing's left to do, and the next generator keeps
+        // the height too.
         assert!(refresh_old_trees_listed(&project, &list).is_empty());
     }
 

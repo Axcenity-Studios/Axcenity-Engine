@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "New floor plan roofs are steeper and shingled"
+details = "A roof added with Add Roof, Own Roof or Draw Roof now starts at a 9 in 12 pitch in dark asphalt shingles, as most houses with siding have, instead of 30 degrees in plain slate, so a two-storey house's roof shows from the sidewalk. Turning a new roof into a mansard and back gives it its 9 in 12 again. Saved roofs keep theirs."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

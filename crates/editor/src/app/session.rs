@@ -669,6 +669,14 @@ impl EditorApp {
         self.cancel_fill_preview();
         // And with a house opened for placing inside closed again.
         self.close_inside_cut();
+        // An offer about the scene being edited (the health bar a Damage
+        // Zone brought) would sit over the game.
+        if matches!(
+            self.toasts.offer.as_ref().map(|offer| offer.action),
+            Some(crate::toast::OfferAction::UndoHealthBar { .. })
+        ) {
+            self.toasts.offer = None;
+        }
         // Play ▸ VR Headset: the headset is looked for first, and Play
         // starts in it when it answers (`headset_play.rs`). Run has no
         // player to wear one.

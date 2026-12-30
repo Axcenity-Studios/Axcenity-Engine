@@ -267,6 +267,8 @@ pub(crate) fn show_step(ctx: &egui::Context, step: Step) {
 #[derive(Default)]
 struct Asks {
     top_view: bool,
+    /// A new height for the level's walls, floor to ceiling.
+    storey: Option<f64>,
     level_above: bool,
     roof_click: bool,
     style: Option<usize>,
@@ -964,6 +966,8 @@ impl EditorApp {
                 ),
             )
             .tip("The units corners snap to; 0 for none. Shift while drawing snaps only to corners.");
+            ui.separator();
+            asks.storey = storey_box(ui, &self.world, plan);
             if ui
                 .button(theme::with_icon(icons::EYE, "Top"))
                 .tip("Look straight down at the plan.")
@@ -1020,6 +1024,9 @@ impl EditorApp {
     ) {
         if asks.top_view {
             self.look_down_at_plan(plan);
+        }
+        if let Some(height) = asks.storey {
+            self.set_storey_height(plan, height);
         }
         if let Some(change) = asks.change {
             self.change_openings(chosen, change);
@@ -1238,6 +1245,52 @@ fn rooms_name(world: &World, rooms: &[Room]) -> String {
             .map_or_else(|| "Room".to_owned(), |i| i.name().to_owned()),
         _ => format!("{} Rooms", rooms.len()),
     }
+}
+
+/// What the Ceiling box says (floor to ceiling, the level's WallHeight):
+/// in the length unit chosen, or in metres when that's world units, as
+/// people know a room's height; a typed length may name its unit ("9 ft").
+const STOREY_TIP: &str = "How high this level's walls stand, floor to ceiling: 2.7 m (8 ft 10 in) is a house's, 3.5 m a public building's. The levels above move with it, and windows and doors too tall for it come down.";
+
+/// The Ceiling box over `plan`'s WallHeight, with the height set when one
+/// is typed or a drag lets go (not every frame of a drag).
+fn storey_box(ui: &mut egui::Ui, world: &World, plan: InstanceId) -> Option<f64> {
+    use axcenity_core::units::{LengthUnit, format_length};
+    let saved = match world.get(plan)?.property("WallHeight") {
+        Some(Value::Number(n)) => *n,
+        _ => 10.0,
+    };
+    let unit = match axcenity_editor_kit::lengths::shown() {
+        LengthUnit::Units => LengthUnit::Metres,
+        unit => unit,
+    };
+    let id = egui::Id::new(("storey height", plan));
+    let mut height = ui.data(|d| d.get_temp::<f64>(id)).unwrap_or(saved);
+    ui.label(theme::with_icon(icons::ARROWS_VERTICAL, "Ceiling"))
+        .tip(STOREY_TIP);
+    let response = ui
+        .add(
+            egui::DragValue::new(&mut height)
+                .range(4.0..=40.0)
+                .speed(0.05)
+                .custom_formatter(move |v, _| format_length(v, unit))
+                .custom_parser(
+                    move |typed| match axcenity_editor_kit::number_math::parse_length(typed, unit)?
+                    {
+                        axcenity_editor_kit::number_math::Change::Set(value) => Some(value),
+                        _ => None,
+                    },
+                ),
+        )
+        .tip(STOREY_TIP);
+    if response.dragged() {
+        ui.data_mut(|d| d.insert_temp(id, height));
+        return None;
+    }
+    ui.data_mut(|d| d.remove::<f64>(id));
+    let height = (height * 1000.0).round() / 1000.0;
+    ((response.changed() || response.drag_stopped()) && (height - saved).abs() > 1e-6)
+        .then_some(height)
 }
 
 /// The grid's size as its box shows it: "1 unit", "0.5 units", or in the

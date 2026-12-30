@@ -606,6 +606,7 @@ pub fn is_generator(class: ClassName) -> bool {
         class,
         ClassName::SplineMesh
             | ClassName::SplineScatter
+            | ClassName::Hedge
             | ClassName::BuildingGenerator
             | ClassName::StreetFixture
             | ClassName::PlanWall

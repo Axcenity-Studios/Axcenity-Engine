@@ -141,6 +141,13 @@ pub struct Held {
     /// ([`part_tops`](crate::part_tops)): Apply leaves the terrain under it
     /// alone.
     pub on_part: bool,
+    /// Units it's brought up off the ground to the rails' tops at a level
+    /// crossing ([`rail_crossings::meet_tracks`](crate::rail_crossings::meet_tracks)),
+    /// on the ground (0 where it isn't): Apply fills under it with sloped
+    /// sides, as under an embankment, though nothing else takes it for one
+    /// (no culverts or walls); off the terrain, the road lays its own bank
+    /// ([`rail_crossings::banks`](crate::rail_crossings::banks)).
+    pub banked: f32,
 }
 
 impl Held {
@@ -189,6 +196,7 @@ pub fn held_for(points: &[Elevation], curve: &SplineCurve, count: usize) -> Vec<
                 },
                 lift: lift(first) + (lift(second) - lift(first)) * eased,
                 on_part: false,
+                banked: 0.0,
             }
         })
         .collect()
@@ -289,6 +297,9 @@ pub(crate) fn shape(held: Held, y: f32, under: Option<f32>, clearance: Clearance
     if held.on_part {
         // On a block: the terrain under it isn't the road's.
         return Shape::Left;
+    }
+    if held.banked > 0.0 {
+        return Shape::Skirted;
     }
     if held.on_ground() {
         return Shape::Ground;
@@ -494,6 +505,7 @@ mod tests {
                 elevation,
                 lift,
                 on_part: false,
+                banked: 0.0,
             }
         }
     }

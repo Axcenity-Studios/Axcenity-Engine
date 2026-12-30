@@ -167,6 +167,23 @@ pub(crate) fn railways(world: &World) -> Vec<InstanceId> {
         .collect()
 }
 
+/// The railway the Train `train` runs on: its `Railway`, else the one
+/// nearest where it was put, as it's made.
+pub fn train_railway(world: &World, train: InstanceId) -> Option<InstanceId> {
+    let instance = world.get(train)?;
+    let chosen = match instance.property("Railway") {
+        Some(Value::Instance(railway)) => *railway,
+        _ => None,
+    };
+    let position = instance.property("Position").and_then(Value::as_vector3)?;
+    let p = DVec3::new(
+        f64::from(position.x),
+        f64::from(position.y),
+        f64::from(position.z),
+    );
+    railway_near(world, chosen, p).map(|(railway, ..)| railway)
+}
+
 /// The railway `chosen`, or else the one whose line passes nearest `p`,
 /// with its line and how far along it `p` is.
 pub(crate) fn railway_near(

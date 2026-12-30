@@ -1,0 +1,5 @@
+---
+date: 2026-12-30
+by: Claude
+---
+- **Automatic white balance indoors** (`render` `auto_exposure.wgsl` `balance_weight`, `renderer/auto_exposure.rs` `white_balance`, `RoomLight::inside_at`): with `Lighting.AutoWhiteBalance` on (new projects), the exposure's metering also sums each sample's log2 red over green and blue over green, weighted by how near it lies to the line a grey moves along under warm or cool light, and while the camera is between a room's floor and ceiling, `WhiteBalanceStrength` (0.5) of the mean's warmth is taken out before exposure, eased at the exposure's speed. A white tile under a 2,700 K lamp had read orange and a bathroom lit through its window blue; at half they read warm white and near white. Only the warm-to-cool part is taken out, so a green room stays green, and outdoors nothing changes. **Decision:** metered from the picture (as a phone's camera does) and gated by the rooms `Lighting.RoomBounce` finds, rather than worked out from the lights, so it follows what the camera sees through a window too. `docs/rendering/post.md`.
