@@ -1189,6 +1189,62 @@ fn walking_and_setting_off_one_foot_is_always_down() {
     }
 }
 
+/// Walking on, the hands swing smoothly: their speed against the chest
+/// changes by no more than 15 m/s² from one thirtieth of a second to the
+/// next (the most in 99 of 100; a person's at this pace is about 10, a
+/// 40 cm swing once a second at least 8). The brisk walk's hands swung
+/// through the hips, so keeping them clear shoved each arm out 5 cm in a
+/// few frames and let it drop back, twice a stride (2026-12-30, Paul: "his
+/// arm is stuttering back and forth"): 47.
+#[test]
+fn walking_the_hands_swing_smoothly() {
+    let mut game = Game::new("hands-swing-smoothly");
+    game.animators = Animators::with_ground(axcenity_character::foot_ground);
+    game.frames(30, MoveInput::default());
+    let ground = game
+        .world
+        .find_first_child(game.world.workspace(), "Ground")
+        .unwrap();
+    game.world
+        .set_property(
+            ground,
+            "Size",
+            Value::Vector3(axcenity_core::Vector3::new(600.0, 1.0, 600.0)),
+        )
+        .unwrap();
+    let body = game
+        .world
+        .find_first_child(game.character(), "Body")
+        .unwrap();
+    let Some(Value::String(mesh)) = game.world.get(body).unwrap().property("MeshId").cloned()
+    else {
+        panic!("no mesh");
+    };
+    // A second to get going, then three walking on.
+    game.frames(60, walk());
+    let mut hands: [Vec<axcenity_render::glam::Vec3>; 2] = [Vec::new(), Vec::new()];
+    for _ in 0..90 {
+        game.frames(2, walk());
+        let chest = bone_world(&game, body, &mesh, "Chest");
+        for (side, hand) in ["LeftHand", "RightHand"].into_iter().enumerate() {
+            hands[side].push(
+                (bone_world(&game, body, &mesh, hand) - chest) / axcenity_project::STUDS_PER_METRE,
+            );
+        }
+    }
+    let step: f32 = 2.0 / 60.0;
+    for (side, places) in hands.iter().enumerate() {
+        let mut changes: Vec<f32> = places
+            .windows(3)
+            .map(|w| (w[2] - 2.0 * w[1] + w[0]).length() / (step * step))
+            .collect();
+        changes.sort_by(f32::total_cmp);
+        let most = changes[changes.len() * 99 / 100];
+        assert!(most < 15.0, "hand {side}: {most:.1} m/s²");
+    }
+    game.no_errors();
+}
+
 /// Foot placement never snaps or hangs a planted foot (2026-12-29):
 /// walking and turning back, and jogging and stopping, no foot on the
 /// ground moves more than 12 cm in a frame, and no foot that stays where it

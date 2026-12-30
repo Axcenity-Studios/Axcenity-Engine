@@ -30,9 +30,12 @@ cycle, `CYCLE` seconds long (the walk's is 1.33), and then:
   eased over the cycle), so the body rides over the stance leg.
 - The upper arms swing `ARMS` times as far about their middle, turned
   `ARMS_BACK` degrees further back so the hands swing behind the hips as
-  well as in front (the stroll's barely went behind), and the spine and
+  well as in front (the stroll's barely went behind), and `ARMS_OUT`
+  degrees further out, so they pass beside the hips, and the spine and
   chest stand `UPRIGHT` degrees straighter, the neck keeping the head's
-  turn: the stroll leans 10 degrees forward, a walker 2 to 5.
+  turn: the stroll leans 10 degrees forward, a walker 2 to 5. The arms
+  keep only `ARM_HARMONICS` of their motion over the cycle: one smooth
+  swing a stride, without the stroll's sharp turn at each end.
 
     python brisk_walk.py            (no Blender needed)
     python brisk_walk.py --check
@@ -61,7 +64,7 @@ from posture import about, matrix_quat, quat_matrix  # noqa: E402
 from vault import place_of, turn_world, two_bone  # noqa: E402
 
 ANIMATIONS = "HumanoidAnimations.glb"
-MARK, VERSION = "axcenity_brisk_walk", 1
+MARK, VERSION = "axcenity_brisk_walk", 2
 NAME = "BriskWalk"
 SOURCE = "Walk"
 RATE = 30.0
@@ -81,6 +84,21 @@ BOB_MOST = 0.045
 #: How much further the upper arms swing, and how much further back, degrees.
 ARMS = 1.35
 ARMS_BACK = 12.0
+#: How much further out the upper arms hang, degrees. The stroll's hands
+#: pass the hips close in; taken further back and swinging further, they
+#: went through the default body's hips at each pass, and keeping them
+#: clear (`arms_clear.rs`) shoved each arm out 5 cm in a few frames and
+#: dropped it back, twice a stride: the arm stuttering back and forth in
+#: Paul's review (2026-12-30). A walker's hands pass beside the thighs.
+ARMS_OUT = 5.0
+#: How many of the arms' harmonics over the cycle are kept: the first
+#: alone, one smooth swing a stride. Taken up to a brisk walk's pace, the
+#: stroll's arms turned back sharply at each end of the swing, the hands
+#: speeding up at 19 m/s² against the hips (2026-12-30, Paul: "his arm
+#: is stuttering back and forth"); a walker's swing is nearly a sine
+#: (100STYLE's walk 6, this take's now 9 to 11, the most a 40 cm swing
+#: once a second can be smooth at 8).
+ARM_HARMONICS = 1
 #: The most a foot behind rolls up onto its ball, degrees, done fully
 #: only while its lowest point is on the ground (to `ROLL_CLEAR` metres
 #: up, less and less), so a foot in the air isn't tipped up.
@@ -139,6 +157,20 @@ def circular_smooth(values, passes):
     for _ in range(passes):
         v = (np.roll(v, 1) + 2.0 * v + np.roll(v, -1)) / 4.0
     return v
+
+
+def low_pass(turns, keep):
+    """A cycle of turns (the last the same as the first) with only its
+    first `keep` harmonics."""
+    q = np.array(turns[:-1], float)
+    for k in range(1, len(q)):
+        if np.dot(q[k], q[k - 1]) < 0:
+            q[k] = -q[k]
+    spectrum = np.fft.rfft(q, axis=0)
+    spectrum[keep + 1:] = 0
+    q = np.fft.irfft(spectrum, n=len(q), axis=0)
+    q /= np.linalg.norm(q, axis=1, keepdims=True)
+    return np.vstack([q, q[:1]])
 
 
 def build(model):
@@ -268,10 +300,18 @@ def build(model):
             # An arm hangs down, so a turn that leans the body forward
             # takes the hand back.
             turn_world(model, channels, walk, k, s + "UpperArm", about(across, np.radians(ARMS_BACK)))
+            ahead = hips_turn @ np.array([0.0, 0.0, 1.0])
+            way = 1.0 if s == "Left" else -1.0
+            turn_world(model, channels, walk, k, s + "UpperArm", about(ahead, way * np.radians(ARMS_OUT)))
         straighter = -np.radians(UPRIGHT)
         turn_world(model, channels, walk, k, "Spine", about(across, straighter * 0.5))
         turn_world(model, channels, walk, k, "Chest", about(across, straighter * 0.5))
         turn_world(model, channels, walk, k, "Neck", about(across, -straighter))
+    # The arms keep only their first harmonics over the cycle.
+    for s in sides:
+        for bone in ("UpperArm", "LowerArm", "Hand"):
+            i = model.names[s + bone]
+            channels[(i, "rotation")] = low_pass(channels[(i, "rotation")], ARM_HARMONICS)
     # The legs reach for the longer stride's ankles.
     for k in range(count + 1):
         for s in sides:
