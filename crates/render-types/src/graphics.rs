@@ -700,6 +700,21 @@ impl RayTracedGlobalIllumination {
         self.probes_per_frame() / 4
     }
 
+    /// The most traced each frame once every probe in reach has been
+    /// traced where it stands (none moved in or waiting): Medium, the
+    /// level GI traced in software runs at, traces 48 rather than 64, and
+    /// goes back to 64 as soon as a probe waits (a camera walking into a
+    /// house or driving through a forest). The rest are relit; a still
+    /// scene's light settles a few percent slower. 2026-12-30: with 48
+    /// all the time, a run from daylight into a house left its hall a
+    /// third darker for a second; waiting probes rule that out.
+    pub fn probes_traced_at_rest(self) -> u32 {
+        match self {
+            RayTracedGlobalIllumination::Medium => 48,
+            other => other.probes_traced_per_frame(),
+        }
+    }
+
     /// Rays traced from each probe: 0 when off.
     pub fn rays(self) -> u32 {
         match self {

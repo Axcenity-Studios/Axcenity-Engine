@@ -516,9 +516,29 @@ impl RayGlobalIllumination {
         if count == 0 {
             return None;
         }
+        let rays = setting.rays();
+        if self.cache.as_ref().is_none_or(|&(_, kept)| kept != rays) {
+            self.cache = Some((cache_buffer(device, rays), rays));
+            self.kept.fill(None);
+        }
+        // Each probe with a place in the cache, and whether what's kept
+        // there is for where it stands now.
+        let mut slotted = Vec::new();
+        probes.cached_probes(|index, point, slot| {
+            let fresh = self.kept[slot as usize] == Some(point);
+            slotted.push((index, point, slot, fresh));
+        });
+        // Fewer traced once none waits to be traced where it stands
+        // (`probes_traced_at_rest`).
+        let waiting = slotted.iter().any(|&(.., fresh)| !fresh);
+        let whole_traced = if waiting || full_trace_at_rest() {
+            setting.probes_traced_per_frame()
+        } else {
+            setting.probes_traced_at_rest()
+        };
         // Held to the setting's time on the GPU: a costly part of the
         // scene makes the batch smaller rather than the frame longer.
-        let whole_traced = setting.probes_traced_per_frame().clamp(1, count);
+        let whole_traced = whole_traced.clamp(1, count);
         let scale = self.scale(
             (device, queue),
             setting,
@@ -526,11 +546,6 @@ impl RayGlobalIllumination {
         );
         let count = ((count as f32 * scale).ceil() as u32).clamp(1, count);
         self.updates = self.updates.wrapping_add(1);
-        let rays = setting.rays();
-        if self.cache.as_ref().is_none_or(|&(_, kept)| kept != rays) {
-            self.cache = Some((cache_buffer(device, rays), rays));
-            self.kept.fill(None);
-        }
         let (lamp_slots, lamp_since) = Lamps {
             lamps: &mut self.lamps,
             updates: self.updates,
@@ -540,13 +555,6 @@ impl RayGlobalIllumination {
         let near = probes.near_count().min(total);
         let far = total - near;
         let is_near = |index: u32| index < near;
-        // Each probe with a place in the cache, and whether what's kept
-        // there is for where it stands now.
-        let mut slotted = Vec::new();
-        probes.cached_probes(|index, point, slot| {
-            let fresh = self.kept[slot as usize] == Some(point);
-            slotted.push((index, point, slot, fresh));
-        });
         let trace_count = ((whole_traced as f32 * scale).ceil() as u32).clamp(1, count);
         let mut traced: Vec<u32> = slotted
             .iter()
@@ -848,6 +856,16 @@ fn lamp_key(light: &LightRaw) -> u64 {
 /// the GPU can trace rays, in hardware or in software).
 pub(super) fn wanted(graphics: &EffectiveGraphics) -> bool {
     graphics.ray_traced_global_illumination != RayTracedGlobalIllumination::Off
+}
+
+/// Whether `AXCENITY_GI_FULL_TRACE_AT_REST=1` asks for as many probes
+/// traced at rest as while they wait (64 at Medium, as before
+/// 2026-12-30), read once: to compare.
+fn full_trace_at_rest() -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| {
+        std::env::var_os("AXCENITY_GI_FULL_TRACE_AT_REST").is_some_and(|v| v == "1")
+    })
 }
 
 /// Whether ray traced GI is drawn with `graphics` for `probes` light probes.

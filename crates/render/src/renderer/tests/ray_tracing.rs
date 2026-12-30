@@ -3117,6 +3117,42 @@ mod global_illumination {
     }
 
     #[test]
+    fn medium_traces_fewer_probes_once_none_waits_and_all_again_as_new_ones_come() {
+        // Medium traces 48 probes a frame instead of 64 once every probe in
+        // reach is traced where it stands, and 64 again as soon as one
+        // waits: with 48 all the time, a run into a house left its hall
+        // dark for a second (2026-12-30).
+        let Some((device, queue)) = test_device() else {
+            return skipped();
+        };
+        let mut renderer = TextureRenderer::new(&device, &queue, 32, 32);
+        renderer.set_graphics(&traced(RayTracedGlobalIllumination::Medium));
+        assert!(renderer.graphics().ray_traced_gi_in_software);
+        let here = yard_with_block(Vec3::new(-8.0, 5.0, 8.0));
+        renderer.render(&here).unwrap();
+        // However slow this GPU, the whole batch (not held to a time).
+        renderer.scene.ray_gi.as_mut().unwrap().budget_ms = Some(1e9);
+        renderer.render(&here).unwrap();
+        assert_eq!(renderer.stats().gi.traced, 64, "all waiting at first");
+        let settled = (0..600)
+            .find(|_| {
+                renderer.render(&here).unwrap();
+                renderer.stats().gi.traced == 48
+            })
+            .expect("48 a frame once none waits");
+        println!("48 a frame after {settled} frames");
+        for _ in 0..4 {
+            renderer.render(&here).unwrap();
+            assert_eq!(renderer.stats().gi.traced, 48, "still at rest");
+        }
+        // Far off: new probes come into reach and wait.
+        renderer
+            .render(&yard_with_block(Vec3::new(-8.0, 5.0, 200.0)))
+            .unwrap();
+        assert_eq!(renderer.stats().gi.traced, 64, "new ones waiting");
+    }
+
+    #[test]
     fn without_ray_queries_or_compute_shaders_nothing_is_traced() {
         let Some((device, queue)) = test_device() else {
             return skipped();

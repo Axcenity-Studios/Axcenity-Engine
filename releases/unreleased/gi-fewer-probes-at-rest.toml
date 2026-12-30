@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "renderer"
+title = "Bounce light at Medium costs less once the camera rests"
+details = "With ray traced GI at Medium, once every probe near the camera has been traced where it stands, 48 probes are traced a frame instead of 64, and all 64 again as soon as new ones come into reach. A lamp switched on or a door opened settles a few frames slower, to the same light; running into a room looks the same as before."
+features = ["renderer.global-illumination"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "unknown"
