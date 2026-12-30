@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Bounce light without hardware ray tracing leaves out small plants"
+details = "With hardware ray tracing off, global illumination's rays are traced in software. Small plants (grass tufts, ferns, small bushes, litter and pebbles under about 0.7 m) are now left out of what those rays see, since they add next to no bounce light. Trees, hedges and big rocks stay."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "unknown"

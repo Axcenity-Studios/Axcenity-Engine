@@ -458,6 +458,9 @@ pub struct GiStats {
     pub terrain_triangles: u64,
     pub scattered_items: u32,
     pub scattered_triangles: u64,
+    /// Plants within reach the software scene left out (too small, or
+    /// past the plants' reach).
+    pub small_plants: u32,
 }
 
 /// The bytes of a renderer's own targets by what they're for
