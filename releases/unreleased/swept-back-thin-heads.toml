@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "Short combed-back hair stays outside slight heads"
+details = "After the cheeks of thin bodies were softened, the short combed-back hairstyle went up to 2.5 mm into the head of the slight woman's body at a few points. It now follows the new head shape and stays outside it on every test body. The hair itself is unchanged elsewhere."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Sleeves no longer show the forearm through them inside a bent elbow"
+details = "As a character ran, the fisherman sweater's sleeve was smoothed into the forearm where the elbow bent it, and the skin showed through in specks. The cloth now stays off skin that is drawn when it is smoothed."
+features = []
+fixes = []
+introduces_issues = []
+prs = [2085]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

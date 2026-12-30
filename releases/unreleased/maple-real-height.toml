@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Tree Studio: the Maple is a full-size sugar maple, and your project's trees keep their height"
+details = "The Maple now grows to a real sugar maple's 20 m, with leaves at their real size, a trunk about 0.7 m across forking into four strong limbs in grey-brown furrowed bark, and a full crown whose leaves are lighter and yellower where the sun catches them. Trees already in a project keep the height they had when the editor brings them up to date; open one in the Tree Studio and press Reset to grow it full size. Every tree's trunk now spreads into a few roots where it meets the ground. New forests space their trees by the size of their crowns, and leaves inside a crown now glow when the sun is behind them."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

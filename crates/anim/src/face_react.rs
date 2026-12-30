@@ -63,6 +63,9 @@ pub(crate) struct Body {
     /// What its movement record says it does (`AnimatorState::movement`),
     /// if it has one: climbs and hangs strain whatever the speed.
     pub moving: Option<MoveKind>,
+    /// How it moved itself, from the same record: riding a train or a lift
+    /// isn't effort, though it moves the character fast.
+    pub own_velocity: Option<Vec3>,
     /// It's a ragdoll: physics moves it, so it isn't running or climbing.
     pub ragdoll: bool,
 }
@@ -138,10 +141,13 @@ impl Reactions {
         let land_worst = land_from * LAND_WORST;
         let seconds = dt as f32;
 
-        // How it moves, from where it was.
+        // How it moves: by itself, as its movement record says, or else
+        // from where it was.
         let was = self.velocity;
-        let velocity = match (self.last, body.at) {
-            (Some(last), Some(at)) if (at - last).length() < 100.0 * seconds.max(0.01) => {
+        let velocity = match (body.own_velocity, self.last, body.at) {
+            (Some(own), _, _) if own.is_finite() => own,
+            (Some(_), _, _) => Vec3::ZERO,
+            (None, Some(last), Some(at)) if (at - last).length() < 100.0 * seconds.max(0.01) => {
                 (at - last) / seconds
             }
             _ => Vec3::ZERO,
@@ -187,7 +193,9 @@ impl Reactions {
         let across = Vec3::new(velocity.x, 0.0, velocity.z).length();
         let rising = velocity.y;
         let slowing = (was.y - velocity.y) / seconds;
-        let (run, climb) = if body.ragdoll {
+        // A ragdoll is moved by physics, and a seat (a train's, a car's)
+        // carries the character: neither is running or climbing.
+        let (run, climb) = if body.ragdoll || body.moving == Some(MoveKind::Seated) {
             (0.0, 0.0)
         } else {
             let run = smoothstep((across - run_from) / (run_full - run_from));
@@ -325,6 +333,7 @@ mod tests {
             health: Some(100.0),
             pace: Pace::default(),
             moving: None,
+            own_velocity: None,
             ragdoll: false,
         }
     }
@@ -415,6 +424,54 @@ mod tests {
         };
         assert_eq!(landing(1.6), 0.0, "its own jump");
         assert!(landing(12.0) > 0.4, "a fall of over two of its heights");
+    }
+
+    /// Found in play (2026-12-30): a player standing in a metro train, or
+    /// seated in one, was carried at the train's speed, which read as a
+    /// sprint, so its face strained and then panted with its mouth
+    /// opening and shutting twice a second, as if talking without a sound.
+    /// Its movement record says how it moved itself, and that is what
+    /// counts.
+    #[test]
+    fn riding_a_train_standing_or_seated_is_not_effort() {
+        for (moving, own) in [
+            (MoveKind::Idle, Vec3::ZERO),
+            (MoveKind::Seated, Vec3::new(40.0, 0.0, 0.0)),
+        ] {
+            let mut reactions = Reactions::default();
+            let mut at = Vec3::ZERO;
+            for frame in 0..(20 * 60) {
+                at.x += 40.0 * DT as f32;
+                // A lift's rise too, standing.
+                at.y += 4.0 * DT as f32;
+                let shown = reactions.step(
+                    Body {
+                        moving: Some(moving),
+                        own_velocity: Some(own),
+                        ..body(at)
+                    },
+                    1.0,
+                    DT,
+                );
+                assert!(shown.is_empty(), "{moving:?}, frame {frame}: {shown:?}");
+            }
+            assert_eq!(reactions.out_of_breath(), 0.0, "{moving:?}");
+        }
+        // Running along the train is still a run.
+        let mut reactions = Reactions::default();
+        let mut shown = Vec::new();
+        for _ in 0..(8 * 60) {
+            shown = reactions.step(
+                Body {
+                    moving: Some(MoveKind::Run),
+                    own_velocity: Some(Vec3::new(0.0, 0.0, 32.0)),
+                    ..body(Vec3::ZERO)
+                },
+                1.0,
+                DT,
+            );
+        }
+        assert!(amount(&shown, "Straining") > 0.2, "{shown:?}");
     }
 
     #[test]

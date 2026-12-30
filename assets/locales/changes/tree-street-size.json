@@ -1,0 +1,79 @@
+{
+  "de": {
+    "A grown tree is costly to draw: a street lined with them can take 7 to 9 ms more of each frame than the same street of smaller trees. For streets, use the street size.": "Ein ausgewachsener Baum ist aufwendig zu zeichnen: Eine Straße, die damit gesäumt ist, kann pro Bild 7 bis 9 ms länger brauchen als dieselbe Straße mit kleineren Bäumen. Für Straßen die Straßengröße verwenden.",
+    "A younger, smaller tree for a street: about half as tall, its crown lifted clear of the cars and people under it.": "Ein jüngerer, kleinerer Baum für eine Straße: etwa halb so hoch, die Krone hoch genug über den Autos und Menschen darunter.",
+    "Full size": "Volle Größe",
+    "Insert {what}, street size": "{what} einfügen, Straßengröße",
+    "Street size": "Straßengröße"
+  },
+  "es": {
+    "A grown tree is costly to draw: a street lined with them can take 7 to 9 ms more of each frame than the same street of smaller trees. For streets, use the street size.": "Un árbol adulto es costoso de dibujar: una calle bordeada de ellos puede tardar de 7 a 9 ms más por fotograma que la misma calle con árboles más pequeños. Para calles, usa el tamaño de calle.",
+    "A younger, smaller tree for a street: about half as tall, its crown lifted clear of the cars and people under it.": "Un árbol más joven y pequeño para una calle: más o menos la mitad de alto, con la copa elevada por encima de los coches y las personas que pasan debajo.",
+    "Full size": "Tamaño completo",
+    "Insert {what}, street size": "Insertar {what}, tamaño de calle",
+    "Street size": "Tamaño de calle"
+  },
+  "fr": {
+    "A grown tree is costly to draw: a street lined with them can take 7 to 9 ms more of each frame than the same street of smaller trees. For streets, use the street size.": "Un arbre adulte est coûteux à dessiner : une rue qui en est bordée peut prendre 7 à 9 ms de plus par image que la même rue avec des arbres plus petits. Pour les rues, utilisez la taille de rue.",
+    "A younger, smaller tree for a street: about half as tall, its crown lifted clear of the cars and people under it.": "Un arbre plus jeune et plus petit pour une rue : environ deux fois moins haut, sa couronne relevée au-dessus des voitures et des passants.",
+    "Full size": "Taille adulte",
+    "Insert {what}, street size": "Insérer {what}, taille de rue",
+    "Street size": "Taille de rue"
+  },
+  "it": {
+    "A grown tree is costly to draw: a street lined with them can take 7 to 9 ms more of each frame than the same street of smaller trees. For streets, use the street size.": "Un albero adulto è costoso da disegnare: una strada fiancheggiata da questi alberi può richiedere da 7 a 9 ms in più per fotogramma rispetto alla stessa strada con alberi più piccoli. Per le strade, usa la dimensione da strada.",
+    "A younger, smaller tree for a street: about half as tall, its crown lifted clear of the cars and people under it.": "Un albero più giovane e più piccolo per una strada: alto circa la metà, con la chioma sollevata sopra le auto e le persone che passano sotto.",
+    "Full size": "Dimensione piena",
+    "Insert {what}, street size": "Inserisci {what}, dimensione da strada",
+    "Street size": "Dimensione da strada"
+  },
+  "ja": {
+    "A grown tree is costly to draw: a street lined with them can take 7 to 9 ms more of each frame than the same street of smaller trees. For streets, use the street size.": "成木は描画の負荷が高く、成木が並ぶ通りは、小さな木の同じ通りよりも 1 フレームあたり 7〜9 ms 長くかかることがあります。通りには街路樹サイズを使ってください。",
+    "A younger, smaller tree for a street: about half as tall, its crown lifted clear of the cars and people under it.": "通り向けの若く小さな木です。高さは約半分で、樹冠は下を通る車や人に当たらない高さまで持ち上げてあります。",
+    "Full size": "成木サイズ",
+    "Insert {what}, street size": "{what}（街路樹サイズ）を挿入",
+    "Street size": "街路樹サイズ"
+  },
+  "ko": {
+    "A grown tree is costly to draw: a street lined with them can take 7 to 9 ms more of each frame than the same street of smaller trees. For streets, use the street size.": "다 자란 나무는 그리는 비용이 큽니다. 이런 나무가 늘어선 거리는 더 작은 나무로 된 같은 거리보다 프레임마다 7~9ms 더 걸릴 수 있습니다. 거리에는 가로수 크기를 사용하세요.",
+    "A younger, smaller tree for a street: about half as tall, its crown lifted clear of the cars and people under it.": "거리에 심는 더 어리고 작은 나무입니다. 높이는 절반 정도이고, 수관을 아래로 지나는 차와 사람보다 높이 올렸습니다.",
+    "Full size": "다 자란 크기",
+    "Insert {what}, street size": "{what} 삽입, 가로수 크기",
+    "Street size": "가로수 크기"
+  },
+  "pl": {
+    "A grown tree is costly to draw: a street lined with them can take 7 to 9 ms more of each frame than the same street of smaller trees. For streets, use the street size.": "Dorosłe drzewo jest kosztowne w rysowaniu: ulica obsadzona takimi drzewami może zajmować 7–9 ms więcej na każdą klatkę niż ta sama ulica z mniejszymi drzewami. Na ulice użyj rozmiaru ulicznego.",
+    "A younger, smaller tree for a street: about half as tall, its crown lifted clear of the cars and people under it.": "Młodsze, mniejsze drzewo do ulicy: mniej więcej o połowę niższe, z koroną uniesioną ponad samochody i ludzi pod nią.",
+    "Full size": "Pełny rozmiar",
+    "Insert {what}, street size": "Wstaw {what}, rozmiar uliczny",
+    "Street size": "Rozmiar uliczny"
+  },
+  "pt-BR": {
+    "A grown tree is costly to draw: a street lined with them can take 7 to 9 ms more of each frame than the same street of smaller trees. For streets, use the street size.": "Uma árvore adulta é cara de desenhar: uma rua ladeada por elas pode levar de 7 a 9 ms a mais por quadro do que a mesma rua com árvores menores. Para ruas, use o tamanho de rua.",
+    "A younger, smaller tree for a street: about half as tall, its crown lifted clear of the cars and people under it.": "Uma árvore mais jovem e menor para uma rua: cerca de metade da altura, com a copa erguida acima dos carros e das pessoas que passam embaixo.",
+    "Full size": "Tamanho adulto",
+    "Insert {what}, street size": "Inserir {what}, tamanho de rua",
+    "Street size": "Tamanho de rua"
+  },
+  "ru": {
+    "A grown tree is costly to draw: a street lined with them can take 7 to 9 ms more of each frame than the same street of smaller trees. For streets, use the street size.": "Взрослое дерево дорого отрисовывать: улица, обсаженная такими деревьями, может занимать на 7–9 мс больше на каждый кадр, чем та же улица с деревьями поменьше. Для улиц используйте уличный размер.",
+    "A younger, smaller tree for a street: about half as tall, its crown lifted clear of the cars and people under it.": "Более молодое и небольшое дерево для улицы: примерно вдвое ниже, крона поднята выше машин и людей под ней.",
+    "Full size": "Взрослое дерево",
+    "Insert {what}, street size": "Вставить {what}, уличный размер",
+    "Street size": "Уличный размер"
+  },
+  "tr": {
+    "A grown tree is costly to draw: a street lined with them can take 7 to 9 ms more of each frame than the same street of smaller trees. For streets, use the street size.": "Yetişkin bir ağacı çizmek pahalıdır: bu ağaçlarla çevrili bir sokak, daha küçük ağaçlı aynı sokaktan her karede 7 ila 9 ms daha uzun sürebilir. Sokaklar için sokak boyunu kullanın.",
+    "A younger, smaller tree for a street: about half as tall, its crown lifted clear of the cars and people under it.": "Sokak için daha genç ve küçük bir ağaç: yaklaşık yarı boyunda, tacı altından geçen arabaların ve insanların üzerine kaldırılmış.",
+    "Full size": "Tam boy",
+    "Insert {what}, street size": "{what} ekle, sokak boyu",
+    "Street size": "Sokak boyu"
+  },
+  "zh-Hans": {
+    "A grown tree is costly to draw: a street lined with them can take 7 to 9 ms more of each frame than the same street of smaller trees. For streets, use the street size.": "成年树绘制开销较大：种满这种树的街道，每帧可能比种小树的同一条街道多花 7 到 9 毫秒。街道请使用行道树大小。",
+    "A younger, smaller tree for a street: about half as tall, its crown lifted clear of the cars and people under it.": "一棵种在街边的更年轻、更小的树：高度约为一半，树冠抬高到下方的汽车和行人之上。",
+    "Full size": "成年大小",
+    "Insert {what}, street size": "插入{what}（行道树大小）",
+    "Street size": "行道树大小"
+  }
+}

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Face handles in Character Studio sit on the skin again"
+details = "The handles for the lips, mouth corners, cheekbones and a few others were drawn a few millimetres in front of the face after the lips and mouth were moved back. They now sit on the skin, and dragging the mouth's corner moves the skin as far as the drag."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

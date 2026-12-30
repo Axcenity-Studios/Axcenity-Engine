@@ -33,6 +33,10 @@ OUT = HERE.parents[2] / "crates" / "procedural" / "src" / "tree" / "outlines.rs"
 PICTURES = [
     "leaves_broad_sprays.png",
     "leaves_broad_sprays_paint.png",
+    "leaves_oak_shoots.png",
+    "leaves_oak_shoots_paint.png",
+    "leaves_birch_shoots.png",
+    "leaves_birch_shoots_paint.png",
     "leaves_maple_sprays.png",
     "leaves_maple_sprays_paint.png",
     "leaves_shrub_shoots.png",

@@ -307,6 +307,9 @@ struct State {
     asks: Vec<(InstanceId, Ask, Option<InstanceId>)>,
     /// Events to fire on the server's side (and its own device's).
     fired: Vec<Fired>,
+    /// (the winner's Fighter, the model knocked out) since
+    /// [`CombatSystem::take_knockouts`] last took them, for Win or Lose.
+    knocked_out: Vec<(InstanceId, InstanceId)>,
     /// The player's keys on this device.
     keys: Keys,
     /// Strike paths, by (model, clip, striker).
@@ -569,6 +572,12 @@ enum Fired {
         broke: bool,
     },
     Parried {
+        fighter: InstanceId,
+        model: InstanceId,
+    },
+    /// Its blow took the other's Health to 0 (after its `Hit` or
+    /// `Blocked`).
+    KnockedOut {
         fighter: InstanceId,
         model: InstanceId,
     },
@@ -2334,21 +2343,24 @@ impl State {
             invulnerable: rolling,
         };
         let scale = number(world, blow.fighter, "DamageScale", 1.0).max(0.0);
+        // True when the blow ran the other's Health out.
         let mut deal = |world: &mut World, damage: f64| {
             if let Some(health) = blow.target.health
                 && damage > 0.0
             {
-                events.extend(health::damage(
-                    world,
-                    health,
-                    damage * scale,
-                    Some(blow.attacker.holder),
-                ));
+                let dealt =
+                    health::damage(world, health, damage * scale, Some(blow.attacker.holder));
+                let died = dealt
+                    .iter()
+                    .any(|event| matches!(event, HealthEvent::Died { .. }));
+                events.extend(dealt);
+                return died;
             }
+            false
         };
         match combat::resolve(&blow.attack, blow.travel, &defender) {
             Outcome::Hit { damage, weight, .. } => {
-                deal(world, damage);
+                let knocked_out = deal(world, damage);
                 if let Some(run) = self.runs.get_mut(&blow.fighter) {
                     run.fighter.freeze(weight.hit_stop());
                 }
@@ -2379,13 +2391,19 @@ impl State {
                     damage: damage * scale,
                     weight,
                 });
+                if knocked_out {
+                    self.fired.push(Fired::KnockedOut {
+                        fighter: blow.fighter,
+                        model: blow.target.holder,
+                    });
+                }
             }
             Outcome::Blocked {
                 damage,
                 stun,
                 broke,
             } => {
-                deal(world, damage);
+                let knocked_out = deal(world, damage);
                 if let Some(run) = self.runs.get_mut(&blow.fighter) {
                     run.fighter.freeze(Weight::Light.hit_stop());
                 }
@@ -2424,6 +2442,12 @@ impl State {
                     model: blow.target.holder,
                     broke,
                 });
+                if knocked_out {
+                    self.fired.push(Fired::KnockedOut {
+                        fighter: blow.fighter,
+                        model: blow.target.holder,
+                    });
+                }
             }
             Outcome::Parried { stun } => {
                 if let Some(run) = self.runs.get_mut(&blow.fighter) {
@@ -2972,6 +2996,15 @@ fn model_of(world: &World, assets: &Assets, part: InstanceId) -> Option<Arc<Mode
     }
 }
 
+impl CombatSystem {
+    /// The knockouts since the last call, on the server: (the winner's
+    /// Fighter, the model it knocked out). Win or Lose counts them
+    /// (`crate::game_result`).
+    pub(crate) fn take_knockouts(&self) -> Vec<(InstanceId, InstanceId)> {
+        std::mem::take(&mut self.state.0.borrow_mut().knocked_out)
+    }
+}
+
 impl GameSystem for CombatSystem {
     fn added(&self, lua: &Lua) {
         lua.set_app_data(self.state.clone());
@@ -3011,10 +3044,19 @@ impl GameSystem for CombatSystem {
         }
     }
 
-    /// `AttackStarted`, `Hit`, `Blocked` and `Parried`, on the server's
+    /// `AttackStarted`, `Hit`, `Blocked`, `Parried` and `KnockedOut`, on the server's
     /// side and its own device's.
     fn fire_events(&self, runtime: &mut ScriptRuntime, world: &mut World) -> bool {
-        let fired = std::mem::take(&mut self.state.0.borrow_mut().fired);
+        let fired = {
+            let mut state = self.state.0.borrow_mut();
+            let fired = std::mem::take(&mut state.fired);
+            for event in &fired {
+                if let Fired::KnockedOut { fighter, model } = event {
+                    state.knocked_out.push((*fighter, *model));
+                }
+            }
+            fired
+        };
         if fired.is_empty() {
             return false;
         }
@@ -3071,6 +3113,14 @@ impl GameSystem for CombatSystem {
                                 lua,
                                 *fighter,
                                 "Parried",
+                                exists(*model).then_some(LuaInstance(*model)),
+                            );
+                        }
+                        Fired::KnockedOut { fighter, model } if exists(*fighter) => {
+                            system::fire_instance_event(
+                                lua,
+                                *fighter,
+                                "KnockedOut",
                                 exists(*model).then_some(LuaInstance(*model)),
                             );
                         }

@@ -2076,6 +2076,18 @@ declare extern type EnumSunModeItems with
 	function GetEnumItems(self): { EnumSunMode }
 end
 
+--- One choice of `Enum.Moonlight`.
+declare extern type EnumMoonlight extends EnumItem with
+end
+
+--- The choices of `Enum.Moonlight`.
+declare extern type EnumMoonlightItems with
+	Bright: EnumMoonlight
+	Natural: EnumMoonlight
+	Moonless: EnumMoonlight
+	function GetEnumItems(self): { EnumMoonlight }
+end
+
 --- One choice of `Enum.LightUnits`.
 declare extern type EnumLightUnits extends EnumItem with
 end
@@ -2502,6 +2514,7 @@ declare extern type EnumLibrary with
 	GearDirection: EnumGearDirectionItems
 	RevolveAxis: EnumRevolveAxisItems
 	SunMode: EnumSunModeItems
+	Moonlight: EnumMoonlightItems
 	LightUnits: EnumLightUnitsItems
 	AnnotationStatus: EnumAnnotationStatusItems
 	CameraLensMode: EnumCameraLensModeItems
@@ -2860,6 +2873,10 @@ declare extern type Lighting extends Instance with
 	ExposureDarkKeep: number
 	--- With AutoExposure on: how much of the gap between the picture's bright and dark areas it evens out, 0 to 1, as an eye or a camera's local tone mapping does. 0 (the default) exposes the whole picture alike; 0.5 brings an area four stops brighter than the picture's mean two stops down and one four stops darker two stops up, each keeping its own detail, so bright snow beside a dark wood at night shows both.
 	LocalExposure: number
+	--- With AutoExposure on: indoors, takes out some of the lamps' and the daylight's warmth or blue, as eyes and cameras adapt to the light they're in, so a white wall under a warm evening lamp looks warm white instead of orange. Only the warm-to-cool shift is metered (a green lawn or a red sofa doesn't count), from the parts of the picture near its usual brightness, at most 1.5 stops either way, and eased at ExposureAdaptationSpeed. It works only where RoomBounce finds the room the camera is in: outdoors, shade stays blue and a sunset gold. WhiteBalanceStrength says how much. Off for worlds made before it.
+	AutoWhiteBalance: boolean
+	--- With AutoWhiteBalance on: how much of the light's warmth or blue it takes out indoors, 0 (none) to 1 (all, up to 1.5 stops either way). Low values keep the blue of shade and the gold of sunset, gentler; 0.5 is the default.
+	WhiteBalanceStrength: number
 	--- The curve that turns bright light into colors a screen can show. Classic (worlds made before it existed) keeps colors under 0.6 as they are and flattens brighter ones; Neutral (new worlds) keeps colors close to how they were picked and rolls highlights off without changing their hue; Filmic adds contrast for a cinematic look; AgX (as in Blender) is gentler over a wider range of light and takes very bright colors toward white instead of neon or clipped.
 	ToneMapping: EnumToneMapping | "Classic" | "Neutral" | "Filmic" | "AgX"
 	--- If false, bright parts don't glow.
@@ -2874,6 +2891,8 @@ declare extern type Lighting extends Instance with
 	GeographicLatitude: number
 	--- How the sun is placed. Simple (the default): an equinox day, rising due east at 6 and setting due west at 18, from ClockTime and GeographicLatitude only. Geographic: the real sun for Date, ClockTime on the TimeZone's clock, GeographicLatitude and GeographicLongitude (NOAA's solar calculator), with north NorthOffset degrees from -Z.
 	SunMode: EnumSunMode | "Simple" | "Geographic"
+	--- How bright the night is. Bright (the default, as worlds made before it had): a strong full moon, a twentieth of the sun, so automatic exposure makes a moonlit night look like a dim day. Natural (new projects): a full moon about nine stops under the sun, so night reads as night, dusk falls over about 45 minutes after sunset, and lamps and lit windows win. Moonless: no moon, only a faint starlit sky, so it's near black outdoors and a player needs lamps or a flashlight to move about. The moon is always full and opposite the sun.
+	Moonlight: EnumMoonlight | "Bright" | "Natural" | "Moonless"
 	--- How far east of Greenwich the world is, in degrees (negative is west). Used when SunMode is Geographic.
 	GeographicLongitude: number
 	--- The day the sun is worked out for, as "YYYY-MM-DD" (such as "2026-06-21"). Used when SunMode is Geographic; a date that doesn't read counts as 2026-03-20.
@@ -3079,6 +3098,8 @@ declare extern type MeshPart extends Instance with
 	Transparency: number
 	--- How much farther it keeps its model's finer levels of detail: 1 as measured, 2 keeps each level twice as far (a held weapon at full detail in third person), 0.5 drops to simpler ones at half the distance. Levels are picked by how big the part is on screen; this counts it that many times bigger. Only drawing changes.
 	DetailScale: number
+	--- How far from the camera, in units, it's still drawn, fading out over the last tenth; 0 (the default) draws it at any distance. For small things there are many of, such as grass tufts, so far ones cost nothing. Only drawing changes: past it the part still collides.
+	DrawDistance: number
 	--- If false, other parts pass through it. It still fires Touched.
 	CanCollide: boolean
 	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
@@ -4397,6 +4418,85 @@ declare extern type Label extends Instance with
 	NextSelectionRight: string
 	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 	AccessibleName: string
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
+	MouseEnter: Signal
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
+	MouseLeave: Signal
+	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
+	--- @deprecated Use `TextColor`.
+	TextColor3: Color
+end
+
+--- A text label that counts a player stat, such as the Coins Pickups add to, as "Coins 3 / 10". The server works out its Total (every Pickup of its Stat, or GoalNumber) and who reaches it first (ReachedBy, firing GoalReached); each player's device shows their own count, then Message to the player who reached the goal and who did to everyone else. It's styled like a TextLabel.
+declare extern type Counter extends Instance with
+	--- Space-separated CSS class names used to style this UI Instance.
+	Class: string
+	--- The CSS identifier used to style this UI Instance.
+	Id: string
+	--- The top-left position relative to the parent, in scale and pixel offsets.
+	Position: Span2
+	--- The size relative to the parent, in scale and pixel offsets.
+	Size: Span2
+	--- The label's background color.
+	BackgroundColor: Color
+	--- The background opacity: 0 is opaque and 1 is transparent.
+	BackgroundTransparency: number
+	--- The text to display. With a TextKey, this is the source text, shown when the string table has no value for it.
+	Text: string
+	--- A key in the project's string table, such as "menu.play": shows its value in LocalizationService.Language instead of Text. Empty, or a key or language with no value, shows Text.
+	TextKey: string
+	--- The text color.
+	TextColor: Color
+	--- The text size in pixels.
+	TextSize: number
+	--- How see-through its text is, from 0 (solid) to 1 (invisible); its outline and shadows fade with it. The background and picture keep their own transparency, and CSS opacity still fades the whole element.
+	TextTransparency: number
+	--- If true, the text is drawn at the largest size up to TextSize (or CSS font-size) that fits its box.
+	TextScaled: boolean
+	--- If true, tags in Text style parts of it: <b>, <i>, <u>, <s>, <font color size face weight>, <stroke color thickness>, <uc> and <br/>. Write &lt; and &amp; for < and &.
+	RichText: boolean
+	--- If false, this label is hidden.
+	Visible: boolean
+	--- If false, it takes no hover or clicks (a button doesn't fire Activated, a text box can't be typed in) and CSS :disabled styles it.
+	Interactable: boolean
+	--- Text shown in a small box near the pointer after a short hover. Empty shows none. Style the box with a CSS Tooltip rule, such as #play Tooltip.
+	Tooltip: string
+	--- Its place among its siblings: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree. CSS `z-index` wins over it. Whole numbers; 1 by default.
+	ZIndex: number
+	--- Degrees clockwise: it and everything in it are drawn turned around its middle, and clicks hit the turned shape. Layout doesn't change, so its Position and Size are those of the upright box. 0 by default.
+	Rotation: number
+	--- The player stat it counts: the Stat of the Pickups it counts, such as "Coins".
+	Stat: string
+	--- The word shown before the count, as in "Coins 3 / 10".
+	Label: string
+	--- What it counts to: AllOfThem, every Pickup of its Stat in the world (they must all be gone at once, so Pickups that come back need a number), or Number, GoalNumber.
+	Goal: any
+	--- The goal while Goal is Number: the first player whose stat gets there reaches it.
+	GoalNumber: number
+	--- What it does when a player reaches the goal: Nothing, or ShowMessage, which shows Message to that player and "<name> reached the goal" to everyone else.
+	AtGoal: any
+	--- What the player who reached the goal sees, while AtGoal is ShowMessage.
+	Message: string
+	--- Read-only: the goal now, worked out by the server (the number of Pickups of its Stat with AllOfThem); 0 for none.
+	Total: number
+	--- Read-only: the Player who reached the goal first, or nil until someone has. With AllOfThem, whoever collected the most once they're all gone.
+	ReachedBy: Instance?
+	--- If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.
+	Selectable: boolean
+	--- The Id of the element focus moves to when up is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionUp: string
+	--- The Id of the element focus moves to when down is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionDown: string
+	--- The Id of the element focus moves to when left is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionLeft: string
+	--- The Id of the element focus moves to when right is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionRight: string
+	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
+	AccessibleName: string
+	--- Fires once on the server with the Player who reached the goal first.
+	GoalReached: Signal
 	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
@@ -6600,6 +6700,27 @@ declare extern type SplineScatter extends Instance with
 	[string]: any
 end
 
+--- Inside a Spline: a clipped hedge grown along the curve, Height tall and Width wide, its foot on the ground under it so it climbs a slope, full and closed at the spline's sharp corners and capped at its ends. Its pieces are anchored MeshParts about 10 units long with simpler copies for distance, made again whenever the spline, its settings or the ground change and when the game starts; they're its children, but never saved.
+declare extern type Hedge extends Instance with
+	--- Which clipped hedge it grows: Privet (the default: small glossy oval leaves), Boxwood (tiny round leaves, for low bed edges) or Yew (flat dark needles, for tall formal hedges).
+	Look: any
+	--- How tall it's clipped, in units, up from the ground under its spline. 5 (about 1.75 m) by default.
+	Height: number
+	--- How wide it's clipped, in units, across its spline. 2.5 (about 0.9 m) by default.
+	Width: number
+	--- The same seed grows the same leaves; another seed, other leaves on the same shape.
+	Seed: number
+	--- How long since it was clipped, from 0 (just now: flat and tight) to 1 (a season's growth: lumpy, with shoots standing out). 0.3 by default.
+	Growth: number
+	--- How round the top's long edges are, from 0 (sharp) to 1 (a half-round top). 0.12 by default: a few centimetres.
+	Round: number
+	--- If true (the default), its pieces block characters and loose parts.
+	CanCollide: boolean
+	--- If true (the default), its pieces cast shadows.
+	CastShadow: boolean
+	[string]: any
+end
+
 --- Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color and faded by Transparency. It's stretched across the face, or repeated every UnitsPerTileU by UnitsPerTileV units. It shows at every graphics quality.
 declare extern type Decal extends Instance with
 	--- The picture, a project path such as "assets/textures/logo.png". Its alpha is its shape. Empty shows a plain square.
@@ -7417,7 +7538,7 @@ declare extern type FaceControls extends Instance with
 	GazeWeight: number
 	--- Small movements a living face makes by itself (the eyes darting, the brows drifting), from 0 (none) to 1.
 	IdleMotion: number
-	--- How alive the character looks by itself, from 0 (only what's played on it, the default) to 1: blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.
+	--- How alive the character looks by itself, from 0 (only what's played on it) to 1 (0.5 by default): blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.
 	Liveliness: number
 	--- The share of Liveliness, 0 to 1, that goes to the eyes glancing away for a moment from what they look at (GazeMode Camera, Target or Position) and coming back, as people do in conversation. A big glance often comes with a blink.
 	GlanceAway: number
@@ -7595,6 +7716,8 @@ declare extern type FaceControls extends Instance with
 	Smile_Corner_Left: number
 	--- Brings the upper lip's edge down to meet the lower lip at the right corner of an open smile, 0 to 1, so the opening ends in a point; Laughing drives it fully.
 	Smile_Corner_Right: number
+	--- Raises both lips together over the teeth, 2.5 mm at 1, so a talking mouth shows its upper teeth and hides its lower ones; speech drives it fully while a line plays.
+	Lips_Up: number
 	[string]: any
 	--- Shows the expression `name` (a built-in one such as `"Happy"`, `"Sad"` or `"Sleepy"`, or a `*.expression.json` file's name or path) at `intensity` (0 to 1, 1 if left out), blending in over `duration` seconds (the expression's own time if left out). `options` may set `Weight` (0 to 1, how much it counts over the expressions under it), `Priority` (higher goes over lower; equal ones go in the order they were set) and `Asymmetry` (-1 shows only the left side, 1 only the right). Setting a shown expression again changes it.
 	function SetExpression(self, name: string, intensity: number?, duration: number?, options: { Weight: number?, Priority: number?, Asymmetry: number? }?): ()
@@ -7801,6 +7924,8 @@ declare extern type Mechanism extends Instance with
 	AutoCloseDelay: number
 	--- On, players open and close it with its Prompt during Play. Off, only scripts move it.
 	Interactive: boolean
+	--- How an Interactive one opens for players: "WhenUsed" (the default) with its Prompt, or "WhenNear" by itself as a player's character comes within 8 units of a part it moves, closing a second after the last one leaves. A WhenNear one makes no Prompt; a locked one opens only for a player near it holding its KeyItem.
+	Opens: any
 	--- The InteractPrompt players use it with. nil: one is made in its part (its Model's PrimaryPart, or first part) when the game starts, saying Open, Close, Locked or Unlock.
 	Prompt: Instance?
 	--- An item name, such as "Cellar Key". While it's locked, a player who holds one (in one of their item containers, or as a Tool of that name) unlocks and opens it with the prompt. Empty: no key unlocks it.
@@ -7828,7 +7953,80 @@ declare extern type Mechanism extends Instance with
 	function Unlock(self): ()
 end
 
---- Inside a character's Model: makes it fight hand to hand. ControlledBy Player: Primary attacks (hold it for a heavy attack) and Block holds the guard up. ControlledBy Computer: it fights by itself as an enemy, as well as its Skill says. Scripts call Attack, HeavyAttack and Block. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked and Parried.
+--- Inside a part: makes it something players collect by walking into it, such as a coin. The server decides who gets it, so two players can't take one: the first player whose character touches the part gets Amount added to their Stat (a number in their leaderstats, which the leaderboard shows), the part hides, its ParticleEmitters give off a sparkle and Collected fires. With a RespawnTime it comes back after that many seconds. A Counter on a Screen shows the count.
+declare extern type Pickup extends Instance with
+	--- Off: walking into its part does nothing.
+	Enabled: boolean
+	--- The player stat it adds to: a number of that name in the player's leaderstats folder (made when it's missing, so the leaderboard shows it too), such as "Coins". Read it with `player.leaderstats.Coins.Value`.
+	Stat: string
+	--- How much it adds to the stat of the player who collects it.
+	Amount: number
+	--- Seconds after it's collected before it comes back. 0: it stays collected until the game starts over.
+	RespawnTime: number
+	--- Read-only: true while it's collected (its part is hidden), until it comes back.
+	IsCollected: boolean
+	--- Fires on the server with the Player who collected it, after their stat went up, such as to play a sound or open a door.
+	Collected: Signal
+	[string]: any
+end
+
+--- Inside a Screen: makes it the game's title screen. As the game starts each player sees it, with Title, Subtitle and a Start button (ButtonText), and with HoldPlayer they can't move and nothing hurts them until they press Start: a click or a tap on the button, Enter, or a controller's A or Start. Then it hides on their device and Started fires on the server with that Player. Scripts call Show and Hide on the player's device.
+declare extern type TitleScreen extends Instance with
+	--- The game's name, shown big in the middle (the Screen's Label named Title).
+	Title: string
+	--- A line under the title (the Label named Subtitle); empty shows none.
+	Subtitle: string
+	--- The words on its Start button (the Button named Start).
+	ButtonText: string
+	--- On: until the player presses Start, their character can't move and nothing hurts it (the server keeps its Health Invulnerable).
+	HoldPlayer: boolean
+	--- Read-only: whether this device's player still sees it. Call Show or Hide to change it.
+	IsShowing: boolean
+	--- Fires on the server with the Player who pressed Start, once they can move (and be hurt).
+	Started: Signal
+	[string]: any
+	--- LocalScripts: shows it again to this device's player (with HoldPlayer, holding them still until they press Start again).
+	function Show(self): ()
+	--- LocalScripts: hides it, as pressing Start does (Started fires on the server).
+	function Hide(self): ()
+end
+
+--- Inside a Screen: makes it the game's Win or Lose screen. The server decides: a player wins when WinWhen says (they knock out the enemies, a Counter's goal is reached by them, or they touch WinPart) and loses when their Health runs out (LoseWhen). The winner sees WinText, everyone else who won, a player who lost LoseText, and they're held still while it shows. Play again (a click, a tap, Enter, or a controller's A or Start) starts the whole game over once the round is over: everything in the Workspace as it started, the enemies fresh, coins back, counts at 0, and every player on a SpawnPoint. Scripts on the server call Win and Lose, and hear Won and Lost.
+declare extern type GameResult extends Instance with
+	--- How a player wins: KnockOutEnemies (the first to knock out KnockOuts of the Fighters that aren't players'), CounterGoal (the player a Counter's goal is reached by), TouchPart (the first whose character touches WinPart) or Never (only a Script's Win).
+	WinWhen: any
+	--- With WinWhen KnockOutEnemies: how many enemies a player has to knock out; 0, all of them (then whoever knocked out the most wins).
+	KnockOuts: number
+	--- With WinWhen TouchPart: the part a player's character touches to win, such as a finish line.
+	WinPart: Instance?
+	--- How a player loses: HealthRunsOut (their character's Health reaches 0, by a Damage Zone, a fall or a fight) or Never (only a Script's Lose).
+	LoseWhen: any
+	--- What the winner sees (the Screen's Label named Result). Everyone else sees who won.
+	WinText: string
+	--- What a player who lost sees.
+	LoseText: string
+	--- On: the screen has a Play again button (the Button named PlayAgain). Once someone has won or everyone has lost it starts the whole game over; a player who lost while others play on tries again on their own.
+	PlayAgain: boolean
+	--- The words on its Play again button.
+	ButtonText: string
+	--- Read-only: the Player who won this round, nil until someone has. The server sets it.
+	Winner: Instance?
+	--- Read-only: 1 as the game starts, one more each time Play again starts the game over.
+	Round: number
+	--- Read-only: whether this device's player sees it (they won, lost, or someone else won).
+	IsShowing: boolean
+	--- Fires on the server with the Player who won, once the server has decided.
+	Won: Signal
+	--- Fires on the server with a Player who lost.
+	Lost: Signal
+	[string]: any
+	--- Scripts on the server: `player` wins this round, as reaching the goal does (Won fires).
+	function Win(self, player: Player): ()
+	--- Scripts on the server: `player` loses this round, as running out of Health does (Lost fires).
+	function Lose(self, player: Player): ()
+end
+
+--- Inside a character's Model: makes it fight hand to hand. ControlledBy Player: Primary attacks (hold it for a heavy attack) and Block holds the guard up. ControlledBy Computer: it fights by itself as an enemy, as well as its Skill says. Scripts call Attack, HeavyAttack and Block. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked, Parried and KnockedOut.
 declare extern type Fighter extends Instance with
 	--- Off, it doesn't attack, block or react, and its character moves as it would without it.
 	Enabled: boolean
@@ -7862,6 +8060,8 @@ declare extern type Fighter extends Instance with
 	Blocked: Signal
 	--- Fires when the guard went up just as a blow arrived: the attacker, this Fighter, reels back. It gets the character that parried.
 	Parried: Signal
+	--- Fires when this Fighter's blow takes the other's Health to 0, with the character knocked out (after its Hit or Blocked): a win. A knockout by anything else (a Damage Zone, a script) fires only that Health's Died.
+	KnockedOut: Signal
 	[string]: any
 	--- Attacks: the next attack of the combo playing, or the moveset's first from rest; `name` starts that attack instead (such as "Hook"). Pressed a little early, it waits for the moment it can. In a ClientScript only the player's own character's Fighter.
 	function Attack(self, name: string?): ()
@@ -8998,7 +9198,7 @@ declare extern type TerrainPath extends Instance with
 	Falloff: number
 	--- If true (the default), Apply levels the strip to the height of its Spline's curve.
 	Flatten: boolean
-	--- The name of the TerrainLayer Apply paints the strip with. Empty (the default) paints nothing.
+	--- The name of the TerrainLayer Apply paints the strip with. Empty (the default) paints nothing. The editor adds a built-in path ground to the terrain when a path names it: `Path Gravel` (grey gravel, 5 to 20 mm stones, the Footpath preset's; such a path no wider than 8 units also lays loose bigger stones along its edges), `Packed Earth`, `Bark Mulch`, `Gravel` (a fine sandy gravel) or `Dirt`.
 	Layer: string
 	--- The name of the TerrainLayer Apply paints the road's shoulders with (gravel or dust, say): full at each edge and fading into the ground over Falloff, while the road's own Layer blends into it over the first quarter of that. Empty (the default) paints no shoulder, and Layer itself fades over Falloff.
 	ShoulderLayer: string
@@ -9068,6 +9268,10 @@ declare extern type TerrainPath extends Instance with
 	RailingPostSpacing: number
 	--- Units between a boardwalk's boards (0.05 by default, about 18 mm; 0 to 0.3). Each board is 0.4 units (14 cm) along the walk.
 	PlankGap: number
+	--- Whether a path people walk (no wider than 8 units, without curbs or sidewalks, painted or `Concrete`, not `WheelTracks`) lays steps where it climbs steeper than 1 in 7 (off on a bare TerrainPath, so one saved before steps came keeps its slope; the Footpath, Trail and ConcretePath presets turn it on): even steps about 150 mm high, landscape timbers holding treads of its own gravel or earth on a painted path, cast concrete steps on a concrete one. They're walked on by an unseen slab along their front edges (`StepsRamp`), so a character goes up and down them in one smooth slope.
+	HillSteps: boolean
+	--- What holds a painted path's edges (one with no `Surface`, curbs or sidewalks, not `WheelTracks`): `Enum.TerrainPathEdging.None` (the default: the paint's own edge, ragged by `EdgeNoise`), `Steel` (a 5 mm weathering steel strip, its top 15 mm up), `Timber` (a 25 by 150 mm treated board on edge, 20 mm up) or `Concrete` (50 by 150 mm bullnosed precast edgings, 915 mm long, 25 mm up). With edging the path's layer stops just past it instead of fading over `Falloff`, and its edge isn't ragged. It's left out where the path meets another and up a flight of steps (`HillSteps`). The Footpath preset starts with Timber.
+	PathEdging: any
 	--- Bike lanes along each edge of a paved road: `Enum.TerrainPathBikeLane.None` (the default), `Painted` (a 1.5 m lane between the gutter or edge line and a solid white line) or `Buffered` (and a 600 mm buffer, hatched every 3 m, between two lines). Each has a bicycle symbol, lying along the lane facing the way riders go, and an arrow ahead of it, just past where it starts and every 50 m; for the last 15 m before a junction its lines are dotted and its buffer bare, so turning cars can merge across. All of it is flat worn paint (assets/materials/WornRoadPaint.material.json, which the editor writes into the project). The travel lanes share what's left, each at least 3 m; a road too narrow for that has none (the Roads panel widens it).
 	BikeLanes: any
 	--- Whether the bike lanes are painted green. Off by default.
@@ -9507,6 +9711,8 @@ declare extern type PlanOpening extends Instance with
 	KeyItem: string
 	--- Whether players get a prompt in Play to open and close the door or window (true by default). Turn it off for ones only scripts move. The prompt's look comes from the game's PromptStyle.
 	Interactive: boolean
+	--- How an Interactive door or window opens for players: "WhenUsed" (the default) with its prompt, or "WhenNear" by itself as a player's character comes within 8 units of it, closing a second after the last one leaves. A WhenNear one has no prompt; a locked one opens only for a player near it holding its KeyItem.
+	Opens: any
 	--- Swaps its inside and outside: which way a door opens and which side a window's ledge is on. The inside is otherwise the side its wall closes a room on.
 	Flip: boolean
 	--- The color of a door's leaves.
@@ -9535,6 +9741,10 @@ declare extern type PlanOpening extends Instance with
 	Glass: any
 	--- If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.
 	Stool: boolean
+	--- What hangs inside a window (`PlanWindowDressing`), 5 to 8 cm behind the glass with a pale lining toward the street: None (the default), Curtains (one each side in soft folds, full height, a quarter to a third of the window each, sometimes nearly closed, on a thin rod), Blinds (a roller blind a quarter to three quarters of the way down) or Mixed (each window curtains, a thin sheer, a blind, curtains and a blind, or nothing). The cloth lets some light through. How far each window's are drawn and its cloth's shade differ a little from window to window, the same each time the house is made; far off each is one flat piece, not drawn past 120 m. Windows placed with the Floor Plan tools in an outside wall are Mixed.
+	Dressing: any
+	--- The cloth of a window's curtains or blind, each window a shade off it. A white linen by default.
+	DressingColor: Color
 	--- A model file in the project hung on each side of a window, outside, as tall as the window and half as wide, 0.04 units off its edge and just off the wall's face: the model's `Left` and `Right` objects (as seen from the front) if it has them, else the whole file on both sides. It faces out along its -Z with its back on +Z and Y up. A shutter that would run off its wall is left off. Empty (the default) for none.
 	Shutters: string
 	--- The shutters' paint: multiplies the color of their model's `Paint` material, keeping its grain.
@@ -10764,6 +10974,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Screen") -> Screen)
 		& ((className: "Panel") -> Panel)
 		& ((className: "Label") -> Label)
+		& ((className: "Counter") -> Counter)
 		& ((className: "Button") -> Button)
 		& ((className: "Image") -> Image)
 		& ((className: "TextInput") -> TextInput)
@@ -10824,6 +11035,7 @@ declare extern type InstanceLibrary with
 		& ((className: "SplineFollower") -> SplineFollower)
 		& ((className: "SplineMesh") -> SplineMesh)
 		& ((className: "SplineScatter") -> SplineScatter)
+		& ((className: "Hedge") -> Hedge)
 		& ((className: "Decal") -> Decal)
 		& ((className: "ProjectedDecal") -> ProjectedDecal)
 		& ((className: "Terrain") -> Terrain)
@@ -10846,6 +11058,9 @@ declare extern type InstanceLibrary with
 		& ((className: "PromptStyle") -> PromptStyle)
 		& ((className: "Clickable") -> Clickable)
 		& ((className: "Mechanism") -> Mechanism)
+		& ((className: "Pickup") -> Pickup)
+		& ((className: "TitleScreen") -> TitleScreen)
+		& ((className: "GameResult") -> GameResult)
 		& ((className: "Fighter") -> Fighter)
 		& ((className: "Tool") -> Tool)
 		& ((className: "Inventory") -> Inventory)

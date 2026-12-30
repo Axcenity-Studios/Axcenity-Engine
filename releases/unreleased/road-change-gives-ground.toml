@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A road made another kind, narrower or lower gives back the ground it no longer lays"
+details = "Changing a road rather than deleting it left its old ground behind. A Street made a Footpath kept the Street's wide bank, a narrower Width typed in Properties changed no ground at all, and a raised road's points lowered in Properties kept its embankment. Now each puts the old ground back and lays the new, as if the road had been drawn that way, in the same undo step as the change. Typing or dragging a slider is one step, and the ground follows once it stops. A raised road lowered a point at a time no longer leaves a strip of its sloped sides."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

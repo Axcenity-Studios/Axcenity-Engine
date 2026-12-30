@@ -10,7 +10,11 @@
 //! ([`WALL_TALL`], [`WALL_LONG`]); furniture isn't one. Walls are found by
 //! level rays out of the piece's middle, at its foot, its middle height
 //! and its top, and met as drawn (`pick_drawn`), so a baseboard counts by
-//! its moulding, not its box.
+//! its moulding, not its box. A fitted piece (a base cabinet, a range, a
+//! fridge, a sofa: [`FITTED_DEEP`] deep and [`FITTED_TALL`] tall or more)
+//! goes past a room's low trim to the wall's face, as cabinets are fitted,
+//! and a fitted piece dropped against a wall butts up against the fitted
+//! piece beside it along the wall, [`BUTT_REACH`] away or less.
 
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, Instance, InstanceId, Value, Vector3, World};
@@ -45,6 +49,37 @@ const UPRIGHT: f32 = 0.3;
 /// Closer than this to a wall counts as against it, in units.
 const TOUCHING: f32 = 0.02;
 
+/// A piece this deep both ways (about 49 cm; a chair or a console table
+/// is shallower)...
+const FITTED_DEEP: f32 = 1.4;
+
+/// ...and this tall (70 cm) is fitted: it goes past a baseboard.
+const FITTED_TALL: f32 = 2.0;
+
+/// A room's trim no taller than this (35 cm) is low: a baseboard.
+const TRIM_LOW: f32 = 1.0;
+
+/// A fitted piece dropped against a wall this near the fitted piece beside
+/// it along the wall (about 21 cm) butts up against it.
+const BUTT_REACH: f32 = 0.6;
+
+/// A piece hung this near another hung beside it along the wall (about
+/// 35 cm)...
+const LINE_REACH: f32 = 1.0;
+
+/// ...lines its top or its bottom up with that one's, if they're this
+/// near already (about 21 cm).
+const LINE_UP: f32 = 0.6;
+
+/// A piece this thin front to back or thinner (about 21 cm: a picture, a
+/// towel, a clock) hangs on any upright face it's dropped on, not just a
+/// wall's.
+const THIN: f32 = 0.6;
+
+/// Hung pieces this deep (about 25 cm: wall cabinets, not pictures) also
+/// butt up against each other, [`BUTT_REACH`] apart or less.
+const CABINET_DEEP: f32 = 0.7;
+
 /// A wall's upright face where a ray met it.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Wall {
@@ -56,8 +91,33 @@ pub(super) struct Wall {
     pub(super) distance: f32,
 }
 
-/// Whether `id` is a wall: in a floor plan, or a part tall and long.
+/// The parts of a door that swing with it: not walls, as an open door
+/// stands out across the room.
+const DOOR_LEAF: [&str; 8] = [
+    "Leaf",
+    "Glass",
+    "Panel",
+    "Handle",
+    "Hinge",
+    "Astragal",
+    "Deadbolt",
+    "Kickplate",
+];
+
+/// Whether `id` is a wall: in a floor plan (but not a door's leaf), or a
+/// part tall and long.
 fn is_wall(world: &World, id: InstanceId, instance: &Instance) -> bool {
+    if DOOR_LEAF.contains(&instance.name())
+        && instance
+            .parent()
+            .and_then(|parent| world.get(parent))
+            .is_some_and(|parent| {
+                parent.class() == ClassName::PlanOpening
+                    && matches!(parent.property("Kind"), Some(Value::EnumItem(kind)) if kind.item == "Door")
+            })
+    {
+        return false;
+    }
     let mut up = Some(id);
     while let Some(at) = up.and_then(|id| world.get(id)) {
         if at.class() == ClassName::FloorPlan {
@@ -70,6 +130,25 @@ fn is_wall(world: &World, id: InstanceId, instance: &Instance) -> bool {
     };
     let reach = world_reach(&pose);
     reach.y * 2.0 >= WALL_TALL && reach.x.max(reach.z) * 2.0 >= WALL_LONG
+}
+
+/// Whether `id` is a room's low trim: a baseboard.
+fn is_low_trim(world: &World, instance: &Instance) -> bool {
+    let mut up = instance.parent();
+    let in_room = loop {
+        match up.and_then(|id| world.get(id)) {
+            Some(at) if at.class() == ClassName::PlanRoom => break true,
+            Some(at) => up = at.parent(),
+            None => break false,
+        }
+    };
+    in_room && Pose::of(instance).is_some_and(|pose| world_reach(&pose).y * 2.0 <= TRIM_LOW)
+}
+
+/// Whether `body` is fitted: deep and tall enough to go past a baseboard.
+fn is_fitted(min: Vec3, max: Vec3) -> bool {
+    let size = max - min;
+    size.x.min(size.z) >= FITTED_DEEP && size.y >= FITTED_TALL
 }
 
 /// Whether a piece put on `support` keeps to the move grid: on the
@@ -226,6 +305,7 @@ fn walls_around(world: &World, assets: &Assets, body: &Body, beyond: f32) -> Vec
     let rim = (height / 2.0).min(0.1);
     let mut heights = vec![min.y + rim, middle.y, max.y - rim];
     heights.dedup_by(|a, b| (*a - *b).abs() < 0.05);
+    let past_trim = is_fitted(min, max);
     let mut walls: Vec<Wall> = Vec::new();
     for y in heights {
         for step in 0..DIRECTIONS {
@@ -235,7 +315,9 @@ fn walls_around(world: &World, assets: &Assets, body: &Body, beyond: f32) -> Vec
                 direction: Vec3::new(angle.cos(), 0.0, angle.sin()),
             };
             let Some(hit) = axcenity_scene::pick_drawn(world, assets, ray, |id, instance| {
-                !body.own.contains(&id) && is_wall(world, id, instance)
+                !body.own.contains(&id)
+                    && is_wall(world, id, instance)
+                    && !(past_trim && is_low_trim(world, instance))
             }) else {
                 continue;
             };
@@ -357,7 +439,16 @@ pub(in crate::app) fn back_to_wall(
     if at_table::at_table(world, assets, body, support, front, turn) {
         return true;
     }
-    let Some(wall) = walls_around(world, assets, body, NEAR).first().copied() else {
+    // The nearest; of two as near (in a corner), the one it turns least
+    // to put its back to.
+    let back = Quat::from_rotation_y(body.yaw - front) * Vec3::Z;
+    let walls = walls_around(world, assets, body, NEAR);
+    let nearest = walls.first().map_or(0.0, |wall| wall.distance);
+    let Some(wall) = walls
+        .into_iter()
+        .filter(|wall| wall.distance <= nearest + 0.05)
+        .max_by(|a, b| (-a.normal).dot(back).total_cmp(&(-b.normal).dot(back)))
+    else {
         return false;
     };
     body.turn(yaw_toward(wall.normal) + front - body.yaw + turn);
@@ -369,8 +460,93 @@ pub(in crate::app) fn back_to_wall(
     {
         *body = turned;
         out_of_walls(world, assets, body);
+    } else if grid_holds(world, support) {
+        butt_up(world, assets, body, &wall);
     }
     true
+}
+
+/// The whole piece `id` is part of: the prefab copy it's in, up through
+/// the Models it's in, else the Model it's in, else itself (not a Model
+/// that groups a room's furniture).
+fn piece_of(world: &World, id: InstanceId) -> InstanceId {
+    let mut at = Some(id);
+    while let Some((here, instance)) = at.and_then(|id| Some((id, world.get(id)?))) {
+        if instance.prefab().is_some() {
+            return here;
+        }
+        at = instance.parent().filter(|&parent| {
+            world
+                .get(parent)
+                .is_some_and(|it| it.class() == ClassName::Model)
+        });
+    }
+    world
+        .get(id)
+        .and_then(Instance::parent)
+        .filter(|&parent| {
+            world
+                .get(parent)
+                .is_some_and(|it| it.class() == ClassName::Model)
+        })
+        .unwrap_or(id)
+}
+
+/// `body`, fitted and against `wall`, slides along it to butt up against
+/// what's nearer beside it, [`BUTT_REACH`] away or less (or back out of it
+/// if it's let go that far into it): a fitted piece against the same wall
+/// (a cabinet in a run, box to box), or the wall across a corner.
+fn butt_up(world: &World, assets: &Assets, body: &mut Body, wall: &Wall) {
+    let (min, max) = body.bounds();
+    if !is_fitted(min, max) {
+        return;
+    }
+    let middle = (min + max) / 2.0;
+    let along = Vec3::new(-wall.normal.z, 0.0, wall.normal.x);
+    let near = |gap: &f32| (-BUTT_REACH..=BUTT_REACH).contains(gap);
+    let nearest = [along, -along]
+        .into_iter()
+        .flat_map(|dir| {
+            let ray = axcenity_scene::Ray {
+                origin: middle,
+                direction: dir,
+            };
+            let neighbour = axcenity_scene::pick_drawn(world, assets, ray, |id, instance| {
+                !body.own.contains(&id)
+                    && !is_wall(world, id, instance)
+                    && !grid_holds(world, Some(id))
+            })
+            .and_then(|hit| {
+                let piece = piece_of(world, hit.part);
+                let (low, high) = bounds(world, &[piece])?;
+                let it = Body::of(world, &[piece])?;
+                let against_wall = (it.extent_along(wall.normal).0 - wall.offset).abs() <= 0.3;
+                let gap = it.extent_along(dir).0 - body.extent_along(dir).1;
+                (is_fitted(low, high) && against_wall).then_some(gap)
+            });
+            // A wall across a corner, as it is at the floor (not a
+            // window's reveal above a sink).
+            let foot = axcenity_scene::Ray {
+                origin: Vec3::new(middle.x, min.y + 0.1, middle.z),
+                direction: dir,
+            };
+            let corner = axcenity_scene::pick_drawn(world, assets, foot, |id, instance| {
+                !body.own.contains(&id)
+                    && is_wall(world, id, instance)
+                    && !is_low_trim(world, instance)
+            })
+            .filter(|hit| hit.normal.dot(dir) < -0.99)
+            .map(|hit| hit.distance - (body.extent_along(dir).1 - middle.dot(dir)));
+            [neighbour, corner]
+                .into_iter()
+                .flatten()
+                .filter(near)
+                .map(move |gap| (gap, dir))
+        })
+        .min_by(|a, b| a.0.abs().total_cmp(&b.0.abs()));
+    if let Some((gap, dir)) = nearest {
+        body.shift(dir * gap);
+    }
 }
 
 /// Whether `body`'s footprint is still over `support` (a floor plan's
@@ -396,7 +572,8 @@ fn stays_on(world: &World, body: &Body, support: InstanceId) -> bool {
 /// `body`, put against a wall's face at `point` (`normal` out of it),
 /// turns its back to it (after `front`, then `turn` more) and hangs there
 /// flush, its middle at the pointer's height, out of any wall beside it
-/// and never down into the floor. False when what's there isn't a wall.
+/// and never down into the floor. False when what's there isn't a wall
+/// and the piece isn't [`THIN`].
 #[allow(clippy::too_many_arguments)]
 pub(in crate::app) fn hang_on_wall(
     world: &World,
@@ -415,10 +592,14 @@ pub(in crate::app) fn hang_on_wall(
     let Some(part) = part else {
         return false;
     };
-    if !world
+    let on_wall = world
         .get(part)
-        .is_some_and(|instance| is_wall(world, part, instance))
-    {
+        .is_some_and(|instance| is_wall(world, part, instance));
+    // Anything hangs on a wall; on another upright face (a chimney
+    // breast, an oven's door), only a thin piece: a picture or a towel.
+    let back = Quat::from_rotation_y(body.yaw - front) * Vec3::Z;
+    let (behind, ahead) = body.extent_along(back);
+    if !on_wall && ahead - behind > THIN {
         return false;
     }
     let normal = level.normalize();
@@ -430,6 +611,7 @@ pub(in crate::app) fn hang_on_wall(
     body.turn(yaw_toward(normal) + front - body.yaw + turn);
     against(body, &wall);
     out_of_walls(world, assets, body);
+    line_up(world, assets, body, &wall);
     // Not down into the floor: a bed dropped low on a wall stands on it.
     // Only the floor: a hood or curtains hung over a cabinet or a chair
     // stay where they're hung.
@@ -439,6 +621,66 @@ pub(in crate::app) fn hang_on_wall(
         body.shift(Vec3::Y * up);
     }
     true
+}
+
+/// `body`, hung on `wall`, lines its top or bottom up with the piece
+/// against the same wall nearest beside it ([`LINE_REACH`], [`LINE_UP`]):
+/// a wall cabinet beside another, or beside the fridge's top, but never
+/// down into what's under it. Two as deep as cabinets ([`CABINET_DEEP`])
+/// butt up against each other too.
+fn line_up(world: &World, assets: &Assets, body: &mut Body, wall: &Wall) {
+    let (min, max) = body.bounds();
+    let middle = (min + max) / 2.0;
+    let along = Vec3::new(-wall.normal.z, 0.0, wall.normal.x);
+    let depth = |it: &Body| {
+        let (back, front) = it.extent_along(wall.normal);
+        front - back
+    };
+    let nearest = [along, -along]
+        .into_iter()
+        .filter_map(|dir| {
+            let ray = axcenity_scene::Ray {
+                origin: middle,
+                direction: dir,
+            };
+            let hit = axcenity_scene::pick_drawn(world, assets, ray, |id, instance| {
+                !body.own.contains(&id)
+                    && !is_wall(world, id, instance)
+                    && !grid_holds(world, Some(id))
+            })?;
+            let it = Body::of(world, &[piece_of(world, hit.part)])?;
+            let against_wall = (it.extent_along(wall.normal).0 - wall.offset).abs() <= 0.3;
+            let gap = it.extent_along(dir).0 - body.extent_along(dir).1;
+            (against_wall && gap.abs() <= LINE_REACH).then_some((gap, dir, it))
+        })
+        .min_by(|a, b| a.0.abs().total_cmp(&b.0.abs()));
+    let Some((gap, dir, it)) = nearest else {
+        return;
+    };
+    let (low, high) = it.bounds();
+    let up = [high.y - max.y, low.y - min.y]
+        .into_iter()
+        .min_by(|a, b| a.abs().total_cmp(&b.abs()))
+        .unwrap_or_default();
+    // Not down into what's under it: a cabinet over the fridge.
+    let under = axcenity_scene::pick_drawn(
+        world,
+        assets,
+        axcenity_scene::Ray {
+            origin: middle,
+            direction: Vec3::NEG_Y,
+        },
+        |id, instance| {
+            !body.own.contains(&id) && !is_wall(world, id, instance) && !grid_holds(world, Some(id))
+        },
+    )
+    .map(|hit| middle.y - hit.distance);
+    if up.abs() <= LINE_UP && under.is_none_or(|top| up >= 0.0 || min.y + up >= top - 1e-3) {
+        body.shift(Vec3::Y * up);
+    }
+    if gap.abs() <= BUTT_REACH && depth(body) >= CABINET_DEEP && depth(&it) >= CABINET_DEEP {
+        body.shift(dir * gap);
+    }
 }
 
 /// The top of the floor under `body`: the highest floor ([`grid_holds`]:

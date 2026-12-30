@@ -177,11 +177,16 @@ impl EditorApp {
             properties.push(("Signal", Value::Instance(Some(signal))));
         }
         properties.extend(extra);
-        // Slips are named so a ferry says where it sails ("Slip 2").
-        let name = if what == Insertable::FerrySlip {
-            super::transit_ferry::next_slip_name(&self.world)
-        } else {
-            what.class().as_str().to_owned()
+        // Slips are named so a ferry says where it sails ("Slip 2"), and
+        // stations so a line and its signs do ("Station 2").
+        let name = match what {
+            Insertable::FerrySlip => super::transit_ferry::next_slip_name(&self.world),
+            Insertable::Station => {
+                let name = super::transit_lines::next_station_name(&self.world);
+                properties.push(("StationName", Value::String(name.clone())));
+                name
+            }
+            _ => what.class().as_str().to_owned(),
         };
         self.insert_named(what, None, &name, properties);
         self.generate_frame();

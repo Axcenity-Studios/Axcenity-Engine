@@ -87,6 +87,30 @@ pub(in crate::app) fn built_in_tree(entry: &str) -> Option<Species> {
         .find(|species| species.file_stem() == stem)
 }
 
+/// About how many units across the crown of the built-in tree `entry`
+/// names is (the average of its model's width and depth), grown from its
+/// species' recipe once a run, if it names one.
+pub(crate) fn built_in_crown(entry: &str) -> Option<f32> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static CROWNS: OnceLock<Mutex<HashMap<String, Option<f32>>>> = OnceLock::new();
+    let recipe = match built_in_tree(entry) {
+        Some(species) => TreeRecipe::preset(species),
+        None => built_in_tree_variant(entry)?.recipe(),
+    };
+    let crowns = CROWNS.get_or_init(Default::default);
+    let mut crowns = crowns
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    *crowns.entry(entry.trim().to_owned()).or_insert_with(|| {
+        let size = axcenity_procedural::tree::generate(&recipe, 0)
+            .to_model(&recipe)
+            .ok()?
+            .size;
+        Some((size[0] + size[2]) * 0.5)
+    })
+}
+
 impl EditorApp {
     /// Writes into the project the built-in files `terrain`'s layers and
     /// scatter rules (its Biomes' too) name and it hasn't got: ground

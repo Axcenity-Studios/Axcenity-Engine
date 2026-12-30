@@ -443,6 +443,18 @@ pub(crate) fn below_bar(rect: egui::Rect, shown: bool) -> egui::Rect {
 }
 
 impl EditorApp {
+    /// How tall the strip above the game's picture is in Play, where the
+    /// bar goes so it doesn't cover the game's own buttons, for a Scene
+    /// view `width` points wide; 0 while editing, in the game's own window
+    /// or with the bar hidden.
+    pub(super) fn play_bar_strip(&self, width: f32) -> f32 {
+        if self.playing() && !self.drawing_game_window {
+            top_inset(self.viewport_bar, width)
+        } else {
+            0.0
+        }
+    }
+
     /// Draws the bar over the viewport at `rect`, with the frame timings and
     /// draw calls of the frame just drawn.
     pub(super) fn viewport_bar(
@@ -466,6 +478,21 @@ impl EditorApp {
         if top_inset(self.viewport_bar, rect.width()) == 0.0 {
             return;
         }
+        if crate::scene_folds::is_folded(ctx, crate::scene_folds::VIEWPORT_BAR) {
+            crate::scene_folds::tab(
+                ctx,
+                crate::scene_folds::Tab {
+                    name: crate::scene_folds::VIEWPORT_BAR,
+                    icon: theme::icons::SLIDERS_HORIZONTAL,
+                    tip: tr("Show the viewport bar: the tools, snapping and camera speed"),
+                    at: rect.left_top() + egui::vec2(MARGIN, MARGIN),
+                    pivot: egui::Align2::LEFT_TOP,
+                    scene: rect,
+                    order,
+                },
+            );
+            return;
+        }
         let palette = theme::palette(ctx);
         // An area of its own above the viewport, so the viewport doesn't
         // also take the clicks, on the viewport's own order (Background when
@@ -487,6 +514,12 @@ impl EditorApp {
                             ui.spacing_mut().item_spacing.x = 4.0;
                             ui.spacing_mut().interact_size.y = HEIGHT - 10.0;
                             self.viewport_bar_items(ui, draw_calls);
+                            ui.add(egui::Separator::default().vertical().spacing(8.0));
+                            crate::scene_folds::fold_button(
+                                ui,
+                                crate::scene_folds::VIEWPORT_BAR,
+                                tr("Fold this bar away"),
+                            );
                         });
                     });
             });

@@ -55,6 +55,9 @@ mod item_service;
 pub mod items;
 pub mod mechanism;
 mod path_service;
+pub mod pickups;
+pub mod title_screen;
+pub mod game_result;
 pub mod quest;
 mod starting_items;
 pub mod stats;
@@ -82,17 +85,27 @@ mod firearm_tests;
 #[cfg(test)]
 mod health_tests;
 #[cfg(test)]
+mod hill_steps_walk_tests;
+#[cfg(test)]
 mod humanoid_tests;
 #[cfg(test)]
 mod balcony_walk_tests;
 #[cfg(test)]
 mod items_bench;
 #[cfg(test)]
+mod door_approach_tests;
+#[cfg(test)]
 mod mechanism_tests;
 #[cfg(test)]
 mod path_tests;
 #[cfg(test)]
+mod pickup_tests;
+#[cfg(test)]
 mod railing_walk_tests;
+#[cfg(test)]
+mod title_screen_tests;
+#[cfg(test)]
+mod game_result_tests;
 #[cfg(test)]
 mod stair_walk_tests;
 #[cfg(test)]
@@ -139,6 +152,9 @@ pub fn install(runtime: &mut ScriptRuntime) {
     runtime.add_system(ItemService::default());
     runtime.add_system(FirearmService::default());
     runtime.add_system(DoorSystem::default());
+    runtime.add_system(pickups::PickupSystem::default());
+    runtime.add_system(title_screen::TitleScreenSystem::default());
+    runtime.add_system(game_result::GameResultSystem::default());
     runtime.add_system(MechanismSystem::default());
     runtime.add_system(CombatSystem::default());
 }

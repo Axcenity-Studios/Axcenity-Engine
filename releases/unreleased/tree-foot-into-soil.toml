@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Tree Studio: root ridges run into the soil, and the foot's bark isn't smeared"
+details = "A tree's buttresses and roots now slope on into the ground instead of ending in upright fins with corners at the soil, and the bark on the foot is no longer smeared over the ridges and the flare."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

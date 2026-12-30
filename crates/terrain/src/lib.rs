@@ -37,12 +37,14 @@ pub mod mesh;
 pub mod mouth;
 pub mod noise;
 pub mod pools;
+pub mod profile;
 pub mod raycast;
 pub mod river;
 pub mod shore;
 pub mod surfaces;
 pub mod tiles;
 pub mod volume;
+pub mod waterline;
 
 use axcenity_core::{ClassName, Instance, TerrainData, Value};
 use glam::{Vec2, Vec3};
