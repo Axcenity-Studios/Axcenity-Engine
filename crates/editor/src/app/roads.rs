@@ -1157,6 +1157,9 @@ impl EditorApp {
                 "The next point can't go there. {why}",
                 &[("why", &why.text())],
             )),
+            RoadAction::OnePoint => self.toasts.warning(tr(
+                "A road needs at least two points. Click where it goes next, then press Enter.",
+            )),
             RoadAction::Lay(points) => {
                 if let Some(preset) = self.road_tool {
                     self.lay_more(preset, &points, false);
