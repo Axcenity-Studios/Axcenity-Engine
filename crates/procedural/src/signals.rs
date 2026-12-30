@@ -16,6 +16,7 @@
 //! times and `Offset`) never make it again.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use axcenity_assets::{Assets, Image, Model, ModelMaterial, Primitive};
@@ -361,11 +362,26 @@ impl Timing {
 }
 
 /// The clock signals keep time by: seconds since 1970, the same on every
-/// device whose clock is set.
+/// device whose clock is set, moved by [`shift_clock`] (none unless the
+/// editor asked).
 pub fn clock() -> f64 {
-    web_time::SystemTime::now()
+    let wall = web_time::SystemTime::now()
         .duration_since(web_time::UNIX_EPOCH)
-        .map_or(0.0, |since| since.as_secs_f64())
+        .map_or(0.0, |since| since.as_secs_f64());
+    wall + f64::from_bits(CLOCK_SHIFT.load(Ordering::Relaxed))
+}
+
+/// Seconds [`clock`] is moved by, as an `f64`'s bits (an atomic, so any
+/// thread reads the same clock; 0 is 0.0 seconds).
+static CLOCK_SHIFT: AtomicU64 = AtomicU64::new(0);
+
+/// Moves the shared clock by `seconds` for this process (0 puts it back).
+/// The editor's "Play to watch it run" uses it so a train comes into the
+/// first station a few seconds after Play: the trains, boards and
+/// announcements all read this one clock, so they still agree.
+pub fn shift_clock(seconds: f64) {
+    let seconds = if seconds.is_finite() { seconds } else { 0.0 };
+    CLOCK_SHIFT.store(seconds.to_bits(), Ordering::Relaxed);
 }
 
 /// Whether a flashing lamp is on `now`: half of each second (MUTCD: 50 to

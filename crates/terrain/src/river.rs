@@ -162,6 +162,10 @@ pub struct RiverPlan {
     pub reversed: bool,
     /// The level (world Y) of the water it runs into, if it reaches some.
     pub mouth: Option<f32>,
+    /// The level (world Y) of the water it runs out of, if its upper end
+    /// lies in or beside some (a lake, or another river): it starts there
+    /// at full width and at that water's level, with no spring.
+    pub head: Option<f32>,
 }
 
 impl RiverPlan {
@@ -393,11 +397,12 @@ impl Bounds {
 /// off the terrain.
 pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPlan {
     let mut out = RiverPlan::default();
-    let Some((stations, reversed, mouth)) = stations(data, placement, river) else {
+    let Some((stations, reversed, mouth, head)) = stations(data, placement, river) else {
         return out;
     };
     out.reversed = reversed;
     out.mouth = mouth;
+    out.head = head;
     let base = river.sides;
     let base_width = river.width.max(NARROWEST);
     // A flat top a cell or so wide along each bank, so blending it in
@@ -409,14 +414,33 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
         |(min, max), s| (min.min(s.at), max.max(s.at)),
     );
     let (min, max) = (min - widest * 1.4, max + widest * 1.4);
+    // Where its middle is in the water it joins, that's the lake's (or
+    // the other river's) own bed: it digs nothing there, so it doesn't
+    // trench the lake's floor or cut back the shore round it.
+    let joins = [mouth, head];
+    let in_joined = |p: Vec2| {
+        water_over(data, placement, river.flood, p).is_some_and(|water| {
+            joins
+                .into_iter()
+                .flatten()
+                .any(|level| water >= level - 0.05)
+        })
+    };
     out.ground = grade::plan_with(data, placement, base.reach(placement), (min, max), |at| {
         let (offset, past, station) = nearest(&stations, at)?;
+        if in_joined(station.at) {
+            return None;
+        }
         let here = across(offset, past, &station, &base, berm);
-        // Where it reaches the lake or sea, it only digs: no banks built
-        // up out of the water.
+        // Where it reaches the lake or sea (or leaves one), it only digs:
+        // no banks built up out of the water.
         let ground = placement.ground_y(data, at.x, at.y)?;
-        match mouth {
-            Some(level) if ground < level + BANK => Some((
+        let joined = joins
+            .into_iter()
+            .flatten()
+            .any(|level| ground < level + BANK);
+        match joined {
+            true => Some((
                 here.away,
                 here.y.min(ground),
                 Sides {
@@ -424,7 +448,7 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
                     ..here.sides
                 },
             )),
-            _ => Some((here.away, here.y, here.sides)),
+            false => Some((here.away, here.y, here.sides)),
         }
     });
     soften(data, placement, &mut out.ground, 2);
@@ -754,14 +778,40 @@ fn water_over(
     }
 }
 
+/// The water's level (world Y) over or beside `at`: over it, else the
+/// lowest within half `reach` of it, else within `reach`. So an end drawn
+/// to a lake's shore (or onto another river) joins it, not only one
+/// clicked inside it, and joins a sloping river where it's nearest.
+fn water_near(
+    data: &TerrainData,
+    placement: &Placement,
+    flood: Option<f32>,
+    at: Vec2,
+    reach: f32,
+) -> Option<f32> {
+    water_over(data, placement, flood, at).or_else(|| {
+        [0.5, 1.0].into_iter().find_map(|ring| {
+            (0..8)
+                .filter_map(|i| {
+                    let angle = i as f32 * std::f32::consts::FRAC_PI_4;
+                    let p = at + Vec2::new(angle.cos(), angle.sin()) * reach * ring;
+                    water_over(data, placement, flood, p)
+                })
+                .reduce(f32::min)
+        })
+    })
+}
+
 /// The river's middle from its higher end, a station every half a cell or
-/// so; whether that's the line's last point; and the level of the water it
-/// runs into. `None` for a line too short or with no ground under it.
+/// so; whether that's the line's last point; and the levels of the water it
+/// runs into and out of (see [`RiverPlan::head`]). `None` for a line too
+/// short or with no ground under it.
+#[allow(clippy::type_complexity)]
 fn stations(
     data: &TerrainData,
     placement: &Placement,
     river: &River,
-) -> Option<(Vec<Station>, bool, Option<f32>)> {
+) -> Option<(Vec<Station>, bool, Option<f32>, Option<f32>)> {
     let step = (placement.cell_size(data).min_element() / 2.0).max(0.1);
     let mut line = curve(&river.line, step);
     let along: Vec<f32> = std::iter::once(0.0)
@@ -775,7 +825,14 @@ fn stations(
         return None;
     }
     let ground = |p: Vec2| placement.ground_y(data, p.x, p.y);
-    let reversed = match (ground(line[0]), ground(line[line.len() - 1])) {
+    let reach = river.width.max(NARROWEST) * 0.5;
+    let near = |p: Vec2| water_near(data, placement, river.flood, p, reach);
+    // Which end is higher: an end in water is as high as the water.
+    let height = |p: Vec2| match (near(p), ground(p)) {
+        (Some(water), ground) => Some(ground.map_or(water, |g| g.max(water))),
+        (None, ground) => ground,
+    };
+    let reversed = match (height(line[0]), height(line[line.len() - 1])) {
         (Some(first), Some(last)) => last > first,
         _ => false,
     };
@@ -785,10 +842,23 @@ fn stations(
     } else {
         along
     };
-    let grounds: Vec<Option<f32>> = line.iter().map(|&p| ground(p)).collect();
+    let head = near(line[0]);
+    let mut grounds: Vec<Option<f32>> = line.iter().map(|&p| ground(p)).collect();
+    // Leaving a lake, its first stretch is in the lake: there its water is
+    // the lake's, not the lake's bed's.
+    if let Some(level) = head {
+        for (y, &p) in grounds.iter_mut().zip(&line) {
+            if !water_over(data, placement, river.flood, p).is_some_and(|w| w >= level - 0.05) {
+                break;
+            }
+            *y = Some(level + BANK);
+        }
+    }
     // Off the terrain the water keeps the last level it had.
     let start = grounds.iter().find_map(|&y| y)?;
-    let mut lowest = start;
+    // From a lake it starts at the lake's level, cutting down to it
+    // through any higher ground at the shore.
+    let mut lowest = head.map_or(start, |level| level + BANK);
     let banks: Vec<f32> = grounds
         .iter()
         .map(|&y| {
@@ -799,7 +869,7 @@ fn stations(
     let width = river.width.max(NARROWEST);
     let depth = river.depth.max(SHALLOWEST);
     let n = banks.len();
-    let mouth = water_over(data, placement, river.flood, line[n - 1]);
+    let mouth = near(line[n - 1]);
     // Eased over about the river's width, which keeps it falling (an
     // average of a falling line falls), never above its banks, and never
     // below the water it runs into.
@@ -821,25 +891,38 @@ fn stations(
             let after = (i + ease + 1).saturating_sub(n) as f64 * f64::from(banks[n - 1]);
             let eased = ((sums[to] - sums[from] + before + after) / (2 * ease + 1) as f64) as f32;
             let s = along[i];
-            // Narrow and shallow at the source, spreading at a mouth.
-            let source = smoothstep(s / (SOURCE_WIDTHS * width));
+            // Narrow and shallow at a spring, spreading at a mouth; out
+            // of a lake, at full width from the start and spreading there
+            // too (coordinator 2026-12-29: a river drawn into a painted
+            // lake narrowed to a thread at the shore, its source).
+            let from = if head.is_some() {
+                s + 2.0 * (SOURCE_WIDTHS + SOURCE_DRY) * width
+            } else {
+                s
+            };
+            let source = smoothstep(from / (SOURCE_WIDTHS * width));
             // The width eases out (quickly at first, then levelling), so
             // the start is rounded; the depth eases in and out.
-            let opens = 1.0 - (1.0 - (s / (SOURCE_WIDTHS * width)).clamp(0.0, 1.0)).powi(2);
+            let opens = 1.0 - (1.0 - (from / (SOURCE_WIDTHS * width)).clamp(0.0, 1.0)).powi(2);
             let spread = mouth.map_or(0.0, |_| {
                 smoothstep(1.0 - (length - s) / (MOUTH_WIDTHS * width))
             });
+            let outflow = head.map_or(0.0, |_| smoothstep(1.0 - s / (MOUTH_WIDTHS * width)));
             let mut water = eased.min(banks[i]) - BANK;
             if let Some(mouth) = mouth {
                 // Down to the lake's own level by the time it gets there,
                 // so the two waters meet as one surface.
                 water = (water + (mouth - water) * spread).max(mouth);
             }
+            if let Some(head) = head {
+                // Level with the lake it leaves, then easing down.
+                water = (water + (head - water) * outflow).min(head);
+            }
             let wander = 1.0 + river.wander.clamp(0.0, 0.5) * wobble(s, width * 2.5, seed);
             let half = width / 2.0
                 * wander
                 * (SOURCE_NARROW + (1.0 - SOURCE_NARROW) * opens)
-                * (1.0 + (MOUTH_SPREAD - 1.0) * spread);
+                * (1.0 + (MOUTH_SPREAD - 1.0) * spread.max(outflow));
             Station {
                 at: line[i],
                 along: (line[(i + 1).min(n - 1)] - line[i.saturating_sub(1)]).normalize_or(Vec2::X),
@@ -851,9 +934,9 @@ fn stations(
                 // step down onto a drier, deeper groove.
                 depth: depth
                     * (0.2 + 0.8 * source)
-                    * smoothstep((s - SOURCE_DRY * width) / (SOURCE_DRY * width)),
+                    * smoothstep((from - SOURCE_DRY * width) / (SOURCE_DRY * width)),
                 bend: 0.0,
-                from_source: s,
+                from_source: from,
             }
         })
         .collect();
@@ -871,7 +954,7 @@ fn stations(
     for (station, bend) in stations.iter_mut().zip(bends) {
         station.bend = bend;
     }
-    Some((stations, reversed, mouth))
+    Some((stations, reversed, mouth, head))
 }
 
 #[cfg(test)]

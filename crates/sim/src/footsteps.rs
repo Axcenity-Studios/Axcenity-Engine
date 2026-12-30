@@ -47,6 +47,11 @@ const LANDED: f32 = 0.05;
 /// The lowest a foot has been rises by this share of the body's height a
 /// second, so it follows the character onto a crouch or a slope.
 const LOWEST_RISE: f32 = 0.08;
+/// A foot coming down slower than this share of the body's height a second
+/// has stopped: on the ground it still sinks a little as the body rides
+/// over it, and waiting for that to end heard the default walk's steps up
+/// to 0.3 s late, unevenly (2026-12-30).
+const SETTLED: f32 = 0.1;
 /// Slower than this (units a second across the ground) a landing foot is
 /// shuffling, not stepping.
 const MOVING: f32 = 1.5;
@@ -526,8 +531,10 @@ impl Walker {
                 });
                 self.lowest[side] = Some(lowest);
                 let up = over - lowest;
-                // Coming down this frame, as against last frame's height.
-                let coming_down = self.last[side].is_some_and(|last| over < last);
+                // Coming down this frame, as against last frame's height,
+                // faster than a foot settling on the ground.
+                let coming_down =
+                    self.last[side].is_some_and(|last| last - over > SETTLED * height * seconds);
                 self.last[side] = Some(over);
                 if up > LIFTED * height {
                     self.lifted[side] = true;

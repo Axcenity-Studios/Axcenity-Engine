@@ -190,6 +190,15 @@ const OPEN_REACH: f32 = 24.0;
 /// facing up; anything else under its feet (a block, a roof) isn't open.
 /// `None` when there's no ground near, to leave it where it was asked.
 pub fn open_ground_near(world: &World, at: Vec3, width: f32) -> Option<Vec3> {
+    open_ground_for(world, at, Vec2::splat(width), OPEN_REACH)
+}
+
+/// [`open_ground_near`] for a footprint `size.x` by `size.y` units (X by
+/// Z), looked for up to `reach` units away: open where ground is under
+/// all of it, about level, with nothing on it (a road, a tree, a block).
+/// The footprint is tried every [`PROBE`] units or closer, so a road
+/// narrower than it can't slip between the tries.
+pub fn open_ground_for(world: &World, at: Vec3, size: Vec2, reach: f32) -> Option<Vec3> {
     let ground_at = |x: f32, z: f32| -> Option<Vec3> {
         let ray = Ray {
             origin: Vec3::new(x, at.y + 200.0, z),
@@ -204,15 +213,25 @@ pub fn open_ground_near(world: &World, at: Vec3, width: f32) -> Option<Vec3> {
                 .is_some_and(|size| size.x >= GROUND_PLATE && size.z >= GROUND_PLATE);
         (ground && hit.normal.y >= GROUND).then(|| ray.at(hit.distance))
     };
-    // Open where its middle and the four corners of its footprint are all
-    // on ground, about level.
+    // From one side to the other in even steps no longer than PROBE (just
+    // the two sides for a footprint that small).
+    let across = |length: f32| -> Vec<f32> {
+        let steps = (length / PROBE).ceil().max(1.0) as usize;
+        (0..=steps)
+            .map(|k| length * (k as f32 / steps as f32 - 0.5))
+            .collect()
+    };
+    let (xs, zs) = (across(size.x), across(size.y));
+    // Open where its middle and its whole footprint are on ground, about
+    // level.
     let open = |x: f32, z: f32| -> Option<Vec3> {
         let middle = ground_at(x, z)?;
-        let half = width / 2.0;
-        for (dx, dz) in [(-half, -half), (half, -half), (-half, half), (half, half)] {
-            let corner = ground_at(x + dx, z + dz)?;
-            if (corner.y - middle.y).abs() > 1.0 {
-                return None;
+        for dx in &xs {
+            for dz in &zs {
+                let probe = ground_at(x + dx, z + dz)?;
+                if (probe.y - middle.y).abs() > 1.0 {
+                    return None;
+                }
             }
         }
         Some(middle)
@@ -220,9 +239,9 @@ pub fn open_ground_near(world: &World, at: Vec3, width: f32) -> Option<Vec3> {
     if let Some(here) = open(at.x, at.z) {
         return Some(here);
     }
-    let step = width.max(1.0);
+    let step = size.min_element().max(1.0);
     let mut ring = step;
-    while ring <= OPEN_REACH {
+    while ring <= reach {
         let around = ((std::f32::consts::TAU * ring / step).ceil() as usize).max(8);
         for k in 0..around {
             let turn = std::f32::consts::TAU * k as f32 / around as f32;
@@ -235,6 +254,10 @@ pub fn open_ground_near(world: &World, at: Vec3, width: f32) -> Option<Vec3> {
     }
     None
 }
+
+/// The most room between two tries of a footprint for open ground, in
+/// units: narrower than a footpath.
+const PROBE: f32 = 4.0;
 
 #[cfg(test)]
 mod tests {

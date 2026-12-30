@@ -105,6 +105,9 @@ fn pieces_id(fracture: &Instance) -> &str {
 /// pieces, and the pieces with how see-through each started.
 pub(crate) struct Debris {
     pub(crate) fracture: InstanceId,
+    /// The parts that broke into these pieces: the Fracture's, and those
+    /// that broke with it (`BreaksWith`).
+    pub(crate) broke: Vec<InstanceId>,
     model: InstanceId,
     pieces: Vec<(InstanceId, f64)>,
     /// Seconds since the shatter, and how long the pieces last (infinite
@@ -394,6 +397,7 @@ pub(crate) fn shatter(
     }
     Some(Debris {
         fracture,
+        broke: generated,
         model,
         pieces: made,
         age: 0.0,

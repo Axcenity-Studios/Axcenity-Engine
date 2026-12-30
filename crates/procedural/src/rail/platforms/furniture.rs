@@ -100,7 +100,7 @@ pub(super) fn lay(p: &Side, path: &PathSettings, canopy: Option<Covered>, pieces
                 p,
                 along,
                 DEPTH - 1.05,
-                street_kit::transit::bus_shelter(),
+                street_kit::transit::platform_shelter(),
                 pieces,
             );
         }

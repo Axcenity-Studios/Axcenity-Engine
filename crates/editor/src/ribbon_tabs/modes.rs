@@ -98,6 +98,7 @@ impl Mode {
                 BuiltInTab::Metro,
                 BuiltInTab::Buses,
                 BuiltInTab::Ferries,
+                BuiltInTab::Planes,
                 BuiltInTab::Vehicles,
             ],
             Mode::Characters => &[BuiltInTab::Animate],

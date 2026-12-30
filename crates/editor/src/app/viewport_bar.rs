@@ -98,6 +98,8 @@ struct LogWindow {
     /// The newest frame's counts: items drawn, draw calls, and the items
     /// in the ray traced scene.
     counts: (u32, u32, u32),
+    /// The newest frame's ray traced GI batch and software scene.
+    gi: axcenity_render::GiStats,
 }
 
 impl LogWindow {
@@ -113,6 +115,7 @@ impl LogWindow {
             passes_ms: [0.0; FramePass::COUNT],
             cascades_ms: [0.0; SHADOW_CASCADE_COUNT],
             counts: (0, 0, 0),
+            gi: axcenity_render::GiStats::default(),
         }
     }
 }
@@ -165,6 +168,7 @@ impl ViewportBar {
                     render.stats.draw_calls,
                     render.stats.ray_tracing.instances,
                 );
+                log.gi = render.stats.gi;
                 for (sum, time) in log.sections_ms.iter_mut().zip(render.stats.cpu_times) {
                     *sum += time.as_secs_f32() * 1000.0;
                 }
@@ -373,6 +377,37 @@ impl ViewportBar {
             format!(
                 "{line}\n  drawing, ms: {}\n  {items} items drawn in {draws} draw calls, {traced} traced, at {width} x {height}",
                 sections.join(", ")
+            )
+        };
+        // Ray traced GI's batch and, in software, its rays' scene
+        // (`docs/rendering/ray-tracing.md`), while it traces.
+        let gi = log.gi;
+        let line = if gi.traced + gi.relit == 0 {
+            line
+        } else {
+            let ms = |time: Option<Duration>| time.map_or(-1.0, |t| t.as_secs_f32() * 1000.0);
+            let scene = if gi.items == 0 {
+                String::new()
+            } else {
+                format!(
+                    "; software scene {} items ({} terrain, {} triangles; {} scattered, {} triangles), {} meshes, {} triangles, {} waiting",
+                    gi.items,
+                    gi.terrain_items,
+                    gi.terrain_triangles,
+                    gi.scattered_items,
+                    gi.scattered_triangles,
+                    gi.meshes,
+                    gi.triangles,
+                    gi.meshes_waiting,
+                )
+            };
+            format!(
+                "{line}\n  GI: {} traced, {} relit, batch {:.0}%, trace {:.2} ms, relight {:.2} ms{scene}",
+                gi.traced,
+                gi.relit,
+                gi.scale * 100.0,
+                ms(gi.trace_time),
+                ms(gi.relight_time),
             )
         };
         self.log = Some(LogWindow::starting(now));
