@@ -586,3 +586,60 @@ fn the_press_that_gets_a_driver_out_doesnt_sit_them_back_in() {
     runtime.step_prompts(&mut world, FRAME);
     assert_eq!(occupant(&world), Some(controller));
 }
+
+#[test]
+fn a_seated_passenger_sees_no_prompts_and_the_press_that_gets_them_up_doesnt_seat_them_again() {
+    let mut world = World::new();
+    let body = character(&mut world, 4.0);
+    let controller = world
+        .get(world.get(body).unwrap().parent().unwrap())
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| world.get(id).unwrap().class() == ClassName::ThirdPersonController)
+        .unwrap();
+    // The car's Drive prompt, and the passenger's own seat beside it.
+    let (driver, _) = driver_seat(&mut world);
+    let passenger = world.create(ClassName::Seat).unwrap();
+    world.set_parent(passenger, Some(world.workspace())).unwrap();
+    for (property, value) in [
+        ("Position", Value::Vector3(Vector3::new(3.0, 1.0, 0.0))),
+        ("Size", Value::Vector3(Vector3::new(2.0, 1.0, 2.0))),
+        ("Anchored", Value::Bool(true)),
+        ("Disabled", Value::Bool(true)),
+    ] {
+        world.set_property(passenger, property, value).unwrap();
+    }
+    let sit = world.create(ClassName::ProximityPrompt).unwrap();
+    world.set_parent(sit, Some(passenger)).unwrap();
+    world
+        .set_property(sit, "RequiresLineOfSight", Value::Bool(false))
+        .unwrap();
+    let occupied = |world: &World, seat: InstanceId| {
+        world
+            .get(seat)
+            .unwrap()
+            .property("Occupant")
+            .and_then(Value::as_instance)
+    };
+    let mut runtime = ScriptRuntime::new();
+    world
+        .set_property(passenger, "Occupant", Value::Instance(Some(controller)))
+        .unwrap();
+    frames(&mut runtime, &mut world, 1);
+    assert!(
+        runtime.shown_prompts().is_empty(),
+        "seated, E only gets up: {:?}",
+        runtime.shown_prompts()
+    );
+    // The character steps first and gets up on the press of E; the
+    // prompts see the same press with the Drive prompt in reach.
+    world
+        .set_property(passenger, "Occupant", Value::Instance(None))
+        .unwrap();
+    key(&mut runtime, &mut world, KeyCode::E, true);
+    runtime.step_prompts(&mut world, FRAME);
+    assert_eq!(occupied(&world, driver), None, "not into the driver's seat");
+    assert_eq!(occupied(&world, passenger), None);
+}

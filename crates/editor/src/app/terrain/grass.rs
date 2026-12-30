@@ -209,6 +209,8 @@ impl EditorApp {
             return;
         };
         self.terrain.stroke = Some(ActiveStroke {
+            also: Vec::new(),
+            added: None,
             terrain: pick.terrain,
             once: false,
             operation,
@@ -243,7 +245,7 @@ impl EditorApp {
     /// A paint slot (1 to 8) no GrassLayer of `terrain` uses, preferring one
     /// with nothing painted in it (a deleted type's paint stays, so undoing
     /// the delete brings its grass back).
-    fn free_grass_slot(&self, terrain: InstanceId) -> Option<usize> {
+    pub(super) fn free_grass_slot(&self, terrain: InstanceId) -> Option<usize> {
         let used: Vec<usize> = grass_layers(&self.world, terrain)
             .into_iter()
             .filter_map(|id| axcenity_scene::grass_paint_slot(self.world.get(id)?))
@@ -261,7 +263,7 @@ impl EditorApp {
 
     /// A new GrassLayer with `preset`'s look, named after it, not yet in
     /// the tree.
-    fn new_grass_layer(&mut self, terrain: InstanceId, preset: &GrassPreset) -> Option<InstanceId> {
+    pub(super) fn new_grass_layer(&mut self, terrain: InstanceId, preset: &GrassPreset) -> Option<InstanceId> {
         let layer = self.world.create(ClassName::GrassLayer).ok()?;
         for (property, value) in preset.properties() {
             self.world
@@ -299,7 +301,7 @@ impl EditorApp {
     }
 
     /// Puts `layer` at the end of `terrain`'s children.
-    fn put_layer(&mut self, terrain: InstanceId, layer: InstanceId) -> Option<Place> {
+    pub(super) fn put_layer(&mut self, terrain: InstanceId, layer: InstanceId) -> Option<Place> {
         let index = self.world.get(terrain).map_or(0, |t| t.children().len());
         let place = Place {
             parent: terrain,
