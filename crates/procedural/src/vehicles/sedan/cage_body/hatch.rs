@@ -24,12 +24,14 @@ use glam::{DVec2, DVec3};
 
 use super::super::super::quad_cage::{Patch, QuadCage, grid_patch};
 use super::super::super::shell::{self, Grid, Region, curve, skin_with};
-use super::super::super::wheel::beam;
 use super::super::super::{Look, Mesh};
 use super::{
-    FRONT_END, ROW_CREASES, ROWS, Shape, Station, Surface, cut_arches, lips, panel, side_column,
+    FRONT_END, ROW_CREASES, ROWS, Shape, Station, Surface, cut_arches, lips, side_column,
     smoothstep, wells,
 };
+
+mod detail;
+pub use detail::body;
 
 /// A body's two ends, each its own patch.
 pub struct Ends {
@@ -84,42 +86,42 @@ pub struct Front {
 /// rises at about 30°.
 pub const FRONT: Front = Front {
     outline: [
-        DVec3::new(0.0, 0.22, -2.245),
-        DVec3::new(0.33, 0.22, -2.235),
-        DVec3::new(0.60, 0.222, -2.125),
-        DVec3::new(0.75, 0.228, -1.965),
-        DVec3::new(0.79, 0.30, -1.995),
-        DVec3::new(0.81, 0.40, -2.01),
-        DVec3::new(0.82, 0.50, -2.015),
-        DVec3::new(0.825, 0.625, -2.01),
-        DVec3::new(0.82, 0.72, -2.0),
-        DVec3::new(0.81, 0.775, -1.985),
-        DVec3::new(0.80, 0.81, -1.97),
-        DVec3::new(0.785, 0.83, -1.952),
-        DVec3::new(0.765, 0.845, -1.932),
-        DVec3::new(0.74, 0.855, -1.91),
-        DVec3::new(0.60, 0.858, -2.09),
-        DVec3::new(0.33, 0.86, -2.235),
-        DVec3::new(0.0, 0.86, -2.25),
+        DVec3::new(0.0, 0.22, -2.395),
+        DVec3::new(0.33, 0.22, -2.385),
+        DVec3::new(0.60, 0.222, -2.275),
+        DVec3::new(0.75, 0.228, -2.115),
+        DVec3::new(0.79, 0.30, -2.145),
+        DVec3::new(0.81, 0.40, -2.16),
+        DVec3::new(0.82, 0.50, -2.165),
+        DVec3::new(0.825, 0.625, -2.16),
+        DVec3::new(0.82, 0.72, -2.15),
+        DVec3::new(0.81, 0.775, -2.135),
+        DVec3::new(0.80, 0.81, -2.12),
+        DVec3::new(0.785, 0.83, -2.102),
+        DVec3::new(0.765, 0.845, -2.082),
+        DVec3::new(0.74, 0.855, -2.06),
+        DVec3::new(0.60, 0.858, -2.24),
+        DVec3::new(0.33, 0.86, -2.385),
+        DVec3::new(0.0, 0.86, -2.4),
     ],
     middle: [
-        DVec2::new(-2.30, 0.29),
-        DVec2::new(-2.31, 0.38),
-        DVec2::new(-2.31, 0.47),
-        DVec2::new(-2.30, 0.59),
-        DVec2::new(-2.29, 0.645),
-        DVec2::new(-2.28, 0.70),
-        DVec2::new(-2.27, 0.745),
-        DVec2::new(-2.26, 0.785),
-        DVec2::new(-2.255, 0.83),
+        DVec2::new(-2.45, 0.29),
+        DVec2::new(-2.46, 0.38),
+        DVec2::new(-2.46, 0.47),
+        DVec2::new(-2.45, 0.59),
+        DVec2::new(-2.44, 0.645),
+        DVec2::new(-2.43, 0.70),
+        DVec2::new(-2.42, 0.745),
+        DVec2::new(-2.41, 0.785),
+        DVec2::new(-2.405, 0.83),
     ],
     plan: [0.0, 0.05, 0.5],
     creases: [3.0, 0.0, 0.0, 0.0, 3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0],
     corner_crease: 3.0,
     bonnet: &[
-        (-2.25, 0.86),
-        (-2.0, 0.89),
-        (-1.8, 0.912),
+        (-2.40, 0.86),
+        (-2.1, 0.893),
+        (-1.8, 0.918),
         (-1.6, 0.935),
         (-1.4, 0.952),
         (-1.2, 0.975),
@@ -188,11 +190,11 @@ pub const BACK: Back = Back {
         DVec3::new(0.775, 0.93, 1.95),
         DVec3::new(0.765, 0.95, 1.946),
         DVec3::new(0.715, 1.12, 1.88),
-        DVec3::new(0.645, 1.335, 1.778),
-        DVec3::new(0.615, 1.375, 1.752),
-        DVec3::new(0.41, 1.425, 1.738),
-        DVec3::new(0.205, 1.432, 1.734),
-        DVec3::new(0.0, 1.434, 1.732),
+        DVec3::new(0.645, 1.315, 1.778),
+        DVec3::new(0.615, 1.35, 1.752),
+        DVec3::new(0.41, 1.40, 1.738),
+        DVec3::new(0.205, 1.407, 1.734),
+        DVec3::new(0.0, 1.409, 1.732),
     ],
     pillar_lead: 0.12,
     middle: [
@@ -204,7 +206,7 @@ pub const BACK: Back = Back {
         DVec2::new(1.982, 0.985),
         DVec2::new(1.968, 1.02),
         DVec2::new(1.89, 1.165),
-        DVec2::new(1.788, 1.335),
+        DVec2::new(1.788, 1.315),
     ],
     plan: [0.004, 0.018, 0.0],
     creases: [3.0, 0.0, 3.5, 1.0, 5.0, 0.0, 0.0, 1.5, 0.0, 0.0, 3.0],
@@ -222,15 +224,15 @@ const BACK_ROWS: usize = 11;
 const OUTER_FROM: usize = 3;
 /// The side's stations from the nose's outline (0) to the windscreen's
 /// foot: over them the side's rows across the top are the bonnet's.
-const BONNET_STATIONS: usize = 7;
+const BONNET_STATIONS: usize = 8;
 
 /// The side's stations, the nose's outline to the back's (each outline
 /// stands at the side's end beside it).
 fn stations(shape: &Shape, back: &Back) -> Vec<Station> {
     let cowl = FRONT.cowl;
     [
-        FRONT_END, FRONT_END, -1.70, -1.55, -1.38, -1.21, cowl, -0.85, -0.65, -0.45, -0.24, 0.0,
-        0.30, 0.60,
+        FRONT_END, -1.98, FRONT_END, -1.70, -1.55, -1.38, -1.21, cowl, -0.85, -0.65, -0.45, -0.24,
+        0.0, 0.30, 0.60,
     ]
     .iter()
     .chain(shape.rear_stations)
@@ -590,7 +592,7 @@ pub fn surfaces(shape: &Shape, ends: &Ends, levels: u32) -> ((Surface, Vec<bool>
     let control = stations(shape, back);
     // The arches' cut fades out toward each end of the side, which the
     // nose and the back share.
-    let open = cut_arches(&mut side, &control, levels, |z| {
+    let open = cut_arches(&mut side, &control, levels, shape.arch, |z| {
         smoothstep(FRONT_END - 0.05, FRONT_END, z)
             * (1.0 - smoothstep(back.side_end, back.side_end + 0.10, z))
     });
@@ -620,130 +622,20 @@ pub fn surfaces(shape: &Shape, ends: &Ends, levels: u32) -> ((Surface, Vec<bool>
 /// The bare hatchback in plain paint, both halves, with liners in the
 /// arches.
 pub fn bare_body(shape: &Shape, ends: &Ends) -> Mesh {
-    let (_, s) = surfaces(shape, ends, BARE_LEVELS);
+    let (_, s) = surfaces(shape, ends, 4);
     let rows = s.side.rows;
     let open = &s.open;
     let paint = Region::plain(Look::Paint, 1);
-    let lens = Region {
-        cavity: 0.05,
-        flange_look: Look::TailHousing,
-        gap: 0.002,
-        ..Region::glass(Look::TailLens, panel::TAIL_LAMP, 0.001)
-    };
-    let housing = Region::sunk(Look::TailHousing, 32, 0.05);
-    let (side, back) = (grid_of(&s.side), grid_of(&s.back));
-    let on_side = |i: usize, j: usize| side_lamp(ends, &s.side, i, j);
-    let on_back = back_lamp;
-    let mut mesh = skin_with(&side, &s.side_normals, |i, j| {
+    let mut mesh = skin_with(&grid_of(&s.side), &s.side_normals, |i, j| {
         let shut = open[i * rows + j] && open[(i + 1) * rows + j];
-        (!shut).then_some(if on_side(i, j) { lens } else { paint })
+        (!shut).then_some(paint)
     });
-    mesh.extend(skin_with(&side, &s.side_normals, |i, j| {
-        on_side(i, j).then_some(housing)
-    }));
-    mesh.extend(skin_with(&grid_of(&s.front), &s.front_normals, |_, _| {
-        Some(paint)
-    }));
-    mesh.extend(skin_with(&back, &s.back_normals, |i, j| {
-        Some(if on_back(i, j) { lens } else { paint })
-    }));
-    mesh.extend(skin_with(&back, &s.back_normals, |i, j| {
-        on_back(i, j).then_some(housing)
-    }));
-    mesh.add(Look::TailGlow, tail_lamp_strip(ends, &s));
-    mesh.extend(lips(&s.side, &s.open));
+    for (end, normals) in [(&s.front, &s.front_normals), (&s.back, &s.back_normals)] {
+        mesh.extend(skin_with(&grid_of(end), normals, |_, _| Some(paint)));
+    }
+    mesh.extend(lips(&s.side, &s.open, shape.arch));
     mesh.extend(wells(shape));
     mesh.mirrored_too()
-}
-
-/// The tail lamp's band across the back, in its rows (the fold's top to
-/// just under the glass's foot) and out from its column to the corner;
-/// round the corner it runs on between the side's same rows (3 higher),
-/// its foot rising along the quarter to a point.
-const LAMP_ROWS: (f64, f64) = (4.25, 6.875);
-const LAMP_INNER: f64 = 1.8125;
-/// The lamp's top at its inner end (back rows).
-const LAMP_INNER_TOP: f64 = 6.25;
-/// Where the lamp's point on the quarter is, and how far its foot rises
-/// there (side rows).
-const LAMP_TIP: f64 = 1.58;
-const LAMP_TIP_FOOT: f64 = 9.5;
-
-/// How many times the bare body's cage is subdivided.
-const BARE_LEVELS: u32 = 4;
-/// Dense points per control step on the bare body.
-const BARE_STEP: f64 = (1u32 << BARE_LEVELS) as f64;
-
-/// A cell's middle in control units (its station, its row) on the bare
-/// body's dense grid.
-fn cell_at(i: usize, j: usize) -> (f64, f64) {
-    let scale = BARE_STEP;
-    ((i as f64 + 0.5) / scale, (j as f64 + 0.5) / scale)
-}
-
-/// Whether the back's cell (`i` up its rows, `j` across from the middle)
-/// is the tail lamp's.
-fn back_lamp(i: usize, j: usize) -> bool {
-    let (v, u) = cell_at(i, j);
-    // Its top a little under the glass's foot toward its inner end, where
-    // the rows open out, so it is a band of nearly even height.
-    let t = ((u - LAMP_INNER) / (3.0 - LAMP_INNER)).clamp(0.0, 1.0);
-    let top = LAMP_INNER_TOP + (LAMP_ROWS.1 - LAMP_INNER_TOP) * t * t;
-    (LAMP_ROWS.0..top).contains(&v) && u >= LAMP_INNER
-}
-
-/// The lamp's foot on the side at `z`, in the side's rows: level with the
-/// back's round the corner, rising to the lamp's point along the quarter.
-fn side_lamp_foot(ends: &Ends, z: f64) -> f64 {
-    let level = LAMP_ROWS.0 + 3.0;
-    let rise = 1.0 - smoothstep(LAMP_TIP, ends.back.side_end - 0.02, z);
-    level + (LAMP_TIP_FOOT - level) * rise
-}
-
-/// Whether the side's cell (`i` along its stations, `j` up its rows) is
-/// the tail lamp's.
-fn side_lamp(ends: &Ends, side: &Surface, i: usize, j: usize) -> bool {
-    let (_, v) = cell_at(i, j);
-    let z = side.at(i, j).z.max(side.at(i + 1, j).z);
-    z > LAMP_TIP && v >= side_lamp_foot(ends, z) && v < LAMP_ROWS.1 + 3.0
-}
-
-/// The tail lamp's one light strip, just behind its lens along its foot:
-/// from the lamp's inner end across the back, round the corner and up
-/// along the quarter into its point.
-fn tail_lamp_strip(ends: &Ends, s: &Surfaces) -> axcenity_mesh_edit::profile::Body {
-    let row = LAMP_ROWS.0 + 0.55;
-    let sunk = |p: DVec3, n: DVec3| p - n * 0.012;
-    let back = &s.back;
-    let scale = BARE_STEP;
-    let dense_back = |v: f64, u: f64| -> (DVec3, DVec3) {
-        let (i, j) = ((v * scale).round() as usize, (u * scale).round() as usize);
-        (back.at(i, j), s.back_normals[i * back.rows + j])
-    };
-    let mut strip: Vec<DVec3> = (0..=12)
-        .map(|k| {
-            let u = LAMP_INNER + 0.1 + (3.0 - LAMP_INNER - 0.1) * k as f64 / 12.0;
-            let (p, n) = dense_back(row, u);
-            sunk(p, n)
-        })
-        .collect();
-    // Round the corner, station by station forward along the side to
-    // short of the point, the strip's row rising with the lamp's foot.
-    let side = &s.side;
-    let rows = side.rows;
-    for i in (0..side.stations - 1).rev() {
-        let z = side.at(i, 7 << BARE_LEVELS).z;
-        if z < LAMP_TIP + 0.05 {
-            break;
-        }
-        let v = side_lamp_foot(ends, z) + 0.55;
-        let j = ((v * BARE_STEP).round() as usize).min(rows - 1);
-        let p = sunk(side.at(i, j), s.side_normals[i * rows + j]);
-        if strip.last().is_none_or(|q| q.distance(p) > 0.01) {
-            strip.push(p);
-        }
-    }
-    beam(&strip, &|_| 0.008, 0.006, DVec3::Y)
 }
 
 fn grid_of(surface: &Surface) -> Grid {

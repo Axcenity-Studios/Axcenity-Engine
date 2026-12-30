@@ -730,7 +730,7 @@ fn the_driver_sees_back_along_both_sides_in_the_door_mirrors() {
 }
 
 #[test]
-fn the_hatchback_is_as_long_in_the_nose_as_the_sedan_and_ends_shorter_under_a_roof_that_stays_high() {
+fn the_hatchback_has_a_longer_nose_than_the_sedan_and_a_roof_highest_over_the_driver() {
     use vehicles::sedan::cage_body::{HATCHBACK, SEDAN, bare_body};
     // The body's nose, tail and its roof's height over `z`, metres.
     let measure = |mesh: &vehicles::Mesh, z: f32| {
@@ -745,32 +745,40 @@ fn the_hatchback_is_as_long_in_the_nose_as_the_sedan_and_ends_shorter_under_a_ro
     };
     let sedan = measure(&bare_body(&SEDAN), 1.4);
     let hatch = measure(&bare_body(&HATCHBACK), 1.4);
+    let driver = measure(&bare_body(&HATCHBACK), 0.15);
     // Near the back the hatchback's roof is still high: it ends in a
     // spoiler, not a slope from the middle of the roof.
     let hatch_back = measure(&bare_body(&HATCHBACK), 1.62);
-    // The hatchback's nose is its own patch, its proportions the
-    // sedan's.
-    assert!((sedan.0 - hatch.0).abs() < 0.01, "noses {sedan:?} {hatch:?}");
+    // The hatchback's nose, traced off its photographs, reaches 15 cm
+    // further ahead of the front wheels than the sedan's.
+    assert!((sedan.0 - hatch.0 - 0.15).abs() < 0.02, "noses {sedan:?} {hatch:?}");
     assert!(
         (sedan.1 - sedan.0 - 4.63).abs() < 0.02,
         "the sedan is {} m long",
         sedan.1 - sedan.0
     );
     assert!(
-        (hatch.1 - hatch.0 - 4.39).abs() < 0.02,
+        (hatch.1 - hatch.0 - 4.54).abs() < 0.02,
         "the hatchback is {} m long",
         hatch.1 - hatch.0
     );
     // Over the rear wheels the sedan's back glass has fallen well below
-    // its roof; the hatchback's roof has hardly started down.
+    // its roof; the hatchback's roof has only fallen gently from its
+    // highest, over the driver.
     assert!(
-        hatch.2 > sedan.2 + 0.1 && hatch.2 > 1.42,
+        hatch.2 > sedan.2 + 0.1 && hatch.2 > 1.41,
         "roof over the rear axle: sedan {} m, hatchback {} m",
         sedan.2,
         hatch.2
     );
     assert!(
-        hatch_back.2 > 1.40,
+        driver.2 > hatch.2 + 0.02 && driver.2 > hatch_back.2 + 0.03,
+        "the roof over the driver is {} m, over the rear axle {} m",
+        driver.2,
+        hatch.2
+    );
+    assert!(
+        hatch_back.2 > 1.39,
         "the hatchback's roof 21 cm behind the rear axle is {} m",
         hatch_back.2
     );
