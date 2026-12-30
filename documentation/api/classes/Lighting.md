@@ -214,6 +214,22 @@ Lighting.LocalExposure: number
 
 With AutoExposure on: how much of the gap between the picture's bright and dark areas it evens out, 0 to 1, as an eye or a camera's local tone mapping does. 0 (the default) exposes the whole picture alike; 0.5 brings an area four stops brighter than the picture's mean two stops down and one four stops darker two stops up, each keeping its own detail, so bright snow beside a dark wood at night shows both.
 
+#### AutoWhiteBalance
+
+```luau
+Lighting.AutoWhiteBalance: boolean
+```
+
+With AutoExposure on: indoors, takes out some of the lamps' and the daylight's warmth or blue, as eyes and cameras adapt to the light they're in, so a white wall under a warm evening lamp looks warm white instead of orange. Only the warm-to-cool shift is metered (a green lawn or a red sofa doesn't count), from the parts of the picture near its usual brightness, at most 1.5 stops either way, and eased at ExposureAdaptationSpeed. It works only where RoomBounce finds the room the camera is in: outdoors, shade stays blue and a sunset gold. WhiteBalanceStrength says how much. Off for worlds made before it.
+
+#### WhiteBalanceStrength
+
+```luau
+Lighting.WhiteBalanceStrength: number
+```
+
+With AutoWhiteBalance on: how much of the light's warmth or blue it takes out indoors, 0 (none) to 1 (all, up to 1.5 stops either way). Low values keep the blue of shade and the gold of sunset, gentler; 0.5 is the default.
+
 #### ToneMapping
 
 ```luau
@@ -269,6 +285,14 @@ Lighting.SunMode: EnumSunMode | "Simple" | "Geographic"
 ```
 
 How the sun is placed. Simple (the default): an equinox day, rising due east at 6 and setting due west at 18, from ClockTime and GeographicLatitude only. Geographic: the real sun for Date, ClockTime on the TimeZone's clock, GeographicLatitude and GeographicLongitude (NOAA's solar calculator), with north NorthOffset degrees from -Z.
+
+#### Moonlight
+
+```luau
+Lighting.Moonlight: EnumMoonlight | "Bright" | "Natural" | "Moonless"
+```
+
+How bright the night is. Bright (the default, as worlds made before it had): a strong full moon, a twentieth of the sun, so automatic exposure makes a moonlit night look like a dim day. Natural (new projects): a full moon about nine stops under the sun, so night reads as night, dusk falls over about 45 minutes after sunset, and lamps and lit windows win. Moonless: no moon, only a faint starlit sky, so it's near black outdoors and a player needs lamps or a flashlight to move about. The moon is always full and opposite the sun.
 
 #### GeographicLongitude
 

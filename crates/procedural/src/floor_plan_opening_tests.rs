@@ -272,9 +272,20 @@ fn every_preset_sets_real_properties_and_is_told_apart_from_the_others() {
             .map(|other| other.name)
             .collect();
         assert_eq!(matching, [preset.name]);
+        // And at its size in older, taller walls.
+        set(&mut world, id, &preset.for_walls(10.0).properties());
+        let read = Plan::of(&world, plan).unwrap();
+        let made = read.openings.iter().find(|o| o.id == id).unwrap();
+        let matching: Vec<&str> = PRESETS
+            .iter()
+            .filter(|other| other.matches(made))
+            .map(|other| other.name)
+            .collect();
+        assert_eq!(matching, [preset.name], "in tall walls");
     }
-    // A bare opening (nothing set) is one of its kind's presets: a door
-    // or an opening its first, a window the plain Single. The Window tool
+    // A bare opening (nothing set) is one of its kind's presets at its
+    // size in the class's walls (10, taller than a new plan's): a door or
+    // an opening its first, a window the plain Single. The Window tool
     // places Double Hung first, which saved houses' bare windows aren't.
     for (kind, name) in [
         (OpeningKind::Door, PRESETS[0].name),
@@ -282,7 +293,7 @@ fn every_preset_sets_real_properties_and_is_told_apart_from_the_others() {
         (OpeningKind::Opening, "Opening"),
     ] {
         let bare = Preset::of_kind(kind)
-            .map(|(_, preset)| preset)
+            .map(|(_, preset)| preset.for_walls(10.0))
             .find(|preset| (preset.width, preset.height, preset.sill) == kind.defaults())
             .unwrap();
         assert_eq!(bare.name, name);

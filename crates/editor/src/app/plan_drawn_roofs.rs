@@ -28,8 +28,8 @@ const OWN: [&str; 7] = [
     "GutterLayout",
 ];
 
-/// A roof's default Pitch.
-const PITCH: f64 = 30.0;
+/// A roof's default Pitch: the class's, and a new roof's.
+const PITCHES: [f64; 2] = [30.0, super::roof_coverings::NEW_ROOF_PITCH];
 
 /// The Draw Roof tool's roof types, as pictures: the one picked is lit.
 pub(super) fn tool_shapes(ui: &mut egui::Ui, input: &mut PlanInput) {
@@ -82,7 +82,7 @@ impl EditorApp {
                     .map(|(key, value)| (key, value.clone()))
                     .collect()
             })
-            .unwrap_or_default();
+            .unwrap_or_else(|| self.new_roof_properties());
         // From or to a mansard, the default pitch swaps (as Shape does).
         let was_mansard = first
             .and_then(|id| self.world.get(id))
@@ -90,14 +90,15 @@ impl EditorApp {
             .is_some_and(|v| v == shape_value(RoofShape::Mansard));
         let pitch = properties.iter_mut().find(|(key, _)| *key == "Pitch");
         let near = |v: &Value, to: f64| matches!(v, Value::Number(n) if (n - to).abs() < 1e-6);
+        let usual = |v: &Value| PITCHES.iter().any(|&to| near(v, to));
         let is_mansard = shape == RoofShape::Mansard;
         let mansard_pitch = f64::from(MANSARD_PITCH);
         match pitch {
-            Some((_, value)) if is_mansard && !was_mansard && near(value, PITCH) => {
+            Some((_, value)) if is_mansard && !was_mansard && usual(value) => {
                 *value = Value::Number(mansard_pitch);
             }
             Some((_, value)) if !is_mansard && was_mansard && near(value, mansard_pitch) => {
-                *value = Value::Number(PITCH);
+                *value = Value::Number(super::roof_coverings::NEW_ROOF_PITCH);
             }
             None if is_mansard => properties.push(("Pitch", Value::Number(mansard_pitch))),
             _ => {}

@@ -491,3 +491,43 @@ fn the_trains_page_with_nothing_selected_shows_the_line_and_the_join() {
         .set_active_for_tour(crate::ribbon_tabs::BuiltInTab::Roads);
     assert!(!app.transit_in_use(), "only the train pages");
 }
+
+/// The metro walk 2026-12-30: pressing Railway again while drawing put
+/// the tool away and lost the clicks. Now what's drawn is laid, as
+/// Enter does, and the status bar says so; one click alone says it
+/// needed a second.
+#[test]
+fn pressing_the_track_button_again_while_drawing_lays_what_was_drawn() {
+    let (mut app, terrain) = wooded_ground();
+    let newest = |app: &EditorApp| {
+        app.output
+            .lines()
+            .last()
+            .map(|l| l.text.clone())
+            .unwrap_or_default()
+    };
+    app.toggle_road_tool(PathPreset::DoubleTrack);
+    assert_eq!(app.road_tool, Some(PathPreset::DoubleTrack));
+    app.viewport.road_tool.points = vec![at(&app, terrain, -200.0), at(&app, terrain, 0.0)];
+    app.toggle_road_tool(PathPreset::DoubleTrack);
+    assert_eq!(app.road_tool, None, "the tool is put away");
+    assert_eq!(railways(&app).len(), 1, "the drawn track is laid");
+    assert!(
+        newest(&app).contains("the track drawn so far is laid"),
+        "{}",
+        newest(&app)
+    );
+    app.history.seal();
+
+    // One click only: nothing to lay, and it says why.
+    app.toggle_road_tool(PathPreset::DoubleTrack);
+    app.viewport.road_tool.carry_on = None;
+    app.viewport.road_tool.points = vec![at(&app, terrain, 100.0)];
+    app.toggle_road_tool(PathPreset::DoubleTrack);
+    assert_eq!(railways(&app).len(), 1);
+    assert!(
+        newest(&app).contains("needs a second click"),
+        "{}",
+        newest(&app)
+    );
+}

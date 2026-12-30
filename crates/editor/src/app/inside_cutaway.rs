@@ -305,8 +305,13 @@ mod tests {
         y + PLAN_CUT_METRES * axcenity_core::units::UNITS_PER_METRE as f32
     }
 
-    /// A Farmhouse (two storeys, its floors 2 and 13 up, its front along
-    /// Z = 24) in the Workspace of a new editor, its parts made.
+    /// How high a Farmhouse's upper floor is: 2 up, on walls of 7.75 and
+    /// a floor of 1.
+    const UPSTAIRS: f32 = 10.75;
+
+    /// A Farmhouse (two storeys, its floors 2 and [`UPSTAIRS`] up, its
+    /// front along Z = 24) in the Workspace of a new editor, its parts
+    /// made.
     fn farmhouse() -> EditorApp {
         let mut app = EditorApp::new(None);
         let index = HOUSES.iter().position(|h| h.name == "Farmhouse").unwrap();
@@ -369,9 +374,9 @@ mod tests {
         let mut app = farmhouse();
         app.tool = Tool::Lighting;
         // The upstairs wall: cut over the upstairs floor.
-        app.viewport.pointer_ray = Some(at_the_front(18.0));
+        app.viewport.pointer_ray = Some(at_the_front(15.0));
         app.update_inside_cutaway();
-        assert_eq!(app.section_cut(), Some(SectionCut::Below(over(13.0))));
+        assert_eq!(app.section_cut(), Some(SectionCut::Below(over(UPSTAIRS))));
         // The ground floor's wall: down to it.
         app.viewport.pointer_ray = Some(at_the_front(6.0));
         app.update_inside_cutaway();
@@ -424,14 +429,14 @@ mod tests {
         assert_eq!(app.section_cut(), Some(SectionCut::Below(over(2.0))));
         assert_eq!(app.viewport.inside_floor.as_deref(), Some("Ground floor"));
         press_floor_key(&mut app, egui::Key::PageUp);
-        assert_eq!(app.section_cut(), Some(SectionCut::Below(over(13.0))));
+        assert_eq!(app.section_cut(), Some(SectionCut::Below(over(UPSTAIRS))));
         // The pointer on the ground floor's wall: still upstairs.
         app.update_inside_cutaway();
-        assert_eq!(app.section_cut(), Some(SectionCut::Below(over(13.0))));
+        assert_eq!(app.section_cut(), Some(SectionCut::Below(over(UPSTAIRS))));
         assert_eq!(app.viewport.inside_floor.as_deref(), Some("Upstairs"));
         // No floor over the top one.
         press_floor_key(&mut app, egui::Key::PageUp);
-        assert_eq!(app.section_cut(), Some(SectionCut::Below(over(13.0))));
+        assert_eq!(app.section_cut(), Some(SectionCut::Below(over(UPSTAIRS))));
         press_floor_key(&mut app, egui::Key::PageDown);
         assert_eq!(app.section_cut(), Some(SectionCut::Below(over(2.0))));
         // Off the house and back: the floor the pointer is on again.
@@ -522,15 +527,18 @@ mod tests {
         for tool in [PlanTool::CeilingLight, PlanTool::Fixture] {
             let mut app = farmhouse();
             app.viewport.plan.tool = tool;
-            app.viewport.pointer_ray = Some(at_the_front(18.0));
+            app.viewport.pointer_ray = Some(at_the_front(15.0));
             app.update_inside_cutaway();
             assert_eq!(
                 app.section_cut(),
-                Some(SectionCut::Below(over(13.0))),
+                Some(SectionCut::Below(over(UPSTAIRS))),
                 "{tool:?}"
             );
             let level = app.inside_level().expect("the open level");
-            assert_eq!(Plan::of(&app.world, level).unwrap().settings.origin.y, 13.0);
+            assert_eq!(
+                Plan::of(&app.world, level).unwrap().settings.origin.y,
+                UPSTAIRS
+            );
             // Put down: closed.
             app.viewport.plan.tool = PlanTool::Select;
             app.update_inside_cutaway();
@@ -539,7 +547,7 @@ mod tests {
         // The other Floor Plan tools draw from above: the house stays whole.
         let mut app = farmhouse();
         app.viewport.plan.tool = PlanTool::Wall;
-        app.viewport.pointer_ray = Some(at_the_front(18.0));
+        app.viewport.pointer_ray = Some(at_the_front(15.0));
         app.update_inside_cutaway();
         assert_eq!(app.section_cut(), None);
     }

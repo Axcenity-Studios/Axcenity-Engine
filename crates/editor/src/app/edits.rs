@@ -329,7 +329,7 @@ impl EditorApp {
                 return;
             }
             Edit::JoinTracks => {
-                if let Some(join) = super::roads::railway_of(&self.world, id)
+                if let Some(join) = super::roads::road_of(&self.world, id)
                     .and_then(|path| super::roads::track_join_for(&self.world, path))
                 {
                     self.join_track_pair(join);

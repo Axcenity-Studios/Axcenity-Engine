@@ -61,6 +61,21 @@ const SLANTS: [f32; 4] = [15.0, 30.0, 45.0, 60.0];
 /// sin² of its edges, at 0, 22.5, 37.5, 52.5, 67.5 and 90 degrees).
 const SKY_SLANT: f32 = 75.0;
 const SKY_BANDS: [f32; 5] = [0.146, 0.225, 0.258, 0.225, 0.146];
+/// How many ways round the sky's lowest ring goes, each cell's turned by
+/// its own share of a step ([`cell_turn`]). Only that ring reaches an
+/// opening across a room (a door on the far side, at 10 units, rises to
+/// 3 units on it), and with the snow's 8 ways, all turned the same, only
+/// the cells lined up with one of them saw it: a 2-cell column all the way
+/// down the room took 18% of the sky toward it and those beside it 2%,
+/// a pale band on the wall between two windows (the architecture thread's
+/// furnished house, 2026-12-30). Turned cell by cell and spread over the
+/// cells round each ([`SKY_SPREADS`]), the cells in front of the wall
+/// share it out, as the light from an opening that far spreads over it.
+const LOW_WAYS: usize = 16;
+/// How many times the sky's shares are spread to the cells each reaches
+/// ([`RoofDrift::linked`]: through no wall), half to the cell and a
+/// quarter to each pair of neighbours on a line, x and then z.
+const SKY_SPREADS: usize = 1;
 /// A cell's sky share is kept in this many steps, of its square root
 /// ([`sky_code`], [`sky_share`]): fine steps where little comes in (a
 /// room's back, 0.4% the first), coarse ones nearly in the open. Kept
@@ -249,21 +264,73 @@ impl RoofDrift {
     /// 3 bits each, `side_of`), or what's carried round to it through the
     /// openings ([`FILL_SHARE`]), whichever is more.
     pub(super) fn sky_codes(&self) -> Vec<u16> {
-        self.sky
+        // Each cell's shares: the floor's, then each side's.
+        let mut shares: Vec<[f32; 5]> = self
+            .sky
             .iter()
             .zip(&self.sides)
             .zip(&self.fill)
             .map(|((&sky, &sides), &fill)| {
                 let carried = fill * FILL_SHARE;
-                let up = u16::from(sky.max(sky_code(carried)));
-                let least = u16::from(side_code(carried));
+                let up = sky_share(sky.max(sky_code(carried)));
+                let side = |side: usize| side_share(((sides >> (3 * side)) & 7) as u8).max(carried);
+                [up, side(0), side(1), side(2), side(3)].map(|share| share.max(0.0))
+            })
+            .collect();
+        self.spread_shares(&mut shares);
+        shares
+            .iter()
+            .map(|share| {
+                let up = u16::from(sky_code(share[0]));
                 let sides = (0..SIDES.len()).fold(0, |packed, side| {
-                    let code = ((sides >> (3 * side)) & 7).max(least);
-                    packed | code << (3 * side)
+                    packed | u16::from(side_code(share[side + 1])) << (3 * side)
                 });
                 up + SKY_CODES * sides
             })
             .collect()
+    }
+
+    /// Spreads the overhangs' sky `shares` over the overhangs each reaches
+    /// ([`SKY_SPREADS`]), so the few rays each cell casts read as the
+    /// light round it and not as stripes along their ways. A cell that
+    /// isn't an overhang (a wall, the open ground) keeps its own and lends
+    /// none.
+    fn spread_shares(&self, shares: &mut [[f32; 5]]) {
+        let side = shares.len().isqrt();
+        if side * side != shares.len() || side < 2 {
+            return;
+        }
+        let spreads =
+            |index: usize| self.known[index] == LOOKED_UNDER && !self.floor[index].is_nan();
+        for _ in 0..SKY_SPREADS {
+            // Along x (ways 0 and 1), then along z (ways 2 and 3).
+            for pair in [[0, 1], [2, 3]] {
+                let before = shares.to_vec();
+                for (index, share) in shares.iter_mut().enumerate() {
+                    if !spreads(index) {
+                        continue;
+                    }
+                    let mut sum = before[index].map(|value| 2.0 * value);
+                    let mut weight = 2.0;
+                    for way in pair {
+                        let (dx, dz) = LINK_WAYS[way];
+                        let (x, z) = ((index % side) as i32 + dx, (index / side) as i32 + dz);
+                        if x < 0 || z < 0 || x >= side as i32 || z >= side as i32 {
+                            continue;
+                        }
+                        let next = z as usize * side + x as usize;
+                        if !self.linked(index, way) || !spreads(next) {
+                            continue;
+                        }
+                        for (total, value) in sum.iter_mut().zip(before[next]) {
+                            *total += value;
+                        }
+                        weight += 1.0;
+                    }
+                    *share = sum.map(|total| total / weight);
+                }
+            }
+        }
     }
 
     /// Whether cell `index` has been looked under or passed by (its sky
@@ -589,8 +656,7 @@ impl RoofDrift {
         // Slanting up from each overhang's floor to the sky: the snow's
         // ways, and the sky's lowest ring after them.
         let ways = slants(self.from);
-        let low = sky_ring();
-        let per_cell = ways.len() + low.len();
+        let per_cell = ways.len() + LOW_WAYS;
         let highest = roof_y
             .iter()
             .copied()
@@ -602,7 +668,7 @@ impl RoofDrift {
                 let from = middle(index) + RAYS_FROM + Vec3::Y * (floor + 0.1);
                 ways.iter()
                     .map(|&(way, _)| way)
-                    .chain(low.iter().copied())
+                    .chain(sky_ring(cell_turn(middle(index))))
                     .map(move |way| {
                         let to = from + way * sky_ray_length(way, from.y, highest);
                         (
@@ -629,7 +695,7 @@ impl RoofDrift {
         // What each ray counts for toward each side: its ring's share of the
         // sky (solid angle) times how squarely a wall facing that side sees
         // along it.
-        let toward = side_weights();
+        let slant_toward = side_weights();
         // Through a plant's crown, snow comes (its canopy thins it).
         let clear = |hit: &Option<SurfaceHit>| hit.as_ref().is_none_or(|hit| hit.plant.is_some());
         for (cell, &(index, _)) in overhangs.iter().enumerate() {
@@ -656,8 +722,20 @@ impl RoofDrift {
                 .iter()
                 .enumerate()
                 .filter(|(_, open)| **open)
-                .map(|(ray, _)| SKY_BANDS[ray / WAYS] / WAYS as f32)
+                .map(|(ray, _)| {
+                    if ray < ways.len() {
+                        SKY_BANDS[ray / WAYS] / WAYS as f32
+                    } else {
+                        SKY_BANDS[SLANTS.len()] / LOW_WAYS as f32
+                    }
+                })
                 .sum();
+            let low = sky_ring(cell_turn(middle(index)));
+            let toward: Vec<[f32; 4]> = slant_toward
+                .iter()
+                .copied()
+                .chain(low.iter().map(|&ray| low_side_weights(ray)))
+                .collect();
             self.sky[index] = sky_code(sky);
             self.sides[index] = (0..SIDES.len()).fold(0, |packed, side| {
                 let (mut open, mut whole) = (0.0, 0.0);
@@ -911,16 +989,55 @@ fn slants(from: Vec3) -> Vec<(Vec3, f32)> {
     out
 }
 
-/// The sky's lowest ring of rays ([`SKY_SLANT`]), [`WAYS`] ways round, as
-/// the snow's are.
-fn sky_ring() -> Vec<Vec3> {
+/// The sky's lowest ring of rays ([`SKY_SLANT`]), [`LOW_WAYS`] ways round,
+/// turned `turn` of a step from the snow's first way.
+fn sky_ring(turn: f32) -> Vec<Vec3> {
     let (sin, cos) = SKY_SLANT.to_radians().sin_cos();
-    (0..WAYS)
+    (0..LOW_WAYS)
         .map(|way| {
-            let turn = way as f32 / WAYS as f32 * std::f32::consts::TAU;
+            let turn = (way as f32 + turn) / LOW_WAYS as f32 * std::f32::consts::TAU;
             Vec3::new(turn.cos() * sin, cos, turn.sin() * sin)
         })
         .collect()
+}
+
+/// How far, 0 to 1 of a step, the cell whose middle is at `middle` turns
+/// its sky's lowest ring ([`LOW_WAYS`]): its own, by where it is in the
+/// world, so it stays as the grid follows the camera.
+fn cell_turn(middle: Vec3) -> f32 {
+    let (x, z) = (
+        middle.x.floor() as i32 as u32,
+        middle.z.floor() as i32 as u32,
+    );
+    let mut hash = x.wrapping_mul(0x8da6_b343) ^ z.wrapping_mul(0xd816_3841);
+    hash ^= hash >> 15;
+    hash = hash.wrapping_mul(0x2c1b_3c6d);
+    hash ^= hash >> 12;
+    (hash >> 8) as f32 / (1u32 << 24) as f32
+}
+
+/// What one ray of the sky's lowest ring counts for toward each of
+/// [`SIDES`], as [`side_weights`] for the slants.
+fn low_side_weights(ray: Vec3) -> [f32; 4] {
+    let solid = ring_solid_angle(SLANTS.len());
+    SIDES.map(|side| solid / LOW_WAYS as f32 * ray.dot(side).max(0.0))
+}
+
+/// The band of the sky ring `ring` stands for (the slants, then the
+/// lowest): halfway to the next ring each way, from straight up to halfway
+/// past the last one. In steradians over 2π.
+fn ring_solid_angle(ring: usize) -> f32 {
+    let rings: Vec<f32> = SLANTS.iter().copied().chain([SKY_SLANT]).collect();
+    let degrees = rings[ring];
+    let low = if ring == 0 {
+        0.0
+    } else {
+        0.5 * (rings[ring - 1] + degrees)
+    };
+    let high = rings
+        .get(ring + 1)
+        .map_or(degrees + 7.5, |&next| 0.5 * (degrees + next));
+    low.to_radians().cos() - high.to_radians().cos()
 }
 
 /// The sides a cell's sky is kept toward too, for walls facing them: east
@@ -943,30 +1060,18 @@ pub(super) fn side_code(share: f32) -> u8 {
 }
 
 /// The share a side's code stands for.
-#[cfg(test)]
 pub(super) fn side_share(code: u8) -> f32 {
     (f32::from(code) / SIDE_LEVELS).powi(2)
 }
 
-/// For each of the sky rays (the slants', then the lowest ring's, as cast
-/// in `update`), what it counts for toward each of [`SIDES`]: the solid
-/// angle of its ring's band of the sky, shared by its [`WAYS`], times the
-/// cosine to the side (none behind).
+/// For each of the snow's slanting rays (as cast in `update`, before the
+/// sky's lowest ring, [`low_side_weights`]), what it counts for toward each
+/// of [`SIDES`]: the solid angle of its ring's band of the sky, shared by
+/// its [`WAYS`], times the cosine to the side (none behind).
 fn side_weights() -> Vec<[f32; 4]> {
-    let rings: Vec<f32> = SLANTS.iter().copied().chain([SKY_SLANT]).collect();
-    let mut out = Vec::with_capacity(rings.len() * WAYS);
-    for (ring, &degrees) in rings.iter().enumerate() {
-        // The ring's band: halfway to the next ring each way, from straight
-        // up to halfway past the last one.
-        let low = if ring == 0 {
-            0.0
-        } else {
-            0.5 * (rings[ring - 1] + degrees)
-        };
-        let high = rings
-            .get(ring + 1)
-            .map_or(degrees + 7.5, |&next| 0.5 * (degrees + next));
-        let solid = low.to_radians().cos() - high.to_radians().cos();
+    let mut out = Vec::with_capacity(SLANTS.len() * WAYS);
+    for (ring, &degrees) in SLANTS.iter().enumerate() {
+        let solid = ring_solid_angle(ring);
         let (sin, cos) = degrees.to_radians().sin_cos();
         for way in 0..WAYS {
             let turn = way as f32 / WAYS as f32 * std::f32::consts::TAU;

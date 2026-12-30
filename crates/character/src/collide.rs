@@ -442,9 +442,13 @@ pub(crate) fn lead(world: &World, part: InstanceId, dt: f32) -> Option<Vector3> 
 
 /// Moves the body as far as the part under it moved (and round it, as far
 /// as it turned) since `footing` was taken.
-pub(crate) fn carry(world: &mut World, body: &mut Body, footing: &Footing) {
+/// Moves `body` with the part it stands on, as far as the part moved since
+/// the last step, and returns how far that was (nothing when the part is
+/// gone or jumped further than `MAX_CARRY`).
+pub(crate) fn carry(world: &mut World, body: &mut Body, footing: &Footing) -> Vector3 {
+    let none = Vector3::new(0.0, 0.0, 0.0);
     let Some(now) = Footing::of(world, footing.part) else {
-        return;
+        return none;
     };
     let turn = (now.yaw - footing.yaw).to_radians();
     let (sin, cos) = turn.sin_cos();
@@ -459,9 +463,10 @@ pub(crate) fn carry(world: &mut World, body: &mut Body, footing: &Footing) {
     );
     let (dx, dy, dz) = (to.x - body.pivot_x, to.y - body.feet_y, to.z - body.pivot_z);
     if (dx * dx + dy * dy + dz * dz).sqrt() > MAX_CARRY {
-        return;
+        return none;
     }
     body.shift(world, dx, dy, dz);
+    Vector3::new(dx, dy, dz)
 }
 
 pub(crate) fn translate(world: &mut World, parts: &[InstanceId], dx: f32, dy: f32, dz: f32) {

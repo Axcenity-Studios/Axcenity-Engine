@@ -701,3 +701,48 @@ fn a_click_too_near_the_last_point_and_enter_on_one_point_say_why() {
     click(&mut drive, 30.0);
     assert_eq!(roads(&drive), 1);
 }
+
+#[test]
+fn a_road_end_dragged_near_another_roads_end_snaps_onto_it_and_joins_it() {
+    // Paul 2026-12-30: one road's end dragged next to another's, and
+    // "nothing to catch it".
+    let Some(mut drive) = Drive::open("road_end_joins") else {
+        eprintln!("skipped: no graphics adapter");
+        return;
+    };
+    let (spline, other) = {
+        let mut app = drive.app.borrow_mut();
+        let terrain = ground(&mut app);
+        let y = ground_at(&app, terrain, 0.0, 0.0);
+        let mut street = |from: f32, to: f32| {
+            let line = [Vec3::new(from, y, 0.0), Vec3::new(to, y, 0.0)];
+            let path = app.draw_road(PathPreset::Street, &line).expect("a street");
+            app.world.get(path).unwrap().parent().unwrap()
+        };
+        let spline = street(-70.0, -15.0);
+        let other = street(15.0, 70.0);
+        app.finish_roads();
+        app.viewport
+            .look_at(Vec3::new(0.0, 90.0, 60.0), Vec3::new(0.0, y, 0.0));
+        app.select_from_viewport(Some(spline));
+        (spline, other)
+    };
+    drive.idle(3);
+    let end = *crate::splines::points(&drive.app.borrow().world, spline)
+        .last()
+        .unwrap();
+    let theirs = crate::splines::points(&drive.app.borrow().world, other)[0];
+    let from = drive.on_screen(at(&drive, end));
+    // Let go a little off their end: it snaps onto it.
+    let to = drive.on_screen(at(&drive, theirs)) + egui::vec2(9.0, 7.0);
+    drive.drag(from, to);
+    drive.app.borrow_mut().finish_roads();
+    drive.idle(2);
+    let app = drive.app.borrow();
+    assert!(
+        app.world.get(other).is_none(),
+        "the other street is part of it"
+    );
+    assert_eq!(crate::splines::points(&app.world, spline).len(), 3);
+    assert_eq!(app.history.undo_label(), Some("Join roads"));
+}

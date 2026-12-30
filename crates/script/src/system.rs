@@ -175,6 +175,13 @@ pub trait GameSystem: Any {
     /// PlayerSetup, with what was kept for the player).
     fn player_joining(&self, _runtime: &ScriptRuntime, _world: &mut World, _player: InstanceId) {}
 
+    /// The game is starting over (a GameResult's Play again,
+    /// [`ScriptRuntime::start_over`]): forget what this system keeps of
+    /// the game so far (collected coins, doors part way open), as at the
+    /// start. On a server, before every player gets a new character; on a
+    /// device following one, as it sees the new round.
+    fn start_over(&self, _runtime: &ScriptRuntime, _world: &mut World) {}
+
     /// A player asked for `name` on `target` with `args`
     /// (`MessageKind::Request`, from this device or another; the network
     /// sets `player` from the connection), for the server to serve. Check
@@ -250,6 +257,10 @@ pub const DESCRIBED_SYSTEM_METHODS: &[(ClassName, &str)] = &[
     (ClassName::Tool, "Drop"),
     (ClassName::Humanoid, "EquipTool"),
     (ClassName::Humanoid, "UnequipTools"),
+    (ClassName::TitleScreen, "Show"),
+    (ClassName::TitleScreen, "Hide"),
+    (ClassName::GameResult, "Win"),
+    (ClassName::GameResult, "Lose"),
     (ClassName::Mechanism, "Open"),
     (ClassName::Mechanism, "Close"),
     (ClassName::Mechanism, "Toggle"),
@@ -368,6 +379,17 @@ pub(crate) fn step(lua: &Lua) {
 /// `task.wait` and `task.delay` count on.
 pub fn now(lua: &Lua) -> f64 {
     crate::scheduler::now(lua)
+}
+
+/// Asks the host to give off `count` particles from the ParticleEmitter
+/// `emitter` now, as `emitter:Emit(count)` does on this side (on the
+/// server, the network sends it to players' devices too).
+pub fn emit_particles(lua: &Lua, emitter: InstanceId, count: u32) {
+    if let Some(mut emits) = lua.app_data_mut::<crate::ParticleEmits>() {
+        emits
+            .0
+            .push((emitter, count.min(crate::instance::MAX_EMIT)));
+    }
 }
 
 /// How close to due a time counts as due: frame times summed as floats

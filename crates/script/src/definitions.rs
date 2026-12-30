@@ -759,6 +759,7 @@ fn doc_parent(class: ClassName) -> Option<ClassName> {
         ClassName::UnionOperation => Some(ClassName::MeshPart),
         ClassName::VehicleSeat => Some(ClassName::Seat),
         ClassName::Tool => Some(ClassName::Model),
+        ClassName::Counter => Some(ClassName::TextLabel),
         _ => None,
     }
 }
