@@ -143,3 +143,27 @@ fn in_play_walking_into_a_coin_counts_it_on_the_counter() {
         Some(&Value::Number(1.0))
     );
 }
+
+/// In a new project, whose ground is 40 units across, a row of ten coins
+/// turns back at the edge instead of running off it (the walk's row ran
+/// past x = 20 into the air).
+#[test]
+fn a_row_of_coins_stays_on_the_ground() {
+    let folder = new_ground_project("coin-row");
+    let mut app = EditorApp::new(Some(&folder));
+    let coins: Vec<InstanceId> = (0..10).map(|_| insert_coin(&mut app)).collect();
+    for &coin in &coins {
+        let at = position(&app.world, coin);
+        assert!(
+            at.x.abs() < 20.0 && at.z.abs() < 20.0,
+            "{at:?} is off the ground"
+        );
+    }
+    for (i, &a) in coins.iter().enumerate() {
+        for &b in &coins[i + 1..] {
+            let (a, b) = (position(&app.world, a), position(&app.world, b));
+            let apart = ((a.x - b.x).powi(2) + (a.z - b.z).powi(2)).sqrt();
+            assert!(apart > 2.0, "two coins at {a:?} and {b:?}");
+        }
+    }
+}

@@ -5,6 +5,7 @@
 
 use super::*;
 use axcenity_locale::tr;
+use axcenity_render::glam::{Vec2, Vec3};
 
 /// How far apart coins inserted one after another stand.
 const COIN_STEP: f32 = 5.0;
@@ -19,16 +20,14 @@ impl EditorApp {
     /// click each), and a Counter on a new Screen when the game has none.
     pub(super) fn insert_coin(&mut self, near: Option<InstanceId>) {
         let parent = tree::insert_parent(&self.world, near, Insertable::Coin);
-        let beside = self.selected.and_then(|id| self.coin_position(id));
+        let beside = self
+            .selected
+            .and_then(|id| self.coin_position(id))
+            .and_then(|at| self.next_coin_spot(at));
         let position = self.insert_position();
         let coin = tree::coin(&mut self.world, position);
         match beside {
-            Some(at) => {
-                let (_, turn) = self.viewport.camera_view();
-                let yaw = turn.y.to_radians();
-                let right = Vector3::new(yaw.cos(), 0.0, -yaw.sin());
-                let next =
-                    Vector3::new(at.x + right.x * COIN_STEP, at.y, at.z + right.z * COIN_STEP);
+            Some(next) => {
                 let _ = self
                     .world
                     .set_property(coin, "Position", Value::Vector3(next));
@@ -88,6 +87,40 @@ impl EditorApp {
             ));
         }
         self.select_from_viewport(Some(coin));
+    }
+
+    /// Where the coin after one at `at` goes, at the same height: a step
+    /// to the camera's right, else (off the ground, on a spawn pad, or
+    /// where a coin is) a step to its left, else a step back toward the
+    /// camera to start the next row, so a row snakes over the ground
+    /// instead of running off it. `None` when none is open: it goes where
+    /// the view is aimed.
+    fn next_coin_spot(&self, at: Vector3) -> Option<Vector3> {
+        let (_, turn) = self.viewport.camera_view();
+        let yaw = turn.y.to_radians();
+        let right = Vector3::new(yaw.cos(), 0.0, -yaw.sin());
+        let back = Vector3::new(yaw.sin(), 0.0, yaw.cos());
+        let open = |spot: Vector3| {
+            let middle = Vec3::new(spot.x, spot.y, spot.z);
+            crate::spawning::open_ground_for(&self.world, middle, Vec2::splat(2.4), 0.0).is_some()
+                && !crate::spawning::on_a_spawn_pad(
+                    &self.world,
+                    Vec3::new(spot.x, spot.y - COIN_HOVER + 1.2, spot.z),
+                    Vec3::new(2.4, 2.4, 2.4),
+                )
+        };
+        let taken = |spot: Vector3| {
+            self.world
+                .all_of(ClassName::Pickup)
+                .filter_map(|p| self.world.get(p)?.parent())
+                .filter_map(|part| self.coin_position(part))
+                .any(|c| (c.x - spot.x).powi(2) + (c.z - spot.z).powi(2) < 4.0)
+        };
+        let left = Vector3::new(-right.x, 0.0, -right.z);
+        [right, left, back]
+            .into_iter()
+            .map(|way| Vector3::new(at.x + way.x * COIN_STEP, at.y, at.z + way.z * COIN_STEP))
+            .find(|&spot| open(spot) && !taken(spot))
     }
 
     /// Where `id` is, if it's a coin (a part with a Pickup).
