@@ -950,9 +950,11 @@ impl EditorApp {
             return 0;
         }
         let before = self.world.clone();
+        let laid = self.laid_ground(&roads);
         for &road in &roads {
             self.set_up_as_own_kind(road, &kind);
         }
+        self.lay_changed_ground(&laid);
         self.history.record_world(
             &mut self.world,
             format!("Update {} {}", roads.len(), kind.name),
@@ -972,9 +974,11 @@ impl EditorApp {
             return 0;
         }
         let before = self.world.clone();
+        let laid = self.laid_ground(&roads);
         for &road in &roads {
             self.set_up_as_own_kind(road, &kind);
         }
+        self.lay_changed_ground(&laid);
         let label = match roads.as_slice() {
             [one] => {
                 let name = self

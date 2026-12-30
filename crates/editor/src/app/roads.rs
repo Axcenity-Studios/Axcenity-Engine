@@ -1080,7 +1080,10 @@ impl EditorApp {
             return;
         };
         let before = self.world.clone();
+        let laid = self.laid_ground(&[path]);
         self.set_up_path(path, preset);
+        // Its old kind's ground goes back and the new kind's is laid.
+        self.lay_changed_ground(&laid);
         self.history.record_world(
             &mut self.world,
             format!("Make {name} a {}", preset.name()),
