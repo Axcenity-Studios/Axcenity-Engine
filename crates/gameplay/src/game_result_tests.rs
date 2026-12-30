@@ -560,3 +560,96 @@ fn play_again_shows_the_title_screen_again() {
         "safe until Start again"
     );
 }
+
+/// The first-game walk (2026-12-30): two players shared five coins, and
+/// the one with three was told "You got them all!" while the other read
+/// "Player reached the goal". Coins found together are worded for both,
+/// and with Win or Lose counting them, both see that they won.
+#[test]
+fn coins_found_together_are_worded_for_everyone() {
+    let mut server_world = World::new();
+    let shown = win_or_lose(&mut server_world, "CounterGoal");
+    let workspace = server_world.workspace();
+    let mut coins = Vec::new();
+    for x in [10.0, 25.0, 40.0] {
+        let coin = block(
+            &mut server_world,
+            "Coin",
+            workspace,
+            Vector3::new(x, 2.0, 0.0),
+        );
+        child(&mut server_world, ClassName::Pickup, "Pickup", coin);
+        coins.push(coin);
+    }
+    let score = child(&mut server_world, ClassName::ScreenGui, "Score", workspace);
+    let counter = child(&mut server_world, ClassName::Counter, "Counter", score);
+    let mut server = script_runtime();
+    server.step(&mut server_world, 0.0);
+    let mut players = Vec::new();
+    for (name, z) in [("Ana", 40.0), ("Ben", 60.0)] {
+        let player = server_world.create(ClassName::Player).unwrap();
+        server_world.set_name(player, name).unwrap();
+        let list = server_world.players();
+        server_world.set_parent(player, Some(list)).unwrap();
+        character(&mut server_world, player, Vector3::new(0.0, 2.0, z));
+        players.push(player);
+    }
+    let (ana, ben) = (players[0], players[1]);
+    frames(&mut server, &mut server_world, 2);
+    let mut device_world = World::new();
+    let mut device = script_runtime();
+    device.become_client(&mut device_world, server_world.clone(), ben);
+    frames(&mut device, &mut device_world, 2);
+
+    // Ana takes two coins, Ben the last one.
+    for (who, coin) in [(ana, coins[0]), (ana, coins[1]), (ben, coins[2])] {
+        let at = position(&server_world, coin);
+        walk_to(&mut server_world, who, at);
+        frames(&mut server, &mut server_world, 2);
+        walk_to(&mut server_world, who, Vector3::new(0.0, 2.0, 80.0));
+        frames(&mut server, &mut server_world, 1);
+    }
+    assert_eq!(stat(&server_world, ana, "Coins"), 2.0);
+    assert_eq!(stat(&server_world, ben, "Coins"), 1.0);
+    assert!(crate::pickups::found_together(&server_world, counter));
+    assert_eq!(
+        instance(&server_world, shown.result, "Winner"),
+        Some(ana),
+        "Winner stays who found the most, for scripts"
+    );
+
+    // What replication brings Ben's device: both see that they won.
+    for (id, name) in [(shown.result, "Winner"), (counter, "ReachedBy")] {
+        set(&mut device_world, id, name, Value::Instance(Some(ana)));
+    }
+    for (player, coins) in [(ana, 2.0), (ben, 1.0)] {
+        let value = device_world
+            .find_first_child(player, "leaderstats")
+            .and_then(|stats| device_world.find_first_child(stats, "Coins"));
+        match value {
+            Some(value) => set(&mut device_world, value, "Value", Value::Number(coins)),
+            None => {
+                let stats = child(&mut device_world, ClassName::Folder, "leaderstats", player);
+                let value = child(&mut device_world, ClassName::IntValue, "Coins", stats);
+                set(&mut device_world, value, "Value", Value::Number(coins));
+            }
+        }
+    }
+    frames(&mut device, &mut device_world, 2);
+    assert!(flag(&device_world, shown.result, "IsShowing"));
+    assert_eq!(text(&device_world, shown.heading, "Text"), "You win!");
+
+    // With no Win or Lose counting the coins, the Counter says it for both.
+    set(
+        &mut server_world,
+        shown.result,
+        "WinWhen",
+        enum_item("GameWinWhen", "Never"),
+    );
+    for player in [Some(ana), Some(ben)] {
+        assert_eq!(
+            crate::pickups::counter_text(&server_world, counter, player),
+            "All 3 found together!"
+        );
+    }
+}
