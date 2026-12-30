@@ -1869,26 +1869,30 @@ fn look_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOption
             &mut options.layer,
             &start.layer,
         );
-        let mut dirt = options.layer == "Dirt";
-        wrapped_in_cell(ui, |ui| {
-            balanced_choices(
-                ui,
-                &mut dirt,
-                &[
-                    (
-                        false,
-                        tr("Gravel"),
-                        tr("Loose gravel, like a footpath or a back road."),
-                    ),
-                    (
-                        true,
-                        tr("Dirt"),
-                        tr("Bare dirt, like a trail or a farm track."),
-                    ),
-                ],
-            );
-        });
-        options.layer = if dirt { "Dirt" } else { "Gravel" }.to_owned();
+        if options.walked() {
+            ground_choices(ui, &mut options.layer);
+        } else {
+            let mut dirt = options.layer == "Dirt";
+            wrapped_in_cell(ui, |ui| {
+                balanced_choices(
+                    ui,
+                    &mut dirt,
+                    &[
+                        (
+                            false,
+                            tr("Gravel"),
+                            tr("Loose gravel, like a footpath or a back road."),
+                        ),
+                        (
+                            true,
+                            tr("Dirt"),
+                            tr("Bare dirt, like a trail or a farm track."),
+                        ),
+                    ],
+                );
+            });
+            options.layer = if dirt { "Dirt" } else { "Gravel" }.to_owned();
+        }
         ui.end_row();
         if options.for_traffic() {
             setting(
@@ -2348,6 +2352,45 @@ fn station_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOpt
 }
 
 /// What holds a painted path's edges: none, steel, timber or concrete.
+/// The grounds a path people walk is painted with: its `Layer`, one of the
+/// built-in path layers (the editor adds it to the terrain).
+fn ground_choices(ui: &mut egui::Ui, layer: &mut String) {
+    wrapped_in_cell(ui, |ui| {
+        for (name, label, tip) in [
+            (
+                "Path Gravel",
+                tr("Gravel"),
+                tr("Grey angular gravel, its stones 5 to 20 mm, like a park's path."),
+            ),
+            (
+                "Gravel",
+                tr("Sandy gravel"),
+                tr("Fine sandy gravel, like a farm road or an older path."),
+            ),
+            (
+                "Packed Earth",
+                tr("Packed earth"),
+                tr("Firm trodden earth, like a garden or a woodland path."),
+            ),
+            (
+                "Bark Mulch",
+                tr("Bark"),
+                tr("Bark mulch, dark wood chips, like a woodland or play area path."),
+            ),
+            (
+                "Dirt",
+                tr("Dirt"),
+                tr("Bare dirt with stones, like a trail."),
+            ),
+        ] {
+            let on = layer.eq_ignore_ascii_case(name);
+            if ui.selectable_label(on, label).tip(tip).clicked() && !on {
+                *layer = name.to_owned();
+            }
+        }
+    });
+}
+
 fn edging_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOptions) {
     setting(
         ui,

@@ -2239,7 +2239,10 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         &path,
         &line.iter().map(|p| p.as_dvec3()).collect::<Vec<_>>(),
     );
-    let bare = bare || !steps.is_empty() || crate::path_edging::edged(&path);
+    let bare = bare
+        || !steps.is_empty()
+        || crate::path_edging::edged(&path)
+        || crate::path_stones::stony(&path);
     if !path.builds() && props.is_none() && path.wear <= 0.0 && !holds && !bare {
         return nothing;
     }
@@ -2329,6 +2332,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             pieces.extend(strip);
             pieces.extend(steps);
             pieces.extend(crate::path_edging::pieces(&path, &open, &cuts)?);
+            pieces.extend(crate::path_stones::pieces(&path, &open, &cuts));
             if let Some(props) = &props {
                 let ground = road_props::ground_reader(world);
                 pieces.extend(road_props::pieces(
@@ -3695,7 +3699,9 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
         // Asphalt's cracks and patches would look wrong on concrete, stone
         // setts or boards.
         Surface::Concrete | Surface::Cobblestone | Surface::Planks | Surface::Track => {}
-        Surface::None if !path.layer.eq_ignore_ascii_case("gravel") => {
+        // Gravel (a Gravel or Path Gravel layer) doesn't wear to a trodden
+        // line.
+        Surface::None if !path.layer.to_ascii_lowercase().contains("gravel") => {
             placed.extend(wear_along(line, path.width, Wear::Trail, path.wear, seed));
         }
         Surface::None => {}

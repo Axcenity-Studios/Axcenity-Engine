@@ -72,7 +72,10 @@ pub use mouth::MouthTool;
 #[cfg(test)]
 pub use presets::DUNE_WIND;
 pub use presets::Rule as LayerRule;
-pub use presets::{DIRT, GRAVEL, LayerPreset, ground_texture_files, layers_for};
+pub use presets::{
+    BARK_MULCH, DIRT, GRAVEL, LayerPreset, PACKED_EARTH, PATH_GRAVEL, ground_texture_files,
+    layers_for, path_layer,
+};
 pub use river::RiverTool;
 pub use scatter::{RulePreset, scatter_rules};
 pub use tabs::{LAND_IN_BAR, StudioTab};

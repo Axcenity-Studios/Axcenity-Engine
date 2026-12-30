@@ -8998,7 +8998,7 @@ declare extern type TerrainPath extends Instance with
 	Falloff: number
 	--- If true (the default), Apply levels the strip to the height of its Spline's curve.
 	Flatten: boolean
-	--- The name of the TerrainLayer Apply paints the strip with. Empty (the default) paints nothing.
+	--- The name of the TerrainLayer Apply paints the strip with. Empty (the default) paints nothing. The editor adds a built-in path ground to the terrain when a path names it: `Path Gravel` (grey gravel, 5 to 20 mm stones, the Footpath preset's; such a path no wider than 8 units also lays loose bigger stones along its edges), `Packed Earth`, `Bark Mulch`, `Gravel` (a fine sandy gravel) or `Dirt`.
 	Layer: string
 	--- The name of the TerrainLayer Apply paints the road's shoulders with (gravel or dust, say): full at each edge and fading into the ground over Falloff, while the road's own Layer blends into it over the first quarter of that. Empty (the default) paints no shoulder, and Layer itself fades over Falloff.
 	ShoulderLayer: string

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Grey gravel footpaths with loose stones, or packed earth or bark"
+details = "New footpaths are a grey gravel whose stones you can see close up, with a few bigger loose stones along the edges, instead of a gravel that looked like sand. A path's Ground in the Roads panel can also be packed earth, bark mulch, the older sandy gravel or dirt. Paths you already have look as they did."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

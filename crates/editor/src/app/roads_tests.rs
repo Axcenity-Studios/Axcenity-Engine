@@ -399,6 +399,44 @@ fn gravel_and_dirt_roads_are_car_wide_unmarked_and_painted_into_the_ground() {
 }
 
 #[test]
+fn a_footpath_paints_grey_path_gravel_and_its_other_grounds_join_the_terrain_when_chosen() {
+    let (mut app, terrain) = sloped_ground();
+    let path = app
+        .draw_road(
+            PathPreset::Footpath,
+            &[Vec3::new(-40.0, 16.0, 30.0), Vec3::new(40.0, 24.0, 30.0)],
+        )
+        .unwrap();
+    let settings = PathSettings::of(app.world.get(path).unwrap()).unwrap();
+    assert_eq!(settings.layer, "Path Gravel");
+    let layers = layer_names(&app, terrain);
+    assert!(layers.iter().any(|l| l == "Path Gravel"), "{layers:?}");
+    // The old sandy Gravel isn't added for it.
+    assert!(!layers.iter().any(|l| l == "Gravel"), "{layers:?}");
+    for ground in ["Packed Earth", "Bark Mulch", "Packed Earth"] {
+        app.add_path_layer(ground);
+    }
+    let layers = layer_names(&app, terrain);
+    assert_eq!(
+        layers.iter().filter(|l| *l == "Packed Earth").count(),
+        1,
+        "{layers:?}"
+    );
+    assert!(layers.iter().any(|l| l == "Bark Mulch"), "{layers:?}");
+    // A terrain with no room left is told about, not overfilled.
+    while axcenity_terrain::materials::layers(&app.world, terrain).len()
+        < axcenity_core::MAX_TERRAIN_LAYERS
+    {
+        let layer = app.world.create(ClassName::TerrainLayer).unwrap();
+        app.world.set_parent(layer, Some(terrain)).unwrap();
+    }
+    app.add_path_layer("Gravel");
+    assert!(!layer_names(&app, terrain).iter().any(|l| l == "Gravel"));
+    let said = &app.output.lines().last().unwrap().text;
+    assert!(said.contains("no room for another layer"), "{said}");
+}
+
+#[test]
 fn a_road_drawn_on_a_baseplate_lies_on_it_and_leaves_the_terrain_under_it() {
     let (mut app, terrain) = sloped_ground();
     // A baseplate over the sloping terrain, its top at 30.
