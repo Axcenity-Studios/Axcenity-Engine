@@ -1,7 +1,7 @@
 //! The inside of a mouth (`Material::mouth_shade`): a surface as bright as
 //! it is in front of where the shade starts, its ambient light darkened to
-//! the darkest share behind where it ends, and the sun's light less so,
-//! least when it shines straight in.
+//! the darkest share behind where it ends, and the sun's light as much,
+//! whichever way it comes in.
 
 use glam::{Mat4, Quat, Vec3};
 
@@ -71,7 +71,7 @@ fn shade_with_face(behind: f32) -> Option<MouthShade> {
 }
 
 #[test]
-fn a_mouths_inside_darkens_behind_its_front_and_lets_head_on_light_in() {
+fn a_mouths_inside_darkens_behind_its_front_evenly() {
     let Some((device, queue)) = test_device() else {
         eprintln!("skipped: no graphics adapter on this machine");
         return;
@@ -85,8 +85,9 @@ fn a_mouths_inside_darkens_behind_its_front_and_lets_head_on_light_in() {
     }
 
     // Deep inside: its ambient light down to 0.15 (in sRGB about 0.4),
-    // the sun shining straight in less darkened (to about 0.28, in sRGB
-    // over half).
+    // and the sun's as far, so a lit side and a shaded one keep their
+    // balance (with the sun darkened less, each cusp of a back tooth read
+    // lit or black: speckled grey lumps, 2026-12-30).
     let ambient = plate(gpu, None, None);
     let ambient_deep = plate(gpu, shade_with_face(0.5), None);
     let ahead = Some(Vec3::new(0.0, 0.0, 1.0));
@@ -100,22 +101,24 @@ fn a_mouths_inside_darkens_behind_its_front_and_lets_head_on_light_in() {
     );
     assert!(ambient_deep > 0, "not black");
     assert!(
-        sun_deep * 10 < sun * 9 && sun_deep * 10 > sun * 4,
+        sun_deep * 10 < sun * 6 && sun_deep > 0,
         "{sun_deep} vs {sun}"
     );
     // Halfway: between the two.
     let ambient_half = plate(gpu, shade_with_face(0.2), None);
     assert!(ambient_deep < ambient_half && ambient_half < ambient);
 
-    // The sun coming in at a slant is darkened more than head on.
+    // The sun coming in at a slant is darkened by the same share as head
+    // on: no harder fall-off across a tooth's slopes.
     let slant = Some(Vec3::new(0.0, 0.8, 0.6));
     let (lit, lit_deep) = (
         plate(gpu, None, slant),
         plate(gpu, shade_with_face(0.5), slant),
     );
     eprintln!("sun at a slant {lit} deep {lit_deep}");
+    let (at_slant, head_on) = (lit_deep as f32 / lit as f32, sun_deep as f32 / sun as f32);
     assert!(
-        (lit_deep as f32 / lit as f32) < (sun_deep as f32 / sun as f32) - 0.05,
+        (at_slant - head_on).abs() < 0.08,
         "at a slant {lit_deep}/{lit}, head on {sun_deep}/{sun}"
     );
 }

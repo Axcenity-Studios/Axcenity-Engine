@@ -180,6 +180,7 @@ fn fs_terrain_blend(in: BlendOut) -> @location(0) vec4<f32> {
         clamp(occlusion, 0.0, 1.0) * screen_occlusion(in.clip_position.xy), vec3<f32>(0.04),
         cavity);
     // Premultiplied, over the item (`create_pipeline_for`'s see-through blend).
-    let fogged_color = fogged(frame.fog, frame.camera_position.xyz, p, color);
+    // As open to the sky as the terrain's own (`fs_terrain`).
+    let fogged_color = fogged_open(frame.fog, frame.camera_position.xyz, p, color, haze_open());
     return vec4<f32>(fogged_color * amount, amount);
 }

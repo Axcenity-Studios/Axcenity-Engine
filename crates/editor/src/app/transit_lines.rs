@@ -70,6 +70,10 @@ pub(in crate::app) struct TransitLines {
     pub moving_station: Option<InstanceId>,
     /// The panel's More options are open.
     pub more_options: bool,
+    /// The step the Console (and so the status bar's message) last said,
+    /// for which line: a new step says what to do in it, so the bar never
+    /// keeps the drawing tool's words once drawing is done (2026-12-30).
+    pub said_step: Option<(InstanceId, super::transit_steps::Said)>,
     /// The ferry route the panel is on instead of a line
     /// (`transit_ferry.rs`).
     pub ferry: super::transit_ferry::FerryRoute,
@@ -352,6 +356,30 @@ impl EditorApp {
                 .iter()
                 .map(|leg| leg.line.iter().map(|p| p.as_vec3()).collect())
                 .collect();
+            // Where trains cross to the other track to turn back, drawn as
+            // such (the line jumping tracks read as a mistake).
+            view.crossovers = route
+                .legs
+                .iter()
+                .flat_map(|leg| {
+                    leg.crossovers.iter().map(move |&(from, to)| {
+                        let at = |along| {
+                            transit::route::point_at(&leg.line, &leg.alongs, along).as_vec3()
+                        };
+                        let mut points = vec![at(from)];
+                        points.extend(
+                            leg.line
+                                .iter()
+                                .zip(&leg.alongs)
+                                .filter(|(_, a)| (from..to).contains(*a))
+                                .map(|(p, _)| p.as_vec3()),
+                        );
+                        points.push(at(to));
+                        points
+                    })
+                })
+                .filter(|points: &Vec<Vec3>| points.len() >= 2)
+                .collect();
         } else if found
             .problems
             .iter()
@@ -553,7 +581,7 @@ impl EditorApp {
                 // Never silently: the click says why, as the ghost does.
                 Some(transit::StationClick::Blocked { why, .. }) => {
                     let words = super::transit_steps::refusal_words(why, self.line_platform());
-                    self.toasts.warning(words);
+                    self.toasts.refused(words);
                     if let Some((before, _)) = fitted {
                         self.world = before;
                     }
@@ -561,7 +589,7 @@ impl EditorApp {
                 }
                 // Open ground: no track near enough to put a station on.
                 None => {
-                    self.toasts.warning(tr("Click on a track to add a station"));
+                    self.toasts.refused(tr("Click on a track to add a station"));
                     return None;
                 }
             }
@@ -632,10 +660,14 @@ impl EditorApp {
             self.history
                 .record_world(&mut self.world, label.to_owned(), before);
             self.history.seal();
-            self.toasts.success(tr_args(
-                "Trains on this line are now {cars} cars, so the stations fit",
-                &[("cars", &cars)],
-            ));
+            self.toasts.success(if cars == 1 {
+                tr("Trains on this line are now 1 car long, so the stations fit").to_owned()
+            } else {
+                tr_args(
+                    "Trains on this line are now {cars} cars, so the stations fit",
+                    &[("cars", &cars)],
+                )
+            });
             self.generate_frame();
         } else if !self.put_all(places, label.to_owned()) {
             return None;

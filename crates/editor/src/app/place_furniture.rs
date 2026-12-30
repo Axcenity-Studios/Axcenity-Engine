@@ -13,6 +13,7 @@ use std::sync::Mutex;
 
 use axcenity_assets::Assets;
 use axcenity_core::{InstanceId, World};
+use axcenity_locale::tr;
 use axcenity_project::Prefabs;
 use axcenity_render::glam::Vec3;
 
@@ -147,6 +148,8 @@ fn make_furniture(
         }
         let _ = world.set_name(id, display_name(path));
         let _ = world.set_parent(id, Some(workspace));
+        // A lamp lights up (`bulbs.rs`), its ghost too.
+        super::bulbs::light_its_bulb(world, id, &model);
         vec![id]
     };
     if ids.is_empty() {
@@ -219,7 +222,12 @@ impl EditorApp {
         let point = ray.at(hit.distance);
         let turn = (turn as f32).to_radians();
         let mut body = standing.body.clone();
-        body.rest_at(point, hit.normal, |v| self.snap.units(v));
+        let grid = back_to_wall::grid_holds(world, Some(hit.part));
+        body.rest_at(
+            point,
+            hit.normal,
+            |v| if grid { self.snap.units(v) } else { v },
+        );
         let front = standing.front;
         if hit.normal.y >= 0.5 {
             let near = back_to_wall::back_to_wall(
@@ -286,6 +294,39 @@ impl EditorApp {
         let workspace = self.world.workspace();
         self.place_new(workspace, ids, format!("Place {}", display_name(path)));
         true
+    }
+
+    /// The Furniture group with nothing in it: how pieces get in, with
+    /// the buttons that do it.
+    pub(in crate::app) fn no_furniture_yet(&mut self, ui: &mut egui::Ui, can_place: bool) {
+        ui.add_space(12.0);
+        ui.add(
+            egui::Label::new(egui::RichText::new(tr(
+                "This project has no furniture of its own yet. Import a model, or save what's \
+                 selected as a prefab, and it shows here.",
+            )))
+            .wrap(),
+        );
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(can_place, egui::Button::new(tr("Import a model…")))
+                .clicked()
+            {
+                self.import_with_dialog(axcenity_assets::PROJECT_TEXTURES_FOLDER);
+            }
+            let selected = !self.selection_roots().is_empty();
+            if ui
+                .add_enabled(
+                    can_place && selected,
+                    egui::Button::new(tr("Save selection as prefab")),
+                )
+                .on_disabled_hover_text(tr("Select parts or a Model in the Scene view first."))
+                .clicked()
+            {
+                self.save_prefab();
+            }
+        });
     }
 
     /// The Furniture piece `path` dragged from its tile and let go at
