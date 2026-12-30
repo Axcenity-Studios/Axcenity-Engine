@@ -80,6 +80,11 @@ fn grime_comes_first_and_moss_and_peeling_last() {
     assert!(grime > damp && damp > rust && rust > moss && moss == 0.0 && peel == 0.0);
     assert_eq!(onset(0.0), [0.0; 5]);
     assert_eq!(onset(1.0), [1.0; 5]);
+    // Peeling climbs evenly to the end of the slider: as much more from
+    // 0.7 to 1 as from 0.4 to 0.7.
+    let peel = |age: f64| onset(age)[3];
+    let (low, mid) = (peel(0.7) - peel(0.4), peel(1.0) - peel(0.7));
+    assert!((low - mid).abs() < 1.0e-9 && mid > 0.3, "{low} then {mid}");
 }
 
 #[test]

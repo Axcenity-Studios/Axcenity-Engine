@@ -162,7 +162,7 @@ fn paint_on_wood_peels_in_strips_along_its_grain() {
             dark_paint,
             0.0,
             only(|aging| {
-                aging.peel = 0.45;
+                aging.peel = 0.27;
                 aging.wood_under = true;
                 aging.grain = Some(grain);
             }),
@@ -172,8 +172,8 @@ fn paint_on_wood_peels_in_strips_along_its_grain() {
     // Up the wall (a picket), then along it (a rail), at a share that
     // leaves some paint low on the wall too: the whole wall stands in the
     // band near the ground where paint peels most. (Peeling also grows
-    // toward the ground, which adds changes down the wall: measured 678
-    // across and 184 down with the grain up, 152 and 752 along.)
+    // toward the ground, which adds changes down the wall: measured 640
+    // across and 188 down with the grain up, 148 and 710 along.)
     // (As long as half the wall, 3 tall and 4 wide, so its ends are its
     // edges.)
     let (up_across, up_down) = peeled_along([0.0, 1.5, 0.0]);

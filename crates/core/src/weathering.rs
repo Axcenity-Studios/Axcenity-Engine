@@ -317,12 +317,16 @@ pub fn onset(age: f64) -> [f64; 5] {
         let t = ((age - from) / (to - from)).clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
     };
+    // Peeling climbs evenly from its start to the end of the slider, so
+    // each step of Age past it looks more neglected than the last (eased,
+    // it was nearly all there by 0.7 and Age 1 looked the same).
+    let ramp = |from: f64, to: f64| ((age - from) / (to - from)).clamp(0.0, 1.0);
     // Moss, damp, rust, peel, grime.
     [
         smooth(0.2, 0.9),
         smooth(0.05, 0.55),
         smooth(0.1, 0.7),
-        smooth(0.25, 0.85),
+        ramp(0.25, 1.0),
         smooth(0.0, 0.45),
     ]
 }

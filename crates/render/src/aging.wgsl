@@ -132,6 +132,12 @@ fn along_grain(p: vec3<f32>, grain: vec3<f32>, times: f32) -> vec3<f32> {
 // line): paint peels where how likely it is, times its patches' noise,
 // stands over 1 less this times the share.
 const PEEL_SHARE: f32 = 0.85;
+// The same for paint on wood with a grain, whose flakes come in narrow
+// strips and so cover less for the same line: more, so a neglected
+// house's siding (Age 1, a share of about 0.35) clearly peels up the
+// wall while a lightly weathered one (Age 0.4, about 0.05) only wears
+// near the ground.
+const PEEL_WOOD_SHARE: f32 = 1.5;
 
 // Painted wood's flakes (`peeled_wood`): cells this many units along the
 // grain and across it (about 52 by 17 mm), then chips about 10 by 4 mm.
@@ -310,7 +316,7 @@ fn peeled_wood(
     // (Nothing finer than a flake moves it: that would stripe the paint.)
     let streaks = 0.7 * cloud_noise3(vec3<f32>(u * 1.1, v * 12.0, 7.0 + board.y * 9.0))
         + 0.3 * mix(0.5, cloud_noise3(vec3<f32>(u * 3.5, v * 30.0, 13.0)), fine_fade);
-    let line = 1.0 - min(share * PEEL_SHARE, 1.0);
+    let line = 1.0 - min(share * PEEL_WOOD_SHARE, 1.0);
     let level = clamp(amount, 0.0, 1.6) * (0.3 + 0.7 * aging_spread(streaks)) - line;
     // The share of the flakes here that are bare.
     let bare = smoothstep(-0.18, 0.18, level);
