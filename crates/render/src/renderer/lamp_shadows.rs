@@ -172,8 +172,8 @@ pub(super) fn casters_reaching(
     size: u32,
 ) -> ViewCasters {
     let all: Vec<&InstanceRaw> = view.instances.iter().flatten().collect();
-    let reaches = |at: usize| {
-        sphere_texels(matrix, view.spheres[at], size).is_some_and(|rect| {
+    let reaches = |sphere: Sphere| {
+        sphere_texels(matrix, sphere, size).is_some_and(|rect| {
             rect[0] < part[2] && part[0] < rect[2] && rect[1] < part[3] && part[1] < rect[3]
         })
     };
@@ -181,10 +181,11 @@ pub(super) fn casters_reaching(
     let mut instances = Vec::new();
     for (index, (group, range)) in view.groups.iter().enumerate() {
         let start = instances.len() as u32;
-        for at in range.start as usize..range.end as usize {
-            if reaches(at) {
-                instances.push(*all[at]);
-                kept.spheres.push(view.spheres[at]);
+        let range = range.start as usize..range.end as usize;
+        for (raw, &sphere) in all[range.clone()].iter().zip(&view.spheres[range]) {
+            if reaches(sphere) {
+                instances.push(**raw);
+                kept.spheres.push(sphere);
             } else {
                 kept.left_out += 1;
             }
