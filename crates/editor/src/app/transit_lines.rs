@@ -174,18 +174,42 @@ impl EditorApp {
                 _ => None,
             }
         });
-        picked.or_else(|| {
-            self.transit.current.filter(|&l| {
-                is_line(l)
-                    && (self.layout.is_open(crate::layout::Pane::Lines)
-                        || self.transit.in_properties)
+        let shown = self.layout.is_open(crate::layout::Pane::Lines) || self.transit.in_properties;
+        picked
+            .or_else(|| self.transit.current.filter(|&l| is_line(l) && shown))
+            .or_else(|| {
+                // The Trains or Metro page with nothing picked: the first
+                // train line, so its card (and a join offer) is there.
+                if !shown || !self.rail_page_browsing() {
+                    return None;
+                }
+                lines(&self.world).into_iter().find(|&line| {
+                    LineSettings::of(&self.world, line).is_some_and(|s| s.mode != Mode::Bus)
+                })
             })
-        })
+    }
+
+    /// Whether the ribbon shows its Trains or Metro page with nothing
+    /// selected, in a world that has a line or a railway. The Transit
+    /// panel shows then, with the first train line's card: a newcomer who
+    /// opens Transport > Trains finds the line there, and the card's offer
+    /// to join two tracks that end close together, without picking
+    /// anything first (2026-12-30 walk: Paul's two tracks end to end).
+    pub(in crate::app) fn rail_page_browsing(&self) -> bool {
+        use crate::ribbon_tabs::{ActiveTab, BuiltInTab};
+        self.selected.is_none()
+            && matches!(
+                self.ribbon_tabs.active(),
+                ActiveTab::BuiltIn(BuiltInTab::Trains | BuiltInTab::Metro)
+            )
+            && (!lines(&self.world).is_empty() || !transit::railways(&self.world).is_empty())
     }
 
     /// Whether the Transit panel is in use: a line or one of its stops
     /// selected, or one of its steps going (drawing track, adding stops,
-    /// a ferry route). Then its rows are at the top of Properties.
+    /// a ferry route), or the Trains or Metro page browsed with nothing
+    /// selected ([`Self::rail_page_browsing`]). Then its rows are at the
+    /// top of Properties.
     pub(in crate::app) fn transit_in_use(&self) -> bool {
         let selected = self
             .selected
@@ -197,7 +221,11 @@ impl EditorApp {
                             .and_then(|p| self.world.get(p))
                             .is_some_and(|p| p.class() == ClassName::TransitLine))
             });
-        selected || self.transit.adding || self.transit.drawing_track || self.transit.ferry.on
+        selected
+            || self.transit.adding
+            || self.transit.drawing_track
+            || self.transit.ferry.on
+            || self.rail_page_browsing()
     }
 
     /// Shows the Transit panel: at the top of Properties while it's in
