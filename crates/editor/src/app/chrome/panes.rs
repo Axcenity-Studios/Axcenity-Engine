@@ -1633,15 +1633,28 @@ impl EditorApp {
         } else {
             Vec::new()
         };
+        // In Play the viewport bar has a strip of its own (below).
+        let strip = self.play_bar_strip(ui.available_width());
         let mut output = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| match render_state {
                 Some(render_state) => {
+                    // In Play the viewport bar has a strip of its own above
+                    // the game's picture, so it covers none of the game's
+                    // own buttons (the game menu's Menu, top left).
+                    if strip > 0.0 {
+                        let (band, _) = ui.allocate_exact_size(
+                            egui::vec2(ui.available_width(), strip),
+                            egui::Sense::hover(),
+                        );
+                        ui.painter()
+                            .rect_filled(band, 0.0, theme::palette(ui.ctx()).panel);
+                    }
                     self.viewport_rect = Some(ui.available_rect_before_wrap());
                     // The game's own window shows only the game: no view
                     // cube, grid, badge or viewport bar.
                     let game_window = self.drawing_game_window;
-                    let top_inset = if game_window {
+                    let top_inset = if game_window || strip > 0.0 {
                         0.0
                     } else {
                         super::viewport_bar::top_inset(self.viewport_bar, ui.available_width())
@@ -1905,7 +1918,10 @@ impl EditorApp {
                 .and_then(|play| play.cost())
                 .map_or(std::time::Duration::ZERO, |cost| cost.total);
             if !self.drawing_game_window {
-                self.viewport_bar(&ctx, rect, ui.layer_id().order, output.render, play_cpu);
+                // In Play, in its strip above the game's picture.
+                let strip = self.play_bar_strip(rect.width());
+                let bar = rect.with_min_y(rect.top() - strip);
+                self.viewport_bar(&ctx, bar, ui.layer_id().order, output.render, play_cpu);
             }
         }
         if let Some(render) = output.render {
