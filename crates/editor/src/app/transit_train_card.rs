@@ -357,6 +357,22 @@ impl EditorApp {
                 }
                 ui.add_space(4.0);
                 ui.add_enabled_ui(!playing, |ui| {
+                    // Cars and speed are the line's: say so above them, so
+                    // nobody slows a whole line thinking it's one train.
+                    ui.label(
+                        egui::RichText::new(tr_args(
+                            "All trains on {line}",
+                            &[("line", &settings.name)],
+                        ))
+                        .small()
+                        .strong(),
+                    );
+                    egui::Frame::new()
+                        .stroke(egui::Stroke::new(1.0, palette.border))
+                        .corner_radius(4.0)
+                        .inner_margin(egui::Margin::same(6))
+                        .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
                         ui.label(tr("Cars"))
                             .tip(tr("Cars in each of the line's trains. Its platforms grow or shrink with them."));
@@ -399,13 +415,7 @@ impl EditorApp {
                             self.history.seal();
                         }
                     });
-                    ui.label(
-                        egui::RichText::new(tr_args(
-                            "Every train of {line} has these.",
-                            &[("line", &settings.name)],
-                        ))
-                        .weak(),
-                    );
+                        });
                     ui.add_space(4.0);
                     crate::responsive::toolbar(ui, |ui| {
                         if ui
