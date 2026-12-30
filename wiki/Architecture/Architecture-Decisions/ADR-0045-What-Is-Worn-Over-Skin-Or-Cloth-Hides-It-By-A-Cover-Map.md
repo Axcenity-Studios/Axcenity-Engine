@@ -139,6 +139,8 @@ Later the same day: how far a corner stands off the body is now read off the pla
 
 Measured: the fit gate finds no hole under the four (it found up to 52 corners round the armpits, inside the elbow, at the polo's back collar and the trousers' crotch before the spots were kept), and their records fell (the sweater's deepest corner in the stride 23.87 to 6.67 mm; the skin seen through the tucked T-shirt 24.66 to 11.31 mm in the T-pose and none at rest). Drawn with the cloth running on the slim, average and heavy men and the average woman, running, with the arms up and bent forward (48 cases, 16 views, four frames each), the skin seen through the four fell from 2,555 pixels to 1,619, and to 650 with the cloth's squeeze smoothing kept off the drawn skin (PR 2085): the sweater 777 to 40, the tucked T-shirt 968 to 94, the polo 758 to 511, the wool trousers 52 to 5. No case shows more than on main. Where hidden skin left a gap one could see through, 18 pixels are left over the 48 cases (220 before the per-garment spots). Left: with the arms up the polo still shows skin at the back of the armpit, inside the margin by the sleeve's opening, where hiding it would open a gap: that is the sleeve's fit.
 
+The same step can draw spots of skin a garment's own red hides where no cloth stays over it (`DRAWN_IN`): the navy shirt's file hides the skin under each armpit, which its 4 mm of room (PR 2031) left 48 mm from any cloth as the arm hangs in the idle; drawn, the idle check's deepest hidden corner fell 48.05 to 45.55 mm and the gate's stride 41.71 to 25.15 mm.
+
 Tests: `avatar` `the_human_bases_underwear_goes_under_its_clothes` (a top or a bottom hides skin; red only where green), `player` `fit_gate_tests`, `skin_cover.py --check`.
 
 ## Open (for Paul)

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Railways that cross make a diamond"
+details = "Where two railways cross at the same level, the bigger one runs through and the other is brought to its height (no steeper than 2%). Its ballast stops on the through track's, so the two beds are one, long timbers carry both tracks' rails under the crossing, and each rail has a gap where the other's crosses it so the wheels pass. Before, a track drawn across another laid its ballast over the other's rails. Crossings flatter than about 7°, or where one passes over the other, are left alone."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

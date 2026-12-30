@@ -743,6 +743,7 @@
     "properties": {
       "AmbientOcclusionIntensity": 1,
       "AutoExposure": false,
+      "AutoWhiteBalance": false,
       "BloomEnabled": true,
       "BloomIntensity": 0.35,
       "BloomThreshold": 1,
@@ -779,7 +780,8 @@
       "SunIlluminance": 100000,
       "SunMode": "SunMode.Simple",
       "TimeZone": 0,
-      "ToneMapping": "Classic"
+      "ToneMapping": "Classic",
+      "WhiteBalanceStrength": 0.5
     },
     "children": [
       {

@@ -761,6 +761,10 @@ pub struct Cuts {
     /// (from, to) between its mouths there, kept clear of lights and
     /// manholes.
     pub crossings: Vec<(f64, f64)>,
+    /// Where it crosses tracks at level crossings
+    /// ([`crate::rail_crossings`]): from stop line to stop line, kept
+    /// clear of lights, manholes and storm drains.
+    pub tracks: Vec<(f64, f64)>,
     /// What it lays at its crossings ([`crate::crossings`]): the corners
     /// that are its to round, where its arms stop and give way, and, as
     /// the biggest road at a crossing, its core.

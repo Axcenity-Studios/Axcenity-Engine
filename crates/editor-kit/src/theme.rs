@@ -2472,6 +2472,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::SplineFollower => icons::TRAIN,
         ClassName::SplineMesh => icons::ROAD_HORIZON,
         ClassName::SplineScatter => icons::TREE_EVERGREEN,
+        ClassName::Hedge => icons::PLANT,
         ClassName::Decal => icons::STICKER,
         ClassName::ProjectedDecal => icons::PROJECTOR_SCREEN,
         ClassName::Terrain => icons::MOUNTAINS,
@@ -2650,6 +2651,7 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::TerrainLayer
         | ClassName::ScatterRule
         | ClassName::GrassLayer
+        | ClassName::Hedge
         | ClassName::Biome => pick((140, 200, 110), (60, 125, 35)),
         ClassName::ThirdPersonController
         | ClassName::FirstPersonController

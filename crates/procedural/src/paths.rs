@@ -1479,6 +1479,18 @@ pub fn road_line_held(
     crate::junctions::meet_majors(world, path, &mut line, spacing, |major| {
         road_line(world, major, spacing)
     });
+    // Where it crosses a track that runs through at the same level, it
+    // comes to that track's height.
+    if settings.surface == Surface::Track {
+        crate::rail_crossings::meet_through(world, path, &mut line, |through| {
+            road_line(world, through, spacing)
+        });
+    } else {
+        // Where it crosses a track, it comes to the rails' tops.
+        crate::rail_crossings::meet_tracks(world, &settings, &mut line, |track| {
+            road_line(world, track, spacing)
+        });
+    }
     Some((line, held))
 }
 
@@ -2326,9 +2338,7 @@ impl PathPreset {
     /// terrain that hasn't got them.
     pub fn layers(self) -> &'static [&'static str] {
         match self {
-            PathPreset::Road
-            | PathPreset::Highway
-            | PathPreset::GravelRoad => &["Gravel"],
+            PathPreset::Road | PathPreset::Highway | PathPreset::GravelRoad => &["Gravel"],
             // A park path's grey gravel, its stones big enough to see
             // (until 2026-12-30 a footpath painted the Gravel layer, which
             // reads as warm sand on a path).

@@ -112,6 +112,7 @@ fn lightings_automatic_exposure_is_handed_over_with_its_limits_kept_in_order() {
             brighten_speed: 0.0,
             dark_keep: 1.0,
             local: 1.0,
+            white_balance: 0.0,
         })
     );
 }

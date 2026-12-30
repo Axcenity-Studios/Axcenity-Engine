@@ -104,6 +104,8 @@ pub enum Blocked {
     /// Until 2026-12-30 such a click was dropped without a word, and from
     /// far off two clicks along a road can land that close.
     TooShort { least: f32 },
+    /// A click with nothing under the pointer (the sky).
+    NothingThere,
 }
 
 impl Blocked {
@@ -172,6 +174,10 @@ impl Blocked {
                 "It's too close to the last point: a leg needs at least {least}",
                 &[("least", &whole(f64::from(least)))],
             ),
+            Blocked::NothingThere => {
+                axcenity_locale::tr("There's nothing under the pointer: click on the ground")
+                    .to_owned()
+            }
         }
     }
 }
@@ -238,6 +244,19 @@ pub fn slope_text(slope: f32) -> String {
 /// half the road is wide, across the ground).
 pub fn too_close(last: Vec3, next: Vec3, limits: RoadLimits) -> bool {
     Vec2::new(next.x - last.x, next.z - last.z).length() < (limits.width * 0.5).max(1e-3)
+}
+
+/// Where a click at `at` just past a track's `end` (nearer than a leg may
+/// be) puts the next point: the shortest leg on from the end, towards the
+/// click, or along the way the track went (`way`) when it's on the end.
+fn past_the_end(end: Vec3, way: Vec3, at: Vec3, limits: RoadLimits) -> Vec3 {
+    let to = Vec2::new(at.x - end.x, at.z - end.z);
+    let along = Vec2::new(way.x, way.z);
+    let towards = if to.length() > 0.5 { to } else { along }.normalize_or_zero();
+    let reach = (limits.width * 0.5).max(1e-3) + 0.01;
+    let spot = Vec2::new(end.x, end.z) + towards * reach;
+    // At the click's height: it's beside the end, on what's under it.
+    Vec3::new(spot.x, at.y, spot.y)
 }
 
 /// The climb from `a` to `b`, rise over run (up positive).
@@ -599,6 +618,72 @@ impl RoadToolInput {
         }
     }
 
+    /// A click (or a lifted point let go) at `at` while drawing lines or
+    /// curves: the next point placed, or why it can't be (`Refused`, for
+    /// the status line). A click on the last point again (a double-click's
+    /// second click, `double`) places nothing and says nothing.
+    fn click_line(
+        &mut self,
+        world: &World,
+        mut at: Vec3,
+        double: bool,
+        drawing: &RoadDrawing,
+    ) -> Option<RoadAction> {
+        let again = self
+            .points
+            .last()
+            .is_some_and(|last| last.distance(at) < 0.5);
+        let mut close = self
+            .points
+            .last()
+            .is_some_and(|&last| too_close(last, at, drawing.limits));
+        // Carrying a track on, a click just past its end (nearer than a
+        // leg may be, or caught by the end itself, as a click a few
+        // metres past it is) still extends it: by the shortest leg,
+        // towards the click, or on the way the track went.
+        let mut again = again;
+        if (close || again)
+            && !double
+            && let Some((end, way)) = self.carry_on
+            && self.points == [end]
+        {
+            at = past_the_end(end, way, at, drawing.limits);
+            close = false;
+            again = false;
+        }
+        if let Some(why) = self.blocked.filter(|_| !again) {
+            return Some(RoadAction::Refused(why));
+        }
+        if again || close {
+            // Too near the last point, and not a double-click on it.
+            return (close && !again && !double).then_some(RoadAction::Refused(
+                Blocked::TooShort {
+                    least: drawing.limits.width * 0.5,
+                },
+            ));
+        }
+        // The first point is placed: the end carried on from (or not) is
+        // settled.
+        self.carry_on = None;
+        match (self.mode, self.bend) {
+            (DrawMode::Curve, None) if !self.points.is_empty() => {
+                self.bend = Some(at);
+            }
+            (DrawMode::Curve, Some(bend)) => {
+                // A click on the bend again is a straight stretch to it.
+                if bend.distance(at) < 0.5 {
+                    self.points.push(at);
+                } else {
+                    let more = self.curve_to(world, bend, at);
+                    self.points.extend(more);
+                }
+                self.bend = None;
+            }
+            _ => self.points.push(at),
+        }
+        None
+    }
+
     /// The points a click at `at` adds while drawing curves: the stretch
     /// from the last point bending towards `bend`, on the ground.
     fn curve_to(&self, world: &World, bend: Vec3, at: Vec3) -> Vec<Vec3> {
@@ -952,52 +1037,16 @@ impl RoadToolInput {
                 finish = false;
             }
             DrawMode::Line | DrawMode::Curve => {
+                // A click on the sky places nothing: say so.
+                if response.clicked() && !alt && self.hover.is_none() && lifted.is_none() {
+                    return Some(RoadAction::Refused(Blocked::NothingThere));
+                }
                 let clicked = (response.clicked() && !alt).then_some(self.hover).flatten();
-                if let Some(at) = lifted.or(clicked) {
-                    // A click on the last point again (a double-click's
-                    // second click) finishes instead of doubling it.
-                    let again = self
-                        .points
-                        .last()
-                        .is_some_and(|last| last.distance(at) < 0.5);
-                    let close = self
-                        .points
-                        .last()
-                        .is_some_and(|&last| too_close(last, at, drawing.limits));
-                    if let Some(why) = self.blocked.filter(|_| !again) {
-                        // Refused, and the status line says why.
-                        return Some(RoadAction::Refused(why));
-                    }
-                    // Too near the last point to be a leg: said, not
-                    // dropped. A double-click's second click a little off
-                    // the point it placed finishes instead.
-                    if close && !again && !response.double_clicked() {
-                        return Some(RoadAction::Refused(Blocked::TooShort {
-                            least: drawing.limits.width * 0.5,
-                        }));
-                    }
-                    if !again && !close {
-                        // The first point is placed: the end carried on
-                        // from (or not) is settled.
-                        self.carry_on = None;
-                        match (self.mode, self.bend) {
-                            (DrawMode::Curve, None) if !self.points.is_empty() => {
-                                self.bend = Some(at);
-                            }
-                            (DrawMode::Curve, Some(bend)) => {
-                                // A click on the bend again is a straight
-                                // stretch to it.
-                                if bend.distance(at) < 0.5 {
-                                    self.points.push(at);
-                                } else {
-                                    let more = self.curve_to(world, bend, at);
-                                    self.points.extend(more);
-                                }
-                                self.bend = None;
-                            }
-                            _ => self.points.push(at),
-                        }
-                    }
+                if let Some(at) = lifted.or(clicked)
+                    && let Some(refused) =
+                        self.click_line(world, at, response.double_clicked(), &drawing)
+                {
+                    return Some(refused);
                 }
                 if response.double_clicked() && !alt {
                     finish = true;
@@ -1337,6 +1386,37 @@ pub struct LiftHandle {
     pub label: String,
 }
 
+/// How near on screen (points) the mouse must come to another road's end
+/// for a dragged road end to snap onto it ([`join_end_near`]).
+const JOIN_SNAP: f32 = 18.0;
+
+/// The end of `ends` (another road's, that a dragged road end can join)
+/// within [`JOIN_SNAP`] of `pointer` on screen, the nearest.
+pub fn join_end_near(screen: &Screen, ends: &[Vec3], pointer: egui::Pos2) -> Option<Vec3> {
+    ends.iter()
+        .filter_map(|&end| Some((screen.point(end)?.distance(pointer), end)))
+        .filter(|&(away, _)| away <= JOIN_SNAP)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, end)| end)
+}
+
+/// A ring round each road end a dragged road end can join (`ends`), the
+/// one it's on (`at`) filled: where to let go to make two roads one.
+pub fn paint_join_ends(painter: &egui::Painter, screen: &Screen, ends: &[Vec3], at: Option<Vec3>) {
+    for &end in ends {
+        let Some(spot) = screen.point(end) else {
+            continue;
+        };
+        let on = at.is_some_and(|at| {
+            axcenity_render::glam::Vec2::new(at.x - end.x, at.z - end.z).length() < 0.05
+        });
+        if on {
+            painter.circle_filled(spot, JOIN_SNAP * 0.6, LINE_COLOR.gamma_multiply(0.5));
+        }
+        painter.circle_stroke(spot, JOIN_SNAP * 0.6, Stroke::new(2.0, LINE_COLOR));
+    }
+}
+
 /// Screen points from a road point up to its height handle's knob.
 const LIFT_REACH: f32 = 56.0;
 /// How near on screen (points) the mouse must be to the knob to take it.
@@ -1417,6 +1497,15 @@ pub struct BeingMade {
 /// colours every ghost of what a tool would make shares (`ghost::FITS`
 /// and `ghost::BLOCKED`), its edges fainter.
 pub fn paint_reshaping(painter: &egui::Painter, screen: &Screen, reshaping: &Reshaping) {
+    paint_reshaping_strip(painter, screen, reshaping);
+    if let (Some(blocked), Some(at)) = (reshaping.blocked, screen.point(reshaping.point)) {
+        paint_card(painter, at, blocked.text(), true);
+    }
+}
+
+/// [`paint_reshaping`]'s strip alone, for a route whose card says why
+/// itself (`segment_bar::route_buttons`).
+pub fn paint_reshaping_strip(painter: &egui::Painter, screen: &Screen, reshaping: &Reshaping) {
     let line_color = if reshaping.blocked.is_some() {
         super::ghost::BLOCKED
     } else {
@@ -1435,9 +1524,6 @@ pub fn paint_reshaping(painter: &egui::Painter, screen: &Screen, reshaping: &Res
         if let (Some(p), Some(q)) = (screen.point(a), screen.point(b)) {
             painter.line_segment([p, q], Stroke::new(2.0, line_color));
         }
-    }
-    if let (Some(blocked), Some(at)) = (reshaping.blocked, screen.point(reshaping.point)) {
-        paint_card(painter, at, blocked.text(), true);
     }
 }
 
@@ -1703,6 +1789,77 @@ mod tests {
             input.place(&world, at(3.5), true, 15.0, reach, &drawing),
             (at(3.5), None)
         );
+    }
+
+    /// Paul 2026-12-29 ("I want to extend the train track"), and the
+    /// metro walk 2026-12-30: a click 3.5 m past a track's end, nearer
+    /// than half a double track is wide, did nothing and said nothing.
+    #[test]
+    fn a_click_just_past_a_tracks_end_extends_it_and_a_too_near_click_says_why() {
+        let world = World::new();
+        let drawing = RoadDrawing {
+            limits: RoadLimits {
+                width: 36.0,
+                steepest: 0.1,
+                tightest: 0.0,
+            },
+            mode: DrawMode::Line,
+            snaps: RoadSnaps::default(),
+            block: 100.0,
+            roads: &[],
+            lay_as_you_go: true,
+            carry_on_ends: &[],
+            carry_on_words: "",
+            track: true,
+            raise: None,
+        };
+        let end = Vec3::new(100.0, 2.0, 0.0);
+        let mut input = RoadToolInput {
+            carry_on: Some((end, Vec3::X)),
+            ..RoadToolInput::default()
+        };
+        input.follow_carry_on();
+        assert_eq!(input.points, [end]);
+        // 10 units (3.5 m) on, a little to one side: the shortest leg on.
+        let near = end + Vec3::new(10.0, 0.0, 1.0);
+        assert_eq!(input.click_line(&world, near, false, &drawing), None);
+        assert_eq!(input.points.len(), 2, "{:?}", input.points);
+        let next = input.points[1];
+        let leg = Vec2::new(next.x - end.x, next.z - end.z);
+        assert!(leg.length() >= 18.0 && leg.length() < 18.1, "{leg:?}");
+        assert!(leg.x > 17.5, "on towards the click: {leg:?}");
+        assert!(input.carry_on.is_none(), "the end is settled");
+        // A click caught by the end itself (it snaps there from a few
+        // metres past) extends it too, along the way the track went.
+        let mut caught = RoadToolInput {
+            carry_on: Some((end, Vec3::X)),
+            ..RoadToolInput::default()
+        };
+        caught.follow_carry_on();
+        assert_eq!(caught.click_line(&world, end, false, &drawing), None);
+        assert_eq!(caught.points.len(), 2);
+        assert!(caught.points[1].x > end.x + 17.9, "{:?}", caught.points);
+        // Drawing on, a click as near the last point places nothing and
+        // says why.
+        let refused = input.click_line(&world, next + Vec3::X * 10.0, false, &drawing);
+        assert_eq!(
+            refused,
+            Some(RoadAction::Refused(Blocked::TooShort { least: 18.0 }))
+        );
+        assert_eq!(input.points.len(), 2);
+        let words = Blocked::TooShort { least: 18.0 }.text();
+        assert!(words.contains("too close to the last point"), "{words}");
+        // A double-click's second click a little off isn't refused.
+        assert_eq!(
+            input.click_line(&world, next + Vec3::X * 2.0, true, &drawing),
+            None
+        );
+        // Far enough: placed.
+        assert_eq!(
+            input.click_line(&world, next + Vec3::X * 40.0, false, &drawing),
+            None
+        );
+        assert_eq!(input.points.len(), 3);
     }
 
     #[test]

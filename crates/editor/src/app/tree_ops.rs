@@ -294,7 +294,10 @@ impl EditorApp {
         }
         if matches!(
             what,
-            Insertable::SplineMesh | Insertable::SplineScatter | Insertable::TerrainPath
+            Insertable::SplineMesh
+                | Insertable::SplineScatter
+                | Insertable::Hedge
+                | Insertable::TerrainPath
         ) {
             self.insert_spline_generator(what, near.or(self.selected));
             return;

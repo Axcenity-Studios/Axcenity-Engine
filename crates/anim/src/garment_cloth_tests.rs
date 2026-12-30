@@ -421,6 +421,31 @@ fn worn_on_body(
     }
 }
 
+/// [`worn_on_body`], on the human base's body as a game draws it with
+/// the garment at `path` on: the skin its cover map hides left out, and
+/// the whole body for its ties ([`crate::garment_cloth::Skin::whole`]).
+fn on_drawn_body(
+    assets: &Assets,
+    path: &str,
+    pose: &dyn Fn(&axcenity_assets::Rig) -> Vec<axcenity_assets::BoneTransform>,
+) -> crate::garment_cloth::Worn {
+    const PARTS_BODY: &str = "assets/characters/human/HumanParts.glb#AxcenityHuman/Body";
+    let body = assets.model_blocking(PARTS_BODY).expect("the body loads");
+    let rig = body.rig.clone().expect("a skeleton");
+    let mut hiding = axcenity_assets::RegionHiding::regions(String::new(), Vec::new());
+    hiding.covers = vec![path.replace(".glb", ".cover.png")];
+    let id = assets.hide_regions(PARTS_BODY, &std::sync::Arc::new(hiding));
+    let hidden = assets.model_blocking(&id).expect("the covered body loads");
+    let mut worn = worn_on_body(assets, path, pose);
+    worn.skin = Some(crate::garment_cloth::Skin {
+        model: hidden.clone(),
+        posed: std::sync::Arc::new(hidden.pose(&pose(&rig)).expect("posed")),
+        place: rig.fit.inverse(),
+        whole: Some(body),
+    });
+    worn
+}
+
 /// The starter animations' take `name` at `time` seconds, as a pose of
 /// `rig`.
 fn take_pose(
@@ -812,7 +837,9 @@ fn folded_over(
 fn squeezed_cloth_is_smoothed_where_it_would_fold_over_itself() {
     let assets = assets();
     for (take, time) in [("Run", 1.0 / 6.0), ("Run", 0.25), ("Sprint", 0.4)] {
-        let worn = worn_on_body(&assets, SHIRT, &|rig| take_pose(take, time, rig));
+        // On the body as the game draws it, the skin under the shirt
+        // hidden: the smoothing keeps cloth off the skin that is drawn.
+        let worn = on_drawn_body(&assets, SHIRT, &|rig| take_pose(take, time, rig));
         let mut sim = crate::garment_cloth::Sim::new(&worn).expect("simulated");
         sim.tie(&worn);
         let skinned = folded_over(&sim, &worn, &sim.skinned(&worn));
@@ -1244,4 +1271,131 @@ fn folds_never_take_cloth_into_the_skin() {
     for (point, was) in points.iter().zip(&previous) {
         assert!(point.distance(*was) < 1e-6);
     }
+}
+
+const SWEATER: &str = "assets/characters/human/wardrobe/sweater_fisherman/SweaterFisherman.glb";
+
+/// How near a drawn triangle of the skin a point must be to be measured
+/// against it (metres).
+const SKIN_REACH: f32 = 0.01;
+
+/// How many of `points` lie inside the posed body of `worn`, or less than
+/// `within` (metres) off its skin: each against the nearest of the body's
+/// triangles, inside where it is behind that triangle's face. Only points
+/// within [`SKIN_REACH`] of a drawn triangle count: farther, the skin
+/// under them is hidden and nothing of it can show, and measured against
+/// a far triangle a point read as inside it.
+fn on_or_in_the_skin(worn: &crate::garment_cloth::Worn, points: &[Vec3], within: f32) -> usize {
+    let skin = worn.skin.as_ref().expect("the skin");
+    const CELL: f32 = 0.03;
+    let cell = |p: Vec3| (p / CELL).floor().as_ivec3();
+    let mut triangles: Vec<([Vec3; 3], Vec3)> = Vec::new();
+    let mut cells: std::collections::HashMap<glam::IVec3, Vec<usize>> = Default::default();
+    for index in 0..skin.model.primitives.len() {
+        let posed = skin.posed.primitive(&skin.model, index, 0);
+        let at: Vec<Vec3> = posed
+            .positions
+            .iter()
+            .map(|p| skin.place.transform_point3(Vec3::from_array(*p)))
+            .collect();
+        for corners in skin.model.primitives[index].indices.chunks_exact(3) {
+            let triangle = [0, 1, 2].map(|k| at[corners[k] as usize]);
+            let out = corners
+                .iter()
+                .map(|&k| {
+                    skin.place
+                        .transform_vector3(Vec3::from_array(posed.normals[k as usize]))
+                })
+                .sum::<Vec3>();
+            cells
+                .entry(cell((triangle[0] + triangle[1] + triangle[2]) / 3.0))
+                .or_default()
+                .push(triangles.len());
+            triangles.push((triangle, out));
+        }
+    }
+    points
+        .iter()
+        .filter(|&&point| {
+            let at = cell(point);
+            let mut nearest = (f32::INFINITY, 0.0f32);
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for dz in -1..=1 {
+                        let around = at + glam::IVec3::new(dx, dy, dz);
+                        for &t in cells.get(&around).into_iter().flatten() {
+                            let ([a, b, c], out) = triangles[t];
+                            let share = crate::garment_cloth::closest_on_triangle(point, a, b, c);
+                            let on = a * share.x + b * share.y + c * share.z;
+                            let distance = on.distance(point);
+                            if distance < nearest.0 {
+                                nearest = (distance, (point - on).dot(out));
+                            }
+                        }
+                    }
+                }
+            }
+            nearest.0 < SKIN_REACH && (nearest.1 < 0.0 || nearest.0 < within)
+        })
+        .count()
+}
+
+/// Where the elbow bends a sleeve, its skinning squeezes the cloth inside
+/// the bend, and the smoothing that keeps it from folding over itself
+/// ([`squeezed_cloth_is_smoothed_where_it_would_fold_over_itself`])
+/// rounds it in toward the forearm, which is round there too. A fisherman
+/// sweater's sleeve went from 7 mm off the forearm to 1, and in a run the
+/// forearm showed through it in specks (2026-12-30).
+#[test]
+fn a_sleeve_bent_at_the_elbow_stays_off_the_forearm() {
+    let assets = assets();
+    let body = assets.model_blocking(BODY).expect("the body loads");
+    let rig = body.rig.clone().expect("a skeleton");
+    let bone = |name: &str| {
+        rig.bones
+            .iter()
+            .position(|bone| bone.name.ends_with(name))
+            .expect("the bone")
+    };
+    let arms = [
+        (bone("LeftLowerArm"), bone("LeftHand")),
+        (bone("RightLowerArm"), bone("RightHand")),
+    ];
+    let (mut skinned, mut placed) = (0, 0);
+    for step in 0..14 {
+        let time = step as f32 / 20.0;
+        let pose = take_pose("Run", time, &rig);
+        let places: Vec<Vec3> = rig
+            .world(&pose)
+            .iter()
+            .map(|m| m.w_axis.truncate())
+            .collect();
+        // The sleeve's corners round either forearm.
+        let on_forearms = |points: Vec<Vec3>| -> Vec<Vec3> {
+            points
+                .into_iter()
+                .filter(|&p| {
+                    arms.iter().any(|&(elbow, wrist)| {
+                        let (a, b) = (places[elbow], places[wrist]);
+                        let t = ((p - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
+                        t > 0.0 && t < 0.6 && p.distance(a + (b - a) * t) < 0.07
+                    })
+                })
+                .collect()
+        };
+        // Its cover map hides the skin well inside the sleeve (since PR
+        // 2147), so what is measured is the cloth near the drawn skin: by
+        // the cuff and inside the elbow.
+        let worn = on_drawn_body(&assets, SWEATER, &|rig| take_pose("Run", time, rig));
+        let mut sim = crate::garment_cloth::Sim::new(&worn).expect("simulated");
+        sim.tie(&worn);
+        skinned += on_or_in_the_skin(&worn, &on_forearms(sim.skinned(&worn)), 0.002);
+        placed += on_or_in_the_skin(&worn, &on_forearms(sim.targets(&worn)), 0.002);
+    }
+    // Smoothed in, 345 corners (104 as skinned); kept off, 93. With the
+    // skin inside the sleeve hidden (2026-12-30), 86 (106 as skinned).
+    assert!(
+        placed <= skinned,
+        "{placed} corners in or within 2 mm of the skin, {skinned} as skinned"
+    );
 }
