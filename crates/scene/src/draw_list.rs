@@ -806,6 +806,10 @@ fn mesh_part_draw_items(
     let (model, pieces) = match meshes.models.get(assets, mesh_id) {
         ModelLookup::Ready(model, pieces) => (model, pieces),
         ModelLookup::Loading => return,
+        // A model made in memory that's been let go (what made it made it
+        // again) comes back made again: nothing shows meanwhile, never a
+        // box where a road or a building was.
+        ModelLookup::Failed if mesh_id.starts_with(":runtime/") => return,
         ModelLookup::Failed => {
             items.push(DrawItem {
                 lod_bias: 1.0,
