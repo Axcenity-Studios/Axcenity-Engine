@@ -402,7 +402,26 @@ fn synonyms(title: &str, detail: &str) -> &'static [&'static str] {
     } else if has("Rename") {
         &["Name"]
     } else if has("Build Game") {
-        &["Export", "Package", "Publish", "Release"]
+        // What a beginner says when they want a friend to play it (the
+        // game jobs walk, 2026-12-30).
+        &[
+            "Export",
+            "Package",
+            "Publish",
+            "Release",
+            "Share",
+            "Send to a friend",
+        ]
+    } else if title == "Insert Sound" {
+        &["Music", "Background music", "Song", "Audio"]
+    } else if title == "Insert Spline Follower" || title == "Insert Mechanism" {
+        &["Moving platform", "Platform", "Elevator", "Lift"]
+    } else if title == "Insert Damage Zone" {
+        &["Lava", "Hurt", "Kill brick", "Health", "Trap"]
+    } else if title == "Insert Label" {
+        &["Title", "Text on screen", "Score"]
+    } else if title == "Insert Button" {
+        &["Start button"]
     } else if has("Import") {
         &[
             "Load model",

@@ -80,6 +80,17 @@ const ROOM_TO_ROOM: usize = 3;
 /// was passed on to the room only after bouncing round the desk's top:
 /// half of it (player test `a_window_over_a_desk_lights_the_room`).
 const JOINS_AT: f32 = 0.5;
+/// The top of what stands in a room against its wall (a sideboard, a
+/// counter, a wardrobe's top under a shelf) is a strip whose floor stands
+/// over the room's (by more than [`RAISED_BY`]) with one long side or more
+/// against the wall: it joins the room it opens into most while its walls
+/// are under this share of its sides. Until 2026-12-30 only
+/// [`JOINS_AT`]'s held, and a sideboard's top along a kitchen wall (its
+/// walls half its sides) was a room apart with no light, so the wall over
+/// it, which reads that strip's light, drew black (test
+/// `the_top_of_what_stands_against_a_wall_joins_the_room_round_it`).
+const RAISED_JOINS_AT: f32 = 0.8;
+const RAISED_BY: f32 = 1.0;
 /// A lamp's light that bounces is taken as coming from points this far
 /// round it (units), its range fading it.
 const LAMP_REACH_SAMPLES: usize = 16;
@@ -545,9 +556,10 @@ impl RoomBounce {
 
 /// Joins each room that is mostly gaps (its walls under [`JOINS_AT`] of
 /// its sides: a window's strip between sill and lintel, the top of a desk
-/// or a bath) to the room it opens into most, when the two together are
-/// still a closed room (a porch's strips stay apart), and numbers the
-/// rooms again.
+/// or a bath; under [`RAISED_JOINS_AT`] for one whose floor stands over
+/// that room's, the top of a sideboard against a wall) to the room it
+/// opens into most, when the two together are still a closed room (a
+/// porch's strips stay apart), and numbers the rooms again.
 fn join_open_rooms(cells: &[RoomCell], room_of: &mut [usize], rooms: &mut Vec<Room>) {
     fn root(parent: &mut [usize], mut r: usize) -> usize {
         while parent[r] != r {
@@ -562,12 +574,18 @@ fn join_open_rooms(cells: &[RoomCell], room_of: &mut [usize], rooms: &mut Vec<Ro
         vec![0.0f32; count],
         vec![0.0f32; count],
     );
+    // Each room's floor, the mean of its cells'.
+    let mut floors = vec![(0.0f32, 0u32); count];
     // The area of the gaps from one room into another.
     let mut shared: FxHashMap<(usize, usize), f32> = FxHashMap::default();
     for (index, cell) in cells.iter().enumerate() {
         let r = room_of[index];
         if r == usize::MAX {
             continue;
+        }
+        if cell.floor.is_finite() {
+            floors[r].0 += cell.floor;
+            floors[r].1 += 1;
         }
         let wall_area = cell.walls.iter().map(|wall| wall.1).sum::<f32>();
         sides[r] += wall_area;
@@ -600,7 +618,10 @@ fn join_open_rooms(cells: &[RoomCell], room_of: &mut [usize], rooms: &mut Vec<Ro
         let Some((s, area)) = most[r] else {
             continue;
         };
-        if walls[r] >= JOINS_AT * sides[r] {
+        let floor = |r: usize| floors[r].0 / floors[r].1.max(1) as f32;
+        let raised = floors[r].1 > 0 && floors[s].1 > 0 && floor(r) > floor(s) + RAISED_BY;
+        let joins_at = if raised { RAISED_JOINS_AT } else { JOINS_AT };
+        if walls[r] >= joins_at * sides[r] {
             continue;
         }
         let (a, b) = (root(&mut parent, r), root(&mut parent, s));
@@ -777,5 +798,67 @@ fn linear(c: f32) -> f32 {
         c / 12.92
     } else {
         ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn opening(area: f32) -> Opening {
+        Opening {
+            way: 0,
+            y: 0.0,
+            area,
+            open: 0.0,
+        }
+    }
+
+    /// A room of ten cells on `floor` 1 with a window, and a strip of five
+    /// cells along its back wall on `strip_floor`: each strip cell's back
+    /// against the wall, its front open into the room, and the strip's two
+    /// ends against the side walls, so its walls are 60% of its sides.
+    /// Whether the strip ends up in the room's room.
+    fn strip_joins(strip_floor: f32) -> bool {
+        let mut cells = vec![RoomCell::default(); 15];
+        for (index, cell) in cells.iter_mut().enumerate().take(10) {
+            cell.floor = 1.0;
+            cell.walls.push((None, 8.0));
+            if index == 0 {
+                cell.out.push(opening(4.0));
+            }
+        }
+        for (index, cell) in cells.iter_mut().enumerate().skip(10) {
+            cell.floor = strip_floor;
+            cell.walls.push((None, 6.0));
+            if index == 10 || index == 14 {
+                cell.walls.push((None, 6.0));
+            }
+            cell.into.push((index - 10, opening(4.0)));
+        }
+        let mut room_of: Vec<usize> = (0..15).map(|i| usize::from(i >= 10)).collect();
+        let mut rooms = vec![
+            Room {
+                cells: (0..10).collect(),
+                ..Room::default()
+            },
+            Room {
+                cells: (10..15).collect(),
+                ..Room::default()
+            },
+        ];
+        join_open_rooms(&cells, &mut room_of, &mut rooms);
+        room_of[12] == room_of[0]
+    }
+
+    /// The top of a sideboard along a kitchen wall (furnished house,
+    /// 2026-12-30): its floor 2.3 over the room's and its walls just over
+    /// half its sides, it was a room apart with no light, and the wall
+    /// over it, reading its light, drew black. Raised, it joins the room;
+    /// an alcove as walled on the room's own floor stays apart.
+    #[test]
+    fn the_top_of_what_stands_against_a_wall_joins_the_room_round_it() {
+        assert!(strip_joins(3.3), "a sideboard's top stays a room apart");
+        assert!(!strip_joins(1.0), "an alcove on the room's floor joined it");
     }
 }

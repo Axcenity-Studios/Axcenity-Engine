@@ -11,7 +11,7 @@ use glam::{DVec2, DVec3};
 use super::delineators::lathe;
 use super::guardrails::{Rail, rail_profile};
 use super::steel::{self, GALVANIZED_MATERIAL, MM, WEATHERED_MATERIAL};
-use super::{add, piece, point_at, put, right_of};
+use super::{add, piece, point_at, put, reflective, right_of};
 use crate::roads::Piece;
 
 /// What shields a concrete barrier's end from oncoming traffic.
@@ -293,13 +293,13 @@ fn crash_cushion(spot: &Spot, out: &mut Vec<Piece>) -> Result<(), String> {
     put(out, frames);
     put(
         out,
-        piece(
+        reflective(piece(
             "CrashCushionNoses",
             yellow,
             Material::Plastic,
             NOSE_YELLOW,
             true,
-        ),
+        )),
     );
     put(
         out,

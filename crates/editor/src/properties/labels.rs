@@ -351,6 +351,9 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Opening"),
                 &[
                     ("Kind", tr_key("Kind")),
+                    // How players open it, first: the game jobs walk's
+                    // beginner looked for "opens when I walk up" here.
+                    ("Opens", tr_key("Opens")),
                     ("Width", tr_key("Width")),
                     ("Height", tr_key("Height")),
                     ("Sill", tr_key("Above floor")),
