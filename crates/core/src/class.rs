@@ -4201,6 +4201,9 @@ impl ClassName {
                 // so a path saved before steps came keeps its plain slope;
                 // the Footpath, Trail and Concrete Path presets turn it on.
                 ("HillSteps", Value::Bool(false)),
+                // What holds a painted path's edges: None (its paint's own
+                // edge), Steel, Timber or Concrete edging.
+                ("PathEdging", enum_item("TerrainPathEdging", "None")),
                 // Bike lanes along each edge (bikeways): None, Painted (a
                 // 1.5 m lane behind a solid line) or Buffered (and a
                 // hatched 600 mm buffer); BikeLaneGreen paints them green;

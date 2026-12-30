@@ -196,6 +196,16 @@ Procedural worlds PW4 (plan: [../research/procedural-worlds.md](../research/proc
 - **Walking them**: an unseen slab ("StepsRamp", `RAMP_NAME`, 0.2 thick, Transparency 1, colliding, no shadow) runs from a going before the first step, on the ground, along the steps' front edges, so a character walks up and down a flight in one smooth slope, not a bump at each step, as a floor plan's smooth stairs are walked.
 - Tests: `hill_steps_tests.rs` (even steps about 150 mm, each tread half cut into a hill steepest in its middle, none on a gentle path, a street or with `HillSteps` off, none on a path saved before the property came, only the slab collides and it meets each front edge) and gameplay `hill_steps_walk_tests.rs` (a character walks up and down a footpath's steps without a bump or drop of more than a slope's in a frame). A test that lays a road and walks on it keeps its `Generators`: dropped, it forgets the road's models, and a MeshPart whose model is gone collides as its box.
 
+### Path edging
+
+`procedural/src/path_edging.rs` (`edged`, `pieces`), laid by `roads.rs` `make_road` with the road's other pieces; `PathEdging` (`Enum.TerrainPathEdging`, `paths::Edging`).
+
+- **Where**: a painted path (no `Surface`, curbs or sidewalks, not `WheelTracks`) with `PathEdging` set. Off (None) on the class, so a path saved before keeps its paint's soft edge; the Footpath preset starts with Timber. Properties shows it as **Edging**; the Roads panel offers it under More options for a painted path.
+- **Kinds**, each its inner face at the path's edge, standing a little proud of the line and reaching down into the ground, none colliding ("PathEdging"): **Steel**, a 5 mm weathering steel strip 100 mm deep, its top 15 mm up; **Timber**, a 25 by 150 mm treated board on edge, 20 mm up, in the hill steps' weathered grey-brown; **Concrete**, 50 by 150 mm bullnosed precast edgings 915 mm long with 5 mm joints, 25 mm up.
+- **Left out** where the path meets another (`Cuts::kerb`, as a road's curbs are) and up a flight of steps (`hill_steps::flights`, whose timbers reach past the path's edges).
+- **The paint**: with edging the path's layer isn't ragged (`PathSettings::ragged` is 0, whatever `EdgeNoise` says) and fades out over `PAINT_PAST` (0.3 units) past the edge instead of over `Falloff`, so the grass comes up to the edging (`paint_amounts`).
+- Tests: `path_edging_tests.rs`.
+
 ### Structures: bridges, tunnels, causeways
 
 `procedural/src/structures.rs` (with `structures/bridges.rs`, `tunnels.rs`, `causeway.rs`, `shapes.rs`), laid by `roads::make_road` from `road_line_held` as more of the road's pieces (MeshParts of the TerrainPath, never saved). A road with a point off the ground reads the ground for them, so it's made again when the ground changes (`structures::reads_ground`). Each stretch off the ground is split the way Apply splits it, from the ground under the line, so it's the same before Apply and after (`structures::stretches`). A span starts only where it crosses something: its run more than `BRIDGE_CLEAR` up must rise `BRIDGE_RISE` (6 units, about 2 m) over the ground somewhere and be at least `SHORTEST_SPAN` (12 units) long (`elevation::spans`, which Apply uses too), so a road held just over 3 units above gently rolling ground, or over a short dip, stays on filled ground instead of becoming a long low bridge:

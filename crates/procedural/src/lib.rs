@@ -30,6 +30,9 @@ pub mod bare_paths;
 mod bare_paths_tests;
 mod bend;
 pub mod hill_steps;
+pub mod path_edging;
+#[cfg(test)]
+mod path_edging_tests;
 #[cfg(test)]
 mod hill_steps_tests;
 mod breakable;
