@@ -157,6 +157,7 @@ mod floor_plan_wear_tests;
 mod floor_plan_window_tests;
 mod footprint;
 pub mod crossings;
+mod crossing_gates;
 pub mod rail_crossings;
 #[cfg(test)]
 mod rail_crossings_tests;
@@ -312,6 +313,8 @@ pub struct Generators {
     signals: signals::Signals,
     /// Every Train's cars (`rail::train`).
     trains: rail::train::Trains,
+    /// Every level crossing's gates and lamps (`crossing_gates`).
+    gates: crossing_gates::Gates,
     ferries: ferry::run::Ferries,
     /// Every transit line's arrival boards (`transit::signs`).
     boards: transit::signs::Boards,
@@ -839,6 +842,13 @@ impl Generators {
     /// put.
     pub fn run_trains(&mut self, world: &mut World, now: f64, playing: bool, leads: bool) {
         self.trains.run(world, now, playing, leads);
+        // Then each level crossing's signals, for where the trains are now.
+        let trains = self.trains.whereabouts(world);
+        let roads = self
+            .made
+            .iter()
+            .map(|(&id, made)| (id, made.signature, made.results.as_slice()));
+        self.gates.run(world, roads, &trains, now, playing);
     }
 
     /// Puts each Ferry with a Destination where it is on its way `now`

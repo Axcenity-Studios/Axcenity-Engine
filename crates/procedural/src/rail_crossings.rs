@@ -987,12 +987,16 @@ pub(crate) struct LevelCrossings {
 /// Where a level crossing's flashing-light signal stands (the street kit's
 /// [`crossing_signal`](crate::street_kit::railroad)): its mast's foot, the
 /// way to the road it stands beside (its own X), and how long its gate's
-/// arm is (metres), reaching across the lanes coming in.
+/// arm is (metres), reaching across the lanes coming in; and the crossing
+/// it guards: where the road's middle meets the track's, and how far
+/// (units) from there a train is on the road.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Signal {
     pub foot: DVec3,
     pub toward_road: DVec3,
     pub arm: f64,
+    pub crossing: DVec3,
+    pub clear: f64,
 }
 
 /// Units a level crossing's signal stands back from the track's nearest
@@ -1171,6 +1175,11 @@ pub(crate) fn level_crossings(
                 0.0
             };
             let back = nearest_rail + SIGNAL_FROM_RAIL;
+            let crossing = {
+                let (middle, _) = road_frame(&plan, &along, at);
+                let y = f64::from(height_along(line, &along, at) + road_top());
+                DVec3::new(middle.x, y, middle.y)
+            };
             let ways: &[f64] = if one_way { &[1.0] } else { &[1.0, -1.0] };
             for &way_sign in ways {
                 let x = way_sign * mast;
@@ -1187,6 +1196,8 @@ pub(crate) fn level_crossings(
                     foot,
                     toward_road,
                     arm,
+                    crossing,
+                    clear: (span + reach * cos) / sin,
                 });
             }
             let kerbs = out.kerb.iter().filter_map(|k| k.last());
