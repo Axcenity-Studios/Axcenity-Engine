@@ -151,9 +151,14 @@ fn players_on_a_team_keep_their_look() {
         ),
         "on the team"
     );
-    let character = world.find_first_child(world.workspace(), "Player2").unwrap();
+    let character = world
+        .find_first_child(world.workspace(), "Player2")
+        .unwrap();
     let items = worn(world, character);
-    assert!(wears(&items, DEFAULT_TOP) && !wears(&items, PLAIN_TOP), "{items:?}");
+    assert!(
+        wears(&items, DEFAULT_TOP) && !wears(&items, PLAIN_TOP),
+        "{items:?}"
+    );
     app.stop();
 }
 
