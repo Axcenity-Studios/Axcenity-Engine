@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **Ground banked up under level crossings** (`crates/procedural/src/rail_crossings.rs`, `paths.rs`, `elevation.rs`, `junctions.rs`, `roads.rs`). Where a level crossing brings a road up to the rails, `Held::banked` says by how far and Apply fills under it like an embankment (level to its span, then 1 in 2), with no culverts or walls. Apply leaves the track's bed's flat top to the track and the road's strip either side to the road (`crossing_beside`), the road doesn't read its own fill as ground where the track shapes it, and the lift is measured across the level stretch: before, the road's fill lifted the track and both rose each Apply (3.8 units after two) while the road's ramps steepened to 11%. Off the terrain the road lays its own turf bank ("CrossingBank"), so it no longer hangs in the air beside the track. `docs/architecture/splines.md`.

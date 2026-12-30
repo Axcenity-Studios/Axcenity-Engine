@@ -69,6 +69,8 @@ pub(crate) const EDGE_BANK: (f64, f64) = (0.16, 0.24);
 /// A [`EDGE_BANK`]'s colour: soil gone grey-olive with moss and dead
 /// blades, as a lawn's edge is against a path (not a clean dark soil).
 const BANK_TURF: Color3 = Color3::new(0.4, 0.37, 0.26);
+/// A level crossing's own bank's colour, off the terrain: mown turf.
+const BANK_GRASS: Color3 = Color3::new(0.31, 0.37, 0.18);
 /// Units between the points the road's line is swept through.
 pub(crate) const SPACING: f32 = 1.0;
 /// Units across a painted line (about 12 cm), and how far it stands
@@ -542,6 +544,10 @@ fn level_crossing_pieces(
     let mut lines = paint_piece("WhiteLines", WHITE_PAINT);
     lines.body = laid.stop_lines.clone();
     out.push(("WhiteLines", lines));
+    out.push((
+        "CrossingBank",
+        solid("CrossingBank", &laid.bank, Material::Sand, BANK_GRASS, true),
+    ));
     out.retain(|(_, piece)| !piece.body.indices.is_empty());
     out
 }
@@ -2348,9 +2354,18 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         Default::default()
     } else {
         let laid: Vec<Vec3> = line.iter().map(|p| p.as_vec3()).collect();
-        crate::rail_crossings::level_crossings(world, &path, &laid, |track| {
+        let mut crossings = crate::rail_crossings::level_crossings(world, &path, &laid, |track| {
             road_line(world, track, SPACING)
-        })
+        });
+        if held.iter().any(|h| h.banked > 0.0) {
+            // Off the terrain, or where Apply leaves the ground, its own
+            // bank under it.
+            let terrains = crate::paths::ground(world);
+            crossings.bank = crate::rail_crossings::banks(&path, &laid, &held, &crossings, |i, at| {
+                held[i].on_part || !path.flatten || crate::paths::ground_at(&terrains, at).is_none()
+            });
+        }
+        crossings
     };
     cuts.surface.extend(&level_crossings.surface);
     for side in 0..2 {

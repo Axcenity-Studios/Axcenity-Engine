@@ -88,6 +88,61 @@ pub(super) const CASING_REACH: f32 = CASING - DOOR_JAMB + REVEAL;
 /// house door's deep moulding.
 const GARAGE_CASING: f32 = 0.16;
 const GARAGE_CASING_PROUD: f32 = 0.035;
+/// A flat casing's boards (`Casing` Flat), units wide and proud: about
+/// 5½ by 1 in, as on a Colonial door, wider and plainer than the moulding.
+const FLAT_CASING: f32 = 0.45;
+const FLAT_CASING_PROUD: f32 = 0.08;
+/// Units of a door's `Height` a transom takes at its top (`Transom`
+/// lights): its bar, a row of lights about 22 cm tall and its head.
+pub const TRANSOM: f32 = 0.75;
+/// The shortest a door's leaves may be under a transom: a door shorter
+/// than this and a transom gets none.
+const LOWEST_UNDER_TRANSOM: f32 = 5.0;
+
+/// How a door's casing is shaped (`Casing`, `PlanCasing`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CasingStyle {
+    /// A moulded casing, as every door had before.
+    #[default]
+    Moulded,
+    /// Flat boards with eased edges, wider: a Colonial or farmhouse door's.
+    Flat,
+}
+
+impl CasingStyle {
+    pub const ALL: [CasingStyle; 2] = [CasingStyle::Moulded, CasingStyle::Flat];
+
+    /// Its `PlanCasing` item.
+    pub fn name(self) -> &'static str {
+        match self {
+            CasingStyle::Moulded => "Moulded",
+            CasingStyle::Flat => "Flat",
+        }
+    }
+
+    pub fn of(value: Option<&Value>) -> CasingStyle {
+        match value {
+            Some(Value::EnumItem(item)) => CasingStyle::ALL
+                .into_iter()
+                .find(|style| style.name() == item.item)
+                .unwrap_or_default(),
+            _ => CasingStyle::default(),
+        }
+    }
+}
+
+/// How much of `opening`'s top (in its hole `hole`, flat) is a transom:
+/// a door with hinged or sliding leaves and `Transom` lights, tall enough
+/// for leaves of [`LOWEST_UNDER_TRANSOM`] under it.
+pub(super) fn transom_of(opening: &Opening, hole: &Hole) -> Option<f32> {
+    (opening.kind == OpeningKind::Door
+        && opening.transom > 0
+        && opening.leaves > 0
+        && !opening.operation.rises()
+        && !hole.is_shaped()
+        && hole.top - hole.sill >= LOWEST_UNDER_TRANSOM + TRANSOM)
+        .then_some(TRANSOM)
+}
 
 /// Units a door's casing stands out past an outside finish's relief.
 const CASING_OVER_RELIEF: f32 = 0.03;
@@ -113,6 +168,8 @@ pub(super) fn casing_proud(plan: &Plan, index: usize, (wide, proud): (f32, f32))
 fn casing_size(opening: &Opening) -> (f32, f32) {
     if opening.operation.rises() {
         (GARAGE_CASING, GARAGE_CASING_PROUD)
+    } else if opening.casing == CasingStyle::Flat {
+        (FLAT_CASING, FLAT_CASING_PROUD)
     } else {
         (CASING, CASING_PROUD)
     }
@@ -453,13 +510,19 @@ impl Preset {
     }
 
     /// Whether `opening` is built the way this preset builds one (at its
-    /// size for any walls).
+    /// size for any walls; a door with a transom over it as tall again as
+    /// [`TRANSOM`]).
     pub fn matches(&self, opening: &Opening) -> bool {
         let close = |a: f32, b: f32| (a - b).abs() < 0.001;
+        let height = if opening.kind == OpeningKind::Door && opening.transom > 0 {
+            opening.height - TRANSOM
+        } else {
+            opening.height
+        };
         // Its size, or its size in taller walls (an older house's).
         let sized = |preset: &Preset| {
             close(opening.width, preset.width)
-                && close(opening.height, preset.height)
+                && close(height, preset.height)
                 && close(opening.sill, preset.sill)
         };
         opening.kind == self.kind
@@ -642,10 +705,20 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
         trim: &trim,
         panes: if door { (1, 1) } else { opening.panes },
     };
-    let Some(hole) = whole.below_arch() else {
+    let Some(framed) = whole.below_arch() else {
         let mut out = Vec::new();
         lights(window_frame.min((whole.to - whole.from) / 4.0), (-depth, depth)).whole(&mut out);
         return out;
+    };
+    // A transom over a door: the door is its usual self under it, its
+    // head the transom's bar, the row of lights added at the end.
+    let transom = transom_of(opening, &framed);
+    let hole = match transom {
+        Some(tall) => Hole {
+            top: framed.top - tall,
+            ..framed
+        },
+        None => framed,
     };
     let (from, to) = (hole.from, hole.to);
     // A door's jambs are flush with the wall, its casing over them; a
@@ -698,8 +771,8 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                     Some(path) => path.into_iter().map(|p| at(p.x, p.y)).collect(),
                     None => vec![
                         at(left, hole.sill),
-                        at(left, head + REVEAL),
-                        at(right, head + REVEAL),
+                        at(left, casing_top + REVEAL),
+                        at(right, casing_top + REVEAL),
                         at(right, hole.sill),
                     ],
                 };
@@ -720,14 +793,16 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                 &mut out,
                 &on_wall,
                 (from, to, frame),
-                (hole.sill, head),
+                (hole.sill, casing_top),
                 (thickness, wall.height),
                 (&trim, casing_wide),
             );
         }
     }
     // Its head and sill outside.
-    out.extend(surrounds::surround_blocks(plan, index, opening, &hole, -n));
+    out.extend(surrounds::surround_blocks(
+        plan, index, opening, &framed, -n,
+    ));
     match opening.kind {
         OpeningKind::Window => {
             let bottom = (hole.sill + frame).min(head);
@@ -1000,6 +1075,30 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
     out.extend(super::stoops::stoop_blocks(plan, layout, opening));
     if whole.is_shaped() {
         lights(frame, across).arch_head(&mut out);
+    }
+    if transom.is_some() {
+        // Its jambs and head carried on up round a row of fixed lights,
+        // as many across as `Transom` asks (each at least a pane wide).
+        let (bar, top) = (hole.top, framed.top);
+        let head = (top - frame).max(bar);
+        out.extend(on_wall.block("Frame", (from, from + frame), (bar, head), across, &trim));
+        out.extend(on_wall.block("Frame", (to - frame, to), (bar, head), across, &trim));
+        out.extend(on_wall.block(
+            "Frame",
+            (from, to),
+            (head, top),
+            across,
+            &across_grain(&trim),
+        ));
+        glazing(
+            &on_wall,
+            (inner, (bar, head)),
+            0.0,
+            (opening.transom, 1),
+            (grilles::Grille::Grid, grilles::StainedPattern::default()),
+            (&glass, &trim),
+            &mut out,
+        );
     }
     out.extend(super::canopies::canopy_blocks(
         plan, opening, &whole, index, side,

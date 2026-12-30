@@ -151,7 +151,11 @@ impl EditorApp {
             && let Some((operation, label)) =
                 self.stroke_operation(terrain, tool, point, pointer.modifiers.shift)
         {
+            // Painting a grass layer grows grass blades there too.
+            let (also, added) = self.blades_for(terrain, &operation);
             self.terrain.stroke = Some(ActiveStroke {
+                also,
+                added,
                 terrain,
                 once: matches!(operation, Operation::Stamp(_)),
                 operation,
@@ -389,6 +393,10 @@ impl EditorApp {
             .terrain(active.terrain)
             .and_then(|data| active.recorder.finish(data))
         else {
+            // Nothing painted: the grass layer it added for its blades goes.
+            if let Some(added) = active.added {
+                let _ = self.world.destroy(added);
+            }
             return false;
         };
         let before = history::snapshot(&self.world, active.terrain);
@@ -400,13 +408,17 @@ impl EditorApp {
             self.output.info(water_looks::INLAND_NOTE);
         }
         // And reeds, tufts and stones along its banks, the first time.
-        let planted = if painted_water {
+        let mut planted = if painted_water {
             self.plant_banks(active.terrain)
         } else {
             Vec::new()
         };
-        let after = history::snapshot(&self.world, active.terrain);
         let planting = !planted.is_empty();
+        // The grass layer a stroke added for its blades, in its step.
+        if let Some(added) = active.added {
+            planted.push(grass_blades::added_move(&self.world, added));
+        }
+        let after = history::snapshot(&self.world, active.terrain);
         self.history.record_terrain_and_tree(
             &mut self.world,
             active.terrain,
@@ -488,6 +500,16 @@ pub(in crate::app) fn stroke_active(
                 active.recorder.before_change(data, rect);
             }
             brush::apply(data, &placement, brush, &active.operation, center);
+            // Blades fade over the whole brush, not only its rim, so a
+            // painted patch thins out at its edge instead of ending at once.
+            let soft = Brush {
+                falloff: 1.0,
+                ..brush.clone()
+            };
+            for also in &active.also {
+                let erasing = matches!(also, Operation::Grass { erase: true, .. });
+                brush::apply(data, &placement, if erasing { brush } else { &soft }, also, center);
+            }
         }
     }
 }

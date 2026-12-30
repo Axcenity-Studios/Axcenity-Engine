@@ -22,9 +22,9 @@
 
 use axcenity_core::{ClassName, InstanceId, World};
 use axcenity_mesh_edit::profile::Body;
-use glam::{DVec2, DVec3, Vec3};
+use glam::{DVec2, DVec3, Vec2, Vec3};
 
-use crate::paths::{PathSettings, Surface};
+use crate::paths::{PathSettings, PavedBeside, Surface};
 use crate::rail;
 
 /// The shallowest a diamond may cross: the sine of its angle (1 in 8,
@@ -332,8 +332,24 @@ pub fn meet_through(
 /// Brings `line` (its points `along` along it) to `target` `at` units
 /// along it and `level` either side, easing back to its own heights no
 /// steeper than `grade` (as a share: 0.02 is 2%).
+///
+/// Its own height there is read across the level stretch, from either
+/// end of it: the ground under the crossing itself is the other's, laid
+/// at the other's height (lower, under a track's bed), and read there it
+/// pushed the whole ramp up by the dip (1.5 units over the crossing once
+/// the ground was applied).
 fn ease_to(line: &mut [Vec3], along: &[f64], at: f64, target: f32, level: f64, grade: f64) {
-    let mine = height_along(line, along, at);
+    let last = along.last().copied().unwrap_or(0.0);
+    let (from, to) = ((at - level).max(0.0), (at + level).min(last));
+    let (low, high) = (
+        height_along(line, along, from),
+        height_along(line, along, to),
+    );
+    let across = |on: f64| {
+        let t = ((on - from) / (to - from).max(1e-9)).clamp(0.0, 1.0) as f32;
+        low + (high - low) * t
+    };
+    let mine = across(at);
     let rise = f64::from((target - mine).abs());
     // A smoothstep is steepest in its middle, at 1.5 times its mean slope.
     let ease = (1.5 * rise / grade).max(LEAST_EASE);
@@ -349,6 +365,9 @@ fn ease_to(line: &mut [Vec3], along: &[f64], at: f64, target: f32, level: f64, g
         }
         // Toward the crossing's height by its share of the difference
         // there, so a slope through it is kept.
+        if off <= level {
+            point.y = across(on);
+        }
         point.y += (target - mine) * weight as f32;
     }
 }
@@ -845,6 +864,91 @@ pub fn meet_tracks(
     }
 }
 
+/// Whether a road laid along `line` meets the track `track` (laid along
+/// `theirs`) at a level crossing somewhere: across it steeply enough,
+/// its surface at the rails' tops (as [`meet_tracks`] brings it).
+fn crosses_at_level(line: &[Vec3], theirs: &[Vec3], track: &PathSettings) -> bool {
+    let (plan, their_plan) = (plan_of(line), plan_of(theirs));
+    let (along, their_along) = (alongs(&plan), alongs(&their_plan));
+    let top = rail::rail_top(track) as f32;
+    crosses(&plan, &their_plan).iter().any(|cross| {
+        let mine = height_along(line, &along, cross.along[0]) + road_top();
+        let there = height_along(theirs, &their_along, cross.along[1]) + top;
+        cross.sin() >= ROAD_SHALLOWEST && (mine - there).abs() <= 0.1
+    })
+}
+
+/// How far past a level crossing's sidewalk ramps' top Apply keeps the
+/// ground low under them, units.
+const RAMP_GROUND_PAST: f32 = 0.5;
+
+/// What Apply leaves where the TerrainPath `id` and another cross at a
+/// level crossing: a road's leaves each track's bed's flat top
+/// (`beside.tracks`), a track's leaves each road's strip either side of
+/// it, out to the road's banked sides (`beside.smaller`), each to the
+/// other's own Apply: the road's fill buries the bed's sloped sides under
+/// it. Without it the
+/// road's fill lifted the track, which follows the ground, the road came
+/// up to its rails again, and both rose each time the ground was applied
+/// (3.8 units after twice).
+pub(crate) fn crossing_beside(world: &World, id: InstanceId, beside: &mut PavedBeside) {
+    let spacing = crate::roads::SPACING;
+    let Some(settings) = world.get(id).and_then(PathSettings::of) else {
+        return;
+    };
+    let Some(line) = crate::paths::road_line(world, id, spacing).filter(|l| l.len() >= 2) else {
+        return;
+    };
+    let flat = |line: &[Vec3]| -> Vec<Vec2> { line.iter().map(|p| Vec2::new(p.x, p.z)).collect() };
+    if settings.surface != Surface::Track {
+        for track in tracks(world) {
+            let Some(theirs) = crate::paths::road_line(world, track.id, spacing) else {
+                continue;
+            };
+            if theirs.len() >= 2 && crosses_at_level(&line, &theirs, &track.settings) {
+                let ramps = outmost(&rail::rail_offsets(&track.settings))
+                    + PANEL_PAST
+                    + CROSSING_TACTILE
+                    + CROSSING_RAMP;
+                beside.tracks.push((
+                    flat(&theirs),
+                    crest(&track.settings) as f32,
+                    ramps as f32 + RAMP_GROUND_PAST,
+                ));
+            }
+        }
+        return;
+    }
+    let mine = flat(&line);
+    let half = crest(&settings) as f32;
+    // As far out as a road's banked sides reach where it's brought up to
+    // the rails from the ground.
+    let banked = rail::rail_top(&settings) as f32 * crate::elevation::SKIRT_RUN + 1.0;
+    let roads = world.all_below(world.workspace(), |class| class == ClassName::TerrainPath);
+    for road in roads.into_iter().filter(|&road| road != id) {
+        let Some(theirs) = world
+            .get(road)
+            .and_then(PathSettings::of)
+            .filter(|s| s.surface != Surface::Track)
+        else {
+            continue;
+        };
+        let Some(their_line) = crate::paths::road_line(world, road, spacing) else {
+            continue;
+        };
+        if their_line.len() < 2 || !crosses_at_level(&their_line, &line, &settings) {
+            continue;
+        }
+        let outside = crate::paths::strips_outside(&flat(&their_line), |p| {
+            crate::paths::on_line(&mine, half, p)
+        });
+        for strip in outside {
+            let reach = theirs.level_span().max(theirs.span() + banked);
+            beside.smaller.push((strip, reach));
+        }
+    }
+}
+
 /// What a road (or path) lays where it crosses tracks at the same level,
 /// as stretches (from, to) along it and the pieces it lays there.
 #[derive(Clone, Debug, Default)]
@@ -873,6 +977,12 @@ pub(crate) struct LevelCrossings {
     pub tactile: Body,
     /// A stop line across the lanes coming to the track on each side.
     pub stop_lines: Body,
+    /// Its own bank, where it's brought up off ground Apply doesn't bank
+    /// up under it ([`banks`]).
+    pub bank: Body,
+    /// Each crossing's track, and how far either side of its middle line
+    /// its bed and panels reach: where a bank stops.
+    beds: Vec<(Across, f64)>,
 }
 
 /// The panels' tones: each panel's, from a hash of where it is, a little
@@ -967,6 +1077,8 @@ pub(crate) fn level_crossings(
                 out.surface.push((at - inner, at + inner));
             }
             out.level.push(shifted(across.within(-span, span, reach)));
+            let bed = reach.max(crest(&track.settings)) + BANK_CLEAR;
+            out.beds.push((across, bed));
             // Its curbs and sidewalks, from where their ramps begin.
             let band = side_band(settings);
             let ramp_out = reach + CROSSING_TACTILE + CROSSING_RAMP;
@@ -1466,6 +1578,169 @@ fn lay_panels(
         axes,
         [(to - from) / 2.0, 0.02, reach],
     );
+}
+
+/// How far a crossing's own bank reaches down into what it stands on,
+/// units, so no light shows under its foot.
+const BANK_SINK: f64 = 0.1;
+/// How far under a road's line a crossing's own bank's top is, units.
+const BANK_UNDER: f64 = 0.02;
+
+/// How far a crossing's own bank stops short of the track's bed or panels,
+/// whichever reaches further, units.
+const BANK_CLEAR: f64 = 0.05;
+/// The widest column a crossing's own bank is laid in, units.
+const BANK_COLUMN: f64 = 1.5;
+
+/// Where a level crossing brings a road (`settings`, laid along `line`,
+/// held up by `held`) up off ground that Apply doesn't bank up under it
+/// (`own(i, at)` for its point `i` at world `at` (X, Z): a block's top, no
+/// terrain, or a road that doesn't flatten the ground): its own bank,
+/// under it from its line out to its span and down to the ground it lay
+/// on, its sides sloping out [`SKIRT_RUN`] across for each unit down, cut
+/// along each track's angle where it meets its bed or panels (`laid`'s
+/// crossings). It's laid in columns along the road, each a convex piece.
+///
+/// [`SKIRT_RUN`]: crate::elevation::SKIRT_RUN
+pub(crate) fn banks(
+    settings: &PathSettings,
+    line: &[Vec3],
+    held: &[crate::elevation::Held],
+    laid: &LevelCrossings,
+    own: impl Fn(usize, Vec2) -> bool,
+) -> Body {
+    let mut body = Body::default();
+    if line.len() < 2 || held.len() != line.len() {
+        return body;
+    }
+    let plan = plan_of(line);
+    let along = alongs(&plan);
+    let span = f64::from(settings.span());
+    let run = f64::from(crate::elevation::SKIRT_RUN);
+    let down = |i: usize| {
+        let at = Vec2::new(line[i].x, line[i].z);
+        let banked = f64::from(held[i].banked);
+        (banked > 0.0 && own(i, at)).then_some(banked)
+    };
+    // How far down it reaches at `s` along the road, and the line's height.
+    let height = |s: f64| f64::from(height_along(line, &along, s));
+    let deep = |i: usize, s: f64| {
+        let (a, b) = (down(i).unwrap_or(0.0), down(i + 1).unwrap_or(0.0));
+        let t = ((s - along[i]) / (along[i + 1] - along[i]).max(1e-9)).clamp(0.0, 1.0);
+        a + (b - a) * t + BANK_SINK
+    };
+    let widest = (0..line.len()).filter_map(down).fold(0.0_f64, f64::max);
+    let wide = span + (widest + BANK_SINK) * run;
+    // Its columns across, from its left foot to its right.
+    let mut xs = vec![-wide, -span];
+    let count = (2.0 * span / BANK_COLUMN).ceil().max(1.0) as usize;
+    xs.extend((1..count).map(|k| -span + 2.0 * span * k as f64 / count as f64));
+    xs.extend([span, wide]);
+    // The stretch of the road's segment `from`..`to` an edge `x` across it
+    // keeps clear of every crossing's bed, if any: only the side away
+    // from it, where the bed cuts the segment.
+    let clear = |from: f64, to: f64, x: f64| -> Option<(f64, f64)> {
+        let (mut a, mut b) = (from, to);
+        for (across, bed) in &laid.beds {
+            let (p, q) = across.within(x, x, *bed);
+            let (p, q) = (across.at + p, across.at + q);
+            if q <= a || p >= b {
+                continue;
+            }
+            if p <= a && q >= b {
+                return None;
+            }
+            if p > a {
+                b = b.min(p);
+            } else {
+                a = a.max(q);
+            }
+        }
+        (b - a > 1e-6).then_some((a, b))
+    };
+    let point = |s: f64, x: f64, y: f64| {
+        let (at, right) = road_frame(&plan, &along, s);
+        DVec3::new(at.x + right.x * x, y, at.y + right.y * x)
+    };
+    // The bank's top at `x` across, `s` along, and its foot.
+    let top = |i: usize, s: f64, x: f64| {
+        let y = height(s) - BANK_UNDER;
+        let foot = height(s) - deep(i, s);
+        (y - (x.abs() - span).max(0.0) / run).max(foot)
+    };
+    let drawn = |i: usize| down(i).is_some() || down(i + 1).is_some();
+    // Each segment's columns: where each of its two edges runs, if it's
+    // laid there.
+    type Column = Option<((f64, f64), (f64, f64))>;
+    let columns: Vec<Vec<Column>> = (0..line.len() - 1)
+        .map(|i| {
+            xs.windows(2)
+                .map(|pair| {
+                    if !drawn(i) {
+                        return None;
+                    }
+                    let (from, to) = (along[i], along[i + 1]);
+                    Some((clear(from, to, pair[0])?, clear(from, to, pair[1])?))
+                })
+                .collect()
+        })
+        .collect();
+    for (i, row) in columns.iter().enumerate() {
+        let (from, to) = (along[i], along[i + 1]);
+        for (k, column) in row.iter().enumerate() {
+            let Some((e0, e1)) = *column else {
+                continue;
+            };
+            let (x0, x1) = (xs[k], xs[k + 1]);
+            let foot = |s: f64, x: f64| point(s, x, height(s) - deep(i, s));
+            let up = |s: f64, x: f64| point(s, x, top(i, s, x));
+            let tops = [up(e0.0, x0), up(e1.0, x1), up(e1.1, x1), up(e0.1, x0)];
+            let feet = [
+                foot(e0.0, x0),
+                foot(e1.0, x1),
+                foot(e1.1, x1),
+                foot(e0.1, x0),
+            ];
+            quad(&mut body, tops, DVec3::Y);
+            let middle = tops.iter().chain(&feet).copied().sum::<DVec3>() / 8.0;
+            let mut face = |a: usize, b: usize| {
+                let corners = [feet[a], feet[b], tops[b], tops[a]];
+                let centre = corners.iter().copied().sum::<DVec3>() / 4.0;
+                quad(&mut body, corners, centre - middle);
+            };
+            // Its sides, where the column beside it isn't laid.
+            if k == 0 || row[k - 1].is_none() {
+                face(0, 3);
+            }
+            if k + 1 == row.len() || row[k + 1].is_none() {
+                face(1, 2);
+            }
+            // Its ends: where a bed cuts it, or the bank stops.
+            let starts = (e0.0 - from).abs() > 1e-6
+                || (e1.0 - from).abs() > 1e-6
+                || i == 0
+                || columns[i - 1][k]
+                    .is_none_or(|(p, q)| (p.1 - from).abs() > 1e-6 || (q.1 - from).abs() > 1e-6);
+            let stops = (e0.1 - to).abs() > 1e-6
+                || (e1.1 - to).abs() > 1e-6
+                || columns.get(i + 1).is_none_or(|next| {
+                    next[k].is_none_or(|(p, q)| (p.0 - to).abs() > 1e-6 || (q.0 - to).abs() > 1e-6)
+                });
+            if starts {
+                face(0, 1);
+            }
+            if stops {
+                face(3, 2);
+            }
+            body.pieces.push(
+                tops.iter()
+                    .chain(&feet)
+                    .map(|c| c.as_vec3().to_array())
+                    .collect(),
+            );
+        }
+    }
+    body
 }
 
 /// A stable number from 0 to 1 for the panel `k` along a crossing and `n`

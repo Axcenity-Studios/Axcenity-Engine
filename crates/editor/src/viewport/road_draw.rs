@@ -361,6 +361,68 @@ pub fn curve_points(from: Vec3, bend: Vec3, to: Vec3, step: f32) -> Vec<Vec3> {
         .collect()
 }
 
+/// The most a curve turns between two of the points it's laid through,
+/// degrees: the road's Spline curves smoothly through them, so a few
+/// points make the whole bend (Paul, 2026-12-30: a curve made "a lot of
+/// sections").
+pub const CURVE_TURN_PER_POINT: f32 = 30.0;
+/// The most units between two of a curve's points over uneven ground, so
+/// a long, gentle one still follows it. On even ground the turn alone
+/// says how many ([`curve_stops_over`]).
+pub const CURVE_LONGEST_STRETCH: f32 = 150.0;
+
+/// The points a curve stretch is laid through after `from`, bending
+/// towards `bend` and ending at `to`: as few as keep the road's smooth
+/// curve through them on the quadratic curve from `from` to `to` (a point
+/// for each [`CURVE_TURN_PER_POINT`] degrees it turns, at least two
+/// stretches, none longer than [`CURVE_LONGEST_STRETCH`]), evenly along
+/// it, the last `to` (`from` itself left out).
+pub fn curve_stops(from: Vec3, bend: Vec3, to: Vec3) -> Vec<Vec3> {
+    curve_stops_over(from, bend, to, CURVE_LONGEST_STRETCH)
+}
+
+/// [`curve_stops`] with no stretch longer than `longest` units: infinite
+/// over even ground, where more points would only be more to drag.
+pub fn curve_stops_over(from: Vec3, bend: Vec3, to: Vec3, longest: f32) -> Vec<Vec3> {
+    let flat = |v: Vec3| Vec2::new(v.x, v.z);
+    let (into, out) = (flat(bend) - flat(from), flat(to) - flat(bend));
+    let turn = if into.length() > 1e-3 && out.length() > 1e-3 {
+        into.angle_to(out).abs().to_degrees()
+    } else {
+        0.0
+    };
+    // The curve finely, and how far along it each fine point is.
+    let fine = curve_points(from, bend, to, 1.0);
+    let mut along = Vec::with_capacity(fine.len());
+    let mut total = 0.0;
+    let mut last = from;
+    for &p in &fine {
+        total += last.distance(p);
+        along.push(total);
+        last = p;
+    }
+    let count = ((turn / CURVE_TURN_PER_POINT).ceil() as usize)
+        .max((total / longest).ceil() as usize)
+        .clamp(2, 24);
+    (1..=count)
+        .map(|i| {
+            if i == count {
+                return to;
+            }
+            let want = total * i as f32 / count as f32;
+            let k = along.partition_point(|&a| a < want).min(fine.len() - 1);
+            let (a, b) = (if k == 0 { from } else { fine[k - 1] }, fine[k]);
+            let (da, db) = (if k == 0 { 0.0 } else { along[k - 1] }, along[k]);
+            let t = if db > da {
+                (want - da) / (db - da)
+            } else {
+                0.0
+            };
+            a.lerp(b, t)
+        })
+        .collect()
+}
+
 /// Points a grid's rounded corner is laid through.
 const CORNER_STEPS: usize = 6;
 
@@ -647,6 +709,68 @@ mod tests {
             let (a, b) = (flat(three[1] - three[0]), flat(three[2] - three[1]));
             assert!(a.angle_to(b).abs().to_degrees() < 20.0);
         }
+    }
+
+    /// The heading of `line` (from above) at each fine step, degrees.
+    fn turns(line: &[axcenity_core::Vector3]) -> Vec<f32> {
+        line.windows(3)
+            .map(|w| {
+                let a = Vec2::new(w[1].x - w[0].x, w[1].z - w[0].z);
+                let b = Vec2::new(w[2].x - w[1].x, w[2].z - w[1].z);
+                a.angle_to(b).abs().to_degrees()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_curve_is_laid_through_a_few_points_and_the_spline_rounds_it_smoothly() {
+        use axcenity_core::spline::{ControlPoint, SplineCurve};
+        // A straight, then a right-angle curve on from it, its bend
+        // straight on from the straight.
+        let (start, from, bend, to) = (
+            Vec3::new(-150.0, 0.0, 0.0),
+            Vec3::ZERO,
+            Vec3::new(100.0, 0.0, 0.0),
+            Vec3::new(100.0, 0.0, 100.0),
+        );
+        let stops = curve_stops(from, bend, to);
+        // Paul's curve had 17 points; a right angle needs three.
+        assert_eq!(stops.len(), 3, "{stops:?}");
+        assert_eq!(*stops.last().unwrap(), to);
+        let mut points = vec![start, from];
+        points.extend(&stops);
+        let controls: Vec<ControlPoint> = points
+            .iter()
+            .map(|p| ControlPoint::at(axcenity_core::Vector3::new(p.x, p.y, p.z)))
+            .collect();
+        let curve = SplineCurve::new(&controls, false).unwrap();
+        let line = curve.polyline(1.0);
+        // No kink anywhere, at the joint with the straight either: under
+        // 2 degrees a unit (the curve's own, about 1).
+        let sharpest = turns(&line).into_iter().fold(0.0, f32::max);
+        assert!(sharpest < 2.0, "sharpest turn {sharpest} degrees a unit");
+        // And the road follows the curve drawn, within a unit and a half.
+        for p in curve_points(from, bend, to, 2.0) {
+            let near = line
+                .iter()
+                .map(|q| Vec2::new(q.x - p.x, q.z - p.z).length())
+                .fold(f32::MAX, f32::min);
+            assert!(near < 1.5, "{p} is {near} off the road");
+        }
+        // A gentle curve still gets a middle point, a long one more.
+        assert_eq!(
+            curve_stops(from, bend, Vec3::new(200.0, 0.0, 20.0)).len(),
+            2
+        );
+        assert!(
+            curve_stops(
+                from,
+                Vec3::new(400.0, 0.0, 0.0),
+                Vec3::new(800.0, 0.0, 60.0)
+            )
+            .len()
+                >= 6
+        );
     }
 
     #[test]

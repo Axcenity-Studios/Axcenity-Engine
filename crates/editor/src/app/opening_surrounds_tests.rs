@@ -44,7 +44,15 @@ fn a_head_or_sill_picked_is_one_undo_step_and_a_door_takes_no_sill() {
     }
     let openings = |app: &EditorApp| Plan::of(&app.world, plan).unwrap().openings;
     let all = openings(&app);
-    assert!(all.iter().all(|o| o.head_style == OpeningHead::Auto));
+    // A new window matches its wall; a new door outside has its cap.
+    for o in &all {
+        let new = if o.kind == OpeningKind::Door {
+            OpeningHead::Cap
+        } else {
+            OpeningHead::Auto
+        };
+        assert_eq!(o.head_style, new);
+    }
     app.set_opening_heads(&all, OpeningHead::Keystone);
     app.history.seal();
     assert_eq!(
@@ -70,9 +78,12 @@ fn a_head_or_sill_picked_is_one_undo_step_and_a_door_takes_no_sill() {
     }
     app.undo();
     app.undo();
-    assert!(
-        openings(&app)
-            .iter()
-            .all(|o| o.head_style == OpeningHead::Auto && o.sill_style == OpeningSill::Auto)
-    );
+    for o in openings(&app) {
+        let head = if o.kind == OpeningKind::Door {
+            OpeningHead::Cap
+        } else {
+            OpeningHead::Auto
+        };
+        assert_eq!((o.head_style, o.sill_style), (head, OpeningSill::Auto));
+    }
 }
