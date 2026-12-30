@@ -339,3 +339,25 @@ fn a_coast_gives_default_water_a_coastal_seas_colour_but_keeps_a_set_one() {
     );
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+#[test]
+fn the_sea_look_offered_over_a_lakes_pond_look_is_one_undo_step() {
+    use axcenity_core::water::presets::water_preset;
+    let (pond, sea) = (
+        water_preset("Pond").unwrap(),
+        water_preset("Coastal Sea").unwrap(),
+    );
+    let (mut app, terrain, folder) = app_with_shore("sea-look", true);
+    for (property, value) in pond.look() {
+        app.world.set_property(terrain, property, value).unwrap();
+    }
+    app.terrain_action(TerrainAction::WaterLook(terrain, "Coastal Sea"));
+    assert!(sea.look_matches(app.world.get(terrain).unwrap()));
+    assert_eq!(
+        app.history.undo_label(),
+        Some("Give the Water the Coastal Sea Look")
+    );
+    app.undo();
+    assert!(pond.look_matches(app.world.get(terrain).unwrap()));
+    std::fs::remove_dir_all(folder).unwrap();
+}
