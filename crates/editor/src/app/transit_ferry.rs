@@ -528,8 +528,27 @@ impl EditorApp {
             self.history.seal();
         }
         if play {
-            self.play();
+            self.play_to_watch_sail();
         }
+    }
+
+    /// Step 3's Play for a ferry: the Scene view's camera first goes to
+    /// the quay beside the slip the ferry lies at, at a person's eye
+    /// height, looking at the ship, as a train line's Play starts on its
+    /// platform (it started high over the sea, 2026-12-30 walk). It's the
+    /// ordinary camera: any camera key moves it.
+    pub(in crate::app) fn play_to_watch_sail(&mut self) {
+        if let Some((eye, target)) = self.sail_watch_spot() {
+            self.viewport.look_at(eye, target);
+        }
+        self.play();
+    }
+
+    /// Where a ferry's Play puts the camera, and what it looks at.
+    pub(in crate::app) fn sail_watch_spot(&self) -> Option<(Vec3, Vec3)> {
+        let slip = placed::docked_at(&self.world, self.route_ferry()?)?;
+        let (eye, target) = placed::quay_view(&self.world, slip)?;
+        Some((eye.as_vec3(), target.as_vec3()))
     }
 
     /// The ferry route's settings, under More options.

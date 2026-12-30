@@ -200,3 +200,33 @@ fn pick_the_slip_takes_a_selected_far_slip_but_never_the_one_it_lies_at() {
     assert!(!app.transit.ferry.picking);
     assert_eq!(destination(&app), Some(far));
 }
+
+/// Coordinator 2026-12-30: Play for a ferry starts the camera on the
+/// slip it lies at, at standing height, looking at the ship, as a
+/// train line's Play does on its platform; not high over the sea.
+#[test]
+fn a_ferrys_play_starts_the_camera_on_its_slip_looking_at_the_ship() {
+    let mut app = EditorApp::new(None);
+    let (ferry, _) = harbour(&mut app);
+    app.insert_ferry_route();
+    app.follow_ferry_route();
+    let slip = placed::docked_at(&app.world, ferry).expect("docked");
+    let (eye, target) = app.sail_watch_spot().expect("a place to watch from");
+    let (ship, _) = placed::berth(&app.world, slip).unwrap();
+    let hinge = app.world.get(slip).unwrap().property("Position").cloned();
+    let Some(Value::Vector3(hinge)) = hinge else {
+        panic!("slip position");
+    };
+    let up = eye.y - hinge.y;
+    assert!(up > 4.0 && up < 6.0, "eye height over the quay: {up}");
+    let flat = |v: Vec3| Vec3::new(v.x, 0.0, v.z);
+    let ship = ship.as_vec3();
+    assert!(
+        flat(target).distance(flat(ship)) < 0.01,
+        "looks at the ship"
+    );
+    assert!(
+        flat(eye).distance(flat(Vec3::new(hinge.x, 0.0, hinge.z))) < 40.0,
+        "on the quay by the slip: {eye:?}"
+    );
+}

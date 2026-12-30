@@ -199,7 +199,7 @@ impl EditorApp {
             self.act(Action::Insert { what, near });
         }
         if play {
-            self.play();
+            self.play_to_watch_sail();
         }
     }
 

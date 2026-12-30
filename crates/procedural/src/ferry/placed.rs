@@ -73,6 +73,20 @@ pub fn berth(world: &World, slip: InstanceId) -> Option<(DVec3, Vec3)> {
     Some((hinge + turn(orientation) * DVec3::X * m(out), orientation))
 }
 
+/// Where a person stands to watch a ferry at the FerrySlip `slip`: on
+/// the quay a little behind the ramp's hinge and beside it, at eye
+/// height (1.7 m), and what they look at, the middle of the ship lying
+/// in the berth, a few metres up. Units. Play to watch it sail starts
+/// the Scene view's camera there, as a train line's Play does on its
+/// platform.
+pub fn quay_view(world: &World, slip: InstanceId) -> Option<(DVec3, DVec3)> {
+    let (hinge, orientation) = placement(world, slip)?;
+    let (ship, _) = berth(world, slip)?;
+    let along = turn(orientation);
+    let eye = hinge + along * DVec3::new(m(-6.0), 0.0, m(7.0)) + DVec3::Y * m(1.7);
+    Some((eye, ship + DVec3::Y * m(3.0)))
+}
+
 /// How much of the slip's apron lies on a docked ferry's car deck,
 /// metres.
 const APRON_ON_DECK: f64 = 0.6;

@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "terrain"
 title = "Ferries are as easy to set up as trains"
-details = "Insert a ferry puts it straight into a free slip's berth (or on the water you look at; with neither it says so). The Ferries page opens the route steps, the bottom bar shows the next button as for trains and buses, the status bar says what to do next, and with no water step 1 offers Add water."
+details = "Insert a ferry puts it straight into a free slip's berth (or on the water you look at; with neither it says so). The Ferries page opens the route steps, the bottom bar shows the next button as for trains and buses, the status bar says what to do next, and with no water step 1 offers Add water. Play starts the camera on the quay, looking at the ship."
 features = ["terrain.studio"]
 fixes = []
 introduces_issues = []

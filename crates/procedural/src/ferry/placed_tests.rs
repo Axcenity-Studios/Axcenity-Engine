@@ -239,3 +239,34 @@ fn a_free_berth_is_the_nearest_slip_no_ferry_lies_at() {
     let ferry = world.all_of(ClassName::Ferry).next().unwrap();
     assert_eq!(super::docked_at(&world, ferry), Some(near));
 }
+
+/// Play to watch it sail starts the camera standing on the quay beside
+/// the slip, looking at the ship in its berth, not high over the sea.
+#[test]
+fn the_quay_view_stands_on_the_quay_and_looks_at_the_ship() {
+    let mut world = World::new();
+    sea(&mut world, 4.0);
+    let slip = place(
+        &mut world,
+        ClassName::FerrySlip,
+        Vector3::new(0.0, 10.0, 0.0),
+        30.0,
+    );
+    let hinge = glam::DVec3::new(0.0, 10.0, 0.0);
+    let (eye, target) = super::quay_view(&world, slip).unwrap();
+    let (ship, _) = super::berth(&world, slip).unwrap();
+    let flat = |p: glam::DVec3| p.with_y(0.0);
+    assert!(
+        (eye.y - hinge.y - m(1.7)).abs() < 1e-6,
+        "eye height {eye:?}"
+    );
+    assert!(
+        flat(eye).distance(flat(ship)) > flat(hinge).distance(flat(ship)),
+        "behind the hinge, on the quay: {eye:?}"
+    );
+    assert!(flat(eye).distance(flat(hinge)) < m(12.0), "beside the slip");
+    assert!(
+        flat(target).distance(flat(ship)) < 1e-6,
+        "looks at the ship"
+    );
+}
