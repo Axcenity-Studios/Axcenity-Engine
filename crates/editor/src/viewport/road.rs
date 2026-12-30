@@ -1188,10 +1188,15 @@ impl RoadToolInput {
             self.points.clear();
         }
         // Enter on one point made nothing and said nothing (2026-12-30).
+        // The point is let go too: in the town block walk it was kept, and
+        // the next stage's first click (a side path, 80 m off) laid a road
+        // from it.
         if finish
             && self.points.len() == 1
             && matches!(self.mode, DrawMode::Line | DrawMode::Curve)
         {
+            self.stop();
+            self.mode = drawing.mode;
             return Some(RoadAction::OnePoint);
         }
         None

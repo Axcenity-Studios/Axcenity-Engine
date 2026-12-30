@@ -708,15 +708,21 @@ fn a_click_too_near_the_last_point_and_enter_on_one_point_say_why() {
     assert!(said(&drive, "It's too close to the last point"));
     drive.key(egui::Key::Enter);
     assert!(said(&drive, "A road needs at least two points"));
-    assert_eq!(
-        drive.app.borrow().viewport.road_tool.points.len(),
-        1,
-        "it waits"
-    );
+    // The lone point is let go (the town block walk, 2026-12-30: kept, it
+    // started the next road far off).
+    assert!(drive.app.borrow().viewport.road_tool.points.is_empty());
     assert_eq!(roads(&drive), 0);
     // A leg long enough is laid as it's clicked.
+    click(&mut drive, 0.0);
     click(&mut drive, 30.0);
     assert_eq!(roads(&drive), 1);
+    // A lone point left when another tool takes over goes too.
+    drive.key(egui::Key::Enter);
+    click(&mut drive, 60.0);
+    assert_eq!(drive.app.borrow().viewport.road_tool.points.len(), 1);
+    drive.app.borrow_mut().toggle_measure_tool();
+    drive.idle(2);
+    assert!(drive.app.borrow().viewport.road_tool.points.is_empty());
 }
 
 #[test]
