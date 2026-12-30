@@ -135,7 +135,13 @@ impl TerrainStudio {
     }
 
     /// The Water brush: where its surface rests.
-    pub(super) fn water_brush_settings(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn water_brush_settings(
+        &mut self,
+        ui: &mut egui::Ui,
+        world: &World,
+        terrain: InstanceId,
+    ) {
+        let mut plant = self.plant_banks;
         let mut from_stroke = self.water_from_stroke;
         let mut depth = self.water_depth;
         let mut level = self.water_level;
@@ -171,8 +177,10 @@ impl TerrainStudio {
                     }
                 });
                 ui.end_row();
+                TerrainStudio::plant_banks_row(ui, world, terrain, &mut plant);
             }),
         );
+        self.plant_banks = plant;
         self.water_from_stroke = from_stroke;
         self.water_depth = depth;
         self.water_level = level;

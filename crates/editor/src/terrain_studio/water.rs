@@ -592,4 +592,65 @@ impl TerrainStudio {
             }
         });
     }
+
+    /// The Lake brush's and River tool's "Bank plants" row: whether
+    /// the next water planted on `terrain` adds `BANK_SET`'s rules, and if
+    /// it can't, why.
+    pub(super) fn plant_banks_row(
+        ui: &mut egui::Ui,
+        world: &World,
+        terrain: InstanceId,
+        plant: &mut bool,
+    ) {
+        let start = TerrainStudio::default();
+        let planting = bank_planting(world, terrain);
+        field_reset(ui, tr("Bank plants"), plant, start.plant_banks).on_hover_text(tr(
+            "Reeds, sedge tufts and stones along the water's edge, in clumps with open stretches between, so it isn't one clean line. They're scatter rules on the terrain: they follow all its water, and you can change or delete them like any other.",
+        ));
+        let text = match &planting {
+            BankPlanting::Adds => {
+                tr("Plant reeds, tufts and stones (adds 3 scatter rules)").to_owned()
+            }
+            BankPlanting::Planted(rule) => tr_args("Planted by {rule}", &[("rule", rule)]),
+            BankPlanting::Sea => tr("Not by a sea: its plants would line the beach too").to_owned(),
+        };
+        let open = planting == BankPlanting::Adds;
+        to_edge(ui, |ui| {
+            ui.add_enabled(open, egui::Checkbox::new(plant, text))
+        });
+        ui.end_row();
+    }
+}
+
+/// Whether water painted or dug on a terrain plants its banks.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BankPlanting {
+    /// It adds `BANK_SET`'s rules (with "Bank plants" on).
+    Adds,
+    /// One of its scatter rules, named, already keeps to the water's edge.
+    Planted(String),
+    /// Its water has the Coastal Sea look: the rules line all its water,
+    /// and reeds don't grow on a beach.
+    Sea,
+}
+
+/// Whether the next water painted or dug on `terrain` would plant its
+/// banks (`app/terrain/water_edge.rs`).
+pub fn bank_planting(world: &World, terrain: InstanceId) -> BankPlanting {
+    let by_water = world.descendants_iter(terrain).find_map(|id| {
+        let rule = world.get(id)?;
+        let shore = rule.property("ShoreWidth").and_then(Value::as_number)?;
+        (rule.class() == ClassName::ScatterRule && shore > 0.0).then(|| rule.name().to_owned())
+    });
+    if let Some(name) = by_water {
+        return BankPlanting::Planted(name);
+    }
+    let sea = world.get(terrain).is_some_and(|instance| {
+        water_preset("Coastal Sea").is_some_and(|preset| preset.look_matches(instance))
+    });
+    if sea {
+        BankPlanting::Sea
+    } else {
+        BankPlanting::Adds
+    }
 }

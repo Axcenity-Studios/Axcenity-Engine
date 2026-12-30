@@ -1810,6 +1810,134 @@ fn off_a_high_ledge_a_run_rolls_on_and_a_walk_lands_hard() {
     }
 }
 
+/// Off an edge walking or running (2026-12-30): a new project's player
+/// (Natural) holds its stride in the air, a foot out ahead, for 0.45 s
+/// before it falls. Run off a 1.4 m drop (4 units) it lands in the stride
+/// and runs on, never playing the upright `Fall`; walked off a 2.45 m wall
+/// (7 units) it falls only after the stride has held. No foot stays held
+/// on the edge above the falling hips.
+#[test]
+fn off_an_edge_the_stride_holds_before_the_fall() {
+    let run = MoveInput {
+        run: true,
+        ..walk()
+    };
+    // Walking, from a few places along a stride, so the edge comes at each
+    // point of it.
+    for (high, input, start) in [
+        (4.0_f32, run, 0.0),
+        (7.0, walk(), 0.0),
+        (7.0, walk(), 0.5),
+        (7.0, walk(), 1.0),
+        (7.0, walk(), 1.5),
+    ] {
+        let mut game = Game::new("off-an-edge");
+        game.animators = Animators::with_ground(axcenity_character::foot_ground);
+        let ground = game
+            .world
+            .find_first_child(game.world.workspace(), "Ground")
+            .unwrap();
+        game.world
+            .set_property(
+                ground,
+                "Size",
+                Value::Vector3(axcenity_core::Vector3::new(600.0, 1.0, 600.0)),
+            )
+            .unwrap();
+        let floor = game.vector(ground, "Position").y + 0.5;
+        // A ledge, from 10 behind the start to 14 ahead of it.
+        let ledge = game.world.create(ClassName::Part).unwrap();
+        for (name, value) in [
+            ("Anchored", Value::Bool(true)),
+            (
+                "Size",
+                Value::Vector3(axcenity_core::Vector3::new(20.0, high, 24.0)),
+            ),
+            (
+                "Position",
+                Value::Vector3(axcenity_core::Vector3::new(0.0, floor + high / 2.0, -2.0)),
+            ),
+        ] {
+            game.world.set_property(ledge, name, value).unwrap();
+        }
+        game.world
+            .set_parent(ledge, Some(game.world.workspace()))
+            .unwrap();
+        game.frames(30, MoveInput::default());
+        let character = game.character();
+        let body = game.world.find_first_child(character, "Body").unwrap();
+        let root = game
+            .world
+            .find_first_child(character, "HumanoidRootPart")
+            .unwrap();
+        let controller = game
+            .world
+            .find_first_child(character, "ThirdPersonController")
+            .unwrap();
+        game.world
+            .set_property(controller, "FootPlacement", Value::Bool(true))
+            .unwrap();
+        assert!(game.characters.teleport(
+            &mut game.world,
+            axcenity_core::Vector3::new(0.0, floor + high, start)
+        ));
+        game.frames(40, MoveInput::default());
+        let animator = game.world.find_first_child(body, "Animator").unwrap();
+        let top = game.vector(root, "Position").y;
+        let hips_on_top = bone_world(&game, body, MODEL, "Hips").y;
+        let (mut seen, mut air, mut held_in_air, mut feet_over) =
+            (Vec::new(), 0, None, f32::NEG_INFINITY);
+        for _ in 0..240 {
+            game.frames(1, input);
+            let at = game.vector(root, "Position").y;
+            let falling = at < top - 0.05;
+            if !falling && seen.is_empty() {
+                continue;
+            }
+            let now = game.world.animator(animator).unwrap().current_state.clone();
+            if seen.last() != Some(&now) {
+                seen.push(now.clone());
+            }
+            if at > floor + 3.0 {
+                air += 1;
+                if now == "Fall" && held_in_air.is_none() {
+                    held_in_air = Some(air);
+                }
+                // Once the hips are well down past the edge, no foot is
+                // still up by it.
+                let hips = bone_world(&game, body, MODEL, "Hips").y;
+                if high > 5.0 && hips < hips_on_top - 1.5 {
+                    for foot in ["LeftFoot", "RightFoot"] {
+                        let y = bone_world(&game, body, MODEL, foot).y - (floor + high);
+                        feet_over = feet_over.max(y);
+                    }
+                }
+            }
+            if at < floor + 3.0 {
+                break;
+            }
+        }
+        game.frames(30, input);
+        let now = game.world.animator(animator).unwrap().current_state.clone();
+        assert!(
+            feet_over < 0.3,
+            "{high} high: a foot {feet_over} above the edge, the hips past it"
+        );
+        if high < 5.0 {
+            assert!(!seen.iter().any(|state| state == "Fall"), "{seen:?}");
+        } else {
+            // 0.45 s at 60 frames a second.
+            let held = held_in_air.unwrap_or_else(|| panic!("never fell: {seen:?}"));
+            assert!(held >= 26, "fell after {held} frames: {seen:?}");
+        }
+        assert!(
+            matches!(now.as_str(), "Walk" | "Run"),
+            "{high} high: then {now}, {seen:?}"
+        );
+        game.no_errors();
+    }
+}
+
 /// Pulling up from a hang (2026-12-29): a new project's player (Natural, so
 /// `PullUpSpeed` 3.5) hanging from a wall's top pulls up onto it with the
 /// `PullUp` take, played by how far it has risen, and stands on the top:

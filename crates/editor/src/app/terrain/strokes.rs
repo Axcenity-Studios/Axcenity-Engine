@@ -391,15 +391,26 @@ impl EditorApp {
         {
             self.output.info(water_looks::INLAND_NOTE);
         }
+        // And reeds, tufts and stones along its banks, the first time.
+        let planted = if painted_water {
+            self.plant_banks(active.terrain)
+        } else {
+            Vec::new()
+        };
         let after = history::snapshot(&self.world, active.terrain);
-        self.history.record_terrain(
+        let planting = !planted.is_empty();
+        self.history.record_terrain_and_tree(
             &mut self.world,
             active.terrain,
             active.label,
             TerrainChange::Stroke(edit),
             before,
             after,
+            planted,
         );
+        if planting {
+            self.generate_frame();
+        }
         true
     }
 
