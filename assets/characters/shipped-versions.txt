@@ -1400,6 +1400,7 @@
 60444538d306cc0ca282395650b67ef756c5cb54 human/README.md
 605669d67648acca9d7b123c32343eab24844047 human/hair_strands.py
 605c893bd109071a0b054194db98640b534bd624 human/hair/long01_soft_hairline/HairLong01SoftHairline.item.json
+606fbf601ca471f8c1b5f49ff6e6b9b475d1a9d7 human/teeth.py
 6096021e104f9551c5d677003a8ed03b4b851aa1 human/wardrobe/stockings_fishnet_large/StockingsFishnetLarge.glb
 60a32a73305b1b544f4ea9dd17ae4e484323ebdf human/wardrobe/t-shirt_basic_tucked/TShirtBasicTucked.glb
 60a74924c9bc1cfc23887f4e59c18ed7870d781c benchmarks/stylized-masculine-face-head-length-max.character.json
@@ -1545,6 +1546,7 @@
 6c36f6aa23cebb51c9e0fa010a5b344b627711f4 benchmarks/realistic-masculine-face-brow-length-right-min.character.json
 6c3798edc9a3657645df525a1bd3d628f68a0bed humanoid/qa/test_pseudo_normals.py
 6c3b33a86795a503bad120804cbc4c582207c2fc human/hair/long01_soft_hairline/HairLong01SoftHairline.png
+6c43a33c44e62afef43ed09ff06e700d102c7aad human/Humanoid.glb
 6c744bd2a0868bfb05305ca9ee7bec337e9814a7 human/hair/braid01/HairBraid01.glb
 6ca60732b8f23d0d3660a22071384778394cdaea realistic/face.py
 6cbc4b4b6b4f45184ebc7ca461a325de1c1e9309 human/wardrobe/fedora_cocked/FedoraCocked.glb
@@ -1762,6 +1764,7 @@
 7bd9e1739d92421a6b00ecb4fe5f79796bdf74a6 benchmarks/human-masculine-cast-slim.character.json
 7be34eff03537afa6b3649190763919f639d48db realistic/manifests.py
 7c140709bad19a9e29ef1f8c784107618739ca4a human/wardrobe/male-casualsuit01-shirt/MaleCasualsuit01Shirt.item.json
+7c31d7e5c7a44bc6ea62065f7e5ed87a86d402a2 shipped-versions.txt
 7c39721b107e7869ae869e10cf7fb11ae5cc2190 human/hair/long01/HairLong01.glb
 7c524650b8e5d1478656bfe77c82402f336d749e human/wardrobe/male_casualsuit02/MaleCasualsuit02.glb
 7c5675067f07f8e690645ac94b3e2b0db3fff50c benchmarks/realistic-masculine-face-eye-spacing-right-min.character.json
@@ -3033,6 +3036,7 @@ d709a072e0a879a51d168173c941c7254a55a04d benchmarks/realistic-masculine-face-bro
 d70d0453773885e995bd9b540cc9f6c271bc806e human/Humanoid.glb
 d737ee1e5d977f4ca312a8d9bb45dfca3ccdb27c human/hair/short04/HairShort04.item.json
 d7399a1fba8a59ff97045bb24cde0d628183a23d benchmarks/human-feminine-cast-narrow-face.character.json
+d749b506d6699399a378b96deec86c09aad3e8f4 human/HumanParts.glb
 d77d12622bacbfa23758efc5a868a1bdd175beee human/wardrobe/male_casualsuit03/MaleCasualsuit03.glb
 d792c821a9b88338260a497fb018d5bce05c89b0 catalogue.json
 d79aa0537abe8a0a040a0eb126c6ece3ec923ffd humanoid/HumanoidParts.glb

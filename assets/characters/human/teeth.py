@@ -40,8 +40,9 @@ What is left changes only materials, in plain Python:
   darker (in the smiles they read as a full ring of lower teeth, like
   dentures, beside Paul's photographs: the coordinator, 2026-12-29). The
   teeth's mesh and map are not touched for it. Version 10 darkens them
-  sooner and deeper (0.06 from 4 to 14 mm); version 11 lightens its
-  darkest share to 0.12.
+  sooner and deeper (0.06 from 4 to 14 mm); version 11 lets them darken
+  gradually along the arch (0.35 at most, from 6 to 30 mm), so the back
+  teeth stay tooth-coloured and neighbours never differ much.
 
 It writes `HumanParts.glb` in place and marks it (`extras.axcenity_teeth`
 on the armature). Setting a material twice gives the same material, and
@@ -102,11 +103,16 @@ TONGUE_SHADE = (0.8, 0.5, 0.5)
 #: from three-quarters as a pale heap on the tongue; from 2 mm the upper
 #: canines and the teeth beside them went grey (the coordinator,
 #: 2026-12-30).
-#: Version 11: darkest 0.12. With the renderer darkening the sun's light
-#: deep in a mouth as much as the sky's (`docs/rendering/skin.md`), 0.06
-#: left a laugh's back teeth dark lumps; 0.12 reads as tooth in shadow and
-#: keeps the lower teeth from three-quarters in shadow too.
-MOUTH_SHADE = {"darkest": 0.12, "from": 0.004, "to": 0.014}
+#: Version 11: 0.35 from 6 to 30 mm. With the renderer darkening the sun's
+#: light deep in a mouth as much as the sky's (`docs/rendering/skin.md`),
+#: 0.06 left a laugh's back teeth dark lumps, and 0.12 by 14 mm still a
+#: grey-brown block beside the bright canines at both corners ("rotten or
+#: metal", the coordinator, 2026-12-30). Spread over the side teeth (10 to
+#: 30 mm behind the front), each tooth is only a little darker than the one
+#: before it and the last molars a third as bright as the front; only the
+#: space behind them goes black. 0.25 read greyer; the lower teeth from
+#: three-quarters stay in shadow with either.
+MOUTH_SHADE = {"darkest": 0.35, "from": 0.006, "to": 0.030}
 #: The tongue's, from its own tip: a character is put together from the
 #: parts of `HumanParts.glb`, each its own model, so the tongue's front is
 #: its tip (10 mm behind the front teeth's). With the teeth's values its
