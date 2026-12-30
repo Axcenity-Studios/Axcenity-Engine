@@ -114,7 +114,7 @@ BELOW_FADE = 0.04
 #: side facing the body, a sleeve swung forward in the stride pressed
 #: into the chest by the front of the armpit (the tucked T-shirt, the
 #: fit gate's muscular man, 7 mm).
-SLEEVE_OUTSIDES = {"TShirtBasicTucked.glb"}
+SLEEVE_OUTSIDES = {"TShirtBasicTucked.glb", "MaleCasualsuit01Shirt.glb"}
 #: The bones a sleeve hangs from, and the share of them (of a corner's
 #: weights) at which a sleeve is eased none: at 0.3 the fit gate still
 #: saw the skin through the shirt 39 mm in the stride (27 at 0.7); at
@@ -157,6 +157,7 @@ ITEMS = {
                                                                      (FRAME, BUILDS + LEGS)),
     "wardrobe/bodice_style_top/BodiceStyleTop.glb": ((None, MASCULINE + UPPER), (FRAME, BUILDS)),
     "wardrobe/t-shirt_basic_tucked/TShirtBasicTucked.glb": ((None, MASCULINE + UPPER + LEGS), (FRAME, BUILDS + LEGS)),
+    "wardrobe/male-casualsuit01-shirt/MaleCasualsuit01Shirt.glb": ((None, MASCULINE + UPPER + LEGS),),
     "items/sports-bra/SportsBra.glb": ((FRAME, BUILDS),),
     "items/sports-briefs/SportsBriefs.glb": ((FRAME, FEMININE + LEGS),),
 }
