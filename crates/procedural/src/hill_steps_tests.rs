@@ -36,7 +36,7 @@ fn a_steep_footpath_climbs_in_even_steps_about_150_mm_high() {
     let footpath = path(PathPreset::Footpath);
     let flights = hill_steps::flights(&footpath, &hill(3.0, 10.0));
     assert_eq!(flights.len(), 1, "{flights:?}");
-    let flight = flights[0];
+    let flight = &flights[0];
     assert_eq!(flight.count, (3.0 / RISER).round() as usize);
     assert!((flight.bottom - 0.0).abs() < 0.2 && (flight.top - 3.0).abs() < 0.2);
     assert!(
@@ -51,8 +51,37 @@ fn a_steep_footpath_climbs_in_even_steps_about_150_mm_high() {
     // Walked down the other way, the same flight read from its head.
     let mut down = hill(3.0, 10.0);
     down.reverse();
-    let back = hill_steps::flights(&footpath, &down)[0];
+    let back = hill_steps::flights(&footpath, &down).remove(0);
     assert!(back.low > back.high && back.count == flight.count);
+}
+
+#[test]
+fn each_tread_lies_half_cut_into_a_hill_steepest_in_its_middle() {
+    // Up 6 over 30, easing in and out (smoothstep), as a real hillside.
+    let line: Vec<DVec3> = (0..=200)
+        .map(|i| {
+            let z = i as f64 * 0.25 - 10.0;
+            let t = (z / 30.0).clamp(0.0, 1.0);
+            DVec3::new(0.0, 6.0 * t * t * (3.0 - 2.0 * t), z)
+        })
+        .collect();
+    let ground = |along: f64| {
+        let t = ((along - 10.0) / 30.0).clamp(0.0, 1.0);
+        6.0 * t * t * (3.0 - 2.0 * t)
+    };
+    let flight = hill_steps::flights(&path(PathPreset::Footpath), &line).remove(0);
+    for k in 0..flight.count {
+        let (front, top) = flight.nosing(k);
+        let back = flight.back(k);
+        assert!(back > front, "step {k}: {flight:?}");
+        // The ground under the tread's middle is within half a riser or
+        // so of its top: not left standing proud, nor buried.
+        let under = ground((front + back) / 2.0);
+        assert!(
+            (top - under).abs() < flight.riser() * 0.75,
+            "step {k}: top {top}, ground {under}: {flight:?}"
+        );
+    }
 }
 
 #[test]
@@ -83,7 +112,7 @@ fn steps_are_only_seen_and_an_unseen_slab_along_their_fronts_is_walked_on() {
         assert_eq!(piece.collides, piece.name == hill_steps::RAMP_NAME);
     }
     // The slab's top meets each step's front edge.
-    let flight = hill_steps::flights(&footpath, &line)[0];
+    let flight = hill_steps::flights(&footpath, &line).remove(0);
     let ramp = &pieces[2].body;
     for k in 0..flight.count {
         let (along, top) = flight.nosing(k);

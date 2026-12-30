@@ -30,6 +30,8 @@ const FEWEST: usize = 2;
 /// Units over which a path's slope is read at each point, either way: so
 /// a bump in the ground doesn't make one step on its own.
 const READ_OVER: f64 = 1.5;
+/// The shortest tread (about 280 mm, a stair's least going).
+const SHORTEST_GOING: f64 = 0.8;
 /// Steep stretches closer than this are one flight.
 const JOIN_WITHIN: f64 = 3.0;
 /// A landscape timber: 100 mm along the path, and how far it reaches
@@ -65,14 +67,15 @@ pub fn walked(path: &PathSettings) -> bool {
 
 /// One flight of steps: from `low` (units along the line, its foot) to
 /// `high` (its head, either way along), climbing from height `bottom` to
-/// `top` in `count` even steps.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// `top` in `count` even steps, step `k`'s front edge `fronts[k]` along.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Flight {
     pub low: f64,
     pub high: f64,
     pub bottom: f64,
     pub top: f64,
     pub count: usize,
+    pub fronts: Vec<f64>,
 }
 
 impl Flight {
@@ -80,20 +83,14 @@ impl Flight {
         (self.top - self.bottom) / self.count as f64
     }
 
-    /// Units along the line, signed toward its head, of each step's
-    /// tread. The first step's front is at the foot and the last's at the
-    /// head, so the treads between lie across the slope, half cut into
-    /// it, and the last steps up onto the level path above.
-    pub fn going(&self) -> f64 {
-        (self.high - self.low) / (self.count - 1) as f64
-    }
-
     /// Where step `k`'s front edge is along the line, and its top.
     pub fn nosing(&self, k: usize) -> (f64, f64) {
-        (
-            self.low + self.going() * k as f64,
-            self.bottom + self.riser() * (k + 1) as f64,
-        )
+        (self.fronts[k], self.bottom + self.riser() * (k + 1) as f64)
+    }
+
+    /// Where step `k`'s tread ends: the next step's front, or the head.
+    pub fn back(&self, k: usize) -> f64 {
+        self.fronts.get(k + 1).copied().unwrap_or(self.high)
     }
 }
 
@@ -137,12 +134,34 @@ pub fn flights(path: &PathSettings, line: &[DVec3]) -> Vec<Flight> {
         } else {
             (b, a, yb, ya)
         };
+        // Each step's front where the ground reaches halfway up its riser,
+        // so every tread lies across the slope half cut into it however
+        // the slope eases (a hill steepest in its middle).
+        let way = (high - low).signum();
+        let riser = (top - bottom) / count as f64;
+        let mut fronts = Vec::with_capacity(count);
+        let mut at = low;
+        for k in 0..count {
+            let half_up = bottom + riser * (k as f64 + 0.5);
+            let earliest = if k == 0 {
+                low
+            } else {
+                at + way * SHORTEST_GOING
+            };
+            at = earliest;
+            while (high - at) * way > 0.0 && height(at) < half_up {
+                at += way * 0.05;
+            }
+            at = if (high - at) * way > 0.0 { at } else { high };
+            fronts.push(at);
+        }
         out.push(Flight {
             low,
             high,
             bottom,
             top,
             count,
+            fronts,
         });
     }
     out
@@ -176,17 +195,11 @@ pub(crate) fn pieces(path: &PathSettings, line: &[DVec3]) -> Vec<Piece> {
     };
     let (mut timbers, mut treads, mut ramp) = (Body::default(), Body::default(), Body::default());
     for flight in &flights {
-        let going = flight.going();
-        let way = going.signum();
+        let way = (flight.high - flight.low).signum();
         for k in 0..flight.count {
             let (front, top) = flight.nosing(k);
-            // The last step's top is the level path: only its front is laid.
-            let last = k + 1 == flight.count;
-            let back = if last {
-                front + way * TIMBER_ALONG
-            } else {
-                front + going
-            };
+            let back = flight.back(k);
+            let going = back - front;
             if concrete {
                 // A cast step, over the path's own surface.
                 let top = top + f64::from(SURFACE_RISE);
@@ -197,7 +210,7 @@ pub(crate) fn pieces(path: &PathSettings, line: &[DVec3]) -> Vec<Piece> {
                     &mut timbers,
                     block(front, behind, BURY, top, half + TIMBER_PAST),
                 );
-                if !last {
+                if (back - behind) * way > 0.0 {
                     add(
                         &mut treads,
                         block(behind, back, BURY, top - TREAD_UNDER, half),
@@ -206,8 +219,8 @@ pub(crate) fn pieces(path: &PathSettings, line: &[DVec3]) -> Vec<Piece> {
             }
         }
         // The unseen slab: from a going before the first step, on the
-        // ground, up along their front edges to the last, at the head of
-        // the flight, where the path goes on level.
+        // ground, up along their front edges and on to the head of the
+        // flight, where the path goes on level.
         let rise = if concrete {
             f64::from(SURFACE_RISE)
         } else {
@@ -215,12 +228,16 @@ pub(crate) fn pieces(path: &PathSettings, line: &[DVec3]) -> Vec<Piece> {
         };
         // (Its foot on the line, where the ground is: the flight's foot is
         // where the path grows steep, already a little way up.)
-        let foot = (flight.low - going).clamp(0.0, along[along.len() - 1]);
+        let first = flight.back(0) - flight.fronts[0];
+        let foot = (flight.fronts[0] - first).clamp(0.0, along[along.len() - 1]);
         let mut nodes = vec![(foot, height_at(line, &along, foot) + rise)];
         nodes.extend((0..flight.count).map(|k| {
             let (a, top) = flight.nosing(k);
             (a, top + rise)
         }));
+        // On along the last tread, level, to the head.
+        nodes.push((flight.high, flight.top + rise));
+        nodes.dedup_by(|b, a| (b.0 - a.0).abs() < 1e-6);
         for pair in nodes.windows(2) {
             let [(a, ya), (b, yb)] = [pair[0], pair[1]];
             let end = |at: f64, y: f64| {
