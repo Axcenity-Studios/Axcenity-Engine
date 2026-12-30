@@ -104,6 +104,7 @@ mod weather;
 mod wet_scenery;
 mod wind;
 mod wires;
+mod wrinkles;
 
 /// The default settings as these tests drew them before High and Ultra
 /// picked TAA (2026-12-06): MSAA 4×, so a frame compared with another
@@ -225,6 +226,7 @@ pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
         water_ripples: Vec::new(),
         water_wakes: Vec::new(),
         plant_touches: Vec::new(),
+        room_light: None,
         season: crate::Season::default(),
         camera: Camera {
             position: Vec3::ZERO,

@@ -37,6 +37,9 @@ pub struct Cage {
     /// factor): a crease that softens part of the way round (0 smooth
     /// there); the dense stations between blend from one to the next.
     pub row_crease_scale: Vec<(usize, usize, f64)>,
+    /// A crease added to a row at one control station, (row, station,
+    /// sharpness), after any scale: a crease only part of the way round.
+    pub row_crease_add: Vec<(usize, usize, f64)>,
 }
 
 /// The subdivided surface: a dense grid of points with the control
@@ -66,6 +69,11 @@ impl Cage {
             for &(j, at, factor) in &self.row_crease_scale {
                 if at == i {
                     creases[j] *= factor;
+                }
+            }
+            for &(j, at, sharpness) in &self.row_crease_add {
+                if at == i {
+                    creases[j] += sharpness;
                 }
             }
             *column = refine(column, &creases, levels);
@@ -191,6 +199,7 @@ mod tests {
             station_creases: vec![0.0; 4],
             station_crease_rows: Vec::new(),
             row_crease_scale: Vec::new(),
+            row_crease_add: Vec::new(),
         };
         let smooth = cage.subdivide(4).sample(1.5, 2.0).y;
         cage.row_creases[2] = 10.0;
@@ -216,6 +225,7 @@ mod tests {
             station_creases: vec![0.0; 3],
             station_crease_rows: Vec::new(),
             row_crease_scale: Vec::new(),
+            row_crease_add: Vec::new(),
         };
         let surface = cage.subdivide(3);
         for i in 0..surface.stations {

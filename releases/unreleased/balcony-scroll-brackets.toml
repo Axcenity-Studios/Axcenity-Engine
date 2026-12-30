@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Balconies on brackets can hang on wrought iron scrolls"
+details = "A balcony deck on brackets has a Brackets choice in Properties: Welded (steel triangles, as before) or Scroll, wrought iron brackets with a curved brace curled up under the deck and a small volute inside, painted the balcony's metal color."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

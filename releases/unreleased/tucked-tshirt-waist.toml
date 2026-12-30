@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "The tucked T-shirt goes inside the waistband"
+details = "The tucked T-shirt stood off the body where it goes into the trousers, so at the back its hem was cut off in ragged bits over the jeans' waistband, most when walking. Tucked into trousers it now lies close to the body at the back and sides and goes inside the waistband. Worn over underwear alone it keeps its looser hem, so the underwear doesn't show through it."
+features = []
+fixes = []
+introduces_issues = []
+prs = [2058]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

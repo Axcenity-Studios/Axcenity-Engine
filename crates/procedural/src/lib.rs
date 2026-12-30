@@ -140,6 +140,8 @@ mod floor_plan_vent_tests;
 #[cfg(test)]
 mod floor_plan_wall_sides_tests;
 #[cfg(test)]
+mod floor_plan_wear_tests;
+#[cfg(test)]
 mod floor_plan_window_tests;
 mod footprint;
 pub mod crossings;
@@ -431,6 +433,8 @@ impl Generators {
                     if matches!(class, ClassName::PlanFixture | ClassName::PlanCeilingLight) {
                         dusk.hash(&mut hasher);
                     }
+                    // Its wear comes and goes with what weathers it.
+                    wear_shares(world, id).hash_into(&mut hasher);
                     // What broke of it in Play isn't made again.
                     world
                         .get(id)
@@ -1177,6 +1181,9 @@ fn make_plan_item(
     // A painted wood fence's paint peels to wood.
     let mut painted_wood = false;
     let mut lights = Vec::new();
+    // What weathers it, and the stains it picks up.
+    let shares = wear_shares(world, item);
+    let mut stains = Vec::new();
     let blocks = (|| {
         let mut plan = floor_plan::Plan::of(world, floor_plan::plan_of(world, item)?)?;
         let (_, shared, grade) = entry?;
@@ -1320,6 +1327,10 @@ fn make_plan_item(
             }
             _ => return None,
         };
+        stains = in_world_stains(
+            &plan,
+            floor_plan::wear_stains(&plan, layout, item, &blocks, shares),
+        );
         Some((
             plan.place(blocks),
             plan.settings.can_collide,
@@ -1463,6 +1474,7 @@ fn make_plan_item(
     }
     let mut results = results;
     results.extend(add_door_lights(world, item, lights));
+    results.extend(add_stains(world, assets, item, stains));
     (results, models, problem)
 }
 
@@ -1639,6 +1651,95 @@ fn in_world(plan: &floor_plan::Plan, lights: Vec<floor_plan::DoorLight>) -> Vec<
                 plan.to_world(Vec2::new(t.x, t.z), t.y) - plan.to_world(Vec2::ZERO, 0.0)
             }),
             ..light
+        })
+        .collect()
+}
+
+/// How weathered `item` (a floor plan's) is for its stains: the
+/// governing Weathering's grime, rust and damp at its Age (rust and damp
+/// grown by Lighting's Climate when it follows it). None without one.
+fn wear_shares(world: &World, item: InstanceId) -> floor_plan::WearShares {
+    use axcenity_core::weathering::{
+        ClimateGrowth, Weathering, governing, onset, world_climate_growth,
+    };
+    let Some(weathering) = governing(world, item)
+        .and_then(|id| world.get(id))
+        .map(Weathering::read)
+    else {
+        return floor_plan::WearShares::default();
+    };
+    if !weathering.enabled {
+        return floor_plan::WearShares::default();
+    }
+    let climate = if weathering.follows_climate {
+        world_climate_growth(world)
+    } else {
+        ClimateGrowth::NONE
+    };
+    let [_, damp, rust, _, grime] = onset(weathering.age);
+    let share = |amount: f64| amount.clamp(0.0, 1.0) as f32;
+    floor_plan::WearShares {
+        grime: share(weathering.grime * grime),
+        rust: share(weathering.rust * rust * climate.rust),
+        damp: share(weathering.damp * damp * climate.damp),
+    }
+}
+
+/// `stains` on `plan`, in the world.
+fn in_world_stains(
+    plan: &floor_plan::Plan,
+    stains: Vec<floor_plan::Stain>,
+) -> Vec<floor_plan::Stain> {
+    stains
+        .into_iter()
+        .map(|stain| {
+            let facing = plan.to_world(stain.facing, 0.0) - plan.to_world(Vec2::ZERO, 0.0);
+            floor_plan::Stain {
+                middle: plan.to_world(Vec2::new(stain.middle.x, stain.middle.z), stain.middle.y),
+                facing: Vec2::new(facing.x, facing.z),
+                ..stain
+            }
+        })
+        .collect()
+}
+
+/// `stains` as projected decals in `item`, named Wear, their pictures
+/// made in `assets` the first time (in memory, never files).
+fn add_stains(
+    world: &mut World,
+    assets: &Assets,
+    item: InstanceId,
+    stains: Vec<floor_plan::Stain>,
+) -> Vec<InstanceId> {
+    stains
+        .into_iter()
+        .filter_map(|stain| {
+            let texture = floor_plan::stain_texture(stain.kind, stain.picture);
+            if !assets.has_texture(&texture) {
+                let (w, h, pixels) = floor_plan::stain_picture(stain.kind, stain.picture);
+                assets.put_texture(&texture, axcenity_assets::Image::new(w, h, pixels));
+            }
+            // Its picture faces out of the surface it's on, upright.
+            let yaw = (-stain.facing.x).atan2(-stain.facing.y).to_degrees();
+            add_instance(
+                world,
+                item,
+                ClassName::ProjectedDecal,
+                "Wear",
+                vec![
+                    ("Texture", Value::String(texture)),
+                    ("Position", Value::Vector3(vector3(stain.middle))),
+                    ("Orientation", Value::Vector3(Vector3::new(0.0, yaw, 0.0))),
+                    ("Size", Value::Vector3(vector3(stain.size))),
+                    (
+                        "Transparency",
+                        Value::Number(f64::from(1.0 - stain.strength)),
+                    ),
+                    // Only on what faces about the way its wall does.
+                    ("FadeAngle", Value::Number(50.0)),
+                    ("Roughness", Value::Number(0.85)),
+                ],
+            )
         })
         .collect()
 }

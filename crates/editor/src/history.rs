@@ -1313,6 +1313,12 @@ impl History {
         self.last_number
     }
 
+    /// The number of the step the next undo (or redo) steps, if any.
+    pub fn step_number(&self, redo: bool) -> Option<u64> {
+        let steps = if redo { &self.redo } else { &self.undo };
+        steps.last().map(|step| step.number)
+    }
+
     /// Puts the last step's "before" values back. Returns `None` if there
     /// was nothing to undo, or the files to change back, each from its
     /// `before` to its `after`.

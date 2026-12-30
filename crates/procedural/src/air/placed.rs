@@ -13,7 +13,7 @@ use glam::{DQuat, DVec3, Vec3};
 
 use super::airliner::in_units;
 use super::airliner_skin::front_door;
-use crate::street_kit::{Fixture, Part};
+use crate::street_kit::{Fixture, KitLight, Part};
 use crate::{
     NEXT_MODEL, Outcome, add_instance, add_result, orientation_from_rotation,
     rotation_from_orientation, vector3,
@@ -42,8 +42,9 @@ fn settings(world: &World, id: InstanceId) -> Option<(DVec3, Vec3, bool)> {
 /// The airliner as it's parked: its shape, its solid pieces and, with
 /// `stairs`, the boarding stairs at its front door (all in units).
 pub fn parked(stairs: bool) -> Fixture {
-    let mut fixture = super::airliner();
-    let mut pieces = super::solid::pieces();
+    // Boarding by its stairs, its front door stands open.
+    let mut fixture = super::airliner::airliner_with(stairs);
+    let mut pieces = super::solid::pieces(stairs);
     if stairs {
         super::airliner_stairs::stairs(&mut fixture.parts, &mut pieces);
     }
@@ -61,6 +62,33 @@ pub fn parked(stairs: bool) -> Fixture {
     part.collides = true;
     fixture.parts.push(part);
     fixture
+}
+
+/// The cabin's seats: each shared model, and where each copy's own
+/// space starts in the airliner's (units). Drawn as parts of their own,
+/// copies of one mesh, so the rows cost one draw a model and part.
+pub fn parked_seats() -> Vec<(Fixture, Vec<DVec3>)> {
+    super::cabin_seats::seat_models()
+        .into_iter()
+        .map(|(fixture, at)| (fixture, at.into_iter().map(|p| p / 0.35).collect()))
+        .collect()
+}
+
+/// The cabin's lights, in units in the airliner's own space.
+pub fn parked_lights() -> Vec<KitLight> {
+    super::cabin_build::cabin_lights()
+        .into_iter()
+        .map(|(at, toward, angle, range, brightness)| KitLight {
+            at: at / 0.35,
+            toward,
+            angle,
+            range: range / 0.35,
+            lumens: 400.0,
+            brightness,
+            color: axcenity_core::Color3::new(1.0, 0.95, 0.86),
+            point: false,
+        })
+        .collect()
 }
 
 /// Where the front door opens, units in the airliner's own space, and
@@ -120,5 +148,68 @@ pub(crate) fn make_airliner(world: &mut World, assets: &Assets, id: InstanceId) 
             ("Orientation", Value::Vector3(Vector3::new(0.0, 90.0, 0.0))),
         ],
     );
-    (vec![part], vec![model_id], None)
+    // The cabin's lights, kept in place on the airliner's part; none
+    // casts a shadow.
+    for light in parked_lights() {
+        let _ = add_instance(
+            world,
+            part,
+            ClassName::SpotLight,
+            "CabinLight",
+            vec![
+                ("SitsOnPart", Value::Bool(false)),
+                (
+                    "Position",
+                    Value::Vector3(vector3((light.at - center).as_vec3())),
+                ),
+                ("Direction", Value::Vector3(vector3(light.toward.as_vec3()))),
+                ("Angle", Value::Number(light.angle)),
+                ("ConeSoftness", Value::Number(1.0)),
+                ("Range", Value::Number(light.range)),
+                ("Brightness", Value::Number(light.brightness)),
+                ("Lumens", Value::Number(light.lumens)),
+                ("Color", Value::Color3(light.color)),
+                ("Shadows", Value::Bool(false)),
+            ],
+        );
+    }
+    let mut parts = vec![part];
+    let mut models = vec![model_id];
+    // The seats, every row a copy of one of their models; they don't
+    // collide (the airliner's own pieces do).
+    for (k, (fixture, at)) in parked_seats().into_iter().enumerate() {
+        let Some(seats) = fixture.model() else {
+            continue;
+        };
+        let seat_center = DVec3::from(seats.center.map(f64::from));
+        let seat_size = Vec3::from(seats.size);
+        let seat_id = format!(
+            ":runtime/airliner{}-seats{k}.glb",
+            NEXT_MODEL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        );
+        assets.insert(&seat_id, seats);
+        for origin in at {
+            let middle = position + turn * (origin + seat_center);
+            if let Some(row) = add_result(
+                world,
+                id,
+                "AirlinerSeats",
+                vec![
+                    ("Anchored", Value::Bool(true)),
+                    ("MeshId", Value::String(seat_id.clone())),
+                    ("Size", Value::Vector3(vector3(seat_size))),
+                    ("CanCollide", Value::Bool(false)),
+                    ("Position", Value::Vector3(vector3(middle.as_vec3()))),
+                    (
+                        "Orientation",
+                        Value::Vector3(orientation_from_rotation(turn.as_quat())),
+                    ),
+                ],
+            ) {
+                parts.push(row);
+            }
+        }
+        models.push(seat_id);
+    }
+    (parts, models, None)
 }

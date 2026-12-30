@@ -49,6 +49,7 @@ mod trodden;
 
 // What drifts in under a roof's edge (Paul's Overgrown Street audit).
 mod roof_drift;
+pub(crate) mod rooms;
 
 /// The most raindrops and snowflakes falling at once, at Intensity 1.
 const MOST_DROPS: usize = 7000;
@@ -813,6 +814,11 @@ struct SkyGrid {
     /// What's under each cell's top: solid, or how much snow drifts in
     /// under it ([`shelter`]).
     roof_drift: roof_drift::RoofDrift,
+    /// The rooms round the camera, from the overhangs, for the light that
+    /// comes in and bounces round them ([`rooms`]).
+    rooms: rooms::Rooms,
+    /// The way toward the sun, for where it comes into the rooms.
+    sun: Vec3,
     /// Rolling refresh index so moving roofs/doors eventually update.
     cursor: usize,
     /// Last camera Y used for ray height bounds.
@@ -831,6 +837,8 @@ impl SkyGrid {
             sampled: vec![false; count],
             roof_part: vec![None; count],
             roof_drift: roof_drift::RoofDrift::new(count),
+            rooms: rooms::Rooms::new(count),
+            sun: Vec3::Y,
             cursor: 0,
             camera_y,
         }
@@ -872,6 +880,7 @@ impl SkyGrid {
             }
         }
         self.roof_drift.shift(dx, dz, FIELD_SIZE);
+        self.rooms.shift(dx, dz, FIELD_SIZE);
         self.origin = new_origin;
         self.roof_y = next_roof;
         self.canopy = next_canopy;
@@ -1034,6 +1043,15 @@ impl SkyGrid {
                 self.origin,
                 (self.camera_y, bottom_y),
                 wind,
+                see_through,
+            );
+            self.rooms.update(
+                surfaces,
+                &self.roof_drift,
+                &self.roof_y,
+                FIELD_SIZE,
+                self.origin,
+                self.sun,
                 see_through,
             );
         }
@@ -1498,6 +1516,13 @@ impl WeatherState {
                 .sky_grid
                 .get_or_insert_with(|| SkyGrid::new(origin, camera.y));
             grid.recenter(origin, camera.y);
+            grid.sun = world
+                .get(world.lighting())
+                .map(|lighting| {
+                    let [x, y, z] = axcenity_core::sun::lighting_sun(lighting);
+                    Vec3::new(x as f32, y as f32, z as f32)
+                })
+                .unwrap_or(Vec3::Y);
             let passers = self.prints.passers();
             let see_through = &|id| lets_light_through(world, id);
             let surfaces = &mut past_movers(world, surfaces);
@@ -2066,6 +2091,15 @@ impl WeatherState {
                 })
             })
             .collect()
+    }
+
+    /// The rooms round the camera (`rooms`): each sky grid cell, how many
+    /// times they've changed, and the grid's cell `(0, 0)` and side. `None`
+    /// before the grid's first update.
+    pub(crate) fn room_cells(&self) -> Option<rooms::RoomCells> {
+        let grid = self.sky_grid.as_ref().filter(|_| self.occlusion_enabled)?;
+        let (cells, version) = grid.rooms.cells();
+        Some((cells, version, grid.origin, FIELD_SIZE))
     }
 
     /// The latest GPU weather field, if occlusion, manual masks, or prints

@@ -39,7 +39,9 @@ impl EditorApp {
         // mouse (`road_reshaping`): the roads are made again once it's let
         // go, so no frame of the drag waits for them (in a town each could
         // take seconds).
-        let holding = self.road_drag.is_some();
+        // And while a let go road's ground is put back (`road_ground`), so
+        // its roads are made once, on the ground as it ends.
+        let holding = self.road_drag.is_some() || self.ground_job.is_some();
         // A floor plan door's IsOpen shows at once while editing.
         let problems = self.world.unrecorded(|world| {
             let problems = if holding {

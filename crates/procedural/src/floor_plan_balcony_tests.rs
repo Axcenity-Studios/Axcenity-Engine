@@ -149,6 +149,11 @@ fn a_balcony_takes_the_railing_style_asked_for() {
     assert!(named(&glass, "Glass").count() >= 1);
     let metal = blocks_of(BalconyKind::Slab, &[]);
     assert_eq!(named(&metal, "Glass").count(), 0);
+    // One unseen guard a side either way: the railing kit's for metal,
+    // the balcony's own for the glass railing it builds itself.
+    for blocks in [&glass, &metal] {
+        assert_eq!(named(blocks, "RailGuard").count(), 3);
+    }
 }
 
 #[test]
@@ -214,6 +219,47 @@ fn a_bracketed_deck_is_boards_on_a_steel_frame_on_short_welded_brackets() {
         top - low < 4.0 * 0.35 + 0.8,
         "brackets reach {} down",
         top - low
+    );
+}
+
+/// Scroll brackets are swept round bars (an arm, a leg, the curled brace
+/// and a volute) on a wall plate, under the deck and out from the wall no
+/// further than it.
+#[test]
+fn scroll_brackets_are_iron_scrolls_under_the_deck_out_from_the_wall() {
+    let welded = blocks_of(BalconyKind::Brackets, &[]);
+    let hung = blocks_of(
+        BalconyKind::Brackets,
+        &[("Brackets", item("PlanBalconyBrackets", "Scroll"))],
+    );
+    let brackets: Vec<_> = named(&hung, "BalconyBracket").collect();
+    // As many brackets as welded ones, each 4 bars and a plate.
+    assert_eq!(
+        brackets.len() / 5,
+        named(&welded, "BalconyBracket").count() / 4
+    );
+    assert_eq!(brackets.len() % 5, 0);
+    let bars = brackets
+        .iter()
+        .filter(|b| matches!(b.look, Look::Swept(_)))
+        .count();
+    assert_eq!(bars, brackets.len() / 5 * 4);
+    let under = named(&hung, "BalconyBoard")
+        .flat_map(corners)
+        .map(|p| p.y)
+        .fold(f32::MAX, f32::min);
+    let points: Vec<Vec3> = brackets.iter().flat_map(|b| corners(b)).collect();
+    // The wall's outside face is at z -0.5; the deck is 4 deep.
+    let face = -0.5;
+    let out = points.iter().map(|p| face - p.z).fold(f32::MIN, f32::max);
+    let back = points.iter().map(|p| face - p.z).fold(f32::MAX, f32::min);
+    let top = points.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+    assert!((3.0..4.0).contains(&out), "the arm reaches {out} out");
+    assert!(back > -0.005, "a bracket goes {back} into the wall");
+    assert!(
+        top <= under + 0.005,
+        "a bracket stands {} over the boards",
+        top - under
     );
 }
 

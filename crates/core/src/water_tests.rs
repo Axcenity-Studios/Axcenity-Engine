@@ -392,3 +392,30 @@ fn a_terrains_flood_has_waves_too() {
     let deep = swing(-20.0);
     assert!(deep > 0.3, "{deep}");
 }
+
+/// A small flood rides small waves, as it's drawn (`sizes`): its default
+/// waves fit its size; set by hand they're kept.
+#[test]
+fn a_small_floods_default_waves_fit_its_size() {
+    let mut world = World::new();
+    let land = terrain(&mut world);
+    set(&mut world, land, "Water", Value::Bool(true));
+    set(&mut world, land, "WaterLevel", Value::Number(5.0));
+    set(&mut world, land, "WavePhysics", Value::Bool(true));
+    set(&mut world, land, "WaveVariation", Value::Number(0.0));
+    let swing = |world: &mut World| {
+        (0..60)
+            .map(|i| {
+                world.set_game_clock(i as f64 * 0.21);
+                WaterBodies::of(world)
+                    .at(v(-20.0, -20.0, 3.0))
+                    .map_or(0.0, |s| (s.surface - 5.0).abs())
+            })
+            .fold(0.0f32, f32::max)
+    };
+    let fitted = swing(&mut world);
+    set(&mut world, land, "WaveHeight", Value::Number(0.26));
+    let by_hand = swing(&mut world);
+    assert!(by_hand > 0.1, "{by_hand}");
+    assert!(fitted < by_hand * 0.3, "{fitted} against {by_hand}");
+}

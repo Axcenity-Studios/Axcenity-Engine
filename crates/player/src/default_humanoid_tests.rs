@@ -67,8 +67,10 @@ fn the_default_humanoid_skeleton_maps_every_role_with_no_problems() {
     // Every starter animation is a take for the same skeleton.
     let takes = assets.takes(ANIMATIONS).unwrap();
     // The library's 84 takes, the walk's and the jog's root-motion
-    // versions, and the ones made from its own (`DEFAULT_HUMANOID_ANIMATIONS`).
-    assert_eq!(takes.len(), 112);
+    // versions, and the ones made from its own (`DEFAULT_HUMANOID_ANIMATIONS`;
+    // the last three: `BoxingBlocked` and `BoxingHitBody` from
+    // `contact_reactions.py`, `FightStanceEasy` from `stance_breath.py`).
+    assert_eq!(takes.len(), 115);
     for take in takes.iter() {
         let problems = check_pair(&take.skeleton, bones, &assets.rig_definitions());
         assert!(problems.is_empty(), "{}: {problems:?}", take.name);

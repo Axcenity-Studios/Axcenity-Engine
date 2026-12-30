@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **No open seam between a corner's asphalt and the roads it meets** (procedural `roads.rs` `corner_fill`, `surface_edge`, `edges_meet`, `pan_edge`, `CORE_SINK`; `junctions.rs` `LaidCorner::backs`): a corner's surface was a fan with straight sides from the arc to where the roads' straight edges would meet, so where a road bent its edge came up to 0.25 away and the crossing's fill (or the ground) showed through as a thin dark line across the asphalt. The fan now follows each road's edge as it lays it, starts where the edges really cross, and meets the gutter pan's inner edge point for point. The crossing's fill now lies under a gutter pan's foot too; it stood over it along the curb round a corner. The dark crescent along a corner's curb is the curb's shadow on its gutter, not a gap. `docs/architecture/splines.md`.

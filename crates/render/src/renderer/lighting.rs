@@ -287,6 +287,7 @@ pub(super) fn frame_uniform(
         plant_touches,
         // The sky's look fills this in too.
         ground_bounce: [0.0; 4],
+        room_light: [0.0; 4],
     }
 }
 
@@ -2805,7 +2806,7 @@ pub(super) fn material_textures(
             Some(second),
             Some(third),
             match &material.shading {
-                Shading::Skin(skin) => skin.defined_normal.as_ref(),
+                Shading::Skin(skin) => skin_specular_place(skin),
                 _ => None,
             },
         ];
@@ -2851,12 +2852,32 @@ pub(super) fn material_textures(
         // map when there's no specular map.
         match &material.shading {
             Shading::Toon(toon) if material.water.is_none() => toon.ramp.as_ref(),
-            Shading::Skin(skin) if material.water.is_none() => skin.defined_normal.as_ref(),
+            Shading::Skin(skin) if material.water.is_none() => skin_specular_place(skin),
             _ => detail_map(material)
                 .map(|detail| &detail.texture)
                 .or(maps.specular.as_ref()),
         },
     ]
+}
+
+/// The slope a skin's wrinkle map stands for (`MapsUniform::specular`'s
+/// x), or 0 without one or with a defined normal map in its place.
+fn skin_wrinkle_slope(material: &crate::Material) -> f32 {
+    match &material.shading {
+        Shading::Skin(skin) if skin.defined_normal.is_none() && material.water.is_none() => skin
+            .wrinkles
+            .as_ref()
+            .map_or(0.0, |wrinkles| wrinkles.slope.max(0.0)),
+        _ => 0.0,
+    }
+}
+
+/// What a skin draws in the specular map's place: its defined normal map,
+/// or else its wrinkle map (skin reads no specular map).
+fn skin_specular_place(skin: &crate::SkinShading) -> Option<&Arc<dyn TextureSource>> {
+    skin.defined_normal
+        .as_ref()
+        .or(skin.wrinkles.as_ref().map(|wrinkles| &wrinkles.map))
 }
 
 /// The detail map `material` is drawn with, in the specular map's place:
@@ -3341,7 +3362,14 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
             used(maps.opacity.is_some() && layered.is_none()),
         ],
         specular: [
-            used(maps.specular.is_some() && shading[0] == SHADING_STANDARD),
+            // A standard material's specular map, or the slope a skin's
+            // wrinkle map's red and green 0 and 1 stand for (skin.wgsl's
+            // `skin_wrinkled`; 0: none).
+            if shading[0] == SHADING_SKIN {
+                skin_wrinkle_slope(&item.material)
+            } else {
+                used(maps.specular.is_some() && shading[0] == SHADING_STANDARD)
+            },
             // A BC5 normal map has no blue: the shader works it out.
             used(
                 maps.normal

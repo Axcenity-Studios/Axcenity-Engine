@@ -42,8 +42,51 @@ fn an_airliner_stands_on_its_wheels_at_its_position_its_nose_along_its_front() {
     let problems = Generators::default().update(&mut world, &assets);
     assert!(problems.is_empty(), "{problems:?}");
     let children = world.get(id).unwrap().children().to_vec();
-    assert_eq!(children.len(), 1, "one part");
-    let part = children[0];
+    let named = |name: &str| {
+        children
+            .iter()
+            .copied()
+            .filter(|&c| world.get(c).unwrap().name() == name)
+            .collect::<Vec<_>>()
+    };
+    // The airliner, and its seats: a part for each row's three either
+    // side of the aisle, copies of a model shared by the rows.
+    let airliner = named("Airliner");
+    assert_eq!(airliner.len(), 1, "one airliner part");
+    let seats = named("AirlinerSeats");
+    assert_eq!(seats.len(), 54, "27 rows, either side");
+    assert_eq!(children.len(), 55);
+    let meshes: std::collections::BTreeSet<String> = seats
+        .iter()
+        .map(|&s| {
+            world
+                .get(s)
+                .unwrap()
+                .property("MeshId")
+                .and_then(Value::as_str)
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(
+        meshes.len(),
+        4,
+        "leaning and upright rows, left and right of the aisle"
+    );
+    let part = airliner[0];
+    // Each row stands on the cabin floor inside the body, which runs
+    // along X here.
+    let plane = vector(&world, part, "Position");
+    let floor = at.y + (super::cabin::FLOOR / 0.35) as f32;
+    for &row in &seats {
+        let p = vector(&world, row, "Position");
+        assert!(
+            (p.z - plane.z).abs() < (1.9 / 0.35) as f32
+                && (p.x - plane.x).abs() < (AIRLINER_LENGTH / 2.0 / 0.35) as f32,
+            "a row outside the body: {p:?}"
+        );
+        assert!(p.y > floor && p.y < floor + (1.2 / 0.35) as f32, "{p:?}");
+    }
     let middle = vector(&world, part, "Position");
     let size = vector(&world, part, "Size");
     // Its lowest point (its tyres, and the stairs' wheels) on its
@@ -128,9 +171,20 @@ fn in_any_piece(stairs: bool, point: DVec3) -> bool {
 
 #[test]
 fn people_bump_its_body_but_walk_under_its_wings() {
-    // Its middle and its nose are solid.
-    assert!(in_any_piece(false, DVec3::new(0.0, BODY_Y, 0.0)));
+    // Its skin, what's under its cabin floor and its nose are solid; its
+    // aisle isn't.
+    let floor = super::cabin::FLOOR;
+    assert!(in_any_piece(false, DVec3::new(1.92, BODY_Y, 0.0)));
+    assert!(in_any_piece(false, DVec3::new(0.0, floor - 0.3, 0.0)));
     assert!(in_any_piece(false, DVec3::new(0.0, BODY_Y, -17.0)));
+    assert!(!in_any_piece(false, DVec3::new(0.0, floor + 1.0, -5.0)));
+    // The front door's opening is open with the stairs at it, and shut
+    // without.
+    let door = front_door();
+    let (z0, z1) = super::airliner_door::opening();
+    let doorway = DVec3::new(door.x + 0.06, floor + 1.0, (z0 + z1) / 2.0);
+    assert!(!in_any_piece(true, doorway));
+    assert!(in_any_piece(false, doorway));
     // A person's head under the wing, between the engine and the tip, is
     // clear (the wing's slabs don't reach the ground).
     for side in [-1.0, 1.0] {
@@ -140,7 +194,6 @@ fn people_bump_its_body_but_walk_under_its_wings() {
     }
     // The stairs' platform and a step on the way up are solid.
     let flight = flight();
-    let door = front_door();
     assert!(in_any_piece(
         true,
         DVec3::new(door.x - 0.5, flight.top - 0.01, flight.door_z)
