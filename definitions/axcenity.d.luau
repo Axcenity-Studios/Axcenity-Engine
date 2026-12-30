@@ -5755,6 +5755,8 @@ declare extern type Weathering extends Instance with
 	Grime: number
 	--- How high damp rises from the ground, in units (3 by default, up to 50). The ground is the bottom of what it's in; from Lighting, each part's own foot.
 	DampHeight: number
+	--- How much of each comes to what the weather can't reach, such as a room's walls, floor and trim, from 0 to 1 (0.2 by default). 1 ages the inside as much as the outside; the weather field says what's inside.
+	Indoors: number
 	--- If true (the default), a Climate grows more moss, damp and rust in a wet, mild year and less in a dry or frozen one.
 	FollowsClimate: boolean
 	--- Moves where the patches fall, so two houses with the same settings don't look alike (0 by default).

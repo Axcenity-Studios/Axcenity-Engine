@@ -3180,7 +3180,9 @@ pub(super) fn aging_values(aging: &crate::Aging) -> ([f32; 4], [f32; 4]) {
             // Never exactly 0, so the fast path above sees the aging.
             share(aging.grime).max(1.0e-6),
             ground,
-            aging.damp_height.clamp(0.0, 50.0),
+            // How high damp rises, plus the share indoors in 16ths times
+            // 64 (aging.wgsl `AGING_INDOORS_PACK`).
+            aging.damp_height.clamp(0.0, 50.0) + 64.0 * (share(aging.indoors) * 16.0).round(),
             // What's under the paint, in its whole part: 0 plaster, 1 wood,
             // 2 painted steel.
             under + seed.min(0.999),

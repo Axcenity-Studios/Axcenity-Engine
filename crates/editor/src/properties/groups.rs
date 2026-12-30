@@ -388,6 +388,7 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "Rust",
             "Moss",
             "PeelingPaint",
+            "Indoors",
             "DampHeight",
             "FollowsClimate",
             "Seed",
@@ -1579,7 +1580,7 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
                 "Palette",
             ],
             ClassName::DepthOfFieldEffect => &["ApertureBlades", "BladeRotation"],
-            ClassName::Weathering => &["DampHeight", "FollowsClimate", "Seed"],
+            ClassName::Weathering => &["Indoors", "DampHeight", "FollowsClimate", "Seed"],
             ClassName::Season => &["FollowsWeather", "LitterFreshness"],
             // A Climate's tuning: what most never change.
             ClassName::Climate => &[

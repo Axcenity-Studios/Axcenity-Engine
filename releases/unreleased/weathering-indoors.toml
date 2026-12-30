@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Rooms no longer peel and grime like the outside of the house"
+details = "Weathering now ages what the weather can't reach, such as a room's walls, floor and window trim, far less than the outside: by default a fifth as much. Weathering's new Indoors setting says how much: 1 ages the inside as much as the outside, for an abandoned house. Where the weather reaches is read from the weather field, so a porch still weathers. The look also no longer changes with the rain falling at the moment."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

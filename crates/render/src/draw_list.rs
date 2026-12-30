@@ -3398,6 +3398,11 @@ pub struct Aging {
     pub ground: Option<f32>,
     /// How high damp rises from the ground, in units.
     pub damp_height: f32,
+    /// The share of each layer that comes to what the weather can't reach
+    /// (where the weather field says a face is under a roof and shut in:
+    /// a room's walls, floor and trim), 0 to 1. Without the field, all is
+    /// out in the weather.
+    pub indoors: f32,
     /// Moves every patch, so two things don't age alike.
     pub seed: f32,
     /// Bare grey wood under the paint, not pale plaster.

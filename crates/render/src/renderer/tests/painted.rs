@@ -235,6 +235,7 @@ fn a_painted_wall_ages_layer_by_layer() {
         grime: 0.0,
         ground: Some(-10.0),
         damp_height: 50.0,
+        indoors: 0.2,
         seed: 0.0,
         wood_under: false,
         steel_under: false,

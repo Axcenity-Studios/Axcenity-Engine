@@ -1,0 +1,5 @@
+---
+date: 2026-12-30
+by: Claude
+---
+- **Weathering indoors** (`core` `weathering` `Indoors`, `render` `aging.wgsl` `aged_by`): a room's window trim peeled to bare wood and its walls took grime like the outside (the coordinator's arch-room check), because the aging's "out in the rain" was the rain falling now, all out in it in dry weather, and nothing else told a room from the open air. Now it reads the weather field's exposure one unit out from each face, seen facing the face's way, in any weather, and where the weather can't reach (under 0.05, whole from 0.35, `AGING_REACHED`) each layer takes only the Weathering's new `Indoors` share (0.2 by default; 1 ages the inside on purpose). A porch's open sides still count as out in it. **Decision:** read from the weather field rather than from the floor plan's rooms, so any roofed, shut-in space (a shed, a station) works, and a share rather than an off switch, so an abandoned interior can still be aged. Test: `a_wall_the_weather_cant_reach_ages_by_its_indoors_share`. `docs/rendering/weathering.md`.

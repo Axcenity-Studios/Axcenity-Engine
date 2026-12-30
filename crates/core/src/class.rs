@@ -2469,6 +2469,10 @@ impl ClassName {
                 ("Grime", Value::Number(0.6)),
                 // How high damp rises up a wall from the ground, in units.
                 ("DampHeight", Value::Number(3.0)),
+                // How much of each comes to what the weather can't reach (a
+                // room's walls, floor and trim), 0 to 1: 1 ages the inside
+                // as much as the outside.
+                ("Indoors", Value::Number(0.2)),
                 // Lighting's Climate, if it has one, grows more moss, damp
                 // and rust in a wet, mild climate and less in a dry or
                 // frozen one.

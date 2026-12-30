@@ -146,6 +146,7 @@ impl AgingScopes {
                 grime: aging.grime as f32,
                 ground,
                 damp_height: aging.damp_height as f32,
+                indoors: aging.indoors as f32,
                 seed: aging.seed as f32,
                 wood_under: aging.under == Underlayer::Wood,
                 steel_under: aging.under == Underlayer::Steel,
