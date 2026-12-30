@@ -371,6 +371,25 @@ fn arena_buffer(device: &wgpu::Device, index: usize, bytes: u64) -> wgpu::Buffer
     })
 }
 
+/// The last word of a corner holding a face's wrinkle weights instead of
+/// a place (`WRINKLE_MARK` in shader.wgsl): the vertex shader reads the
+/// weights only where it finds it, so an item without them reads none.
+pub(super) const WRINKLE_MARK: u32 = 0x5752_4b4c;
+
+/// A face's wrinkle weights ([`Skin::wrinkles`], 255ths) as a posed
+/// corner's words: four to a word, region 0 in the lowest byte, then the
+/// mark.
+pub(super) fn wrinkle_header(
+    weights: &[u8; crate::WRINKLE_REGIONS],
+) -> [u32; POSED_WORDS as usize] {
+    let mut words = [0u32; POSED_WORDS as usize];
+    for (word, four) in words.iter_mut().zip(weights.chunks_exact(4)) {
+        *word = u32::from_le_bytes([four[0], four[1], four[2], four[3]]);
+    }
+    words[POSED_WORDS as usize - 1] = WRINKLE_MARK;
+    words
+}
+
 /// The posing pass and its buffers.
 pub(super) struct Posing {
     shapes_pipeline: wgpu::ComputePipeline,
@@ -629,6 +648,7 @@ impl Posing {
         let mut active: Vec<ActiveShape> = Vec::new();
         let mut posed_at: Vec<Option<u32>> = vec![None; candidates.len()];
         let (mut corners, mut sums, mut moves) = (0u64, 0u64, 0u64);
+        let mut headers: Vec<(u64, [u32; POSED_WORDS as usize])> = Vec::new();
         for (at, candidate) in candidates.iter().enumerate() {
             let request = &requests[candidate.request];
             let version = (request.mesh, candidate.gpu.version);
@@ -644,6 +664,13 @@ impl Posing {
                 continue;
             }
             let shape_moves: u32 = candidate.shapes.iter().map(|(_, shape)| shape.count).sum();
+            // A face's wrinkle weights ride in a corner of their own just
+            // before its corners (`item_wrinkles` in shader.wgsl), so a
+            // face that moves every frame keeps its one material.
+            if let Some(weights) = request.skin.wrinkles() {
+                headers.push((corners, wrinkle_header(weights)));
+                corners += 1;
+            }
             let offset = corners as u32;
             // A hairstyle's strands have sums only for the corners before
             // them, which they read (`cs_pose`), so those are cleared after.
@@ -699,6 +726,13 @@ impl Posing {
             self.group = None;
         } else {
             self.upload((device, queue), (&jobs, &active), sums, joints);
+            for (corner, header) in &headers {
+                queue.write_buffer(
+                    &self.posed,
+                    corner * POSED_STRIDE,
+                    bytemuck::cast_slice(header),
+                );
+            }
         }
         let previous_bytes = if keep_previous {
             self.previous.size()

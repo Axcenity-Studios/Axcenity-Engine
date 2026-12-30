@@ -195,6 +195,11 @@ struct Frame {
     // `sky_light`'s harmonics hold of the sky's fixed ground
     // (`Sky::world_ground`, `sky_diffuse`).
     ground_bounce: vec4<f32>,
+    // The light bounced round the rooms round the camera, kept in
+    // `weather_field` after the shelter from the wind: x its first entry
+    // (0 while there is none), y its side in cells, zw world X and Z of
+    // its cell (0, 0) (`room_bounce`).
+    room_light: vec4<f32>,
 }
 
 // The most things pushing plants aside drawn at once (`Frame::plant_touches`
@@ -1787,7 +1792,9 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
     // Where no probe says what lights it, the sun's light bounced in under
     // the crowns round it, as open to the sky as it is (none in a room).
     let under_crowns = parts.left * roofs.y * canopy_bounce(position, n, exposure_canopy);
-    let light = facing + open * sky_facing + ambient + under_crowns;
+    // And the light bounced round the room it's in, where no probe says.
+    let in_room = parts.left * room_bounce(position, n, environment);
+    let light = facing + open * sky_facing + ambient + under_crowns + in_room;
     if parts.left >= 0.999 {
         return Surroundings(light, ambient, open, toward, vec3<f32>(0.0), 0.0);
     }
@@ -1919,6 +1926,71 @@ fn canopy_bounce(position: vec3<f32>, n: vec3<f32>, canopy: f32) -> vec3<f32> {
     let bounced = on_ground * CANOPY_LITTER * (1.0 - canopy) * from_below;
     let through = on_ground * CANOPY_THROUGH * canopy * (0.5 + 0.5 * n.y);
     return strength * smoothstep(0.0, 0.25, canopy) * (bounced + through) / PI;
+}
+
+// The daylight and lamplight bounced round the room a surface at
+// `position` facing `n` is in (`Frame::room_light`, `DrawList::room_light`;
+// scene's room_light.rs works it out), divided by pi as `surroundings`
+// gives light. Each cell of the field holds what its room's surfaces take
+// of the sky's light on open ground (times `sky_diffuse` straight up and
+// `environment`, as the sky's own light), of the sun's square to it
+// (through the clouds over the surface) and the lamps' light, and the
+// room's floor and ceiling. It's read a little way out from the surface
+// (`ROOM_LOOK_OUT`), where the air it faces is: the outside face of a
+// wall reads the cell outside (no room), its inside face the room's, a
+// ceiling the room under it and the floor over it the storey above
+// (none, past the room's ceiling). Between cells it's blended, the cells
+// in no room giving none, so it falls off toward walls and has no edge
+// at a doorway. Where ray traced GI or light probes say what lights a
+// surface, `surroundings` takes theirs in its place.
+const ROOM_LOOK_OUT: f32 = 0.75;
+fn room_bounce(position: vec3<f32>, n: vec3<f32>, environment: f32) -> vec3<f32> {
+    let first = frame.room_light.x;
+    if first < 0.5 {
+        return vec3<f32>(0.0);
+    }
+    let size = frame.room_light.y;
+    let q = position + n * ROOM_LOOK_OUT;
+    let at = vec2<f32>(q.x - frame.room_light.z, q.z - frame.room_light.w) - 0.5;
+    let base = floor(at);
+    let f = at - base;
+    var sky = vec3<f32>(0.0);
+    var sun = vec3<f32>(0.0);
+    var lamps = vec3<f32>(0.0);
+    var found = false;
+    for (var corner = 0u; corner < 4u; corner++) {
+        let c = base + vec2<f32>(f32(corner & 1u), f32(corner >> 1u));
+        if c.x < 0.0 || c.y < 0.0 || c.x >= size || c.y >= size {
+            continue;
+        }
+        let index = u32(first) + 3u * u32(c.y * size + c.x);
+        let a = weather_field[index];
+        if a.w > 1.0e8 {
+            continue;
+        }
+        let b = weather_field[index + 1u];
+        let inside = smoothstep(a.w - 0.4, a.w - 0.1, q.y)
+            * (1.0 - smoothstep(b.w + 0.1, b.w + 0.4, q.y));
+        let w = select(1.0 - f.x, f.x, (corner & 1u) == 1u)
+            * select(1.0 - f.y, f.y, (corner >> 1u) == 1u) * inside;
+        if w <= 0.0 {
+            continue;
+        }
+        found = true;
+        sky += w * a.rgb;
+        sun += w * b.rgb;
+        lamps += w * weather_field[index + 2u].rgb;
+    }
+    if !found {
+        return vec3<f32>(0.0);
+    }
+    let toward_sun = frame.sun_direction.xyz;
+    var sunlight = vec3<f32>(0.0);
+    if toward_sun.y > 0.0 {
+        sunlight = frame.sun_radiance.rgb * cloud_shadow(frame.clouds, position, toward_sun);
+    }
+    let from_sky = environment * sky_diffuse(vec3<f32>(0.0, 1.0, 0.0)) * PI;
+    return (sky * from_sky + sun * sunlight + lamps) / PI;
 }
 
 // Surroundings that change nothing: all the sky seen, no probes.

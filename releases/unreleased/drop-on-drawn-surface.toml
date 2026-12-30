@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Things dropped, dragged or dropped to the surface in a room stand on its floor, not up on its baseboard"
+details = "A room's baseboard is one moulding swept round the room, and its box covers the whole floor, so anything dropped from the Assets panel, dragged by its body or dropped with End stood on that box, about 21 cm up. These now rest on what is drawn: a model by its triangles. A model that hasn't loaded yet still counts as its box until it has."
+features = ["editor.asset-browser", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -767,6 +767,7 @@
       "MinExposure": -2,
       "NorthOffset": 0,
       "PostProcessingEnabled": true,
+      "RoomBounce": true,
       "ShadowDistance": 150,
       "ShadowSoftness": 0.2,
       "ShadowsEnabled": true,

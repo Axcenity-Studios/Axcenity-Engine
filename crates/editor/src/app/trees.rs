@@ -399,7 +399,7 @@ const TREE_GENERATOR: &str = "Axcenity Tree Studio";
 
 /// The model file of `tree`, grown from `recipe`, its materials linking
 /// `maps`, naming the generator that grew it and the trunk length it was
-/// grown at (`Axcenity Tree Studio 49 (trunk 22)`), which
+/// grown at (`Axcenity Tree Studio 50 (trunk 22)`), which
 /// [`refresh_old_trees`] keeps.
 fn tree_glb(tree: &Tree, recipe: &TreeRecipe, maps: &[(String, MaterialMaps)]) -> Vec<u8> {
     let generator = format!(

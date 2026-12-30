@@ -247,6 +247,34 @@ pub fn pick_surface(
     ray: Ray,
     keep: impl Fn(InstanceId, &Instance) -> bool,
 ) -> Option<Hit> {
+    surface_hit(world, assets, ray, keep, true)
+}
+
+/// [`pick_surface`] for every frame, where what's put down rests on what
+/// the pointer is over (an asset dropped from the Assets panel, a part
+/// dragged by its body, Drop to Surface): a MeshPart by its model's
+/// triangles, so a room's baseboard, a moulding swept round the room as
+/// one model, doesn't hold things up across the whole floor its box
+/// covers. It never waits for a model: one not loaded yet counts as its
+/// box until it is.
+pub fn pick_drawn(
+    world: &World,
+    assets: &Assets,
+    ray: Ray,
+    keep: impl Fn(InstanceId, &Instance) -> bool,
+) -> Option<Hit> {
+    surface_hit(world, assets, ray, keep, false)
+}
+
+/// [`pick_surface`] and [`pick_drawn`]: `wait` loads a model that isn't
+/// loaded yet before testing it.
+fn surface_hit(
+    world: &World,
+    assets: &Assets,
+    ray: Ray,
+    keep: impl Fn(InstanceId, &Instance) -> bool,
+    wait: bool,
+) -> Option<Hit> {
     let mut best: Option<Hit> = crate::terrain::terrain_hit(world, ray.origin, ray.direction, &[])
         .map(|(terrain, distance, normal)| Hit {
             part: terrain,
@@ -277,7 +305,13 @@ pub fn pick_surface(
             .and_then(|instance| instance.property("MeshId"))
             .and_then(Value::as_str)
             .filter(|mesh| !mesh.is_empty())
-            .and_then(|mesh| assets.model_blocking(mesh));
+            .and_then(|mesh| {
+                if wait {
+                    assets.model_blocking(mesh)
+                } else {
+                    assets.model_ready(mesh)
+                }
+            });
         let hit = match model {
             Some(model) => {
                 ray_model(&model, None, transform, ray).map(|hit| (hit.distance, hit.normal))

@@ -2390,3 +2390,102 @@ fn the_maples_trunk_is_as_thick_as_a_real_ones() {
         "its foot {ground:.2} m across against {chest:.2} m at chest height"
     );
 }
+
+#[test]
+fn root_ridges_are_round_and_sink_into_the_soil_without_overhanging_it() {
+    // The grass thread's inserted Oak (2026-12-30): its roots ended as thin
+    // flat boards with sharp tips lying on the ground, a dark gap under
+    // their edges. Under the ground they had grown twice as far out and
+    // knife-sharp, so wherever the ground dipped, a plate overhung it.
+    let mut checked = Vec::new();
+    for recipe in every_preset() {
+        if recipe.trunk.buttress < 0.1 || recipe.growth.clump > 0.0 {
+            continue;
+        }
+        let tree = generate(&recipe, 0);
+        let base = &tree.full().base;
+        let ring = base
+            .uvs
+            .iter()
+            .take_while(|uv| uv[1] == base.uvs[0][1])
+            .count();
+        let corners = ring - 1;
+        // (A base cut in two barks, as a conifer's lower bark is, has
+        // extra corners on its cuts: those aren't rings to compare.)
+        let plain = base.positions.len().is_multiple_of(ring)
+            && base
+                .uvs
+                .chunks(ring)
+                .all(|r| r.iter().all(|uv| uv[1] == r[0][1]));
+        if !plain {
+            continue;
+        }
+        checked.push(recipe.name.clone());
+        // Each ring's height and its corners' distances from its middle.
+        let rings: Vec<(f32, Vec<f32>)> = base
+            .positions
+            .chunks(ring)
+            .filter(|r| r.len() == ring)
+            .map(|r| {
+                let r = &r[..corners];
+                let mid = r.iter().fold(Vec3::ZERO, |m, p| m + Vec3::from(*p)) / corners as f32;
+                let radii = r
+                    .iter()
+                    .map(|p| (Vec3::from(*p) - mid).with_y(0.0).length())
+                    .collect();
+                (mid.y, radii)
+            })
+            .collect();
+        // Going down into the soil, no corner draws back in.
+        for pair in rings.windows(2) {
+            let ((low, lower), (high, upper)) = (&pair[0], &pair[1]);
+            if *high > 0.05 {
+                continue;
+            }
+            for (j, (l, u)) in lower.iter().zip(upper).enumerate() {
+                assert!(
+                    *l > u * 0.97,
+                    "{}: corner {j} overhangs at {low:.2} ({l:.3} under {u:.3} at {high:.2})",
+                    recipe.name
+                );
+            }
+        }
+        // How far a ridge stands out of the trunk round it, and how much
+        // of the way round stands out over half that: a blade is narrow.
+        // (As a share of the trunk's radius there: a trunk whose buried foot
+        // spreads wider, as 1935's roots do, has ridges as much wider.)
+        let ridge = |radii: &[f32]| {
+            let min = radii.iter().copied().fold(f32::INFINITY, f32::min);
+            let max = radii.iter().copied().fold(0.0, f32::max);
+            let half = min + 0.5 * (max - min);
+            let share = radii.iter().filter(|&&r| r > half).count() as f32 / radii.len() as f32;
+            ((max - min) / min.max(1e-3), share)
+        };
+        let ground = rings
+            .iter()
+            .min_by(|a, b| a.0.abs().total_cmp(&b.0.abs()))
+            .unwrap();
+        let (at_ground, _) = ridge(&ground.1);
+        for (h, radii) in rings.iter().filter(|(h, _)| *h <= ground.0) {
+            let (out, share) = ridge(radii);
+            // (Main's Oak: a fifth of the way round, half a unit down.)
+            assert!(
+                share > 0.3,
+                "{}: ridges at {h:.2} are blades ({share:.2})",
+                recipe.name
+            );
+            // Not running out under the soil (main's Oak: 2.8 times).
+            assert!(
+                out < at_ground * 1.4 + 0.02,
+                "{}: ridges run out to {out:.2} at {h:.2}, {at_ground:.2} at the ground",
+                recipe.name
+            );
+        }
+    }
+    for name in ["Oak", "Maple"] {
+        assert!(
+            checked.iter().any(|n| n == name),
+            "{name} wasn't checked: {checked:?}"
+        );
+    }
+}
