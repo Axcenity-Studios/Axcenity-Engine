@@ -2239,7 +2239,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         &path,
         &line.iter().map(|p| p.as_dvec3()).collect::<Vec<_>>(),
     );
-    let bare = bare || !steps.is_empty();
+    let bare = bare || !steps.is_empty() || crate::path_edging::edged(&path);
     if !path.builds() && props.is_none() && path.wear <= 0.0 && !holds && !bare {
         return nothing;
     }
@@ -2329,6 +2329,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         |mut pieces| {
             pieces.extend(strip);
             pieces.extend(steps);
+            pieces.extend(crate::path_edging::pieces(&path, &open, &cuts)?);
             if let Some(props) = &props {
                 let ground = road_props::ground_reader(world);
                 pieces.extend(road_props::pieces(
