@@ -269,11 +269,38 @@ fn fuselage_point(z: f64, angle: f64) -> DVec3 {
 }
 
 /// The fuselage, nose to tail; with `door_open`, round the open front
-/// door's opening on the left.
+/// door's opening on the left. Square holes go through it at the lit
+/// cabin windows, a rim filling from each to its window's outline, so
+/// daylight comes in through their glass.
 fn fuselage(door_open: bool) -> Body {
     use super::airliner_door::{opening, rows_within, sheet_on_rows, skin_angles};
+    use super::window_holes::{banded, holed_sheet, inside, rim, rows_round, skin_holes};
     let tau = std::f64::consts::TAU;
-    let rows = fuselage_rows();
+    let holes = skin_holes();
+    let rows = rows_round(&fuselage_rows(), &holes);
+    let edge = super::airliner_skin::angle_at;
+    let (first, last) = holes
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), h| {
+            (a.min(h.z0), b.max(h.z1))
+        });
+    // Round the section, two columns on each side moved onto the
+    // windows' top and bottom, eased back to even half a metre beyond them.
+    let columns = |z: f64| -> Vec<f64> {
+        let even: Vec<f64> = (0..=48).map(|k| tau * k as f64 / 48.0).collect();
+        let (y0, y1) = holes.first().map_or((0.0, 0.0), |h| (h.y0, h.y1));
+        let z_at = z.clamp(first, last);
+        let bands = [
+            (edge(z_at, y0, 1.0), edge(z_at, y1, 1.0)),
+            (edge(z_at, y1, -1.0), edge(z_at, y0, -1.0)),
+        ];
+        let moved = banded(even.clone(), &bands);
+        let w = (1.0 - 2.0 * (first - z).max(z - last).max(0.0)).clamp(0.0, 1.0);
+        even.iter()
+            .zip(&moved)
+            .map(|(a, b)| a + (b - a) * w)
+            .collect()
+    };
     let (z0, z1) = if door_open { opening() } else { (TAIL, TAIL) };
     let mut body = Body::default();
     for (from, to, round_door) in [(NOSE, z0, false), (z0, z1, true), (z1, TAIL, false)] {
@@ -281,19 +308,29 @@ fn fuselage(door_open: bool) -> Body {
             continue;
         }
         let along = rows_within(&rows, from, to);
-        shapes::add(
-            &mut body,
-            sheet_on_rows(&along, 48, |z, v| {
-                let angle = if round_door {
+        if round_door {
+            shapes::add(
+                &mut body,
+                sheet_on_rows(&along, 48, |z, v| {
                     // From its sill down round the bottom, the right and
                     // over the top to its top.
                     let (top, sill) = skin_angles(z);
-                    sill + v * (tau - (sill - top))
-                } else {
-                    tau * v
-                };
-                fuselage_point(z, angle)
-            }),
+                    fuselage_point(z, sill + v * (tau - (sill - top)))
+                }),
+            );
+        } else {
+            shapes::add(
+                &mut body,
+                holed_sheet(&along, columns, fuselage_point, |z, a| {
+                    holes.iter().any(|h| inside(h, z, a, edge))
+                }),
+            );
+        }
+    }
+    for hole in &holes {
+        shapes::add(
+            &mut body,
+            rim(hole, columns, fuselage_point, |z, y| edge(z, y, hole.side)),
         );
     }
     facing_out(body)
