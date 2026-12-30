@@ -10,7 +10,8 @@
 
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use axcenity_procedural::rail::station::{STATION_LENGTH, platform_for, two_stations_need};
-use axcenity_procedural::transit::LineSettings;
+use axcenity_procedural::transit::{self, LineSettings};
+use axcenity_render::glam::DVec3;
 use axcenity_terrain::tiles::{self, Side};
 use eframe::egui;
 
@@ -25,6 +26,29 @@ use crate::widgets::Tip;
 /// track may bend as tight as 73 m (`rail::tightest_radius`).
 pub(in crate::app) const SHORT_TRAIN: usize = 2;
 pub(in crate::app) const SHORT_SPEED: f64 = 40.0;
+/// The attribute on a line holding the train length the panel last fitted
+/// or offered: a Cars other than it was picked by hand.
+pub(in crate::app) const FITTED_CARS: &str = "FittedCars";
+/// Metres between a line's first two stations' platforms, at least, when
+/// the panel fits its trains to the track: a ride, not a hop.
+const RIDE_GAP: f64 = 60.0;
+
+/// Metres of track that `stations` stations of `cars`-car platforms
+/// take, end to end: their platforms, the gaps between them and the
+/// clear track past each end.
+fn stations_need(stations: usize, cars: usize) -> f64 {
+    use axcenity_procedural::rail::station::{END_CLEAR, STATION_GAP};
+    let n = stations as f64;
+    n * platform_for(cars) * METRES + (n - 1.0).max(0.0) * STATION_GAP + 2.0 * END_CLEAR
+}
+
+/// How much straight track (metres) two stations for `cars`-car trains
+/// need with a ride between them, and the track kept clear past each end.
+pub(in crate::app) fn ride_need(cars: usize) -> f64 {
+    use axcenity_procedural::rail::station::END_CLEAR;
+    2.0 * platform_for(cars) * METRES + RIDE_GAP + 2.0 * END_CLEAR
+}
+
 /// Room kept from the land's edges at each end of the track, metres.
 const EDGE_ROOM: f64 = 10.0;
 /// Metres in a unit.
@@ -215,36 +239,60 @@ impl EditorApp {
     /// The panel's line takes `cars`-car trains (at `speed` km/h, if
     /// given), its own stations' platforms fitted to them: one undo step.
     pub(in crate::app) fn use_trains(&mut self, cars: usize, speed: Option<f64>) {
-        let Some(line) = self.edited_line() else {
+        let Some(edits) = self.trains_edits(cars, speed) else {
             return;
         };
-        let long = platform_for(cars);
-        let mut line_edits = vec![Edit::Property("Cars", Value::Number(cars as f64))];
+        self.history.seal();
+        self.change_many(
+            Field::Property("Cars"),
+            tr_args("Use {cars}-car trains", &[("cars", &cars)]),
+            edits,
+        );
+        self.history.seal();
         if let Some(speed) = speed {
-            line_edits.push(Edit::Property("Speed", Value::Number(speed)));
+            self.road_options.line_speed = speed;
         }
-        let mut edits = vec![(line, line_edits)];
-        let stations: Vec<InstanceId> = self
-            .world
+        self.generate_frame();
+    }
+
+    /// The Stations the panel's line `line` calls at.
+    pub(in crate::app) fn line_stations(&self, line: InstanceId) -> Vec<InstanceId> {
+        self.world
             .get(line)
             .map(|l| l.children().to_vec())
             .unwrap_or_default()
             .into_iter()
-            .filter_map(|stop| {
-                self.world
-                    .get(stop)?
-                    .property("Station")
-                    .and_then(|v| match v {
-                        Value::Instance(Some(id)) => Some(*id),
-                        _ => None,
-                    })
+            .filter_map(|stop| match self.world.get(stop)?.property("Station") {
+                Some(Value::Instance(Some(id))) => Some(*id),
+                _ => None,
             })
             .filter(|&id| {
                 self.world
                     .get(id)
                     .is_some_and(|s| s.class() == ClassName::Station)
             })
-            .collect();
+            .collect()
+    }
+
+    /// What `cars`-car trains (at `speed` km/h, if given) change: the
+    /// panel's line, marked as fitted by the panel ([`FITTED_CARS`]), and
+    /// its own stations' platforms (not one another line's longer trains
+    /// call at).
+    pub(in crate::app) fn trains_edits(
+        &self,
+        cars: usize,
+        speed: Option<f64>,
+    ) -> Option<Vec<(InstanceId, Vec<Edit>)>> {
+        let line = self.edited_line()?;
+        let long = platform_for(cars);
+        let mut line_edits = vec![
+            Edit::Property("Cars", Value::Number(cars as f64)),
+            Edit::Attribute(FITTED_CARS.to_owned(), Some(Value::Number(cars as f64))),
+        ];
+        if let Some(speed) = speed {
+            line_edits.push(Edit::Property("Speed", Value::Number(speed)));
+        }
+        let mut edits = vec![(line, line_edits)];
         // A Station another line's longer trains call at keeps its length.
         let shared_with_longer = |station: InstanceId| {
             super::transit_lines::lines(&self.world)
@@ -264,7 +312,7 @@ impl EditorApp {
                         })
                 })
         };
-        for station in stations {
+        for station in self.line_stations(line) {
             if !edits.iter().any(|(id, _)| *id == station) && !shared_with_longer(station) {
                 edits.push((
                     station,
@@ -272,17 +320,74 @@ impl EditorApp {
                 ));
             }
         }
-        self.history.seal();
-        self.change_many(
-            Field::Property("Cars"),
-            tr_args("Use {cars}-car trains", &[("cars", &cars)]),
-            edits,
-        );
-        self.history.seal();
-        if let Some(speed) = speed {
-            self.road_options.line_speed = speed;
+        Some(edits)
+    }
+
+    /// Whether the line `line`'s train length was picked by hand (in its
+    /// Properties), so the panel never changes it unasked: a Cars other
+    /// than the one the panel last fitted or offered, or, never fitted,
+    /// than a new line's.
+    pub(in crate::app) fn cars_by_hand(&self, line: InstanceId) -> bool {
+        let Some(settings) = LineSettings::of(&self.world, line) else {
+            return true;
+        };
+        let fitted = self
+            .world
+            .get(line)
+            .and_then(|l| l.attribute(FITTED_CARS))
+            .and_then(Value::as_number);
+        match fitted {
+            Some(cars) => cars.round() as usize != settings.cars,
+            None => settings.cars != super::transit_lines::new_line_cars(settings.mode),
         }
-        self.generate_frame();
+    }
+
+    /// What a click at `spot` does on the panel's rail line, and the
+    /// number of cars it takes first, if fewer: the line's first station on
+    /// a track too short for two of them with a ride between (unless its
+    /// length was picked by hand), a track too short for its trains, or a
+    /// station refused for being too near another that fits with shorter
+    /// trains and the line's own stations shortened to match.
+    pub(in crate::app) fn planned_station_click(
+        &self,
+        spot: DVec3,
+    ) -> Option<(transit::StationClick, Option<usize>)> {
+        use axcenity_procedural::rail::station::TooClose;
+        let line = self.edited_line()?;
+        let settings = LineSettings::of(&self.world, line)?;
+        let click = transit::station_click(&self.world, spot, platform_for(settings.cars))?;
+        let own = self.line_stations(line);
+        if own.is_empty()
+            && !self.cars_by_hand(line)
+            && !matches!(click, transit::StationClick::At(_))
+            && let Some((_, metres)) = transit::railway_metres_at(&self.world, spot)
+            && ride_need(settings.cars) > metres
+            && let Some(cars) = (1..settings.cars).rev().find(|&c| ride_need(c) <= metres)
+        {
+            let fitted = transit::station_click(&self.world, spot, platform_for(cars))?;
+            return Some((fitted, Some(cars)));
+        }
+        let fewer = match &click {
+            transit::StationClick::Blocked {
+                why: TooClose::TooShort { cars, .. },
+                ..
+            } if *cars > 0 => Some(*cars),
+            // Too near another station on a track with no room for one
+            // more at this length anywhere: shorter trains make room. On a
+            // longer track the click is only refused (there's room
+            // elsewhere), and the line keeps its trains.
+            transit::StationClick::Blocked {
+                why: TooClose::NearStation { .. },
+                ..
+            } if transit::railway_metres_at(&self.world, spot).is_some_and(|(_, metres)| {
+                stations_need(own.len() + 1, settings.cars) > metres
+            }) =>
+            {
+                transit::fewer_cars_fit(&self.world, spot, settings.cars, &own)
+            }
+            _ => None,
+        };
+        Some((click, fewer))
     }
 
     /// Makes `land` long enough for `need` metres of straight track: a
