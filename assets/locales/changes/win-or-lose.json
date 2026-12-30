@@ -2,7 +2,7 @@
   "de": {
     "A player wins by reaching the Counter's goal.": "Ein Spieler gewinnt, indem er das Ziel des Zählers erreicht.",
     "Counter settings": "Zähler-Einstellungen",
-    "How Many": "Wie viele",
+    "Enemies to Beat (0 = all)": "Zu besiegende Gegner (0 = alle)",
     "Insert Win or Lose: \"You win\" or \"You lose\" with a Play again button that starts the game over. A player wins by knocking out the enemies, reaching the Counter's goal or touching a part, and loses when their health runs out.": "Fügt Sieg oder Niederlage ein: „Du gewinnst“ oder „Du verlierst“ mit einer Nochmal-spielen-Schaltfläche, die das Spiel neu beginnt. Ein Spieler gewinnt, indem er die Gegner ausknockt, das Ziel des Zählers erreicht oder ein Teil berührt, und verliert, wenn seine Gesundheit aufgebraucht ist.",
     "Part to Touch": "Zu berührendes Teil",
     "Pick the part a player touches to win (a finish line) in Part to Touch.": "Wähle unter „Zu berührendes Teil“ das Teil, das ein Spieler zum Gewinnen berührt (eine Ziellinie).",
@@ -27,7 +27,7 @@
   "es": {
     "A player wins by reaching the Counter's goal.": "Un jugador gana al alcanzar la meta del contador.",
     "Counter settings": "Ajustes del contador",
-    "How Many": "Cuántos",
+    "Enemies to Beat (0 = all)": "Enemigos que vencer (0 = todos)",
     "Insert Win or Lose: \"You win\" or \"You lose\" with a Play again button that starts the game over. A player wins by knocking out the enemies, reaching the Counter's goal or touching a part, and loses when their health runs out.": "Inserta Ganar o perder: «Has ganado» o «Has perdido» con un botón Jugar de nuevo que vuelve a empezar el juego. Un jugador gana al noquear a los enemigos, alcanzar la meta del contador o tocar una pieza, y pierde cuando se le acaba la salud.",
     "Part to Touch": "Pieza que tocar",
     "Pick the part a player touches to win (a finish line) in Part to Touch.": "Elige en Pieza que tocar la pieza que un jugador toca para ganar (una línea de meta).",
@@ -52,7 +52,7 @@
   "fr": {
     "A player wins by reaching the Counter's goal.": "Un joueur gagne en atteignant l'objectif du compteur.",
     "Counter settings": "Réglages du compteur",
-    "How Many": "Combien",
+    "Enemies to Beat (0 = all)": "Ennemis à battre (0 = tous)",
     "Insert Win or Lose: \"You win\" or \"You lose\" with a Play again button that starts the game over. A player wins by knocking out the enemies, reaching the Counter's goal or touching a part, and loses when their health runs out.": "Insère Victoire ou défaite : « Vous avez gagné » ou « Vous avez perdu » avec un bouton Rejouer qui recommence la partie. Un joueur gagne en mettant les ennemis K.-O., en atteignant l'objectif du compteur ou en touchant une pièce, et perd quand sa santé est épuisée.",
     "Part to Touch": "Pièce à toucher",
     "Pick the part a player touches to win (a finish line) in Part to Touch.": "Choisissez dans Pièce à toucher la pièce qu'un joueur touche pour gagner (une ligne d'arrivée).",
@@ -77,7 +77,7 @@
   "it": {
     "A player wins by reaching the Counter's goal.": "Un giocatore vince raggiungendo l'obiettivo del contatore.",
     "Counter settings": "Impostazioni del contatore",
-    "How Many": "Quanti",
+    "Enemies to Beat (0 = all)": "Nemici da battere (0 = tutti)",
     "Insert Win or Lose: \"You win\" or \"You lose\" with a Play again button that starts the game over. A player wins by knocking out the enemies, reaching the Counter's goal or touching a part, and loses when their health runs out.": "Inserisce Vittoria o sconfitta: «Hai vinto» o «Hai perso» con un pulsante Gioca ancora che fa ricominciare la partita. Un giocatore vince mettendo KO i nemici, raggiungendo l'obiettivo del contatore o toccando una parte, e perde quando la sua salute si esaurisce.",
     "Part to Touch": "Parte da toccare",
     "Pick the part a player touches to win (a finish line) in Part to Touch.": "Scegli in Parte da toccare la parte che un giocatore tocca per vincere (un traguardo).",
@@ -102,7 +102,7 @@
   "ja": {
     "A player wins by reaching the Counter's goal.": "プレイヤーはカウンターのゴールに達すると勝ちます。",
     "Counter settings": "カウンターの設定",
-    "How Many": "いくつ",
+    "Enemies to Beat (0 = all)": "倒す敵の数（0 = すべて）",
     "Insert Win or Lose: \"You win\" or \"You lose\" with a Play again button that starts the game over. A player wins by knocking out the enemies, reaching the Counter's goal or touching a part, and loses when their health runs out.": "勝ち負けを挿入します:「勝ち！」または「負け」と、ゲームを最初からやり直す「もう一度プレイ」ボタン。プレイヤーは敵をノックアウトする、カウンターのゴールに達する、またはパーツに触れると勝ち、体力が尽きると負けます。",
     "Part to Touch": "触れるパーツ",
     "Pick the part a player touches to win (a finish line) in Part to Touch.": "「触れるパーツ」で、プレイヤーが触れると勝つパーツ(ゴールライン)を選んでください。",
@@ -127,7 +127,7 @@
   "ko": {
     "A player wins by reaching the Counter's goal.": "플레이어는 카운터의 목표에 도달하면 이깁니다.",
     "Counter settings": "카운터 설정",
-    "How Many": "몇 개",
+    "Enemies to Beat (0 = all)": "물리칠 적 수 (0 = 모두)",
     "Insert Win or Lose: \"You win\" or \"You lose\" with a Play again button that starts the game over. A player wins by knocking out the enemies, reaching the Counter's goal or touching a part, and loses when their health runs out.": "승리 또는 패배를 삽입합니다: \"승리!\" 또는 \"패배\"와 게임을 처음부터 다시 시작하는 다시 하기 버튼. 플레이어는 적을 쓰러뜨리거나, 카운터의 목표에 도달하거나, 파트에 닿으면 이기고, 체력이 다하면 집니다.",
     "Part to Touch": "닿을 파트",
     "Pick the part a player touches to win (a finish line) in Part to Touch.": "닿을 파트에서 플레이어가 닿으면 이기는 파트(결승선)를 고르세요.",
@@ -152,7 +152,7 @@
   "pl": {
     "A player wins by reaching the Counter's goal.": "Gracz wygrywa, osiągając cel licznika.",
     "Counter settings": "Ustawienia licznika",
-    "How Many": "Ile",
+    "Enemies to Beat (0 = all)": "Wrogowie do pokonania (0 = wszyscy)",
     "Insert Win or Lose: \"You win\" or \"You lose\" with a Play again button that starts the game over. A player wins by knocking out the enemies, reaching the Counter's goal or touching a part, and loses when their health runs out.": "Wstawia Wygraną lub przegraną: „Wygrywasz” lub „Przegrywasz” z przyciskiem Zagraj ponownie, który zaczyna grę od nowa. Gracz wygrywa, nokautując wrogów, osiągając cel licznika lub dotykając części, a przegrywa, gdy skończy mu się zdrowie.",
     "Part to Touch": "Część do dotknięcia",
     "Pick the part a player touches to win (a finish line) in Part to Touch.": "W polu Część do dotknięcia wybierz część, której dotknięcie daje wygraną (linię mety).",
@@ -177,7 +177,7 @@
   "pt-BR": {
     "A player wins by reaching the Counter's goal.": "Um jogador vence alcançando a meta do contador.",
     "Counter settings": "Configurações do contador",
-    "How Many": "Quantos",
+    "Enemies to Beat (0 = all)": "Inimigos a vencer (0 = todos)",
     "Insert Win or Lose: \"You win\" or \"You lose\" with a Play again button that starts the game over. A player wins by knocking out the enemies, reaching the Counter's goal or touching a part, and loses when their health runs out.": "Insere Vitória ou derrota: \"Você venceu\" ou \"Você perdeu\" com um botão Jogar de novo que recomeça o jogo. Um jogador vence nocauteando os inimigos, alcançando a meta do contador ou tocando uma peça, e perde quando a saúde acaba.",
     "Part to Touch": "Peça a tocar",
     "Pick the part a player touches to win (a finish line) in Part to Touch.": "Escolha em Peça a tocar a peça que um jogador toca para vencer (uma linha de chegada).",
@@ -202,7 +202,7 @@
   "ru": {
     "A player wins by reaching the Counter's goal.": "Игрок побеждает, достигнув цели счётчика.",
     "Counter settings": "Настройки счётчика",
-    "How Many": "Сколько",
+    "Enemies to Beat (0 = all)": "Сколько врагов победить (0 = всех)",
     "Insert Win or Lose: \"You win\" or \"You lose\" with a Play again button that starts the game over. A player wins by knocking out the enemies, reaching the Counter's goal or touching a part, and loses when their health runs out.": "Вставить «Победу или поражение»: «Вы победили» или «Вы проиграли» с кнопкой «Играть снова», которая начинает игру заново. Игрок побеждает, нокаутировав врагов, достигнув цели счётчика или коснувшись детали, и проигрывает, когда у него кончается здоровье.",
     "Part to Touch": "Деталь для касания",
     "Pick the part a player touches to win (a finish line) in Part to Touch.": "Выберите в поле «Деталь для касания» деталь, касание которой даёт победу (финишную черту).",
@@ -227,7 +227,7 @@
   "tr": {
     "A player wins by reaching the Counter's goal.": "Bir oyuncu sayacın hedefine ulaşarak kazanır.",
     "Counter settings": "Sayaç ayarları",
-    "How Many": "Kaç tane",
+    "Enemies to Beat (0 = all)": "Yenilecek düşman (0 = hepsi)",
     "Insert Win or Lose: \"You win\" or \"You lose\" with a Play again button that starts the game over. A player wins by knocking out the enemies, reaching the Counter's goal or touching a part, and loses when their health runs out.": "Kazan ya da Kaybet ekler: oyunu baştan başlatan bir Yeniden oyna düğmesiyle \"Kazandın\" ya da \"Kaybettin\". Bir oyuncu düşmanları nakavt ederek, sayacın hedefine ulaşarak ya da bir parçaya dokunarak kazanır, sağlığı bitince kaybeder.",
     "Part to Touch": "Dokunulacak parça",
     "Pick the part a player touches to win (a finish line) in Part to Touch.": "Dokunulacak parça'da bir oyuncunun kazanmak için dokunduğu parçayı (bir bitiş çizgisi) seçin.",
@@ -252,7 +252,7 @@
   "zh-Hans": {
     "A player wins by reaching the Counter's goal.": "玩家达到计数器的目标即获胜。",
     "Counter settings": "计数器设置",
-    "How Many": "数量",
+    "Enemies to Beat (0 = all)": "要击败的敌人数（0 = 全部）",
     "Insert Win or Lose: \"You win\" or \"You lose\" with a Play again button that starts the game over. A player wins by knocking out the enemies, reaching the Counter's goal or touching a part, and loses when their health runs out.": "插入输赢：显示“你赢了”或“你输了”，并带有重新开始游戏的“再玩一次”按钮。玩家击倒敌人、达到计数器的目标或碰到某个部件即获胜，生命值耗尽即失败。",
     "Part to Touch": "要碰到的部件",
     "Pick the part a player touches to win (a finish line) in Part to Touch.": "请在“要碰到的部件”中选择玩家碰到即获胜的部件（一条终点线）。",

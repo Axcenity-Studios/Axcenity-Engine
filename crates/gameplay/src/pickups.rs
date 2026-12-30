@@ -354,8 +354,13 @@ pub fn counter_text(world: &World, counter: InstanceId, player: Option<InstanceI
         .and_then(|c| c.property("ReachedBy"))
         .and_then(Value::as_instance)
         .filter(|&p| world.contains(p));
+    // When reaching the goal wins the game, Win or Lose says so instead.
+    let wins = crate::game_result::game_results(world)
+        .into_iter()
+        .any(|result| item(world, result, "WinWhen") == "CounterGoal");
     if let Some(winner) = reached
         && item(world, counter, "AtGoal") == "ShowMessage"
+        && !wins
     {
         return if Some(winner) == player {
             text(world, counter, "Message").to_owned()

@@ -233,6 +233,23 @@ fn two_players_cannot_take_one_coin_and_each_counts_their_own() {
         counter_text(&world, counter, Some(expected)),
         "You got them all!"
     );
+
+    // When reaching the goal wins the game, Win or Lose says so, not the
+    // Counter as well: it keeps counting.
+    let workspace = world.workspace();
+    let result = world.create(ClassName::GameResult).unwrap();
+    world
+        .set_property(
+            result,
+            "WinWhen",
+            Value::EnumItem(EnumItem {
+                enum_name: "GameWinWhen".to_owned(),
+                item: "CounterGoal".to_owned(),
+            }),
+        )
+        .unwrap();
+    world.set_parent(result, Some(workspace)).unwrap();
+    assert!(counter_text(&world, counter, Some(expected)).starts_with("Coins "));
 }
 
 #[test]

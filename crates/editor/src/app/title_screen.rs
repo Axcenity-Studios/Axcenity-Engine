@@ -1,8 +1,8 @@
 //! Insert > Title Screen (the game jobs walk, 2026-12-30: a title with a
 //! Start button needed a script). The Screen, its Labels and Start button
 //! and the `TitleScreen` that shows them during Play, with
-//! `title-screen.css` that centres the title, come in one undo
-//! step (see `axcenity_gameplay::title_screen`).
+//! `game-screens.css` (one look for every game screen, the game menu's),
+//! come in one undo step (see `axcenity_gameplay::title_screen`).
 
 use super::*;
 use axcenity_locale::tr;
@@ -30,8 +30,8 @@ impl EditorApp {
     }
 
     /// Puts a new Screen (a title screen, Win or Lose) at the end of the
-    /// Workspace, with `title-screen.css` that centres its big words, as one
-    /// undo step named `label`. `false` when it couldn't go in.
+    /// Workspace, with `game-screens.css` that styles it, as one undo step
+    /// named `label`. `false` when it couldn't go in.
     pub(super) fn place_screen(&mut self, screen: InstanceId, label: &str) -> bool {
         let workspace = self.world.workspace();
         let wanted = self
@@ -55,18 +55,21 @@ impl EditorApp {
             before: None,
             after: Some(place),
         }];
-        // Labels start their text at the left: `title-screen.css` centres
-        // the big words (made once, so a changed one is kept).
-        let texts = self
-            .class_styles(
-                tree::TITLE_SCREEN_CLASS,
-                tree::TITLE_SCREEN_CSS,
-                "title screen's",
-            )
-            .into_iter()
-            .collect();
+        let texts = self.game_screen_styles().into_iter().collect();
         self.history
             .record_files_and_tree(&mut self.world, label.to_owned(), texts, moves);
         true
+    }
+
+    /// `game-screens.css`, the look of the game's own screens (a rounded
+    /// card, centred big words, the coin counter's box), made once, so a
+    /// changed one is kept.
+    pub(super) fn game_screen_styles(&mut self) -> Option<history::TextChange> {
+        self.styles_file(
+            tree::GAME_SCREENS_FILE,
+            tree::GAME_CARD_CLASS,
+            tree::GAME_SCREENS_CSS,
+            "game screens'",
+        )
     }
 }

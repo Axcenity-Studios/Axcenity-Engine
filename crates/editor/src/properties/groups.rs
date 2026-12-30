@@ -1639,6 +1639,19 @@ fn in_part(world: &World, instance: &Instance) -> bool {
         .is_some_and(|parent| parent.class().is_base_part())
 }
 
+/// Whether `class`'s `name` is the running game's state, shown only
+/// during Play: a coin taken, a Counter's total, who won and which round,
+/// whether a screen shows now.
+pub fn only_in_play(class: ClassName, name: &str) -> bool {
+    matches!(
+        (class, name),
+        (ClassName::Pickup, "IsCollected")
+            | (ClassName::Counter, "Total" | "ReachedBy")
+            | (ClassName::TitleScreen, "IsShowing")
+            | (ClassName::GameResult, "Winner" | "Round" | "IsShowing")
+    )
+}
+
 pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
     let off = |parent: &str| instance.property(parent) == Some(&Value::Bool(false));
     let item = |choice: &str| match instance.property(choice) {
@@ -1815,15 +1828,13 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         (ClassName::Mechanism, "IsPowered") => off("NeedsPower"),
         // A Counter's number only for a number goal, its message only
         // while it shows one.
-        (ClassName::Counter, "GoalNumber") => item("Goal") == "Number",
-        (ClassName::Counter, "Message") => item("AtGoal") == "ShowMessage",
+        (ClassName::Counter, "GoalNumber") => item("Goal") != "Number",
+        (ClassName::Counter, "Message") => item("AtGoal") != "ShowMessage",
         // Win or Lose's how-many only for knockouts, its part only for
         // touching one, its button's words only with the button.
-        (ClassName::GameResult, "KnockOuts") => item("WinWhen") == "KnockOutEnemies",
-        (ClassName::GameResult, "WinPart") => item("WinWhen") == "TouchPart",
-        (ClassName::GameResult, "ButtonText") => {
-            instance.property("PlayAgain") == Some(&Value::Bool(true))
-        }
+        (ClassName::GameResult, "KnockOuts") => item("WinWhen") != "KnockOutEnemies",
+        (ClassName::GameResult, "WinPart") => item("WinWhen") != "TouchPart",
+        (ClassName::GameResult, "ButtonText") => off("PlayAgain"),
         (ClassName::AlignPosition, "Position") | (ClassName::AlignOrientation, "Transform") => {
             item("Mode") == "TwoAttachment"
         }
@@ -2111,7 +2122,7 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::TitleScreen, "HoldPlayer") => tr_key("Hold the Player Until Start"),
         (ClassName::TitleScreen, "IsShowing") => tr_key("Showing"),
         (ClassName::GameResult, "WinWhen") => tr_key("You Win When"),
-        (ClassName::GameResult, "KnockOuts") => tr_key("How Many"),
+        (ClassName::GameResult, "KnockOuts") => tr_key("Enemies to Beat (0 = all)"),
         (ClassName::GameResult, "WinPart") => tr_key("Part to Touch"),
         (ClassName::GameResult, "LoseWhen") => tr_key("You Lose When"),
         (ClassName::GameResult, "PlayAgain") => tr_key("Play Again Button"),

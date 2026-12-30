@@ -54,10 +54,10 @@ fn title_screen_walk() {
             walk.key(egui::Key::Enter, "enter");
         } else {
             // The game draws its Start button in the 3D view (no egui
-            // text to find): its middle is at 60% down plus half its 64
-            // pixels (`tree::title_screen`).
+            // text to find): its middle is 56 pixels below the view's, on
+            // the card (`tree::title_screen`).
             let view = walk.app.viewport_rect.expect("the 3D view");
-            let start = egui::pos2(view.center().x, view.top() + view.height() * 0.6 + 32.0);
+            let start = egui::pos2(view.center().x, view.center().y + 56.0);
             walk.click(start, "Start");
         }
         walk.idle(10);

@@ -2562,3 +2562,47 @@ mod play_notice_tests {
         assert!(!take_stop(&ctx));
     }
 }
+
+#[test]
+fn win_or_lose_shows_only_what_counts_and_counts_are_whole_numbers() {
+    let mut world = World::new();
+    let screen = axcenity_editor_tools::tree::game_result(&mut world, "CounterGoal");
+    let result = world.find_first_child(screen, "GameResult").unwrap();
+    let instance = world.get(result).unwrap();
+    // The Counter's goal wins: no enemies to count, no part to touch.
+    for hidden in ["KnockOuts", "WinPart"] {
+        assert!(groups::hidden_by(&world, instance, hidden), "{hidden}");
+    }
+    assert!(!groups::hidden_by(&world, instance, "ButtonText"));
+    // Knocking out enemies: how many, and no part.
+    let mut world = World::new();
+    let screen = axcenity_editor_tools::tree::game_result(&mut world, "KnockOutEnemies");
+    let result = world.find_first_child(screen, "GameResult").unwrap();
+    let instance = world.get(result).unwrap();
+    assert!(!groups::hidden_by(&world, instance, "KnockOuts"));
+    assert!(groups::hidden_by(&world, instance, "WinPart"));
+    // A Counter's number only for a number goal.
+    let counter = world.create(ClassName::Counter).unwrap();
+    let instance = world.get(counter).unwrap();
+    assert!(
+        groups::hidden_by(&world, instance, "GoalNumber"),
+        "every coin"
+    );
+    assert!(
+        !groups::hidden_by(&world, instance, "Message"),
+        "it shows one"
+    );
+    // What the game is doing now only shows during Play.
+    for name in ["Winner", "Round", "IsShowing"] {
+        assert!(groups::only_in_play(ClassName::GameResult, name), "{name}");
+    }
+    assert!(!groups::only_in_play(ClassName::GameResult, "WinWhen"));
+    for (class, name) in [
+        (ClassName::GameResult, "KnockOuts"),
+        (ClassName::Counter, "GoalNumber"),
+        (ClassName::Pickup, "Amount"),
+    ] {
+        let rule = values::scrub_rule(class, name).expect(name);
+        assert_eq!(rule.scale.text(3.0, [0.0, 50.0]), "3", "{name} is a count");
+    }
+}

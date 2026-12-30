@@ -119,3 +119,48 @@ fn in_play_the_coin_wins_and_play_again_starts_over_twice() {
     }
     app.stop();
 }
+
+#[test]
+fn the_screens_and_the_coin_counter_share_one_look() {
+    let folder = new_ground_project("one-look");
+    let mut app = EditorApp::new(Some(&folder));
+    insert(&mut app, Insertable::Coin);
+    let counter = app
+        .world
+        .all_of(ClassName::Counter)
+        .next()
+        .expect("the first coin's Counter");
+    assert_eq!(
+        app.world.get(counter).unwrap().property("Class"),
+        Some(&Value::String(tree::GAME_HUD_CLASS.to_owned()))
+    );
+    let css = folder.join("game-screens.css");
+    let text = std::fs::read_to_string(&css).expect("made with the first coin");
+    assert!(text.contains(".game-hud") && text.contains("text-align: center"));
+    let result = insert(&mut app, Insertable::GameResult);
+    let card = app
+        .world
+        .descendants(app.world.get(result).unwrap().parent().unwrap())
+        .into_iter()
+        .find(|&id| app.world.get(id).unwrap().name() == "Card")
+        .expect("a card in the middle");
+    assert_eq!(
+        app.world.get(card).unwrap().property("Class"),
+        Some(&Value::String(tree::GAME_CARD_CLASS.to_owned()))
+    );
+    // The sheet is made once and kept: Win or Lose made no second one.
+    let sheets = std::fs::read_dir(&folder)
+        .unwrap()
+        .filter(|entry| {
+            let path = entry.as_ref().unwrap().path();
+            path.extension().is_some_and(|e| e == "css") && !path.ends_with("menu.css")
+        })
+        .count();
+    assert_eq!(sheets, 1);
+    app.undo();
+    app.undo();
+    assert!(
+        !css.exists(),
+        "the stylesheet goes with the first coin's undo"
+    );
+}

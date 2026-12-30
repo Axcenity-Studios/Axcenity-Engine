@@ -107,6 +107,8 @@ fn win_or_lose_walk() {
             _ => None,
         });
     walk.shoot("inserted");
+    walk.idle(2);
+    walk.shoot("properties");
     walk.click_text("Play", top());
     walk.idle(60);
     let before = showing(walk.app);
@@ -123,9 +125,10 @@ fn win_or_lose_walk() {
     bring_to_player(walk.app, zone, 1.0);
     walk.idle(240);
     walk.shoot("on the damage zone you lose");
+    // The card's button, where Win or Lose puts it.
     let lost = showing(walk.app);
     let view = walk.app.viewport_rect.expect("the 3D view");
-    let button = egui::pos2(view.center().x, view.top() + view.height() * 0.6 + 32.0);
+    let button = egui::pos2(view.center().x, view.center().y + 36.0);
     walk.click(button, "Play again");
     walk.idle(30);
     walk.shoot("after the second play again");

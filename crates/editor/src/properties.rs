@@ -861,6 +861,13 @@ pub fn show(
                             .properties
                             .retain(|(name, _)| !groups::hidden_by(world, instance, name));
                     }
+                    // What a game is doing now (who won, which round) says
+                    // nothing while editing.
+                    if !playing {
+                        group
+                            .properties
+                            .retain(|(name, _)| !groups::only_in_play(class, name));
+                    }
                     if group.title == ADVANCED {
                         advanced.extend(group.properties);
                         continue;

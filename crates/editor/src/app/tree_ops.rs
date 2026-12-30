@@ -1015,6 +1015,19 @@ impl EditorApp {
         source: &str,
         whose: &str,
     ) -> Option<history::TextChange> {
+        self.styles_file(class, class, source, whose)
+    }
+
+    /// `<file>.css` holding `source`, made unless a stylesheet already has
+    /// a `.<class>` rule (the game screens' `game-screens.css`, for
+    /// `.game-card`), as [`Self::class_styles`].
+    pub(super) fn styles_file(
+        &mut self,
+        file: &str,
+        class: &str,
+        source: &str,
+        whose: &str,
+    ) -> Option<history::TextChange> {
         let project = self.project.as_ref()?;
         let selector = format!(".{class}");
         let styled = project
@@ -1025,7 +1038,7 @@ impl EditorApp {
             return None;
         }
         let folder = project.folder.clone();
-        match axcenity_project::create_stylesheet(&folder, class, source) {
+        match axcenity_project::create_stylesheet(&folder, file, source) {
             Ok(path) => {
                 if let Some(project) = &mut self.project {
                     project

@@ -661,6 +661,7 @@ impl GameSystem for GameResultSystem {
                     state.press();
                 }
                 let showing = winner.is_some() || state.lost_here;
+                let won = winner.is_some() && winner == player;
                 let heading = match winner {
                     Some(winner) if Some(winner) == player => {
                         text(&world, result, "WinText").to_owned()
@@ -671,7 +672,7 @@ impl GameSystem for GameResultSystem {
                     }
                     None => text(&world, result, "LoseText").to_owned(),
                 };
-                show(&mut world, result, showing, heading, again);
+                show(&mut world, result, showing, heading, won, again);
                 holding |= showing;
                 if let Some(button) = button
                     && state.connected.insert(button)
@@ -799,8 +800,31 @@ impl State {
     }
 }
 
-/// Writes a GameResult's Screen as `showing` says.
-fn show(world: &mut World, result: InstanceId, showing: bool, heading: String, again: bool) {
+/// The CSS class on a GameResult's `Card` while it tells this player they
+/// won, and the one while it doesn't (they lost, or someone else won).
+pub const WON_CLASS: &str = "game-won";
+pub const LOST_CLASS: &str = "game-lost";
+
+/// `classes` with `word` in it or not, as `on` says, the rest kept.
+fn with_class(classes: &str, word: &str, on: bool) -> String {
+    let mut words: Vec<&str> = classes.split_whitespace().filter(|w| *w != word).collect();
+    if on {
+        words.push(word);
+    }
+    words.join(" ")
+}
+
+/// Writes a GameResult's Screen as `showing` says: `heading` in its
+/// `Result`, its `Card` classed as `won` says, its `PlayAgain` Button and
+/// `Hint` shown as `again` says.
+fn show(
+    world: &mut World,
+    result: InstanceId,
+    showing: bool,
+    heading: String,
+    won: bool,
+    again: bool,
+) {
     set(world, result, "IsShowing", Value::Bool(showing));
     if let Some(screen) = screen_of(world, result) {
         set(world, screen, "Enabled", Value::Bool(showing));
@@ -808,9 +832,18 @@ fn show(world: &mut World, result: InstanceId, showing: bool, heading: String, a
     if let Some(label) = element(world, result, "Result", ClassName::TextLabel) {
         set(world, label, "Text", Value::String(heading));
     }
+    if showing && let Some(card) = element(world, result, "Card", ClassName::Frame) {
+        let classes = text(world, card, "Class");
+        let classes = with_class(classes, WON_CLASS, won);
+        let classes = with_class(&classes, LOST_CLASS, !won);
+        set(world, card, "Class", Value::String(classes));
+    }
     let words = text(world, result, "ButtonText").to_owned();
     if let Some(button) = play_again_button(world, result) {
         set(world, button, "Visible", Value::Bool(again));
         set(world, button, "Text", Value::String(words));
+    }
+    if let Some(hint) = element(world, result, "Hint", ClassName::TextLabel) {
+        set(world, hint, "Visible", Value::Bool(again));
     }
 }

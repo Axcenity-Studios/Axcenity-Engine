@@ -96,20 +96,24 @@ struct Shown {
     screen: InstanceId,
     result: InstanceId,
     heading: InstanceId,
+    card: InstanceId,
 }
 
 fn win_or_lose(world: &mut World, win_when: &str) -> Shown {
     let workspace = world.workspace();
     let screen = child(world, ClassName::ScreenGui, "Win or Lose", workspace);
     let panel = child(world, ClassName::Frame, "Panel", screen);
-    let heading = child(world, ClassName::TextLabel, "Result", panel);
-    child(world, ClassName::TextButton, "PlayAgain", panel);
+    let card = child(world, ClassName::Frame, "Card", panel);
+    set(world, card, "Class", Value::String("game-card".to_owned()));
+    let heading = child(world, ClassName::TextLabel, "Result", card);
+    child(world, ClassName::TextButton, "PlayAgain", card);
     let result = child(world, ClassName::GameResult, "GameResult", screen);
     set(world, result, "WinWhen", enum_item("GameWinWhen", win_when));
     Shown {
         screen,
         result,
         heading,
+        card,
     }
 }
 
@@ -207,6 +211,11 @@ fn touching_the_finish_wins_and_the_winner_sees_you_win() {
     assert!(flag(&world, shown.result, "IsShowing"));
     assert!(flag(&world, shown.screen, "Enabled"));
     assert_eq!(text(&world, shown.heading, "Text"), "You win!");
+    assert_eq!(
+        text(&world, shown.card, "Class"),
+        "game-card game-won",
+        "winning looks gold"
+    );
     let button = play_again_button(&world, shown.result).unwrap();
     assert_eq!(text(&world, button, "Text"), "Play again");
     assert!(runtime.movement_locked(&world), "held still on the result");
@@ -226,6 +235,11 @@ fn running_out_of_health_loses_and_says_you_lose() {
     frames(&mut runtime, &mut world, 3);
     assert!(flag(&world, shown.result, "IsShowing"));
     assert_eq!(text(&world, shown.heading, "Text"), "You lose");
+    assert_eq!(
+        text(&world, shown.card, "Class"),
+        "game-card game-lost",
+        "losing looks red"
+    );
     assert_eq!(instance(&world, shown.result, "Winner"), None);
     let name = world.get(player).unwrap().name().to_owned();
     assert!(said(&mut runtime).contains(&format!("lost {name}")));
