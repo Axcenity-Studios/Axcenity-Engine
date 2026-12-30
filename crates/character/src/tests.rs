@@ -1625,6 +1625,32 @@ fn a_platform_put_far_away_leaves_the_character_to_fall() {
     assert!(here.x.abs() < 1e-3 && here.y < 0.5, "{here:?}");
 }
 
+/// A train's car runs by the clock: after a slow frame it's 100 units on
+/// in one step, and what stands in it goes with it.
+#[test]
+fn a_platform_that_carries_its_riders_takes_the_character_however_far_it_went() {
+    let (mut world, _, body, platform) = on_a_platform();
+    world
+        .set_attribute(platform, crate::CARRIES_RIDERS, Some(Value::Bool(true)))
+        .unwrap();
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    let start = pos(&world, body);
+    world
+        .set_property(
+            platform,
+            "Position",
+            Value::Vector3(Vector3::new(100.0, -0.5, 0.0)),
+        )
+        .unwrap();
+    run(&mut world, &mut controllers, MoveInput::default(), 10);
+    let here = pos(&world, body);
+    assert!(
+        (here.x - (start.x + 100.0)).abs() < 1e-3 && (here.y - start.y).abs() < 1e-3,
+        "{here:?} from {start:?}"
+    );
+}
+
 /// Where the [`standing`] character's body stops, walking at a wall whose
 /// near face is at z = -3.5, with a 6-unit-wide part that doesn't collide
 /// (a mesh in an A-pose) beside its 2-unit body named `root_name`.

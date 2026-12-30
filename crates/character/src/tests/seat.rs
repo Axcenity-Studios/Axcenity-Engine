@@ -668,3 +668,70 @@ fn seated_with_the_camera_at_the_eyes_the_character_is_left_out_of_the_frame() {
     run(&mut world, &mut controllers, wheel(-3.0), 1);
     assert_eq!(controllers.too_close_to_draw(&world), None);
 }
+
+#[test]
+fn a_driver_whose_door_is_against_a_wall_gets_out_on_clear_ground_the_other_side() {
+    let (mut world, controller, _) = standing();
+    // A car: a 4 × 2 × 6 body round the driver's seat, in a Model, and a
+    // wall along its left side where the driver would get out.
+    let car = world.create(ClassName::Model).unwrap();
+    world.set_parent(car, Some(world.workspace())).unwrap();
+    let driver = vehicle_seat(&mut world);
+    world.set_parent(driver, Some(car)).unwrap();
+    world
+        .set_property(driver, "CanCollide", Value::Bool(false))
+        .unwrap();
+    let shell = solid(
+        &mut world,
+        PartType::Block,
+        Vector3::new(4.0, 2.0, 6.0),
+        Vector3::new(1.0, 1.0, -10.0),
+    );
+    world.set_parent(shell, Some(car)).unwrap();
+    solid(
+        &mut world,
+        PartType::Block,
+        Vector3::new(1.0, 6.0, 30.0),
+        Vector3::new(-2.0, 3.0, -10.0),
+    );
+    let mut controllers = Controllers::default();
+    sit_from_script(&mut world, driver, controller);
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    run(&mut world, &mut controllers, interact(), 1);
+    assert!(!controllers.is_seated(controller));
+    // Not in the wall or the car: out past the car's right side, beside
+    // the seat, on the floor.
+    let body = Body::read(&world, controller).unwrap();
+    assert!(body.pivot_x > 3.9, "{}", body.pivot_x);
+    assert!((body.pivot_z + 10.0).abs() < 0.5, "{}", body.pivot_z);
+    assert!(body.feet_y.abs() < 0.2, "{}", body.feet_y);
+}
+
+#[test]
+fn a_seat_that_rolls_into_a_character_just_after_it_got_up_doesnt_sit_it_back_down() {
+    let (mut world, controller, body) = standing();
+    let chair = seat(&mut world, Vector3::new(0.0, 1.0, -10.0), 0.0, true);
+    let mut controllers = Controllers::default();
+    sit_from_script(&mut world, chair, controller);
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    run(&mut world, &mut controllers, interact(), 1);
+    assert!(!controllers.is_seated(controller));
+    // The seat comes on into the character (a car still rolling).
+    let onto = |world: &mut World| {
+        let at = pos(world, body);
+        world
+            .set_property(chair, "Position", Value::Vector3(Vector3::new(at.x, 1.0, at.z)))
+            .unwrap();
+    };
+    onto(&mut world);
+    run(&mut world, &mut controllers, MoveInput::default(), 30);
+    assert!(!controllers.is_seated(controller), "sat back down by the touch");
+    // Well after, and once clear of it, walking into it sits it again.
+    world
+        .set_property(chair, "Position", Value::Vector3(Vector3::new(0.0, 1.0, 30.0)))
+        .unwrap();
+    run(&mut world, &mut controllers, MoveInput::default(), 120);
+    onto(&mut world);
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    assert!(controllers.is_seated(controller));
+}

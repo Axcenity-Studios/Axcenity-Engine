@@ -337,6 +337,7 @@ impl Mouth {
 pub fn paved_beside(world: &World, id: InstanceId) -> PavedBeside {
     let spacing = crate::roads::SPACING;
     let mut beside = PavedBeside::default();
+    crate::rail_crossings::crossing_beside(world, id, &mut beside);
     let Some(me) = Paved::of(world, id, spacing) else {
         return beside;
     };

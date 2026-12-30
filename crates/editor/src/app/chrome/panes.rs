@@ -1491,6 +1491,7 @@ impl EditorApp {
         self.refresh_transit_view();
         self.follow_ferry_route();
         self.follow_station_ghost();
+        self.follow_station_placing(&ctx);
         self.follow_station_move();
         self.keep_voice_lines(&ctx);
         self.update_sequence_preview();
@@ -1618,7 +1619,11 @@ impl EditorApp {
             }
             _ => None,
         };
-        let spline_editing = self.spline_editing();
+        // While a station is being placed, the selected track's points
+        // and stretch buttons hide: a click on the track places it.
+        let spline_editing = self
+            .spline_editing()
+            .filter(|_| self.transit.placing_station.is_none());
         // Two tracks (or roads) close end to end: "Join these two tracks"
         // at the gap.
         let track_join = self
@@ -1781,11 +1786,15 @@ impl EditorApp {
                                 .map(|tool| tool.first.map(|first| first.point)),
                             measure: self.measure_tool.as_ref().map(|tool| tool.view()),
                             light_place: (self.tool == Tool::Lighting).then_some(self.build.light),
-                            piece_place: self.placing.as_ref().map(|placing| {
-                                self.place
-                                    .item(placing.piece)
-                                    .map_or(placing.piece, |item| item.name())
-                            }),
+                            piece_place: self
+                                .placing
+                                .as_ref()
+                                .map(|placing| {
+                                    self.place
+                                        .item(placing.piece)
+                                        .map_or(placing.piece, |item| item.name())
+                                })
+                                .or(self.transit.placing_station.as_ref().map(|_| "Station")),
                             pull: self.pull_tool.is_some(),
                             face_tool: self.face_tool.as_ref().map(|tool| tool.kind),
                             guide_tool: self.guide_tool,

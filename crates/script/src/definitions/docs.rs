@@ -6433,7 +6433,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "HeadStyle",
-        "What crowns it on the outside of its wall (`PlanOpeningHead`). Auto (the default) goes by the wall's outside: a Soldier course on brick, a stone Lintel on stone, nothing on anything else. Soldier is a course of bricks standing on end over it; FlatArch a gauged flat arch, its bricks fanning out from under its middle; Lintel a cast stone block; Keystone a stone lintel with a keystone standing proud at its middle; Crown a cap of trim over it (a frieze under a cornice); Pediment a crown with a low triangle over it. Brick heads take the wall's own brick and stand flush with it; stone ones stand a little proud. An arched Top takes no head yet. A file saved before heads keeps None.",
+        "What crowns it on the outside of its wall (`PlanOpeningHead`). Auto (the default) goes by the wall's outside: a Soldier course on brick, a stone Lintel on stone, nothing on anything else. Soldier is a course of bricks standing on end over it; FlatArch a gauged flat arch, its bricks fanning out from under its middle; Lintel a cast stone block; Keystone a stone lintel with a keystone standing proud at its middle; Crown a cap of trim over it (a frieze under a cornice); Pediment a crown with a low triangle over it; Cap a small one (a flat head board as wide as a door's casing under a small cornice), as over a Colonial door. Brick heads take the wall's own brick and stand flush with it; stone ones stand a little proud. An arched Top takes no head yet. A file saved before heads keeps None.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Transom",
+        "How many fixed lights across a door's transom has, in a row over its leaves (0, the default, for none). The transom takes the top 0.75 of the door's Height: its bar, the lights and its head, the leaves shortening under it. Only a hinged or sliding door with a flat Top and leaves of at least 5 under it takes one.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Casing",
+        "How a door's casing is shaped on both faces of its wall (`PlanCasing`): Moulded (the default) or Flat, wider plain boards with eased edges, as round a Colonial or farmhouse door.",
     ),
     (
         ClassName::PlanOpening,

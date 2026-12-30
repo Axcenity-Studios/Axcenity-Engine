@@ -81,6 +81,7 @@ mod engine;
 mod environment;
 mod exact;
 mod face_tools;
+mod fewer_points;
 mod files;
 mod find_in_scripts;
 mod fit_to_face;
@@ -234,6 +235,7 @@ mod porch_options;
 mod wall_fixtures;
 mod building_lamps;
 mod enemy_fighter;
+mod player_health_bar;
 mod ceiling_lights;
 mod bay_windows;
 mod balconies;
@@ -251,6 +253,7 @@ mod sky;
 mod solid;
 mod spline_content;
 mod splines;
+mod station_place;
 mod street_kit;
 mod surface_brush;
 mod tags;
@@ -1169,6 +1172,8 @@ struct RibbonClicks {
     transit_line: Option<axcenity_procedural::transit::Mode>,
     /// Transport ▸ Metro ▸ Metro train.
     metro_train: bool,
+    /// Transport ▸ Metro ▸ Station: placed with a click, on double track.
+    metro_station: bool,
     /// Transport ▸ Ferries ▸ Ferry route.
     ferry_route: bool,
     /// Shape ▸ Combine: Union, Negate, Intersect or Separate.
@@ -3272,7 +3277,11 @@ impl EditorApp {
             ctx.request_repaint();
         }
         if std::mem::take(&mut output.piece_drop) {
-            self.place_armed_piece(ctx);
+            if self.transit.placing_station.is_some() {
+                self.place_station();
+            } else {
+                self.place_armed_piece(ctx);
+            }
             ctx.request_repaint();
         }
         if let Some(aim) = output.light_aim.take() {
@@ -3892,6 +3901,8 @@ mod undo_budget_tests;
 mod undo_target_tests;
 #[cfg(test)]
 mod undo_tests;
+#[cfg(test)]
+mod vehicle_entry_tests;
 #[cfg(test)]
 mod vehicle_tests;
 #[cfg(test)]

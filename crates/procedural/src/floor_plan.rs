@@ -113,7 +113,8 @@ pub use openings::garage::GarageStyle;
 pub use openings::grilles::{Grille, LEADED_GLASS, STAINED_GLASS, StainedPattern};
 pub use openings::surrounds::{Band, Head as OpeningHead, Sill as OpeningSill, Surround};
 pub use openings::{
-    PRESETS, Preset, Swing, TALL_WALLS, aperture, inside_side, opening_blocks, swings,
+    CasingStyle, PRESETS, Preset, Swing, TALL_WALLS, TRANSOM, aperture, inside_side,
+    opening_blocks, swings,
 };
 pub use porches::{
     HEADROOM as PORCH_HEADROOM, Placed as PlacedPorch, Porch, PorchRoof, PorchView,
@@ -514,6 +515,10 @@ pub struct Opening {
     /// top section is a row of lights (`GarageWindows`).
     pub garage_style: GarageStyle,
     pub garage_windows: bool,
+    /// A door's row of lights over its leaves (`Transom`, how many
+    /// across; 0 for none), and how its casing is shaped (`Casing`).
+    pub transom: u32,
+    pub casing: openings::CasingStyle,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -1044,6 +1049,8 @@ impl Plan {
                     stained: StainedPattern::of(item.property("StainedPattern")),
                     garage_style: GarageStyle::of(item.property("GarageStyle")),
                     garage_windows: flag(item, "GarageWindows", false),
+                    transom: number(item, "Transom", 0.0).clamp(0.0, 12.0) as u32,
+                    casing: openings::CasingStyle::of(item.property("Casing")),
                 }),
                 ClassName::PlanRoom => rooms.push(Room {
                     id: child,
