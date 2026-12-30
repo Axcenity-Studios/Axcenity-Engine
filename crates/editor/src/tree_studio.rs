@@ -2106,6 +2106,10 @@ pub fn paint_leaves(leaves: &mut axcenity_procedural::tree::Leaves, color: [f32;
             "Needles (any color)"
         } else if leaves.texture.contains("willow_sprays") {
             "Narrow (any color)"
+        } else if leaves.texture.contains("oak_shoots") {
+            "Oak (any color)"
+        } else if leaves.texture.contains("birch_shoots") {
+            "Birch (any color)"
         } else if leaves.texture.contains("maple_sprays") {
             "Maple (any color)"
         } else if leaves.texture.contains("shrub_shoots") {
@@ -2176,7 +2180,8 @@ mod tests {
         let mut oak = TreeRecipe::preset(Preset::Oak);
         paint_leaves(&mut oak.leaves, [0.6, 0.16, 0.02]);
         let look = LeafLook::of(&oak.leaves).unwrap();
-        assert_eq!(LEAF_LOOKS[look].name, "Broad (any color)");
+        // (its own shoots, which take any colour too, since 2026-12-29)
+        assert_eq!(LEAF_LOOKS[look].name, "Oak (any color)");
         assert_eq!(oak.leaves.color, [0.6, 0.16, 0.02]);
         let mut pine = TreeRecipe::preset(Preset::Pine);
         paint_leaves(&mut pine.leaves, [0.1, 0.2, 0.1]);
@@ -2189,7 +2194,7 @@ mod tests {
         let mut birch = TreeRecipe::preset(Preset::Birch);
         paint_leaves(&mut birch.leaves, [0.08, 0.11, 0.06]);
         let look = LeafLook::of(&birch.leaves).unwrap();
-        assert_eq!(LEAF_LOOKS[look].name, "Small (any color)");
+        assert_eq!(LEAF_LOOKS[look].name, "Birch (any color)");
     }
 
     #[test]

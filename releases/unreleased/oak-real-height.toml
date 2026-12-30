@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Tree Studio: the Oak is a full-size English oak in real oak leaves"
+details = "The Oak now grows to a real English oak's 22 m on a stout trunk, its broad crown in shoots of lobed oak leaves at their real size. A new Oak leaf look (and Oak in any colour) gives any tree those shoots, and turns late in autumn. Trees already in a project keep the height they had."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
