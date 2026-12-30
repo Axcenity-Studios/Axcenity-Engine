@@ -14,10 +14,21 @@
 //! never moves the box, so it changes nothing of the player's control. A
 //! landing roll is left to its clip.
 //!
+//! The upper body takes it too: the chest tips forward a little as the
+//! hips go down past the clip's ([`TIP`], at most [`MOST_TIP`]), and the
+//! arms come down a little after the body ([`ARMS_LAG`]): they lift out
+//! from the sides as it drops and settle back after ([`ARMS`], at most
+//! [`MOST_ARMS`]), never in past where the clip has them. Both turn on top of the pose, so the arms keep what
+//! they do and a held item stays in the hand.
+//!
 //! [`crate::feet::plant`] runs it with `FootPlacement` on and moves the
 //! hips by it before the legs reach the ground, so the knees bend.
 
+use axcenity_assets::{Pose, Rig};
 use axcenity_core::locomotion::{MoveFrame, MoveKind};
+use glam::{Quat, Vec3};
+
+use crate::retarget::{HumanBone, HumanoidMap};
 
 /// How quickly the body comes back up (radians a second, coming down at
 /// [`GIVE_AT`] units a second; slower the faster it came down, between
@@ -38,6 +49,16 @@ pub(crate) const GIVE_SHARE: f32 = 0.8;
 pub(crate) const MOST_GIVE: f32 = 0.4;
 /// Going along at this speed (units a second) the give is half as much.
 pub(crate) const ALONG: f32 = 12.0;
+/// How far the chest tips forward (radians for each share of the leg the
+/// hips go down past the clip's: about 7 degrees at 10 cm), and the most.
+pub(crate) const TIP: f32 = 1.0;
+pub(crate) const MOST_TIP: f32 = 0.12;
+/// How far behind the body the arms come down (seconds), how far they
+/// lift out from the sides for each share of the leg they're behind
+/// (radians), and the most.
+pub(crate) const ARMS_LAG: f32 = 0.1;
+pub(crate) const ARMS: f32 = 3.5;
+pub(crate) const MOST_ARMS: f32 = 0.2;
 /// How far a spring of [`GIVE_SETTLE`] goes for each unit a second it
 /// starts at, times how quickly it swings.
 const GIVE_PER_SPEED: f32 = 0.414;
@@ -62,11 +83,46 @@ pub(crate) struct Give {
     dip: f32,
     speed: f32,
     rate: f32,
+    /// Whether the feet touched this frame.
+    landed: bool,
+    /// How far the hips are moved this frame, and where the arms have got
+    /// to following it.
+    moved: f32,
+    arms: f32,
+}
+
+/// The bones the upper body takes a landing with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Upper {
+    chest: usize,
+    arms: [Option<usize>; 2],
+}
+
+impl Upper {
+    /// The chest (or the spine) and the upper arms, by their humanoid roles.
+    pub(crate) fn find(rig: &Rig) -> Option<Self> {
+        let map = HumanoidMap::detect(&rig.bones);
+        let chest = map
+            .get(HumanBone::Chest)
+            .or_else(|| map.get(HumanBone::Spine))?;
+        Some(Self {
+            chest,
+            arms: [
+                map.get(HumanBone::LeftUpperArm),
+                map.get(HumanBone::RightUpperArm),
+            ],
+        })
+    }
 }
 
 impl Give {
+    /// Whether the feet touched the ground this frame, from the air.
+    pub(crate) fn landed(&self) -> bool {
+        self.landed
+    }
+
     pub(crate) fn busy(&self) -> bool {
-        self.dip.abs() > 1e-4 || self.speed.abs() > 1e-3
+        self.dip.abs() > 1e-4 || self.speed.abs() > 1e-3 || self.arms.abs() > 1e-4
     }
 
     /// The give this frame: how far to move the hips down (negative) from
@@ -83,11 +139,12 @@ impl Give {
         seconds: f32,
     ) -> f32 {
         if seconds <= 0.0 {
-            return self.offset(clip);
+            return self.moved;
         }
         let falling = self.was.map_or(0.0, |was| (was - box_y) / seconds);
         self.was = Some(box_y);
         let in_air = frame.is_some_and(|frame| !frame.grounded);
+        self.landed = !in_air && self.in_air;
         if in_air {
             // Put somewhere new isn't a fall.
             self.fall = if falling.abs() < 400.0 { falling } else { 0.0 };
@@ -126,10 +183,66 @@ impl Give {
                 was: self.was,
                 fall: self.fall,
                 in_air: self.in_air,
+                landed: self.landed,
+                arms: self.arms,
                 ..Self::default()
             };
         }
-        self.offset(clip)
+        self.moved = self.offset(clip);
+        self.arms += (self.moved - self.arms) * (1.0 - (-seconds / ARMS_LAG).exp());
+        if self.arms.abs() <= 1e-4 {
+            self.arms = 0.0;
+        }
+        self.moved
+    }
+
+    /// Tips the chest and lifts the arms in `pose` by this frame's give.
+    /// `turned` is how the rig's file space is turned in the world, `left`
+    /// the character's left (in the world, flat) and `leg` the leg's
+    /// length.
+    pub(crate) fn take_up(
+        &self,
+        rig: &Rig,
+        pose: &mut Pose,
+        turned: Quat,
+        upper: &Upper,
+        left: Vec3,
+        leg: f32,
+    ) {
+        if leg <= 0.0 || left == Vec3::ZERO {
+            return;
+        }
+        let ahead = left.cross(Vec3::Y);
+        let in_file = |axis: Vec3| (turned.inverse() * axis).normalize_or_zero();
+        let tip = (TIP * -self.moved / leg).clamp(0.0, MOST_TIP);
+        if tip > 1e-5 {
+            let joints = rig.world(pose);
+            crate::ik::turn_bone(
+                rig,
+                pose,
+                &joints,
+                upper.chest,
+                Quat::from_axis_angle(in_file(left), tip),
+            );
+        }
+        // Only ever out from where the clip has them: in past that, the
+        // hands would come against the thighs (on a broad body or in a
+        // thick coat sooner).
+        let lift = (ARMS * (self.arms - self.moved) / leg).clamp(0.0, MOST_ARMS);
+        if lift.abs() > 1e-5 {
+            for (arm, out) in upper.arms.iter().zip([1.0, -1.0]) {
+                if let Some(arm) = *arm {
+                    let joints = rig.world(pose);
+                    crate::ik::turn_bone(
+                        rig,
+                        pose,
+                        &joints,
+                        arm,
+                        Quat::from_axis_angle(in_file(ahead), lift * out),
+                    );
+                }
+            }
+        }
     }
 
     /// The hips go no higher than the spring has them, from where the
@@ -232,5 +345,27 @@ mod tests {
                 "frame {i}: the lower of the two"
             );
         }
+    }
+
+    /// The arms come down after the body: behind it as it goes down, past
+    /// it as it comes back up, and the chest tips only while it's down.
+    #[test]
+    fn the_arms_come_down_after_the_body() {
+        let mut give = Give::default();
+        let dt = 1.0 / 60.0;
+        let mut y = 10.0;
+        for _ in 0..10 {
+            y -= 19.2 * dt;
+            give.update(frame(false), y, 1.0, 0.0, 2.6, dt);
+        }
+        let (mut behind, mut past) = (0.0_f32, 0.0_f32);
+        for _ in 0..60 {
+            give.update(frame(true), y, 1.0, 0.0, 2.6, dt);
+            behind = behind.max(give.arms - give.moved);
+            past = past.min(give.arms - give.moved);
+        }
+        assert!(behind > 0.02, "behind by {behind}");
+        assert!(past < -0.005, "past by {past}");
+        assert!(give.arms.abs() < 0.01, "settled at {}", give.arms);
     }
 }
