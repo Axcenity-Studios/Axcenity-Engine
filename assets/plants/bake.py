@@ -119,11 +119,37 @@ def eroded(mask: np.ndarray, pixels: int) -> np.ndarray:
     return inside
 
 
+# The blades (`BLADE_BOXES`) whose photographed tips are cut off square.
+BLUNT_BLADES = (6, 7)
+
+
+def pointed(alpha: np.ndarray, x0: int, x1: int, y0: int, y1: int, share: float) -> np.ndarray:
+    """`alpha` with the blade in the box from (`x0`, `y0`) to (`x1`, `y1`)
+    narrowed to a point over the top `share` of its length: each row there
+    keeps the middle of what it covers, a share that grows from 0 at the
+    tip, with a soft pixel at each side."""
+    alpha = alpha.copy()
+    rows = [y for y in range(y0, y1 + 1) if (alpha[y, x0 : x1 + 1] > 0.5).any()]
+    if not rows:
+        return alpha
+    top, length = rows[0], max(1.0, (rows[-1] - rows[0]) * share)
+    xs = np.arange(x0, x1 + 1, dtype=np.float32)
+    for y in rows:
+        t = (y - top) / length
+        if t >= 1.0:
+            break
+        covered = np.nonzero(alpha[y, x0 : x1 + 1] > 0.5)[0] + x0
+        middle = (covered.min() + covered.max()) / 2.0
+        half = (covered.max() - covered.min() + 1) / 2.0 * np.sqrt(t)
+        alpha[y, x0 : x1 + 1] *= np.clip(half - np.abs(xs - middle) + 0.5, 0.0, 1.0)
+    return alpha
+
+
 # How far in from a blade's edge (pixels) its photograph's black ground
-# shows, and how dark against the blade's mean colour a pixel there is
-# to count as it.
-EDGE_PIXELS = 2
-EDGE_DARK = 0.55
+# shows, and how dark against the blade's colour further in a pixel
+# there is to count as it.
+EDGE_PIXELS = 3
+EDGE_DARK = 0.92
 
 
 def connected_to(mask: np.ndarray, seed: np.ndarray, steps: int = 4000) -> np.ndarray:
@@ -570,6 +596,20 @@ def blade_maps(src: Path, out: Path):
         keep |= connected_to(solid & box, solid & seed)
         rects.append((x0 / 1024, (x1 + 1) / 1024, 1 - (y1 + 1) / 1024, 1 - y0 / 1024))
     alpha = np.where(keep, alpha, 0.0)
+    # Two blades were photographed with their tips cut off square: they
+    # narrow to a point over their top quarter instead.
+    for index in BLUNT_BLADES:
+        x0, x1, y0, y1 = (v // 2 for v in BLADE_BOXES[index])
+        y1 = min(1023, y1)
+        alpha = pointed(alpha, x0, x1, y0, y1, 0.25)
+        # Bits the narrowing cut off from the blade go.
+        box = np.zeros_like(solid)
+        box[y0 : y1 + 1, x0 : x1 + 1] = True
+        seed = np.zeros_like(solid)
+        seed[max(y0, y1 - 6) : y1 + 1, x0 : x1 + 1] = True
+        held = connected_to(box & (alpha > 0.5), seed & (alpha > 0.5))
+        alpha = np.where(box & ~held, 0.0, alpha)
+    keep &= alpha > 0.5
     rough = orm(arm[..., 0], np.clip(arm[..., 1] * 0.9 + 0.1, 0, 1))
     # The dune grass's straw is the dry picture with its green taken out
     # and graded pale; a desert scrub's is the same straw, darker and
@@ -592,9 +632,13 @@ def blade_maps(src: Path, out: Path):
         ("scrubblades", dead, (128, 110, 86)),
     ):
         rgb = graded(rgb, mean, keep)
-        dark = rgb.mean(-1) < EDGE_DARK * rgb[keep].mean()
-        inside = np.where(keep & ~(edge & dark), 1.0, 0.0)
-        save_png(out / f"{stem}_color.png", bleed(rgb, inside), alpha)
+        # What the edge would be from the blade further in, and where the
+        # edge is darker than that, it (a half-black pixel started a dark
+        # tick along the edge when it was kept, review of 2026-12-30).
+        inner = bleed(rgb, np.where(keep & ~edge, 1.0, 0.0), EDGE_PIXELS + 2)
+        dark = edge & (rgb.mean(-1) < EDGE_DARK * inner.mean(-1))
+        rgb = np.where(dark[..., None], inner, rgb)
+        save_png(out / f"{stem}_color.png", bleed(rgb, alpha), alpha)
         save_jpg(out / f"{stem}_normal.jpg", normal)
         save_jpg(out / f"{stem}_orm.jpg", rough)
     return rects
