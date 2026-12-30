@@ -14,7 +14,7 @@ fn set(app: &mut EditorApp, id: InstanceId, name: &str, value: Value) {
     app.world.set_property(id, name, value).unwrap();
 }
 
-fn sea(app: &mut EditorApp, at: Vector3, size: Vector3) {
+pub(super) fn sea(app: &mut EditorApp, at: Vector3, size: Vector3) {
     let sea = app.world.create(ClassName::WaterVolume).unwrap();
     app.world
         .set_parent(sea, Some(app.world.workspace()))
@@ -25,7 +25,7 @@ fn sea(app: &mut EditorApp, at: Vector3, size: Vector3) {
 
 /// Two slips 400 m apart across a sea whose surface is at Y 0, facing
 /// each other, and a ferry put by the first with nowhere to sail yet.
-fn harbour(app: &mut EditorApp) -> (InstanceId, [InstanceId; 2]) {
+pub(super) fn harbour(app: &mut EditorApp) -> (InstanceId, [InstanceId; 2]) {
     sea(
         app,
         Vector3::new(0.0, -20.0, 0.0),

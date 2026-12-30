@@ -1594,6 +1594,7 @@ fn is_widget(class: ClassName) -> bool {
         class,
         ClassName::Frame
             | ClassName::TextLabel
+            | ClassName::Counter
             | ClassName::TextButton
             | ClassName::ImageLabel
             | ClassName::TextBox

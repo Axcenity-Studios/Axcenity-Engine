@@ -1,0 +1,5 @@
+---
+date: 2026-12-29
+---
+- **The Oak is a 22 m English oak in shoots of real-size lobed leaves** (`procedural/src/tree/recipe.rs`, `procedural/src/tree/looks.rs`, `assets/trees/textures/bake.py`). A new leaf look, Oak (and any colour), puts a whole 60 cm shoot on each card: about 25 lobed English oak leaves at their real 7 to 12 cm, baked from ambientCG's CC0 LeafSet016; it turns late in autumn. The Oak grows to its real height (62 units) on a trunk about 1.3 m through, with cheaper farther copies (12,000, 4,000 and 1,200 triangles). The default recipe and the species built from the Oak (Monterey Cypress, Sea Grape, Banksia) keep the old oak. Every tree's roots are lower and uneven. `docs/editor/building.md`.
+- **Every tree's foot stays buried, on a slope too** (`procedural/src/tree/mesher.rs`). Under the ground a trunk's foot now goes on about straight down at least 25 cm, deeper under its outer edge for a 15 degree slope, instead of spreading into a shelf that a leaning tree lifted out of the soil as a thin sheet; buttresses have hollows between them, and the Oak's root ridges run about 1.5 m up its trunk. `docs/editor/building.md`.

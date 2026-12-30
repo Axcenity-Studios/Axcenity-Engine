@@ -4,7 +4,7 @@
 use axcenity_core::Value;
 use axcenity_render::glam::Vec3;
 
-use super::tests::{copy_of_example, inserted, part};
+use super::tests::{copy_of_example, inserted, part, play_for};
 use super::*;
 
 const FRAME: f64 = 1.0 / 60.0;
@@ -169,4 +169,68 @@ fn an_inserted_enemy_fighter_fights_for_the_computer() {
         None,
         "nor is the enemy on its own"
     );
+}
+
+/// In a new project (File > New Project, Ground), an Enemy Fighter
+/// inserted where the editor puts it (the camera as a new project opens)
+/// stands through Play and isn't knocked out, and one moved off the spawn
+/// pad, still on the ground, does too. The game-jobs walk saw one fall
+/// forever (2026-12-30): it had been dragged to z -20.9, past the edge of
+/// the template's 40 by 40 ground, where nothing holds it up.
+#[test]
+fn an_enemy_fighter_in_a_new_project_stands_on_the_ground_in_play() {
+    let parent = std::env::temp_dir().join(format!(
+        "axcenity-editor-enemy-new-project-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project_from(
+        &parent,
+        "My Game",
+        axcenity_project::Template::Ground,
+    )
+    .unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    let placed = inserted(&mut app, Insertable::EnemyFighter, None);
+    let moved = inserted(&mut app, Insertable::EnemyFighter, None);
+    let root_of = |world: &World, model: InstanceId| {
+        let root = child(world, model, "HumanoidRootPart");
+        world
+            .get(root)
+            .unwrap()
+            .property("Position")
+            .and_then(Value::as_vector3)
+            .unwrap()
+    };
+    // The second one 15 units off the spawn pad, on the ground.
+    for part in app.world.descendants(moved) {
+        if let Some(at) = app
+            .world
+            .get(part)
+            .and_then(|p| p.property("Position"))
+            .and_then(Value::as_vector3)
+        {
+            let to = axcenity_core::Vector3::new(at.x - 12.0, at.y, at.z - 9.0);
+            app.world
+                .set_property(part, "Position", Value::Vector3(to))
+                .unwrap();
+        }
+    }
+    let starts = [root_of(&app.world, placed), root_of(&app.world, moved)];
+    app.play();
+    play_for(&mut app, 4.0);
+    let game = shown(&app.world, &app.play);
+    for (model, start) in [placed, moved].into_iter().zip(starts) {
+        let at = root_of(game, model);
+        assert!(at.y > start.y - 1.0, "it fell from {start:?} to {at:?}");
+        let health = game
+            .descendants(model)
+            .into_iter()
+            .find(|&d| game.get(d).is_some_and(|i| i.class() == ClassName::Health))
+            .unwrap();
+        // The two may trade blows, but nothing knocks them out.
+        assert!(number(game, health, "Health") > 50.0);
+    }
+    let _ = std::fs::remove_dir_all(&parent);
 }

@@ -212,7 +212,7 @@ pub fn kind_of(world: &World, id: InstanceId) -> BoxKind {
         | ClassName::PedestrianSignal
         | ClassName::SignalCabinet
         | ClassName::WorkZoneDevice => BoxKind::Roads,
-        ClassName::SplineScatter => BoxKind::Plants,
+        ClassName::SplineScatter | ClassName::Hedge => BoxKind::Plants,
         ClassName::PointLight
         | ClassName::SpotLight
         | ClassName::RectLight

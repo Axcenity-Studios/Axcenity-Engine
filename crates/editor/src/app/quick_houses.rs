@@ -388,6 +388,8 @@ impl House<'_> {
                 .into_iter()
                 .filter(|(name, _)| matches!(*name, "Height" | "Sill")),
         );
+        // Curtains, a blind or neither, as a lived-in house's windows.
+        own.push(("Dressing", enum_item("PlanWindowDressing", "Mixed")));
         self.opening(wall, offset, &own);
     }
 
@@ -463,14 +465,17 @@ impl House<'_> {
     }
 
     fn chimney(&mut self, x: f32, y: f32) {
-        self.item(ClassName::PlanChimney, &[("Point", v2(x, y))]);
+        self.item(
+            ClassName::PlanChimney,
+            &super::floor_plans::new_chimney(v2(x, y)),
+        );
     }
 
     /// A chimney in the walls' own cladding (a stone house's stone).
     fn chimney_in_walls(&mut self, x: f32, y: f32) {
         let plan = self.world.get(self.plan);
         let from = |name: &str| plan.and_then(|plan| plan.property(name).cloned());
-        let mut own = vec![("Point", v2(x, y))];
+        let mut own = super::floor_plans::new_chimney(v2(x, y));
         for (to, from_name) in [
             ("Material", "CladdingMaterial"),
             ("MaterialVariant", "CladdingMaterialVariant"),

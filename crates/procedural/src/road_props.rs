@@ -755,6 +755,7 @@ fn side_cuts(cuts: &Cuts, side: usize) -> Vec<(f64, f64)> {
         .iter()
         .chain(&cuts.edge[side])
         .chain(&cuts.crossings)
+        .chain(&cuts.tracks)
         .map(|&(a, b)| (a.min(b) - JUNCTION_MARGIN, a.max(b) + JUNCTION_MARGIN))
         .collect()
 }
@@ -881,6 +882,16 @@ fn piece(
         collides,
         shadow: true,
         retroreflection: 0.0,
+    }
+}
+
+/// `piece` in reflective sheeting or a lens (a delineator's band, a
+/// barrier's reflector, a terminal's marker), which shines back at
+/// headlights.
+fn reflective(piece: Piece) -> Piece {
+    Piece {
+        retroreflection: 1.0,
+        ..piece
     }
 }
 

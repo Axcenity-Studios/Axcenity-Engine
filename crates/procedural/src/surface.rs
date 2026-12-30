@@ -117,11 +117,14 @@ impl Surfaces {
     }
 }
 
-/// True when a SplineScatter made `id`.
+/// True when a SplineScatter or a Hedge made `id`: a hedge stands on the
+/// ground, not on its own last pieces.
 fn made_by_scatter(world: &World, id: InstanceId) -> bool {
     axcenity_core::spline::generator_of(world, id)
         .and_then(|generator| world.get(generator))
-        .is_some_and(|generator| generator.class() == ClassName::SplineScatter)
+        .is_some_and(|generator| {
+            matches!(generator.class(), ClassName::SplineScatter | ClassName::Hedge)
+        })
 }
 
 impl Solid {

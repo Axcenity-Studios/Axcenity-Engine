@@ -23,6 +23,10 @@ use axcenity_render::glam::Vec2;
 /// one for the other.
 const MANSARD_SWAP: (f64, f64) = (30.0, 15.0);
 
+/// The pitches a roof that becomes a mansard counts as its default: the
+/// class's and a new roof's.
+const USUAL_PITCHES: [f64; 2] = [MANSARD_SWAP.0, super::roof_coverings::NEW_ROOF_PITCH];
+
 /// What new stairs start with, in units (0.35 m), so they come out at US
 /// residential sizes (`docs/editor/floor-plans.md`): risers no taller than
 /// 0.56 (196 mm, 7¾ in; IRC R318.7.5.1), a 0.08 nosing (28 mm, inside ¾ to
@@ -82,6 +86,22 @@ pub(super) fn wall_height(world: &World, wall: InstanceId) -> f32 {
     number(wall, "Height")
         .or_else(|| number(world.get(wall)?.parent()?, "WallHeight"))
         .unwrap_or(10.0)
+}
+
+/// A new chimney's settings after the class's (the whole-house pass,
+/// 2026-12-30): a colonial's stack, about 1.0 by 0.8 m, plain, its crown
+/// on the brick with no corbel courses flaring out under it and no pots.
+/// The class's 0.9 by 0.6 m stack read thin over a two-storey house.
+/// Saved chimneys keep theirs.
+pub(super) const NEW_CHIMNEY: [(&str, f64); 2] = [("Width", 2.85), ("Depth", 2.3)];
+
+/// A new chimney's settings: `NEW_CHIMNEY`, plain, at `point`.
+pub(super) fn new_chimney(point: Value) -> Vec<(&'static str, Value)> {
+    let mut properties = vec![("Point", point)];
+    properties.extend(NEW_CHIMNEY.map(|(name, units)| (name, Value::Number(units))));
+    properties.push(("Corbel", Value::Bool(false)));
+    properties.push(("Pots", Value::Number(0.0)));
+    properties
 }
 
 /// The architectural material a new floor plan's trims are made of.
@@ -153,6 +173,22 @@ pub(super) fn new_door_entry(world: &World, wall: InstanceId) -> Vec<(&'static s
             }),
         ),
     ]
+}
+
+/// What a window placed in `wall` has inside if the wall is an outside
+/// wall: curtains, a blind or neither, each window its own (`Mixed`), so
+/// a new house's windows look lived in from the street.
+pub(super) fn new_window_dressing(world: &World, wall: InstanceId) -> Vec<(&'static str, Value)> {
+    if !axcenity_procedural::floor_plan::is_outside_wall(world, wall) {
+        return Vec::new();
+    }
+    vec![(
+        "Dressing",
+        Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "PlanWindowDressing".to_owned(),
+            item: "Mixed".to_owned(),
+        }),
+    )]
 }
 
 impl EditorApp {
@@ -783,7 +819,7 @@ impl EditorApp {
                 plan,
                 ClassName::PlanChimney,
                 "Chimney",
-                vec![("Point", point(at))],
+                new_chimney(point(at)),
             ),
             PlanAction::AddCeilingLight { plan, at } => {
                 use axcenity_procedural::floor_plan::CeilingKind;
@@ -1085,6 +1121,14 @@ impl EditorApp {
                 }
             }
         }
+        // A window outdoors has curtains or a blind in some, as lived in.
+        if kind == OpeningKind::Window {
+            for (key, value) in new_window_dressing(&self.world, wall) {
+                if properties.iter().all(|(set, _)| *set != key) {
+                    properties.push((key, value));
+                }
+            }
+        }
         // Your own preset, when one is picked for the tool.
         let kind_of = super::plan_presets::SavedKind::of_opening(kind);
         properties.extend(self.plan_presets.for_new(kind_of));
@@ -1160,14 +1204,16 @@ impl EditorApp {
         stair_properties
     }
 
-    /// A gable roof over `plan`'s walls, as one step. It's selected, so the
-    /// panel shows its shapes.
+    /// A gable roof over `plan`'s walls (`new_roof_properties`: 9 in 12,
+    /// shingled), as one step. It's selected, so the panel shows its
+    /// shapes.
     pub(super) fn add_plan_roof(&mut self, plan: InstanceId) {
         if self.playing() {
             return;
         }
         let name = tree::unique_name(&self.world, plan, "Roof");
-        let roof = self.new_plan_item(ClassName::PlanRoof, &name, Vec::new());
+        let properties = self.new_roof_properties();
+        let roof = self.new_plan_item(ClassName::PlanRoof, &name, properties);
         self.place_in_plan(plan, vec![roof], format!("Add {name}"));
         self.select_from_viewport(Some(roof));
     }
@@ -1184,7 +1230,8 @@ impl EditorApp {
             return;
         }
         let name = tree::unique_name(&self.world, plan, "Roof");
-        let roof = self.new_plan_item(ClassName::PlanRoof, &name, Vec::new());
+        let properties = self.new_roof_properties();
+        let roof = self.new_plan_item(ClassName::PlanRoof, &name, properties);
         let index = self.world.get(plan).map_or(0, |p| p.children().len());
         let place = Place {
             parent: plan,
@@ -1272,8 +1319,9 @@ impl EditorApp {
             item: shape.name().to_owned(),
         });
         let mut edits = vec![Edit::Property("Shape", value)];
-        // A mansard's Pitch is its nearly flat top: going to or from one
-        // swaps the default 30° for 15° (a pitch set by hand stays).
+        // A mansard's Pitch is its nearly flat top: going to one swaps the
+        // default 30° (or a new roof's 9 in 12) for 15°, and coming back a
+        // new roof's (a pitch set by hand stays).
         let pitch = match self.world.get(roof).and_then(|i| i.property("Pitch")) {
             Some(Value::Number(pitch)) => *pitch,
             _ => 30.0,
@@ -1286,10 +1334,12 @@ impl EditorApp {
                 |v| matches!(v, Value::EnumItem(item) if item.item == RoofShape::Mansard.name()),
             );
         let to_mansard = shape == RoofShape::Mansard;
-        if to_mansard && !was_mansard && (pitch - MANSARD_SWAP.0).abs() < 1e-6 {
+        let usual = USUAL_PITCHES.iter().any(|to| (pitch - to).abs() < 1e-6);
+        if to_mansard && !was_mansard && usual {
             edits.push(Edit::Property("Pitch", Value::Number(MANSARD_SWAP.1)));
         } else if was_mansard && !to_mansard && (pitch - MANSARD_SWAP.1).abs() < 1e-6 {
-            edits.push(Edit::Property("Pitch", Value::Number(MANSARD_SWAP.0)));
+            let new = super::roof_coverings::NEW_ROOF_PITCH;
+            edits.push(Edit::Property("Pitch", Value::Number(new)));
         }
         self.change_many(
             Field::Property("Shape"),

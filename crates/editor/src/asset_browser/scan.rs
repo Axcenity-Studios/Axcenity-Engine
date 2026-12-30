@@ -61,6 +61,10 @@ pub fn kind_of(path: &str) -> Option<AssetKind> {
 
 /// A file's name without its extension (or `.prefab.json`).
 pub fn display_name(path: &str) -> String {
+    // One object of a model file (`file.glb#Object`): the object's name.
+    if let Some((_, object)) = path.split_once('#') {
+        return object.rsplit('/').next().unwrap_or(object).to_owned();
+    }
     let file = path.rsplit('/').next().unwrap_or(path);
     let lower = file.to_lowercase();
     for suffix in [
