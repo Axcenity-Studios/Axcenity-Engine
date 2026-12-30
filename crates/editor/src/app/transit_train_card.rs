@@ -259,14 +259,55 @@ impl EditorApp {
         self.transit.ride_at = None;
     }
 
+    /// The line makes its trains afresh when its cars or speed change
+    /// (they're its timetable's), so the train picked is a new Model:
+    /// pick that one, so its card stays. A train picked away from, or
+    /// let go of, is let be.
+    pub(in crate::app) fn keep_train_picked(&mut self) {
+        let Some((line, k, model)) = self.transit.train_picked else {
+            return;
+        };
+        let alive = |app: &Self, id: InstanceId| {
+            app.world
+                .get(id)
+                .is_some_and(|_| app.world.is_descendant_of(id, app.world.root()))
+        };
+        if alive(self, model) {
+            if self.selected != Some(model) {
+                self.transit.train_picked = None;
+            }
+            return;
+        }
+        self.transit.train_picked = None;
+        if self
+            .selected
+            .is_some_and(|id| id != model && alive(self, id))
+        {
+            return;
+        }
+        let name = format!("Train {}", k + 1);
+        let again = self.world.get(line).and_then(|l| {
+            l.children().iter().copied().find(|&c| {
+                self.world
+                    .get(c)
+                    .is_some_and(|i| i.class() == ClassName::Model && i.name() == name)
+            })
+        });
+        if let Some(again) = again {
+            self.select_from_viewport(Some(again));
+            self.transit.train_picked = Some((line, k, again));
+        }
+    }
+
     /// The card at the top of Properties for a line's train selected.
     pub(in crate::app) fn train_card(&mut self, ui: &mut egui::Ui) {
         let Some(picked) = self.selected.filter(|_| self.selection.len() == 1) else {
             return;
         };
-        let Some((line, _, k)) = self.line_train_of(picked) else {
+        let Some((line, model, k)) = self.line_train_of(picked) else {
             return;
         };
+        self.transit.train_picked = Some((line, k, model));
         let Some(settings) = LineSettings::of(&self.world, line) else {
             return;
         };

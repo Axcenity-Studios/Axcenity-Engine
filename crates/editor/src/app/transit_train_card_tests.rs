@@ -134,7 +134,18 @@ fn one_more_car_makes_the_lines_trains_and_platforms_longer_in_one_step() {
     let stations = app.line_stations(line);
     assert_eq!(stations.len(), 2);
     let before = platform_of(&app, stations[0]);
+    // The card is on its first train, as a click picks it.
+    let train = trains_of(&app, line)[0];
+    app.select_from_viewport(Some(train));
+    app.transit.train_picked = Some((line, 0, train));
     app.set_line_cars(line, cars + 1);
+    app.keep_train_picked();
+    let picked = app.selected.expect("a train still picked");
+    assert_eq!(
+        app.line_train_of(picked).map(|(l, _, k)| (l, k)),
+        Some((line, 0)),
+        "the walk found the card gone: the line made its trains afresh"
+    );
     assert_eq!(
         transit::LineSettings::of(&app.world, line).unwrap().cars,
         cars + 1
@@ -173,4 +184,58 @@ fn remove_from_the_line_runs_one_train_fewer() {
     }
     assert!(!app.remove_line_train(line));
     assert_eq!(trains_of(&app, line).len(), 1);
+}
+
+/// The walk's click on a train standing at a station picked the station:
+/// its platforms' box spans the track over the train. A click there picks
+/// the train.
+#[test]
+fn a_click_on_a_train_at_a_station_picks_the_train() {
+    let (mut app, line) = running_line("train-card-pick");
+    let train = trains_of(&app, line)[0];
+    let made_by = |app: &EditorApp, id: InstanceId| {
+        axcenity_core::spline::generator_of(&app.world, id)
+            .and_then(|g| app.world.get(g))
+            .map(|g| g.class())
+    };
+    let position = |app: &EditorApp, id: InstanceId| {
+        app.world
+            .get(id)
+            .and_then(|i| i.property("Position"))
+            .and_then(Value::as_vector3)
+            .unwrap()
+    };
+    // Wherever the clock has it, stand its first car at Station 1: in
+    // the platforms' middle, on its own track.
+    let station = app.line_stations(line)[0];
+    let car = app
+        .world
+        .all_below(train, |c| c == ClassName::MeshPart)
+        .into_iter()
+        .find(|&c| app.world.get(c).is_some_and(|i| i.name() == "Car1"))
+        .expect("its first car");
+    let (at, middle) = (position(&app, car), position(&app, station));
+    let standing = axcenity_core::Vector3::new(middle.x, at.y, at.z);
+    app.world
+        .set_property(car, "Position", Value::Vector3(standing))
+        .unwrap();
+    let ray = axcenity_scene::Ray {
+        origin: Vec3::new(standing.x, standing.y + 500.0, standing.z),
+        direction: Vec3::new(0.0, -1.0, 0.0),
+    };
+    let hit = axcenity_scene::pick_hit(&app.world, ray, None).unwrap();
+    assert_eq!(
+        made_by(&app, hit.part),
+        Some(ClassName::Station),
+        "the station's box is over the train"
+    );
+    let picked = app
+        .viewport
+        .train_in_station(&app.world, ray, hit, |_| false);
+    assert_eq!(picked.part, car, "the train, under it");
+    assert_eq!(
+        crate::viewport::line_train_model(&app.world, picked.part),
+        Some(train),
+        "and a click on a car picks its train, not the line"
+    );
 }

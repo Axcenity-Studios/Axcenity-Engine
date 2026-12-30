@@ -883,6 +883,33 @@ impl Viewport {
         }
     }
 
+    /// A station's parts are picked by their boxes, and its platforms'
+    /// box spans the track and stands taller than a train in it: a click
+    /// on a train at a station picked the station (2026-12-30 walk). A
+    /// click on a station's part that meets a line's train under it picks
+    /// the train.
+    pub(crate) fn train_in_station(
+        &self,
+        world: &World,
+        ray: axcenity_scene::Ray,
+        hit: axcenity_scene::Hit,
+        skip: impl Fn(InstanceId) -> bool,
+    ) -> axcenity_scene::Hit {
+        let made_by = |id: InstanceId, class: ClassName| {
+            axcenity_core::spline::generator_of(world, id)
+                .and_then(|maker| world.get(maker))
+                .is_some_and(|maker| maker.class() == class)
+        };
+        if !made_by(hit.part, ClassName::Station) {
+            return hit;
+        }
+        super::section::pick_kept(world, ray, self.section, |id| {
+            skip(id) || made_by(id, ClassName::Station)
+        })
+        .filter(|under| made_by(under.part, ClassName::TransitLine))
+        .unwrap_or(hit)
+    }
+
     /// If this frame has a plain left click (not the end of a drag, and not
     /// Alt for orbiting), the UI element or part under the mouse.
     #[allow(clippy::too_many_arguments)]
@@ -922,6 +949,11 @@ impl Viewport {
                     let ray = screen.ray(pointer);
                     let hit = super::section::pick_kept(world, ray, self.section, |id| {
                         self.unpickable(world, id) || skipped(id)
+                    })
+                    .map(|hit| {
+                        self.train_in_station(world, ray, hit, |id| {
+                            self.unpickable(world, id) || skipped(id)
+                        })
                     });
                     // A flat sketch's shape, on or in front of what's hit.
                     let sketch = super::pull::flat_sketch_under(world, ray)
@@ -951,8 +983,13 @@ impl Viewport {
                     sketch.or(hit.map(|hit| hit.part))
                 })
                 // A road's piece or a scattered tree selects what made it,
-                // an older road's (a SplineMesh's) the Spline it follows.
-                .map(|id| crate::splines::drawn_of(world, id))
+                // an older road's (a SplineMesh's) the Spline it follows;
+                // a line's train, that train, not the line making it, so
+                // its card says what it is (`app/transit_train_card.rs`).
+                .map(|id| {
+                    line_train_model(world, id)
+                        .unwrap_or_else(|| crate::splines::drawn_of(world, id))
+                })
                 // Clicking a character rig's sub-part selects the unified
                 // Character Model unless Ctrl/Cmd is held to drill in.
                 .map(|id| {
@@ -1108,4 +1145,24 @@ fn parts_are_points(world: &World, parts: &[(InstanceId, Pose)]) -> bool {
         && parts
             .iter()
             .all(|(id, _)| world.get(*id).map(|i| i.class()) == Some(ClassName::SplinePoint))
+}
+
+/// The train (the "Train N" Model a TransitLine makes) that `id` is part
+/// of, if it's part of one.
+pub(crate) fn line_train_model(world: &World, id: InstanceId) -> Option<InstanceId> {
+    let mut at = Some(id);
+    while let Some(current) = at {
+        let instance = world.get(current)?;
+        let parent = instance.parent();
+        if instance.class() == ClassName::Model
+            && instance.name().starts_with("Train ")
+            && parent
+                .and_then(|p| world.get(p))
+                .is_some_and(|p| p.class() == ClassName::TransitLine)
+        {
+            return Some(current);
+        }
+        at = parent;
+    }
+    None
 }

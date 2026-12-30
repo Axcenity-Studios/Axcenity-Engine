@@ -1485,6 +1485,7 @@ impl EditorApp {
         self.refresh_utility_line();
         self.follow_transit_steps();
         self.follow_ride();
+        self.keep_train_picked();
         self.refresh_transit_view();
         self.follow_ferry_route();
         self.follow_station_ghost();
