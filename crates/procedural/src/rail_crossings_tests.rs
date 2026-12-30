@@ -480,3 +480,92 @@ fn fit_road_at(world: &World, degrees: f32) -> Result<rail_crossings::Fit, rail_
     ]);
     fit(world, PathPreset::Street, &line)
 }
+
+/// Where each car of `train` is, Car1, Car2, ….
+fn car_middles(world: &World, train: InstanceId) -> Vec<Vec3> {
+    world
+        .get(train)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&id| world.get(id))
+        .filter(|part| {
+            part.name()
+                .strip_prefix("Car")
+                .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+        })
+        .map(|part| crate::v3(part.property("Position").unwrap().as_vector3().unwrap()))
+        .collect()
+}
+
+#[test]
+fn a_train_runs_through_the_diamond_on_either_line_without_a_jump() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let double = railway(
+        &mut world,
+        PathPreset::DoubleTrack,
+        "Ground",
+        &[(-300.0, 0.0, 0.0), (300.0, 0.0, 0.0)],
+    );
+    let single = railway(
+        &mut world,
+        PathPreset::Railway,
+        "Ground",
+        &[(-80.0, 0.6, -220.0), (80.0, 0.6, 220.0)],
+    );
+    let spacing = rail::TRACK_SPACING as f32;
+    let mut trains = Vec::new();
+    for at in [
+        Vector3::new(-62.0, 0.6, -170.0),
+        Vector3::new(-240.0, 0.0, spacing / 2.0),
+        Vector3::new(-240.0, 0.0, -spacing / 2.0),
+    ] {
+        let train = world.create(ClassName::Train).unwrap();
+        world.set_parent(train, Some(world.workspace())).unwrap();
+        set(&mut world, train, "Position", Value::Vector3(at));
+        trains.push(train);
+    }
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let laid = [line(&world, single), line(&world, double)];
+    let start = 1000.0;
+    let mut last: Vec<Vec<Vec3>> = Vec::new();
+    let mut passed = vec![false; trains.len()];
+    let mut t = 0.0;
+    while t < 90.0 {
+        generators.run_trains(&mut world, start + t, true, true);
+        let now: Vec<Vec<Vec3>> = trains.iter().map(|&tr| car_middles(&world, tr)).collect();
+        for (k, cars) in now.iter().enumerate() {
+            assert_eq!(cars.len(), 2, "train {k}");
+            for car in cars {
+                // Over the diamond, on whichever line it runs.
+                if car.x.abs() < 2.0 && car.z.abs() < 2.0 + spacing {
+                    passed[k] = true;
+                }
+            }
+            if let Some(before) = last.get(k) {
+                for (a, b) in before.iter().zip(cars) {
+                    let run = Vec3::new(b.x - a.x, 0.0, b.z - a.z).length();
+                    // No steeper than the 2% it eases at, nor any jump.
+                    assert!(
+                        (b.y - a.y).abs() <= run * 0.025 + 0.01,
+                        "train {k} at {t} s: {a} to {b}"
+                    );
+                }
+            }
+        }
+        last = now;
+        t += 0.25;
+    }
+    assert_eq!(passed, vec![true; 3], "each train ran over the diamond");
+    // Every car rides its own line's height there, the lines level.
+    let near = |l: &[Vec3]| {
+        l.iter()
+            .min_by(|a, b| a.x.hypot(a.z).total_cmp(&b.x.hypot(b.z)))
+            .unwrap()
+            .y
+    };
+    assert!((near(&laid[0]) - near(&laid[1])).abs() < 0.02);
+}
