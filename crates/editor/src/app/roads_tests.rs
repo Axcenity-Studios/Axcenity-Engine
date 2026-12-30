@@ -1487,7 +1487,7 @@ fn paths_people_walk_are_offered_only_what_a_path_has() {
         "Lanes each way",
         "Curbs",
         "Sidewalks",
-        "Zebra crossings",
+        "Crosswalks",
         "Bike lanes",
         "Barrier",
         "Middle barrier",
