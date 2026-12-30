@@ -589,7 +589,7 @@ fn the_farthest_cascade_casts_a_far_items_stand_in_and_leaves_out_what_it_covers
 }
 
 #[test]
-fn a_still_sun_keeps_its_cascades_until_the_camera_a_caster_or_the_wind_moves() {
+fn a_still_sun_keeps_its_cascades_and_draws_again_only_around_what_moves() {
     let Some((device, queue)) = test_device() else {
         eprintln!("skipped: no graphics adapter on this machine");
         return;
@@ -610,6 +610,7 @@ fn a_still_sun_keeps_its_cascades_until_the_camera_a_caster_or_the_wind_moves() 
         renderer.render(list).unwrap();
         (renderer.stats().sun_cascades_kept, renderer.read_pixels())
     };
+    let in_part = |renderer: &TextureRenderer| renderer.stats().sun_cascades_in_part;
     let afresh = |list: &DrawList| frame(&mut new_renderer(), list).1;
     let mut renderer = new_renderer();
     let (kept, drawn) = frame(&mut renderer, &list);
@@ -639,7 +640,8 @@ fn a_still_sun_keeps_its_cascades_until_the_camera_a_caster_or_the_wind_moves() 
     assert!(turned == afresh(&list), "as a renderer drawing it afresh");
 
     // A plant swaying in the wind moves every frame, so the cascades it's
-    // in are drawn every frame.
+    // in are drawn again every frame, but only around it: where its
+    // shadow is and was. The picture is the same as drawing them whole.
     list.wind = Vec3::new(8.0, 0.0, 0.0);
     list.items[1].transform.w_axis.x -= 6.0;
     list.items[1].sway = Some(crate::Sway {
@@ -653,9 +655,17 @@ fn a_still_sun_keeps_its_cascades_until_the_camera_a_caster_or_the_wind_moves() 
         list.time += 0.4;
         let (kept, swaying) = frame(&mut renderer, &list);
         assert!(kept < 3, "{kept} kept while it sways");
+        assert!(in_part(&renderer) > 0, "drawn again around the plant only");
         assert!(swaying == afresh(&list), "as drawing them all");
     }
-    // Without wind it stays still: drawn once more, then kept.
+    // It jumps away: its old shadow goes and its new one shows, drawn in
+    // the part holding both.
+    list.items[1].transform.w_axis.x += 6.0;
+    let (_, jumped) = frame(&mut renderer, &list);
+    assert!(in_part(&renderer) > 0);
+    assert!(jumped == afresh(&list), "its old shadow is gone");
+    // Without wind it stays still: it counts among the still casters
+    // again, so the cascades it's in are drawn once more, then kept.
     list.wind = Vec3::ZERO;
     let (kept, calm) = frame(&mut renderer, &list);
     assert!(kept < 3, "{kept} kept");

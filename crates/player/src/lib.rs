@@ -2409,6 +2409,7 @@ impl App {
                 ("cascade 3 casters", u64::from(stats.cascade_casters[2])),
                 ("cascade 4 casters", u64::from(stats.cascade_casters[3])),
                 ("sun cascades kept", u64::from(stats.sun_cascades_kept)),
+                ("sun cascades in part", u64::from(stats.sun_cascades_in_part)),
                 ("traced instances", u64::from(stats.ray_tracing.instances)),
                 (
                     "TLAS instances",

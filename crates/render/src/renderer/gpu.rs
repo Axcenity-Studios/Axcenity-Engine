@@ -1019,6 +1019,52 @@ pub(super) fn create_frame_bind_group(
     })
 }
 
+/// Sets a rectangle of a shadow map's layer back to "nothing there" (the
+/// far depth, 1, as a pass's clear does) wherever the pass's scissor lets
+/// it through: one triangle over the whole layer, depth written whatever
+/// is there. A sun cascade redrawn only where a moving caster's shadow is
+/// or was (`SunDraw::InPart`) clears that part with it first.
+pub(super) fn create_shadow_clear_pipeline(device: &wgpu::Device) -> wgpu::RenderPipeline {
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("shadow clear"),
+        source: wgpu::ShaderSource::Wgsl(
+            "@vertex fn vs_clear(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
+                let x = f32((index << 1u) & 2u) * 2.0 - 1.0;
+                let y = f32(index & 2u) * 2.0 - 1.0;
+                return vec4<f32>(x, y, 1.0, 1.0);
+            }"
+            .into(),
+        ),
+    });
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("shadow clear"),
+        bind_group_layouts: &[],
+        immediate_size: 0,
+    });
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("shadow clear"),
+        layout: Some(&layout),
+        vertex: wgpu::VertexState {
+            module: &shader,
+            entry_point: Some("vs_clear"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: DEPTH_FORMAT,
+            depth_write_enabled: Some(true),
+            depth_compare: Some(wgpu::CompareFunction::Always),
+            stencil: Default::default(),
+            bias: Default::default(),
+        }),
+        multisample: Default::default(),
+        fragment: None,
+        multiview_mask: None,
+        cache: crate::pipeline_cache::of(device).as_ref(),
+    })
+}
+
 /// Draws solid items' depth as the sun, a spot light or a point light's
 /// face sees them. No color; with `cut_out` (the material layout), the
 /// pipeline for cut-out casters, which reads each one's material to leave

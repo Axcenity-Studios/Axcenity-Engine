@@ -1097,13 +1097,18 @@ pub(super) struct ViewCasters {
     /// whole casters first, then cut-outs by material.
     pub(super) groups: Vec<(CasterGroup, Range<u32>)>,
     /// How many of `groups`, from the first, hold only casters that stay
-    /// still. In a lamp's view the moving ones (posed, or swaying in the
-    /// wind: `lamp_shadows::moves`) come after them, drawn every frame over
-    /// the still ones kept (renderer/lamp_shadows.rs); in the sun's, every
-    /// group counts.
+    /// still. The moving ones (posed, or swaying in the wind or as
+    /// something pushes through: `lamp_shadows::moves`) come after them: a
+    /// lamp's view draws them every frame over its still ones kept, a sun
+    /// cascade draws again only where they are and were
+    /// (renderer/lamp_shadows.rs).
     pub(super) still_groups: usize,
     /// How many casters were left out.
     pub(super) left_out: u32,
+    /// Each instance's bounding sphere, in the order of `instances`: a
+    /// sun cascade redrawn in part keeps only the casters that reach the
+    /// part (`SunDraw::InPart`). Empty for a reflection probe's face.
+    pub(super) spheres: Vec<Sphere>,
 }
 
 /// The mesh on the GPU with a full mesh's clusters, by the full mesh: it,
@@ -1122,8 +1127,9 @@ pub(super) type ClusteredMesh<'a> = &'a (dyn Fn(MeshKey) -> Option<MeshKey> + Sy
 /// A cut-out casts through its holes in a lamp's view and in the sun's
 /// first `cut_out_cascades` cascades, and whole past them, unless it's a
 /// hair card or near the end of its shadow's reach
-/// ([`CutOutCaster::every_cascade`]). A lamp's view puts the casters that
-/// move every frame last (`windy`: the wind blows, so swaying ones do).
+/// ([`CutOutCaster::every_cascade`]). Every view puts the casters that
+/// move every frame last (`windy`: the wind blows, or something pushes
+/// through plants, so swaying ones do).
 /// Each view and each share of the casters is its own job for the CPU's
 /// threads.
 ///
@@ -1194,7 +1200,7 @@ pub(super) fn casters_in_views(
             for (at, caster) in casters.iter().enumerate() {
                 let drawn = view.touches(caster.sphere).then(|| how(caster)).flatten();
                 if let Some((mesh, material)) = drawn {
-                    let moving = lamp && super::lamp_shadows::moves(&caster.raw, windy);
+                    let moving = super::lamp_shadows::moves(&caster.raw, windy);
                     let key = caster_order(moving, material, mesh, first + at as u32);
                     kept.push((key, caster));
                 } else {
@@ -1213,12 +1219,14 @@ pub(super) fn casters_in_views(
         // caster's key is its own, so the order is the same every frame.
         order.sort_unstable_by_key(|(key, _)| *key);
         let mut instances = Vec::with_capacity(order.len());
+        let mut spheres = Vec::with_capacity(order.len());
         let mut groups: Vec<(CasterGroup, Range<u32>)> = Vec::new();
         let mut still_groups = 0;
         let mut last_kind = None;
         for (key, caster) in order {
             let copy = instances.len() as u32;
             instances.push(caster.raw);
+            spheres.push(caster.sphere);
             let kind = key >> ORDER_PLACE_BITS;
             match groups.last_mut() {
                 Some((_, range)) if last_kind == Some(kind) => range.end = copy + 1,
@@ -1238,6 +1246,7 @@ pub(super) fn casters_in_views(
             groups,
             still_groups,
             left_out,
+            spheres,
         }
     })
 }

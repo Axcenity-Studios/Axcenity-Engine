@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Sun shadows are drawn again only around what moves"
+details = "When a character walks or a plant sways while the rest of the world stays still, the sun's shadow maps are drawn again only around it, where its shadow is and was, and the rest is kept from the frame before."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "unknown"

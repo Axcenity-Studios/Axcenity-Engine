@@ -312,6 +312,10 @@ pub struct RenderStats {
     /// Sun cascades due to be drawn this frame that kept their layer
     /// instead, because nothing they're drawn from changed or moved.
     pub sun_cascades_kept: u32,
+    /// Sun cascades drawn again only in part this frame: where their
+    /// moving casters' shadows are or were (a walking character's), the
+    /// rest kept.
+    pub sun_cascades_in_part: u32,
     /// The GPU's time for each pass of the frame `gpu_time` measured, in
     /// [`FramePass::ALL`]'s order: `None` for a pass that frame didn't draw
     /// (see [`RenderStats::pass_time`]).

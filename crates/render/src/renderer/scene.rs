@@ -217,6 +217,7 @@ impl ScenePipeline {
             label: Some("material"),
             entries: &entries,
         });
+        let shadow_clear_pipeline = super::gpu::create_shadow_clear_pipeline(&device);
         // Cut-out casters' shadows, through their texture's holes.
         let shadow_cut_out_pipeline =
             create_shadow_pipeline(&device, &shadow_layout, &skinning, Some(&material_layout));
@@ -356,6 +357,8 @@ impl ScenePipeline {
             casters_planned: 0,
             far_cascades: FarCascadeCost::default(),
             keep_still_cascades: !lamp_shadows::sun_redrawn_every_frame(),
+            sun_kept: [None; SHADOW_CASCADES],
+            shadow_clear_pipeline,
             eye: EyeTurn::Whole,
             eye_lamps: Vec::new(),
             eye_exposure: 1.0,
@@ -1836,7 +1839,10 @@ impl ScenePipeline {
             self.casters_planned = casters.iter().map(Vec::len).sum();
         }
         // Swaying casters move with the clock while the wind blows.
-        let windy = glam::Vec2::new(list.wind.x, list.wind.z).length() >= 1e-3;
+        // Something pushing through plants moves them too: a sun cascade
+        // with any of them in it can't be kept.
+        let windy = glam::Vec2::new(list.wind.x, list.wind.z).length() >= 1e-3
+            || !list.plant_touches.is_empty();
         // The farthest cascade draws casters at the level of detail their
         // size in its map calls for (`GraphicsSettings::shadow_lod`).
         let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
@@ -1924,6 +1930,7 @@ impl ScenePipeline {
                     .collect(),
                 still_groups: 0,
                 left_out: 0,
+                spheres: Vec::new(),
             });
         }
         // Plants with packed data per corner (foliage W3b): each instance
@@ -1987,6 +1994,54 @@ impl ScenePipeline {
         }
         cpu.lap(CpuSection::Clusters);
 
+        // Each sun cascade to be drawn keeps its layer, draws it whole, or
+        // draws again only where its moving casters' shadows are or were
+        // (renderer/lamp_shadows.rs, `plan_sun`): under a still sun a
+        // camera that stays put draws no cascade again, and a character
+        // walking there only the part of each cascade around it.
+        let cascade_size = map_size.map_or(0, |size| size.size);
+        // A map made this frame (below) holds nothing the cascades drew.
+        if self.shadow_map.as_ref().map(|map| map.size) != map_size {
+            self.sun_kept = [None; SHADOW_CASCADES];
+        }
+        let mut sun_draws = [lamp_shadows::SunDraw::All; SHADOW_CASCADES];
+        for index in 0..cascades {
+            if !cascade_drawn[index] {
+                // Waiting its turn, or left to ray traced shadows: its
+                // layer holds what it last drew.
+                continue;
+            }
+            let matrix = glam::Mat4::from_cols_array_2d(&frame_uniform.cascades[index]);
+            let view = &view_casters[index];
+            let print = self.keep_still_cascades.then(|| {
+                lamp_shadows::fingerprint(
+                    matrix,
+                    view,
+                    |mesh| self.gpu_mesh(mesh).map(|mesh| mesh.version),
+                    |material| self.cut_out_material(&uses, material).serial,
+                )
+            });
+            let moving = lamp_shadows::moving_texels(matrix, view, cascade_size);
+            sun_draws[index] =
+                lamp_shadows::plan_sun(&mut self.sun_kept[index], print, moving, cascade_size);
+            match sun_draws[index] {
+                lamp_shadows::SunDraw::Kept => {
+                    cascade_drawn[index] = false;
+                    view_casters[index] = lighting::ViewCasters::default();
+                }
+                lamp_shadows::SunDraw::InPart(part) => {
+                    view_casters[index] =
+                        lamp_shadows::casters_reaching(view, matrix, part, cascade_size);
+                }
+                lamp_shadows::SunDraw::All => {}
+            }
+        }
+        let sun_cascades_kept = (sun_draws[..cascades].iter())
+            .filter(|draw| **draw == lamp_shadows::SunDraw::Kept)
+            .count() as u32;
+        let sun_cascades_in_part = (sun_draws[..cascades].iter())
+            .filter(|draw| matches!(draw, lamp_shadows::SunDraw::InPart(_)))
+            .count() as u32;
         let mut instance_count = instances.iter().map(Vec::len).sum::<usize>() as u32;
         let mut pieces: Vec<&[InstanceRaw]> = instances.iter().map(Vec::as_slice).collect();
         let mut casters_by_view = Vec::with_capacity(view_casters.len());
@@ -2448,43 +2503,6 @@ impl ScenePipeline {
         let (cascade_casters, lamp_casters) = casters_by_view.split_at(cascades);
         let (spot_casters, point_casters) =
             lamp_casters.split_at(planned_lights.spot_shadows.len());
-        // A cascade to be drawn whose view and casters are as they were
-        // when its layer was drawn, with none of them moving, keeps that
-        // layer (renderer/lamp_shadows.rs): under a still sun, a camera
-        // that stays put draws no cascade again.
-        let touched = !list.plant_touches.is_empty();
-        let sun_prints: Vec<Option<u64>> = (view_casters[..cascades].iter().enumerate())
-            .map(|(index, view)| {
-                let asked = cascade_drawn[index] && self.keep_still_cascades;
-                asked
-                    .then(|| {
-                        lamp_shadows::sun_cascade_print(
-                            glam::Mat4::from_cols_array_2d(&frame_uniform.cascades[index]),
-                            view,
-                            (windy, touched),
-                            |mesh| self.gpu_mesh(mesh).map(|mesh| mesh.version),
-                            |material| self.cut_out_material(&uses, material).serial,
-                        )
-                    })
-                    .flatten()
-            })
-            .collect();
-        let mut sun_cascades_kept = 0;
-        if let Some(map) = self.shadow_map.as_mut() {
-            for (index, print) in sun_prints.into_iter().enumerate() {
-                if !cascade_drawn[index] {
-                    // Waiting its turn, or left to ray traced shadows: its
-                    // layer holds what it last drew.
-                    continue;
-                }
-                if print.is_some() && map.drawn_from[index] == print {
-                    cascade_drawn[index] = false;
-                    sun_cascades_kept += 1;
-                } else {
-                    map.drawn_from[index] = print;
-                }
-            }
-        }
         // Each lamp view keeps its layer, draws it, or draws its moving
         // casters over its kept still ones (renderer/lamp_shadows.rs).
         let lamp_views = &view_casters[cascades..];
@@ -2607,9 +2625,16 @@ impl ScenePipeline {
                 }
             }
             let (still_casters, moving_casters) = casters.split_at(*still);
+            // A sun cascade drawn again in part: only where its moving
+            // casters' shadows are or were, the rest of its layer kept.
+            let part = match sun_draws.get(index) {
+                Some(lamp_shadows::SunDraw::InPart(part)) => Some(*part),
+                _ => None,
+            };
             // What's drawn into which layer, cleared first or not, with a
             // copy of the kept still casters into the layer between.
             let steps: Vec<ShadowStep> = match (plan, kept) {
+                _ if part.is_some() => vec![ShadowStep::Draw(layer, false, casters)],
                 // A lamp's view with nothing changed keeps its layer too.
                 (LampDraw::Kept, _) => continue,
                 (LampDraw::Still, _) => vec![ShadowStep::Draw(layer, true, still_casters)],
@@ -2674,6 +2699,13 @@ impl ScenePipeline {
                     }),
                     ..Default::default()
                 });
+                if let Some([left, top, right, bottom]) = part {
+                    // That part back to the far depth, as a clear would
+                    // leave it, and everything after drawn there only.
+                    pass.set_scissor_rect(left, top, right - left, bottom - top);
+                    pass.set_pipeline(&self.shadow_clear_pipeline);
+                    pass.draw(0..3, 0..1);
+                }
                 pass.set_pipeline(&self.shadow_pipeline);
                 let offset = (index as u64 * CASCADE_UNIFORM_STRIDE) as u32;
                 pass.set_bind_group(0, &self.shadow_bind_group, &[offset]);
@@ -3422,6 +3454,7 @@ impl ScenePipeline {
         counts.lamp_shadow_draws = lamp_shadow_draws;
         counts.lamp_views_kept = lamp_views_kept as u32;
         counts.sun_cascades_kept = sun_cascades_kept;
+        counts.sun_cascades_in_part = sun_cascades_in_part;
         self.counts = counts;
         match &self.frame_targets.temporal {
             Some(temporal) => {
@@ -4123,6 +4156,7 @@ impl ScenePipeline {
             lamp_shadow_draws: counts.lamp_shadow_draws,
             lamp_views_kept: counts.lamp_views_kept,
             sun_cascades_kept: counts.sun_cascades_kept,
+            sun_cascades_in_part: counts.sun_cascades_in_part,
             pass_times: self
                 .gpu_timer
                 .as_ref()
