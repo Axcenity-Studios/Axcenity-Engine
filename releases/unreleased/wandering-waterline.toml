@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "A new lake's or river's edge wanders a little instead of one smooth curve"
+details = "Painting a lake with the Lake brush or digging a river now shapes the bank at the waterline a little, so the water's edge has bays and points along it rather than one clean line: a lake's edge moves in and out by up to about 1.8 m in long, gentle bays however steep its bank, a river's in smaller ones. It's part of the same undo step. Water that was already there, ground a road levelled, and the ground under or beside buildings, road pieces and ferry slips are left exactly as they were."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
