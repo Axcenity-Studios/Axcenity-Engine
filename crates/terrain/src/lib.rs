@@ -43,6 +43,7 @@ pub mod shore;
 pub mod surfaces;
 pub mod tiles;
 pub mod volume;
+pub mod waterline;
 
 use axcenity_core::{ClassName, Instance, TerrainData, Value};
 use glam::{Vec2, Vec3};

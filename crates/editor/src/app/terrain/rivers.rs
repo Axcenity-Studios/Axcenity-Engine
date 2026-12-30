@@ -241,6 +241,8 @@ impl EditorApp {
             return;
         };
         river::write(data, &planned);
+        // Its waterline a little uneven, in the same step.
+        self.roughen_waterline(terrain, &mut recorder);
         let Some(edit) = self
             .world
             .terrain(terrain)
