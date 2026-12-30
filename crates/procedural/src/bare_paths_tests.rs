@@ -7,7 +7,7 @@ use axcenity_assets::Assets;
 use axcenity_core::{ClassName, InstanceId, TerrainData, Value, Vector3, World};
 
 use crate::Generators;
-use crate::bare_paths::{DIRT_PATH_MATERIAL, GRAVEL_PATH_MATERIAL};
+use crate::bare_paths::{DIRT_PATH_MATERIAL, PATH_GRAVEL_MATERIAL};
 use crate::paths::PathPreset;
 
 fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
@@ -111,7 +111,7 @@ fn a_footpath_on_a_baseplate_lays_its_gravel_and_a_trail_its_earth() {
         .iter()
         .fold((f32::MAX, f32::MIN), |(a, b), s| (a.min(s.0), b.max(s.1)));
     assert!(from < -39.0 && to > 39.0, "all along it: {from} to {to}");
-    assert!(laid.iter().all(|s| s.2 == GRAVEL_PATH_MATERIAL));
+    assert!(laid.iter().all(|s| s.2 == PATH_GRAVEL_MATERIAL));
     assert!(
         strips(&world, earth)
             .iter()

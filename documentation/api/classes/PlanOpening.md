@@ -198,6 +198,14 @@ PlanOpening.Interactive: boolean
 
 Whether players get a prompt in Play to open and close the door or window (true by default). Turn it off for ones only scripts move. The prompt's look comes from the game's PromptStyle.
 
+#### Opens
+
+```luau
+PlanOpening.Opens: any
+```
+
+How an Interactive door or window opens for players: "WhenUsed" (the default) with its prompt, or "WhenNear" by itself as a player's character comes within 8 units of it, closing a second after the last one leaves. A WhenNear one has no prompt; a locked one opens only for a player near it holding its KeyItem.
+
 #### Flip
 
 ```luau
@@ -309,6 +317,22 @@ PlanOpening.Stool: boolean
 ```
 
 If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.
+
+#### Dressing
+
+```luau
+PlanOpening.Dressing: any
+```
+
+What hangs inside a window (`PlanWindowDressing`), 5 to 8 cm behind the glass with a pale lining toward the street: None (the default), Curtains (one each side in soft folds, full height, a quarter to a third of the window each, sometimes nearly closed, on a thin rod), Blinds (a roller blind a quarter to three quarters of the way down) or Mixed (each window curtains, a thin sheer, a blind, curtains and a blind, or nothing). The cloth lets some light through. How far each window's are drawn and its cloth's shade differ a little from window to window, the same each time the house is made; far off each is one flat piece, not drawn past 120 m. Windows placed with the Floor Plan tools in an outside wall are Mixed.
+
+#### DressingColor
+
+```luau
+PlanOpening.DressingColor: Color
+```
+
+The cloth of a window's curtains or blind, each window a shade off it. A white linen by default.
 
 #### Shutters
 

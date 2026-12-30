@@ -202,6 +202,7 @@ fn write_streak_pictures(folder: &Path) -> Result<(), String> {
 enum FacePart {
     Blocks,
     Drawn,
+    Turf,
     Collision,
 }
 
@@ -284,6 +285,7 @@ impl EditorApp {
         // rubble and scree at its foot stay blocks.
         let cliff_face::relief::Relief {
             drawn,
+            turf,
             collision,
             plants,
             edge,
@@ -309,6 +311,7 @@ impl EditorApp {
                     .into_iter()
                     .map(|m| (m, FacePart::Blocks))
                     .chain(drawn.into_iter().map(|m| (m, FacePart::Drawn)))
+                    .chain(turf.into_iter().map(|m| (m, FacePart::Turf)))
                     .chain(collision.into_iter().map(|m| (m, FacePart::Collision)))
                     .map(|(model, kind)| Ok((write_face_model(&folder, &model)?, model, kind)))
                     .collect::<Result<Vec<_>, String>>()
@@ -348,7 +351,7 @@ impl EditorApp {
             match kind {
                 // Drawn only: grass grows to its edge (a colliding part
                 // keeps it off its whole box).
-                FacePart::Drawn => {
+                FacePart::Drawn | FacePart::Turf => {
                     let _ = self
                         .world
                         .set_property(part, "CanCollide", Value::Bool(false));
@@ -365,13 +368,19 @@ impl EditorApp {
                 FacePart::Blocks => {}
             }
             let v = |v: Vec3| Value::Vector3(Vector3::new(v.x, v.y, v.z));
-            let _ = self.world.set_name(part, "Cliff Face");
+            let turf = matches!(kind, FacePart::Turf);
+            let _ = self
+                .world
+                .set_name(part, if turf { "Cliff Turf" } else { "Cliff Face" });
+            // The turf isn't bedded in: lying just over the ground, it took
+            // the ground's look in streaks (2026-12-30).
+            let blend = if turf { 0.0 } else { STONE_BLEND };
             for (name, value) in [
                 ("MeshId", Value::String(mesh_id.clone())),
                 ("Size", v(model.size)),
                 ("Position", v(model.middle)),
                 ("Anchored", Value::Bool(true)),
-                ("TerrainBlend", Value::Number(STONE_BLEND)),
+                ("TerrainBlend", Value::Number(blend)),
             ] {
                 let _ = self.world.set_property(part, name, value);
             }
@@ -419,6 +428,12 @@ impl EditorApp {
                 coast_rocks::lay_soil_along(data, &placement, &edge, &rocks, made.water);
             }
             coast::keep_heights(data, &placement, &kept, &before);
+            // No rock paint on the ground's edge behind the face's top.
+            if !edge.is_empty()
+                && let Some(layer) = made.paint
+            {
+                coast_rocks::clear_rim_paint(data, &placement, &edge, layer);
+            }
             // (The coast's own paint where there's no gravel layer: the
             // grass mustn't reach the water.)
             if let Some(layer) = made.foot_paint.or(made.paint) {
