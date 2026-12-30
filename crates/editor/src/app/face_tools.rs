@@ -76,6 +76,7 @@ impl EditorApp {
         self.road_tool = None;
         self.hedge_tool = None;
         self.placing = None;
+        self.transit.placing_station = None;
         self.viewport.pull.stop();
         self.viewport.road_tool.stop();
         self.viewport.guide_tool.stop();

@@ -70,9 +70,10 @@ fn two_rooms_print_on_one_a3_sheet_at_a_usual_scale_with_tags_and_schedules() {
 
     let texts = texts(page);
     let has = |s: &str| texts.iter().any(|t| t == s);
-    // The two doors are alike: one mark, D1; the window is W1.
-    assert!(has("D1") && has("W1"), "{texts:?}");
-    assert!(!has("D2"), "{texts:?}");
+    // The two doors differ (the front one has a transom): D1 and D2; the
+    // window is W1.
+    assert!(has("D1") && has("D2") && has("W1"), "{texts:?}");
+    assert!(!has("D3"), "{texts:?}");
     assert!(has("DOOR AND WINDOW SCHEDULE") && has("ROOMS") && has("Total"));
     assert!(has(&format!("Scale 1:{}", printed.ratio)));
     assert!(has("P. J.") && has("2026-12-24") && has("A-101") && has("1 of 1"));
@@ -80,9 +81,10 @@ fn two_rooms_print_on_one_a3_sheet_at_a_usual_scale_with_tags_and_schedules() {
     // Areas and dimensions in metres.
     assert!(texts.iter().any(|t| t.ends_with(" m²")), "{texts:?}");
     assert!(texts.iter().any(|t| t.ends_with(" m")), "{texts:?}");
-    // Tags: two door tags and one window tag on the plan, and the
-    // schedule's own D1 and W1.
-    assert_eq!(texts.iter().filter(|t| *t == "D1").count(), 3);
+    // Tags: a tag for each door and the window on the plan, and the
+    // schedule's own D1, D2 and W1.
+    assert_eq!(texts.iter().filter(|t| *t == "D1").count(), 2);
+    assert_eq!(texts.iter().filter(|t| *t == "D2").count(), 2);
     assert_eq!(texts.iter().filter(|t| *t == "W1").count(), 2);
 }
 
@@ -174,9 +176,10 @@ fn alike_openings_share_a_mark_doors_first() {
     let openings = PlanQuantities::of(&app.world, plan).unwrap().openings;
     let marks = marks(&openings);
     let labels: Vec<&str> = marks.iter().map(|m| m.label.as_str()).collect();
-    assert_eq!(labels, ["D1", "W1"]);
+    // The two doors differ: the front one has a transom.
+    assert_eq!(labels, ["D1", "D2", "W1"]);
     assert_eq!(marks[0].kind, OpeningKind::Door);
-    assert_eq!(marks[0].ids.len(), 2);
+    assert_eq!(marks[0].ids.len(), 1);
     assert!(!marks[0].kind_text.is_empty());
 }
 

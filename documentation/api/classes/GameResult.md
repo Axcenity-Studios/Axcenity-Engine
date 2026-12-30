@@ -20,7 +20,7 @@ It also has every member of [Instance](Instance.md).
 GameResult.WinWhen: any
 ```
 
-How a player wins: KnockOutEnemies (the first to knock out KnockOuts of the Fighters that aren't players'), CounterGoal (the player a Counter's goal is reached by), TouchPart (the first whose character touches WinPart) or Never (only a Script's Win).
+How a player wins: KnockOutEnemies (the first to knock out KnockOuts of the Fighters the computer controls, the enemies), CounterGoal (the player a Counter's goal is reached by), TouchPart (the first whose character touches WinPart) or Never (only a Script's Win).
 
 #### KnockOuts
 

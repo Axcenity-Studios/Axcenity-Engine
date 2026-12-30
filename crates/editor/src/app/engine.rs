@@ -206,6 +206,9 @@ impl EditorApp {
             Some(toast::OfferAction::PlayersFight) if click.accepted => {
                 self.let_players_fight();
             }
+            Some(toast::OfferAction::UndoHealthBar { hud }) if click.accepted => {
+                self.undo_health_bar(hud);
+            }
             _ if click.dismissed => self.toasts.offer = None,
             _ => {}
         }

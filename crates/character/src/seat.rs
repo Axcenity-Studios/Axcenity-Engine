@@ -14,7 +14,9 @@
 //! VehicleSeat a new press of Interact (E) gets out, not Jump; in any seat
 //! Interact does. Getting out lets go of all three, and a driver steps out
 //! to the seat's left (its -X), or to an Attachment named `Exit` in the
-//! seat, rather than in front of it into the car.
+//! seat, rather than in front of it into the car. Where that spot has no
+//! room (a wall beside the door), any seat's character stands at the
+//! nearest one round it that has (`clear_stand_point`).
 
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, InstanceId, PlayRequest, Value, Vector3, World};
@@ -27,6 +29,11 @@ use crate::{
 /// How close a body's box comes to a seat's to touch it, in units: more
 /// than the gap walls leave, so walking into a seat touches it.
 const TOUCH_REACH: f32 = 0.1;
+/// Seconds after getting up before a touch sits a character back on the
+/// same seat (and never while it still touches it): a car still rolling
+/// as its driver gets out, or one that rolls back on a slope, would sit
+/// them straight back in. Interact or a script still can.
+const LEFT_SEAT_TIME: f32 = 1.5;
 /// The gap between the seat and the box of a character that stands up.
 const STAND_GAP: f32 = 0.5;
 /// The Animator state a sitting character plays, when it has one.
@@ -65,6 +72,7 @@ impl Controllers {
         active: Option<InstanceId>,
         jump: bool,
         interact: bool,
+        seconds: f32,
     ) {
         let gone: Vec<InstanceId> = self
             .seated
@@ -73,7 +81,7 @@ impl Controllers {
             .filter(|&id| !is_driver(world, id))
             .collect();
         for id in gone {
-            self.stand(world, id);
+            self.stand(world, assets, id);
         }
         let mut stood = Vec::new();
         for (&id, seated) in &self.seated {
@@ -93,7 +101,7 @@ impl Controllers {
             }
         }
         for &id in &stood {
-            self.stand(world, id);
+            self.stand(world, assets, id);
         }
         for id in controllers(world) {
             if self.seated.contains_key(&id)
@@ -105,14 +113,25 @@ impl Controllers {
             let asked = seats(world)
                 .into_iter()
                 .find(|&seat| occupant(world, seat) == Some(id));
+            // A while after getting up, and clear of the seat, it may sit
+            // there again by touch.
+            if let Some((seat, wait)) = self.left_seat.get_mut(&id) {
+                *wait -= seconds;
+                let seat = *seat;
+                let clear = Body::read(world, id).is_none_or(|body| !touches(world, &body, seat));
+                if (*wait <= 0.0 && clear) || !world.contains(seat) {
+                    self.left_seat.remove(&id);
+                }
+            }
+            let left = self.left_seat.get(&id).map(|&(seat, _)| seat);
             let touched = || {
                 if stood.contains(&id) || movement(world, id) == Some(Mode::Custom) {
                     return None;
                 }
                 let body = Body::read(world, id)?;
-                seats(world)
-                    .into_iter()
-                    .find(|&seat| free(world, seat) && touches(world, &body, seat))
+                seats(world).into_iter().find(|&seat| {
+                    Some(seat) != left && free(world, seat) && touches(world, &body, seat)
+                })
             };
             match asked.or_else(touched) {
                 Some(seat) => self.sit(world, assets, id, seat),
@@ -279,10 +298,11 @@ impl Controllers {
         });
     }
 
-    fn stand(&mut self, world: &mut World, id: InstanceId) {
+    fn stand(&mut self, world: &mut World, assets: &Assets, id: InstanceId) {
         let Some(seated) = self.seated.remove(&id) else {
             return;
         };
+        self.left_seat.insert(id, (seated.seat, LEFT_SEAT_TIME));
         for weld in seated.welds {
             if world.contains(weld) {
                 let _ = world.destroy(weld);
@@ -309,7 +329,7 @@ impl Controllers {
             }
         }
         if let Some(body) = Body::read(world, id)
-            && let Some((x, y, z)) = stand_point(world, seated.seat, &body)
+            && let Some((x, y, z)) = clear_stand_point(world, assets, seated.seat, &body)
         {
             translate(
                 world,
@@ -447,6 +467,143 @@ fn stand_point(world: &World, seat: InstanceId, body: &Body) -> Option<(f32, f32
     let reach = half.x * fx.abs() + half.z * fz.abs() + body.radius + STAND_GAP;
     let feet = sit_point(world, seat).map_or(center.y + half.y, |point| point.y);
     Some((center.x + fx * reach, feet, center.z + fz * reach))
+}
+
+/// How far round a seat [`clear_stand_point`] looks for room to stand, in
+/// units past where it would stand, and how far apart it looks.
+const CLEAR_SEARCH: f32 = 12.0;
+const CLEAR_STEP: f32 = 0.5;
+/// How far above and below where the feet would be it looks for ground.
+const CLEAR_STEP_UP: f32 = 2.0;
+const CLEAR_DROP: f32 = 4.0;
+
+/// Where a character that stands up goes ([`stand_point`]) when there's
+/// room for it there; else the nearest spot round the seat that has room,
+/// ground under it and nothing solid between it and the seat's vehicle
+/// (not through a wall beside the door): out the other side, behind or
+/// in front, further out each try. A car parked against a wall lets its
+/// driver out the passenger's side, not into the wall or through it.
+fn clear_stand_point(
+    world: &World,
+    assets: &Assets,
+    seat: InstanceId,
+    body: &Body,
+) -> Option<(f32, f32, f32)> {
+    let first = stand_point(world, seat, body)?;
+    let skip = body.parts.clone();
+    let room = |(x, y, z): (f32, f32, f32)| {
+        let r = body.radius * 0.9;
+        let mut points = Vec::new();
+        for up in [0.4, body.height * 0.5, body.height - 0.3] {
+            points.push(Vector3::new(x, y + up, z));
+        }
+        let mid = y + body.height * 0.5;
+        for (dx, dz) in [(r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)] {
+            points.push(Vector3::new(x + dx, mid, z + dz));
+        }
+        !axcenity_physics::inside_solids(world, assets, &points, &skip)
+            .into_iter()
+            .any(|inside| inside)
+    };
+    if room(first) {
+        return Some(first);
+    }
+    let (center, half, orientation) = seat_box(world, seat)?;
+    // The vehicle the seat is part of: its own parts may stand between
+    // the seat and a spot, nothing else may.
+    let vehicle = vehicle_of(world, seat);
+    let mut own: Vec<InstanceId> = skip.clone();
+    own.extend(world.descendants_iter(vehicle));
+    // Its footprint along the ground, so a spot in a cabin's open
+    // inside or under a bus isn't taken for outside it.
+    let mut low = (f32::INFINITY, f32::INFINITY);
+    let mut high = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+    for id in world.descendants_iter(vehicle) {
+        let solid = world.get(id).is_some_and(|i| i.class().is_base_part());
+        if let Some((c, h, _)) = seat_box(world, id).filter(|_| solid) {
+            low = (low.0.min(c.x - h.x), low.1.min(c.z - h.z));
+            high = (high.0.max(c.x + h.x), high.1.max(c.z + h.z));
+        }
+    }
+    let outside = |(x, _, z): (f32, f32, f32)| {
+        let r = body.radius;
+        !(low.0 - r..=high.0 + r).contains(&x) || !(low.1 - r..=high.1 + r).contains(&z)
+    };
+    let open_to = |(x, y, z): (f32, f32, f32)| {
+        let from = Vector3::new(x, y + body.height * 0.5, z);
+        let to = Vector3::new(center.x, from.y, center.z);
+        let toward = Vector3::new(to.x - from.x, 0.0, to.z - from.z);
+        axcenity_physics::cast_ray_excluding(world, assets, from, toward, &own).is_none()
+    };
+    // The ground under a spot, from a step above where the feet would be
+    // down to a fall's height below: a spot with none (off a quay's
+    // edge) isn't taken.
+    let on_ground = |(x, y, z): (f32, f32, f32)| {
+        let from = Vector3::new(x, y + CLEAR_STEP_UP, z);
+        let down = Vector3::new(0.0, -(CLEAR_STEP_UP + CLEAR_DROP), 0.0);
+        axcenity_physics::cast_ray_excluding(world, assets, from, down, &own)
+            .map(|hit| (x, hit.position.y + 0.05, z))
+    };
+    // Where it would have stood, on the ground there (a car that sank on
+    // its springs puts its Exit a little under it).
+    if let Some(spot) = on_ground(first).filter(|&spot| room(spot)) {
+        return Some(spot);
+    }
+    // Out the way it would have stood first, then the other side, then
+    // behind and in front, in the seat's own frame along the ground.
+    let along = |v: Vector3| {
+        let turned = rotate(orientation, v);
+        let len = turned.x.hypot(turned.z);
+        (len > 1e-3).then(|| (turned.x / len, turned.z / len))
+    };
+    let out = {
+        let (dx, dz) = (first.0 - center.x, first.2 - center.z);
+        let len = dx.hypot(dz);
+        if len > 1e-3 {
+            Some((dx / len, dz / len))
+        } else {
+            along(Vector3::new(-1.0, 0.0, 0.0))
+        }
+    }?;
+    let ways = [
+        out,
+        (-out.0, -out.1),
+        along(Vector3::new(0.0, 0.0, 1.0)).unwrap_or((out.1, -out.0)),
+        along(Vector3::new(0.0, 0.0, -1.0)).unwrap_or((-out.1, out.0)),
+    ];
+    let start = half.x.max(half.z) + body.radius + STAND_GAP;
+    let mut reach = 0.0;
+    while reach <= CLEAR_SEARCH {
+        for (dx, dz) in ways {
+            let r = start + reach;
+            let spot = (center.x + dx * r, first.1, center.z + dz * r);
+            if !outside(spot) {
+                continue;
+            }
+            if let Some(spot) = on_ground(spot).filter(|&spot| room(spot) && open_to(spot)) {
+                return Some(spot);
+            }
+        }
+        reach += CLEAR_STEP;
+    }
+    // Nowhere clear: where it would have stood, as before.
+    Some(first)
+}
+
+/// The Model a seat is in (its car), the nearest one up from it, else the
+/// seat alone: not a level's Model round everything.
+fn vehicle_of(world: &World, seat: InstanceId) -> InstanceId {
+    let mut at = world.get(seat).and_then(|i| i.parent());
+    while let Some(id) = at {
+        if id == world.workspace() {
+            break;
+        }
+        if world.get(id).is_some_and(|i| i.class() == ClassName::Model) {
+            return id;
+        }
+        at = world.get(id).and_then(|i| i.parent());
+    }
+    seat
 }
 
 fn is_vehicle_seat(world: &World, seat: InstanceId) -> bool {

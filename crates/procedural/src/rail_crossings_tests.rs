@@ -938,3 +938,224 @@ fn a_train_runs_through_a_level_crossing_on_either_track_without_a_jump() {
     }
     assert_eq!(passed, vec![true; 2], "each train ran over the crossing");
 }
+
+/// A 256-unit flat terrain round the origin, 10 high, a cell every unit.
+fn flat_land(world: &mut World) -> InstanceId {
+    let workspace = world.workspace();
+    let land = world.create(ClassName::Terrain).unwrap();
+    world.set_parent(land, Some(workspace)).unwrap();
+    set(world, land, "Position", Value::Vector3(Vector3::default()));
+    set(
+        world,
+        land,
+        "Size",
+        Value::Vector3(Vector3::new(256.0, 100.0, 256.0)),
+    );
+    let data = axcenity_core::TerrainData::flat(257, 257, 0.1).unwrap();
+    world.set_terrain(land, std::sync::Arc::new(data));
+    land
+}
+
+/// Applies each of `paths` to `land` in turn, as the editor does: with
+/// what's paved beside it.
+fn apply(world: &mut World, land: InstanceId, paths: &[InstanceId]) {
+    let placement = axcenity_terrain::Placement::of(world.get(land).unwrap()).unwrap();
+    for &id in paths {
+        let mut s = settings(world, id);
+        s.beside = crate::junctions::paved_beside(world, id);
+        let (line, held) = crate::paths::road_line_held(world, id, 1.0).unwrap();
+        let mut data = axcenity_core::TerrainData::clone(world.terrain(land).unwrap());
+        crate::paths::apply_line_held(&mut data, &placement, &line, &held, &s, None, None);
+        world.set_terrain(land, std::sync::Arc::new(data));
+    }
+}
+
+#[test]
+fn on_terrain_the_ground_banks_up_under_a_level_crossing_and_stays_put() {
+    for track_first in [true, false] {
+        let mut world = World::new();
+        let land = flat_land(&mut world);
+        let track = railway(
+            &mut world,
+            PathPreset::Railway,
+            "Ground",
+            &[(-120.0, 10.0, 0.0), (120.0, 10.0, 0.0)],
+        );
+        let street = railway(
+            &mut world,
+            PathPreset::Street,
+            "Ground",
+            &[(0.0, 10.0, -110.0), (0.0, 10.0, 110.0)],
+        );
+        let order = if track_first {
+            [track, street]
+        } else {
+            [street, track]
+        };
+        let case = format!("track first {track_first}");
+        let track_before = line(&world, track);
+        apply(&mut world, land, &order);
+        let once = line(&world, street);
+        apply(&mut world, land, &order);
+        apply(&mut world, land, &order);
+        // Neither moves once the ground is applied, however often: the
+        // street's fill no longer lifts the track, nor the street with it.
+        let moved = |a: &[Vec3], b: &[Vec3]| {
+            a.iter()
+                .zip(b)
+                .map(|(p, q)| (p.y - q.y).abs())
+                .fold(0.0_f32, f32::max)
+        };
+        let laid = line(&world, street);
+        assert!(moved(&track_before, &line(&world, track)) < 0.01, "{case}");
+        assert!(moved(&once, &laid) < 0.01, "{case}");
+        for pair in laid.windows(2) {
+            let run = Vec3::new(pair[1].x - pair[0].x, 0.0, pair[1].z - pair[0].z).length();
+            assert!(
+                (pair[1].y - pair[0].y).abs() <= run * 0.051,
+                "{case}: {pair:?}"
+            );
+        }
+        let placement = axcenity_terrain::Placement::of(world.get(land).unwrap()).unwrap();
+        let data = world.terrain(land).unwrap().clone();
+        let ground = |x: f32, z: f32| placement.ground_y(&data, x, z).unwrap();
+        let street_y = |z: f32| {
+            laid.iter()
+                .min_by(|a, b| (a.z - z).abs().total_cmp(&(b.z - z).abs()))
+                .unwrap()
+                .y
+        };
+        let s = settings(&world, street);
+        let crest = rail::bed_crest(&settings(&world, track)) as f32;
+        let span = s.span();
+        let lifted = street_y(0.0) - 10.0;
+        assert!(lifted > 1.0, "{case}: {lifted}");
+        // The track's bed keeps its own ground under the panels.
+        assert!((ground(0.0, 0.0) - 10.0).abs() < 0.01, "{case}");
+        // Where its sidewalks ramp down to the panels.
+        let rails = rail::rail_offsets(&settings(&world, track));
+        let nearest = rails
+            .iter()
+            .flatten()
+            .fold(0.0_f64, |most, x| most.max(x.abs()));
+        let ramps = (nearest + (1.0 + 0.6 + 2.0) / 0.35) as f32;
+        for z in [-(crest + 1.0), -12.0, -16.0, -20.0, crest + 1.0, 12.0, 16.0] {
+            let y = street_y(z);
+            // Under the street, at its height: filled over the bed's sides.
+            assert!((ground(0.0, z) - y).abs() < 0.05, "{case} z {z}");
+            // Beside it a bank, down at 1 in 2 from its edge to the ground.
+            for side in [-1.0, 1.0] {
+                let edge = ground(side * span, z);
+                if z.abs() < ramps {
+                    // No higher than the road under the ramps.
+                    assert!(edge <= y + 0.01, "{case} z {z}: {edge} {y}");
+                } else {
+                    // At the sidewalk's foot elsewhere.
+                    assert!(edge > y, "{case} z {z}");
+                }
+                for out in [1.0, 2.0, 3.0] {
+                    let g = ground(side * (span + out), z);
+                    let bank = (edge - out / 2.0).max(10.0);
+                    assert!((g - bank).abs() < 0.3, "{case} z {z} out {out}: {g} {bank}");
+                }
+            }
+        }
+        // On terrain Apply banks it: the street lays no bank of its own.
+        let assets = Assets::new(std::env::temp_dir());
+        let mut generators = Generators::default();
+        let problems = generators.update(&mut world, &assets);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert!(
+            corners(&world, &assets, street, "CrossingBank").is_empty(),
+            "{case}"
+        );
+    }
+}
+
+#[test]
+fn on_a_plain_part_a_level_crossing_stands_on_its_own_bank() {
+    for degrees in [90.0_f32, 60.0, 30.5] {
+        let case = format!("{degrees}°");
+        let mut world = World::new();
+        let workspace = world.workspace();
+        let block = world.create(ClassName::Part).unwrap();
+        world.set_parent(block, Some(workspace)).unwrap();
+        set(&mut world, block, "Anchored", Value::Bool(true));
+        set(
+            &mut world,
+            block,
+            "Position",
+            Value::Vector3(Vector3::new(0.0, -2.0, 0.0)),
+        );
+        set(
+            &mut world,
+            block,
+            "Size",
+            Value::Vector3(Vector3::new(400.0, 4.0, 400.0)),
+        );
+        let track = railway(
+            &mut world,
+            PathPreset::DoubleTrack,
+            "Ground",
+            &[(-150.0, 0.0, 0.0), (150.0, 0.0, 0.0)],
+        );
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let street = railway(
+            &mut world,
+            PathPreset::Street,
+            "Ground",
+            &[
+                (-110.0 * cos, 0.0, -110.0 * sin),
+                (110.0 * cos, 0.0, 110.0 * sin),
+            ],
+        );
+        let assets = Assets::new(std::env::temp_dir());
+        let mut generators = Generators::default();
+        let problems = generators.update(&mut world, &assets);
+        assert!(problems.is_empty(), "{problems:?}");
+        let laid = line(&world, street);
+        let top = laid.iter().fold(f32::MIN, |most, p| most.max(p.y));
+        assert!(top > 1.0, "{case}: the street wasn't brought up: {top}");
+        let bank = corners(&world, &assets, street, "CrossingBank");
+        assert!(!bank.is_empty(), "{case}: no bank");
+        // From just under the street down into the block's top, on both
+        // sides of the track, up to its bed and panels but not on them.
+        let rails = rail::rail_offsets(&settings(&world, track));
+        let nearest = rails
+            .iter()
+            .flatten()
+            .fold(0.0_f64, |most, x| most.max(x.abs()));
+        let bed =
+            (rail::bed_crest(&settings(&world, track)) as f32).max((nearest + 1.0 / 0.35) as f32);
+        let low = bank.iter().fold(f32::MAX, |least, p| least.min(p.y));
+        let high = bank.iter().fold(f32::MIN, |most, p| most.max(p.y));
+        assert!(low < 0.0 && low > -0.2, "{case}: {low}");
+        assert!(high < top, "{case}: {high} {top}");
+        let nearest_bank = bank.iter().fold(f32::MAX, |least, p| least.min(p.z.abs()));
+        assert!(
+            nearest_bank > bed,
+            "{case}: a bank on the track's bed: {nearest_bank} {bed}"
+        );
+        assert!(
+            nearest_bank < bed + 0.2,
+            "{case}: it stops short: {nearest_bank} {bed}"
+        );
+        assert!(bank.iter().any(|p| p.z > 0.0) && bank.iter().any(|p| p.z < 0.0));
+        // Its sides slope out from the street's edge, 1 in 2.
+        let span = settings(&world, street).span();
+        let across = |p: &Vec3| (p.x * sin - p.z * cos).abs();
+        let widest = bank.iter().map(across).fold(0.0_f32, f32::max);
+        assert!(
+            widest > span + 2.0 && widest < span + 2.0 * top + 1.0,
+            "{case}: {widest}"
+        );
+        // It's walked on.
+        let collides = world.get(street).unwrap().children().iter().any(|&id| {
+            world.get(id).is_some_and(|part| {
+                part.name() == "CrossingBank"
+                    && part.property("CanCollide") == Some(&Value::Bool(true))
+            })
+        });
+        assert!(collides, "{case}: the bank doesn't collide");
+    }
+}

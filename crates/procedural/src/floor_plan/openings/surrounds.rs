@@ -44,10 +44,13 @@ pub enum Head {
     Crown,
     /// A crown with a low triangle over it.
     Pediment,
+    /// A small cap: a flat head board as wide as a door's casing under a
+    /// small cornice, as over a Colonial door.
+    Cap,
 }
 
 impl Head {
-    pub const ALL: [Head; 8] = [
+    pub const ALL: [Head; 9] = [
         Head::Auto,
         Head::None,
         Head::Soldier,
@@ -56,6 +59,7 @@ impl Head {
         Head::Keystone,
         Head::Crown,
         Head::Pediment,
+        Head::Cap,
     ];
 
     /// Its `PlanOpeningHead` item.
@@ -69,6 +73,7 @@ impl Head {
             Head::Keystone => "Keystone",
             Head::Crown => "Crown",
             Head::Pediment => "Pediment",
+            Head::Cap => "Cap",
         }
     }
 
@@ -83,6 +88,7 @@ impl Head {
             Head::Keystone => "Keystone",
             Head::Crown => "Crown",
             Head::Pediment => "Pediment",
+            Head::Cap => "Cap",
         }
     }
 
@@ -97,6 +103,9 @@ impl Head {
             Head::Keystone => "A stone lintel with a keystone standing out at its middle.",
             Head::Crown => "A cap of trim over it: a flat frieze under a cornice.",
             Head::Pediment => "A crown with a low triangle on top, as on a Classical house.",
+            Head::Cap => {
+                "A flat head board over the casing under a small cornice, as on a Colonial door."
+            }
         }
     }
 
@@ -511,10 +520,48 @@ const DRIP: (f32, f32, f32) = (0.07, 0.03, 0.03);
 /// deep each brick on edge is (a brick's width, 102 mm).
 const BRICK_SILL_OUT: f32 = 0.15;
 const BRICK_ON_EDGE: f32 = 0.29;
-/// A crown: its frieze's height and thickness, and how far past the
-/// opening (or its casing) it runs.
-const FRIEZE: (f32, f32) = (0.42, 0.05);
-const CROWN_PAST: f32 = 0.22;
+/// A trim head's sizes: its frieze's height and how far out it stands
+/// from the wall's face, how far past the opening (or its casing) it runs,
+/// its cornice's size against [`CORNICE`], and whether a pediment tops it.
+#[derive(Clone, Copy)]
+struct Trimmed {
+    frieze: (f32, f32),
+    past: f32,
+    cornice: f32,
+    pediment: bool,
+}
+
+/// A crown: a 15 cm frieze under the full cornice, 0.22 past each side.
+const CROWN: Trimmed = Trimmed {
+    frieze: (0.42, 0.05),
+    past: 0.22,
+    cornice: 1.0,
+    pediment: false,
+};
+/// A cap: a 10 cm head board as wide as the casing and as proud as a flat
+/// casing, under a cornice 0.85 the crown's (9 cm tall, reaching 7 cm
+/// out): 0.56 in all, which fits over a transom under a 2.7 m storey.
+const CAP: Trimmed = Trimmed {
+    frieze: (0.3, 0.08),
+    past: 0.0,
+    cornice: 0.85,
+    pediment: false,
+};
+
+impl Head {
+    /// Its trim's sizes, for a crown, pediment or cap.
+    fn trimmed(self) -> Option<Trimmed> {
+        match self {
+            Head::Crown => Some(CROWN),
+            Head::Pediment => Some(Trimmed {
+                pediment: true,
+                ..CROWN
+            }),
+            Head::Cap => Some(CAP),
+            _ => None,
+        }
+    }
+}
 /// A pediment's slope (degrees).
 const PEDIMENT_PITCH: f32 = 22.0;
 /// Cast stone's colour.
@@ -531,16 +578,17 @@ const CORNICE: [&[(f32, f32)]; 3] = [
     &[(0.0, 0.21), (0.27, 0.21), (0.27, 0.25), (0.0, 0.31)],
 ];
 
-/// The cornice's top at the wall.
+/// The full cornice's top at the wall.
 fn cornice_tall() -> f32 {
     0.31
 }
 
-/// How tall a crown over `from` to `to` stands, with its pediment.
-fn crown_tall(from: f32, to: f32, pediment: bool) -> f32 {
-    let mut tall = FRIEZE.0 + cornice_tall();
-    if pediment {
-        let half = (to - from) / 2.0 + CROWN_PAST + CORNICE[1][1].0;
+/// How tall a trim head `size` over `from` to `to` stands, with its
+/// pediment.
+fn crown_tall(from: f32, to: f32, size: Trimmed) -> f32 {
+    let mut tall = size.frieze.0 + cornice_tall() * size.cornice;
+    if size.pediment {
+        let half = (to - from) / 2.0 + size.past + CORNICE[1][1].0 * size.cornice;
         tall += half * PEDIMENT_PITCH.to_radians().tan() + 0.16 / PEDIMENT_PITCH.to_radians().cos();
     }
     tall
@@ -627,7 +675,11 @@ pub(crate) fn surround(plan: &Plan, index: usize, opening: &Opening, hole: &Hole
     // A head too tall for the wall over the opening isn't made: it would
     // stand up past the wall's top.
     let head_top = match head {
-        Head::Crown | Head::Pediment => foot + crown_tall(from, to, head == Head::Pediment),
+        Head::Crown | Head::Pediment | Head::Cap => {
+            foot + head
+                .trimmed()
+                .map_or(0.0, |size| crown_tall(from, to, size))
+        }
         _ => bands[..2]
             .iter()
             .flatten()
@@ -1222,16 +1274,18 @@ pub(super) fn surround_blocks(
                 }
             }
         }
-        Head::Crown | Head::Pediment => {
+        Head::Crown | Head::Pediment | Head::Cap => {
             let trim = trim_look(&plan.settings, Material::Wood);
-            out.extend(crown(
-                &on,
-                outside.front.max(0.0),
-                (from - CROWN_PAST, to + CROWN_PAST),
-                foot,
-                surround.head == Head::Pediment,
-                &trim,
-            ));
+            if let Some(size) = surround.head.trimmed() {
+                out.extend(crown(
+                    &on,
+                    outside.front.max(0.0),
+                    (from - size.past, to + size.past),
+                    foot,
+                    size,
+                    &trim,
+                ));
+            }
         }
         Head::Auto | Head::None => {}
     }
@@ -1432,15 +1486,16 @@ fn flat_arch(
 
 /// A crown over an opening on the wall's face (`face` out of the wall),
 /// from `x.0` to `x.1`, its foot at `foot`: a frieze board under a
-/// cornice, and with `pediment` a low triangle over that.
+/// cornice, `size` big, and with its pediment a low triangle over that.
 fn crown(
     on: &OnWall,
     face: f32,
     x: (f32, f32),
     foot: f32,
-    pediment: bool,
+    size: Trimmed,
     trim: &Look,
 ) -> Vec<Block> {
+    let pediment = size.pediment;
     let Look::Part {
         material,
         color,
@@ -1452,24 +1507,29 @@ fn crown(
     };
     let look = (*material, *color, variant.clone());
     let mut mesh = Mesh::default();
-    let frieze_front = face + FRIEZE.1;
+    let frieze_front = face + size.frieze.1;
     box_along(
         &mut mesh,
         &on.clone(),
         x,
-        (foot, foot + FRIEZE.0),
+        (foot, foot + size.frieze.0),
         (face - 0.005, frieze_front),
         Paint::Planar,
     );
-    let top = foot + FRIEZE.0;
+    let top = foot + size.frieze.0;
     // The cornice reaches past the frieze's ends as far as it stands out,
     // its ends closed like a return.
-    let reach = CORNICE[1][1].0;
+    let reach = CORNICE[1][1].0 * size.cornice;
     let span = (x.0 - reach, x.1 + reach);
     for piece in CORNICE {
         let section: Vec<(f32, f32)> = piece
             .iter()
-            .map(|&(o, u)| (frieze_front - 0.005 + o, top + u))
+            .map(|&(o, u)| {
+                (
+                    frieze_front - 0.005 + o * size.cornice,
+                    top + u * size.cornice,
+                )
+            })
             .collect();
         prism_along(&mut mesh, on, span, &section, Paint::Planar);
     }
@@ -1477,7 +1537,7 @@ fn crown(
     if pediment {
         // A triangle over the cornice, its raking cornice along both
         // slopes: each slope a prism mitred plumb at the peak.
-        let base = top + cornice_tall();
+        let base = top + cornice_tall() * size.cornice;
         let half = (span.1 - span.0) / 2.0;
         let middle = (span.0 + span.1) / 2.0;
         let rise = half * PEDIMENT_PITCH.to_radians().tan();

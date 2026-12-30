@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "gameplay"
+title = "Getting into and out of every car from either side"
+details = "The red car Insert ▸ Vehicle makes now has a Drive prompt, so you get in with E from beside it on either side; before, its chassis stopped you before you could reach the seat from the right. Pressing E to get up from a passenger seat no longer sits you straight down in the next seat: while you sit anywhere, no prompts show. Getting out of a car parked against a wall, or between two, puts you on the nearest clear ground (out the other side, or behind the car) instead of in the wall, and a car still rolling after you get out no longer sits you back in."
+features = ["physics.vehicles", "gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
