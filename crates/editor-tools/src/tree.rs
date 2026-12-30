@@ -1186,16 +1186,17 @@ fn udim2(x: f32, x_offset: f32, y: f32, y_offset: f32) -> Value {
 
 /// A game screen's backdrop over the whole view (`Panel`) and the card in
 /// its middle, `width` by `height` (`Card`), in [`GAME_SCREENS_CSS`]'s look.
-/// `cover` hides the game behind (a title screen) instead of dimming it.
+/// `light` dims the game behind less (a title screen, so the player sees
+/// what they're about to play).
 fn backdrop_and_card(
     world: &mut World,
     screen: InstanceId,
-    cover: bool,
+    light: bool,
     width: f32,
     height: f32,
 ) -> InstanceId {
-    let backdrop = if cover {
-        "game-backdrop game-cover"
+    let backdrop = if light {
+        "game-backdrop game-backdrop-light"
     } else {
         "game-backdrop"
     };
@@ -1211,7 +1212,7 @@ fn backdrop_and_card(
             ("BackgroundColor", dark.clone()),
             (
                 "BackgroundTransparency",
-                Value::Number(if cover { 0.0 } else { 0.28 }),
+                Value::Number(if light { 0.55 } else { 0.28 }),
             ),
             classed(backdrop),
         ],
@@ -1307,8 +1308,8 @@ pub fn title_screen(world: &mut World, name: &str) -> InstanceId {
     world
         .set_property(screen, "DisplayOrder", Value::Number(10.0))
         .expect("a Screen has it");
-    // Solid: a see-through dark panel lets the world's bright spots show
-    // through (blending is linear).
+    // The game world shows, dimmed, round the card: it's what the player
+    // is about to play.
     let card = backdrop_and_card(world, screen, true, 680.0, 340.0);
     heading(world, card, "Title", name, 36.0);
     screen_element(
@@ -1392,17 +1393,19 @@ pub const GAME_SCREENS_CSS: &str =
    counter. One look, the game menu's, so a colour changed here changes
    every screen. */
 
-/* Behind a screen: the game, dimmed (or hidden, behind a title). */
+/* Behind a screen: the game, dimmed (less behind a title, so the player
+   sees what they're about to play). */
 .game-backdrop {
   background-color: rgba(6, 6, 8, 0.72);
 }
-.game-cover {
-  background-color: #060608;
+.game-backdrop-light {
+  background-color: rgba(6, 6, 8, 0.45);
 }
 
-/* The card in the middle of a screen. */
+/* The card in the middle of a screen. Solid: the UI blends in linear
+   light, so even a little see-through shows the horizon through it. */
 .game-card {
-  background-color: rgba(15, 15, 17, 0.94);
+  background-color: #0f0f11;
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 16px;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
@@ -1457,9 +1460,7 @@ pub const GAME_SCREENS_CSS: &str =
   color: #ff9aa0;
 }
 
-/* A box at the edge of the screen: the coin counter. Solid: the UI
-   blends in linear light, so even a little see-through greys over a
-   bright sky. */
+/* A box at the edge of the screen: the coin counter. Solid too. */
 .game-hud {
   background-color: #0f0f11;
   border: 1px solid rgba(255, 255, 255, 0.09);
@@ -1479,16 +1480,17 @@ pub const HEALTH_BAR_CLASS: &str = "health-bar";
 /// The stylesheet Insert > UI > Health bar adds, as `health-bar.css`, if
 /// no stylesheet has a `.health-bar` rule yet.
 pub const HEALTH_BAR_CSS: &str =
-    "/* Insert > UI > Health bar. A ProgressBar with an ObjectValue named
-   Health inside it shows that Health out of its MaxHealth. */
+    "/* Insert > UI > Health bar, in the game screens' look. A ProgressBar
+   with an ObjectValue named Health inside it shows that Health out of its
+   MaxHealth; with nothing in the ObjectValue, each player's own. */
 .health-bar {
-  background-color: #1d1d22;
-  border: 2px solid #0b0b0d;
-  border-radius: 5px;
+  background-color: #0f0f11;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 9px;
 }
 .health-bar::fill {
   background-color: #46c35a;
-  border-radius: 3px;
+  border-radius: 8px;
 }
 ";
 
@@ -1573,9 +1575,11 @@ pub struct HealthBar {
 
 /// Insert > UI > Health bar: a BillboardGui two units over the part of
 /// `health`'s Model, holding a bar, and a ScreenGui with a bar at the top
-/// left of the screen. Each bar has the class `health-bar` and an
-/// ObjectValue named `Health` pointing at `health` (empty without one), so
-/// it follows that Health with no script.
+/// left of the screen, under the game menu's Menu button. Each bar has the
+/// class `health-bar` and an ObjectValue named `Health` pointing at
+/// `health`, so it follows that Health with no script; with no `health`
+/// the ObjectValue is empty and the bar shows each player their own
+/// (`axcenity_gameplay::health::follow_local_player`).
 pub fn health_bar(world: &mut World, health: Option<InstanceId>) -> HealthBar {
     let make = |world: &mut World, class, name: &str, properties: Vec<(&str, Value)>| {
         let id = world.create(class).expect("not a service");
@@ -1643,17 +1647,22 @@ pub fn health_bar(world: &mut World, health: Option<InstanceId>) -> HealthBar {
         );
         (billboard, part)
     });
+    // Laid out as the game menu is (1280 by 720), under its Menu button.
     let hud = make(
         world,
         ClassName::ScreenGui,
         "HealthHud",
-        vec![("ScaleMode", Value::String("Scale".to_owned()))],
+        vec![
+            ("ScaleMode", Value::String("Scale".to_owned())),
+            ("DesignWidth", Value::Number(1280.0)),
+            ("DesignHeight", Value::Number(720.0)),
+        ],
     );
     bar(
         world,
         hud,
-        UDim2::new(0.0, 260.0, 0.0, 22.0),
-        UDim2::new(0.0, 24.0, 0.0, 24.0),
+        UDim2::new(0.0, 200.0, 0.0, 18.0),
+        UDim2::new(0.0, 16.0, 0.0, 66.0),
     );
     HealthBar { billboard, hud }
 }
