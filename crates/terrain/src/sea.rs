@@ -9,9 +9,12 @@
 //! the side whose ground lies lower; [`plan`]'s `swap` puts it on the
 //! other. The water's level is [`BELOW_LAND`] under the ground along the
 //! line (its middle height), and every sample on the sea's side is
-//! lowered, never raised, to a floor that falls from [`SHORE_DEPTH`] under
-//! the water at the line to [`SEA_DEPTH`] [`SEA_RUN`] units out: a beach
-//! shaped along the line afterwards meets it. A hill on the sea's side
+//! lowered, never raised, to a floor that falls from the ground at the
+//! line, as a bank [`SHORE_BANK`] units wide, to [`SHORE_DEPTH`] under the
+//! water, then to [`SEA_DEPTH`] [`SEA_RUN`] units further out: a beach
+//! shaped along the line afterwards meets it, and past the clicked line's
+//! ends, where there's no beach, the shore is that bank, not a step down
+//! (2026-12-30 review: the beach ended square against a straight wall). A hill on the sea's side
 //! goes too, which the preview shows first. The floor stops at the
 //! terrain's bottom.
 //!
@@ -33,6 +36,9 @@ pub const BELOW_LAND: f32 = 2.0;
 pub const SHORE_DEPTH: f32 = 2.0;
 /// How deep it is out past [`SEA_RUN`].
 pub const SEA_DEPTH: f32 = 8.0;
+/// How far out from the line the bank down to [`SHORE_DEPTH`] runs (about
+/// 1 in 3 at its steepest).
+pub const SHORE_BANK: f32 = 16.0;
 /// How far out from the line the floor takes to reach [`SEA_DEPTH`].
 pub const SEA_RUN: f32 = 40.0;
 /// Two sides whose sizes differ by less than this share of the terrain
@@ -165,7 +171,11 @@ pub fn plan(
             continue;
         }
         sea_samples += 1;
-        let depth = SHORE_DEPTH + (SEA_DEPTH - SHORE_DEPTH) * smoothstep(out / SEA_RUN);
+        let depth = if out < SHORE_BANK {
+            -BELOW_LAND + (BELOW_LAND + SHORE_DEPTH) * smoothstep(out / SHORE_BANK)
+        } else {
+            SHORE_DEPTH + (SEA_DEPTH - SHORE_DEPTH) * smoothstep((out - SHORE_BANK) / SEA_RUN)
+        };
         let floor = placement.height_of(water - depth).max(0.0);
         let old = heights[index];
         if floor >= old {

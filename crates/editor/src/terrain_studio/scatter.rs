@@ -47,6 +47,9 @@ pub struct RulePreset {
     /// Units from a water's edge it keeps within (`ShoreWidth`), 0 for
     /// anywhere.
     pub shore: f64,
+    /// Whether only painted water counts for it, not a sea
+    /// (`PaintedWaterOnly`).
+    pub painted_only: bool,
     /// Units round what the rules before it placed that it keeps within
     /// (`GatherRadius`), 0 for anywhere.
     pub gather: f64,
@@ -93,6 +96,7 @@ impl RulePreset {
             ("Underwater", Value::Bool(self.underwater)),
             ("Floats", Value::Bool(self.floats)),
             ("ShoreWidth", Value::Number(self.shore)),
+            ("PaintedWaterOnly", Value::Bool(self.painted_only)),
             ("GatherRadius", Value::Number(self.gather)),
         ];
         for (name, rule) in [
@@ -165,6 +169,7 @@ pub const FOREST_TREES: RulePreset = RulePreset {
     gather: 0.0,
     avoid_rule: "",
     gather_rule: "",
+    painted_only: false,
 };
 /// Tree Studio's conifers, a pine or a spruce at each spot (35 to 40 units
 /// tall, about 20 across), for mountains and the north.
@@ -202,6 +207,7 @@ pub const UNDERGROWTH: RulePreset = RulePreset {
     gather: 0.0,
     avoid_rule: "",
     gather_rule: "",
+    painted_only: false,
 };
 /// Rock faces on steep ground (PW7): upright slabs leaning a little with
 /// the slope and sunk into it, so slopes too steep for plants read as
@@ -230,6 +236,7 @@ pub const CLIFF_ROCKS: RulePreset = RulePreset {
     gather: 0.0,
     avoid_rule: "",
     gather_rule: "",
+    painted_only: false,
 };
 /// Boulders on gentle and middling slopes, in groups, leaning with them.
 pub const BOULDERS: RulePreset = RulePreset {
@@ -256,6 +263,7 @@ pub const BOULDERS: RulePreset = RulePreset {
     gather: 0.0,
     avoid_rule: "",
     gather_rule: "",
+    painted_only: false,
 };
 /// A deciduous wood's floor (`assets/plants/`, `assets/debris/`): drifts of
 /// fallen oak leaves lying to the ground, cushions of moss, ferns in
@@ -288,6 +296,7 @@ pub const LEAF_DRIFTS: RulePreset = RulePreset {
     gather: 0.0,
     avoid_rule: "",
     gather_rule: "",
+    painted_only: false,
 };
 pub const MOSS_PATCHES: RulePreset = RulePreset {
     name: "Moss Patches",
@@ -813,6 +822,7 @@ pub const YOUR_MODELS: RulePreset = RulePreset {
     gather: 0.0,
     avoid_rule: "",
     gather_rule: "",
+    painted_only: false,
 };
 
 /// The single rules the Add menu offers.
@@ -903,6 +913,7 @@ pub const BANK_REEDS: RulePreset = RulePreset {
     sink: 0.05,
     underwater: true,
     shore: 3.0,
+    painted_only: true,
     ..LEAF_DRIFTS
 };
 pub const BANK_SEDGES: RulePreset = RulePreset {
@@ -920,6 +931,7 @@ pub const BANK_SEDGES: RulePreset = RulePreset {
     sink: 0.03,
     underwater: false,
     shore: 3.5,
+    painted_only: true,
     ..LEAF_DRIFTS
 };
 pub const BANK_STONES: RulePreset = RulePreset {
@@ -941,6 +953,7 @@ pub const BANK_STONES: RulePreset = RulePreset {
     sink: 0.1,
     underwater: true,
     shore: 3.0,
+    painted_only: true,
     ..FOREST_DEBRIS
 };
 /// The banks' rules, as the first water on a terrain plants them.
