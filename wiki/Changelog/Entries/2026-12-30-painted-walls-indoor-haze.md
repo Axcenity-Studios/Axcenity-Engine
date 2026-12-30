@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **Painted walls and terrain take the air's haze as open as the sky is over them** (`render` `terrain.wgsl` `fs_terrain`, `terrain_blend.wgsl`): the terrain's pipeline, which also draws painted parts (a floor plan room's `PaintWalls`, `SurfacePaint`), fogged with the open air's whole fog and haze (`fogged`), so indoors a room's painted walls glowed with the outdoor haze's light while its floor and furniture, fogged by `haze_open`, didn't. In Paul's dressed kitchen at 1 pm the sage walls read as a pale mint at 82 of 255 with the sun, lamps and sky switched off, auto exposure set itself by them and the floor sat near black. Now both use `fogged_open` with `haze_open`, as every other surface does; outdoors nothing changes. Test `a_painted_wall_in_a_sealed_room_takes_none_of_the_open_airs_fog`. `docs/rendering/fog.md`.
