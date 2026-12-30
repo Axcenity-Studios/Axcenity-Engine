@@ -1,7 +1,7 @@
 category = "fix"
 subsystem = "terrain"
-title = "The first grass stroke no longer stalls"
-details = "The Scene View gets the grass ready in the background as soon as a terrain is shown, so the first stroke of the Grass brush starts at once instead of freezing the editor for a second or two on a first launch."
+title = "The first grass stroke and the first Play no longer stall"
+details = "The Scene View gets the grass ready in the background as soon as a terrain is shown, so the first stroke of the Grass brush starts at once instead of freezing the editor for a second or two on a first launch. The first Play also starts about 3 seconds sooner on a first launch, because the lighting it needs for characters is prepared in the background too."
 features = ["terrain.studio"]
 fixes = []
 introduces_issues = []
