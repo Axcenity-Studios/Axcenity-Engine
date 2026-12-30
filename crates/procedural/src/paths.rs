@@ -1809,6 +1809,31 @@ pub fn apply_line(
     apply_line_held(data, placement, line, &[], path, layer, shoulder)
 }
 
+/// How far from `line` [`apply_line_held`] changes the ground, with what
+/// holds each point up (`held`) and the ground under each as it was before
+/// the road (`under`): its strip, falloff and paint, and the sloped sides
+/// of raised earth or a cutting out to where they meet the ground (as far
+/// out as the most the road stands off it). For putting back all of it
+/// once the road changes (`ground_back::lay_back_within`).
+pub fn laid_reach(line: &[Vec3], held: &[Held], under: &[Option<f32>], path: &PathSettings) -> f32 {
+    let reach = (path.level_span() + path.falloff).max(path.paint_reach());
+    let shapes = crate::elevation::shapes(line, held, under, crate::elevation::Clearance::of(path));
+    let skirts = line
+        .iter()
+        .zip(&shapes)
+        .zip(under)
+        .filter(|((_, shape), _)| **shape == Shape::Skirted)
+        .filter_map(|((p, _), under)| Some((p.y - (*under)?).abs()))
+        .fold(0.0_f32, f32::max);
+    if skirts <= 0.0 {
+        return reach;
+    }
+    let skirt_reach =
+        (skirts * crate::elevation::SKIRT_RUN + 1.0).min(crate::elevation::LONGEST_SKIRT);
+    let shelf = path.shelf[0].max(path.shelf[1]).max(path.span());
+    reach.max(shelf + skirt_reach)
+}
+
 /// [`apply_line`] with what holds each point of `line` up (as
 /// [`road_line_held`] gives it; empty for all on the ground). On an
 /// embankment, and up the ramps to a bridge or down into a tunnel, the
