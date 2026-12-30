@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "gameplay"
+title = "Players and enemies look different"
+details = "An Enemy Fighter wears a red T-shirt, and in Play each player after the first gets a T-shirt of their own colour, so you can tell who is who. The first player, and any character you dressed yourself, keep their look."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

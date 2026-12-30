@@ -108,3 +108,81 @@ fn in_play_the_viewport_bar_has_a_strip_of_its_own() {
     app.stop();
     assert_eq!(app.play_bar_strip(1200.0), 0.0);
 }
+
+/// The worn items of the AvatarLook kept in `character`'s Avatar.
+fn worn(world: &World, character: InstanceId) -> Vec<axcenity_avatar::WornItem> {
+    let avatar = world.find_first_child(character, "Avatar").unwrap();
+    let look = world
+        .find_first_child(avatar, axcenity_project::KEPT_DESCRIPTION)
+        .unwrap();
+    let data = world
+        .get(look)
+        .unwrap()
+        .property("Data")
+        .and_then(Value::as_str)
+        .unwrap();
+    axcenity_avatar::Description::from_json(data).unwrap().items
+}
+
+fn wears(items: &[axcenity_avatar::WornItem], id: &str) -> bool {
+    items.iter().any(|item| item.id == id)
+}
+
+/// The first-game walk (2026-12-30): both players and the enemy were the
+/// same man in the same navy shirt. The enemy wears red, each player
+/// after the first a colour of their own, and the first the navy shirt.
+#[test]
+fn the_enemy_and_each_player_after_the_first_wear_their_own_colour() {
+    use axcenity_avatar::looks::{DEFAULT_TOP, PLAIN_TOP};
+    let mut app = new_project("looks");
+    app.act(Action::Insert {
+        what: Insertable::EnemyFighter,
+        near: None,
+    });
+    let enemy = app.selected.unwrap();
+    let items = worn(&app.world, enemy);
+    assert!(
+        wears(&items, PLAIN_TOP) && !wears(&items, DEFAULT_TOP),
+        "{items:?}"
+    );
+    app.selected = None;
+    app.act(Action::Insert {
+        what: Insertable::Character,
+        near: None,
+    });
+    let character = app.selected.unwrap();
+    assert!(wears(&worn(&app.world, character), DEFAULT_TOP));
+    app.undo();
+
+    app.play_settings.clients = 2;
+    app.play();
+    for _ in 0..120 {
+        app.play_frame(1.0 / 60.0, &[], None, None);
+    }
+    let play = app.play.as_ref().unwrap();
+    for world in [play.server().world(), play.device(1).unwrap().world()] {
+        let of = |name: &str| {
+            let character = world
+                .find_first_child(world.workspace(), name)
+                .unwrap_or_else(|| panic!("{name}'s character"));
+            worn(world, character)
+        };
+        assert!(wears(&of("Player"), DEFAULT_TOP));
+        let second = of("Player2");
+        assert!(
+            wears(&second, PLAIN_TOP) && !wears(&second, DEFAULT_TOP),
+            "{second:?}"
+        );
+        // And it's shown: the plain shirt is a part of the body.
+        let player2 = world
+            .find_first_child(world.workspace(), "Player2")
+            .unwrap();
+        assert!(
+            world.descendants(player2).into_iter().any(|id| world
+                .get(id)
+                .is_some_and(|part| part.name() == "CrudeMaleShirt")),
+            "Player2 wears the plain shirt"
+        );
+    }
+    app.stop();
+}
