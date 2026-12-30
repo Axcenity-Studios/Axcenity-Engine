@@ -232,11 +232,34 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
             .filter(|&id| app.world.get(id).unwrap().class() == class)
             .collect()
     };
-    let rocks = of(ClassName::MeshPart);
-    // Stains down the face, as decals of pictures in the project.
+    let named = |name: &str| -> Vec<InstanceId> {
+        of(ClassName::MeshPart)
+            .into_iter()
+            .filter(|&id| app.world.get(id).unwrap().name() == name)
+            .collect()
+    };
+    let rocks = named("Cliff Face");
+    // Grass and shrubs along the soil's edge, built-in plants.
+    let plants = named("Cliff Plant");
+    assert!(plants.len() >= 10, "{} plants", plants.len());
+    // No stains down the surface: they read as slots.
     let streaks = of(ClassName::ProjectedDecal);
-    assert!(!streaks.is_empty());
-    assert_eq!(rocks.len() + streaks.len(), children.len());
+    assert!(streaks.is_empty());
+    // The face drawn as one surface, not solid (so grass grows up to its
+    // edge; its turf lip is in it), beside see-through parts it collides
+    // as.
+    let property = |id: InstanceId, name: &str| app.world.get(id).unwrap().property(name).cloned();
+    assert!(
+        rocks
+            .iter()
+            .any(|&id| property(id, "CanCollide") == Some(Value::Bool(false)))
+    );
+    assert!(
+        rocks
+            .iter()
+            .any(|&id| property(id, "Transparency") == Some(Value::Number(1.0)))
+    );
+    assert_eq!(rocks.len() + plants.len() + streaks.len(), children.len());
     // A model or two a stretch of it, each holding many blocks.
     assert!(rocks.len() >= 2, "{} models", rocks.len());
     assert!(
@@ -247,12 +270,11 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
         "said how many blocks"
     );
     let project = app.project.as_ref().unwrap().folder.clone();
-    for &streak in &streaks {
-        let Some(Value::String(picture)) = app.world.get(streak).unwrap().property("Texture")
-        else {
-            panic!("a picture");
+    for &plant in &plants {
+        let Some(Value::String(mesh)) = app.world.get(plant).unwrap().property("MeshId") else {
+            panic!("a MeshId");
         };
-        assert!(project.join(picture).is_file(), "{picture}");
+        assert!(project.join(mesh).is_file(), "{mesh}");
     }
     for &rock in &rocks {
         let part = app.world.get(rock).unwrap();
@@ -280,13 +302,23 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
     app.finish_coast(terrain);
     let models = rock_models(&app);
     assert_eq!(models.len(), 1);
-    // (About as many: the soil laid over the first blocks shifts where
-    // the new ones' tops are found.)
-    let again = app.world.get(models[0]).unwrap().children().len();
+    // (About as many models: the soil laid over the first rocks shifts
+    // where the new ones' tops are found, and so where the turf, plants
+    // and stains go.)
+    let faces = |model: InstanceId| {
+        app.world
+            .get(model)
+            .unwrap()
+            .children()
+            .iter()
+            .filter(|&&id| app.world.get(id).unwrap().name() == "Cliff Face")
+            .count()
+    };
+    let again = faces(models[0]);
     assert!(
-        again.abs_diff(children.len()) * 5 <= children.len(),
+        again.abs_diff(rocks.len()) * 3 <= rocks.len(),
         "{again} and {}",
-        children.len()
+        rocks.len()
     );
     // Each shaping undoes with its rocks.
     app.undo();
@@ -303,6 +335,65 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
     app.finish_coast(terrain);
     assert_eq!(app.history.undo_label(), Some("Shape Cliff"));
     assert!(rock_models(&app).is_empty());
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+/// Clicks along the water's edge (x = 0) at each of `zs`, then a second
+/// click on the last.
+fn click_at(app: &mut EditorApp, terrain: InstanceId, zs: &[f32]) {
+    for &z in zs {
+        let point = ground_point(app, terrain, 0.0, z);
+        app.terrain_pointer(pointer(point, true));
+        app.terrain_pointer(pointer(point, false));
+    }
+    let end = ground_point(app, terrain, 0.0, *zs.last().unwrap());
+    app.terrain_pointer(pointer(end, false));
+}
+
+#[test]
+fn a_coast_shaped_beside_an_earlier_cliff_leaves_the_land_its_blocks_stand_on() {
+    let (mut app, terrain, folder) = app_with_shore("cliff-beside", true);
+    app.terrain.coast.shore = axcenity_terrain::coast::Shore::Cliff;
+    app.terrain.coast.height = 16.0;
+    click_at(&mut app, terrain, &[-90.0, -50.0, -10.0]);
+    app.finish_coast(terrain);
+    assert_eq!(app.history.undo_label(), Some("Shape Cliff"));
+    // Its line and reach kept on its blocks' model.
+    let kept = app.kept_cliffs(&[Vec2::new(1e4, 0.0), Vec2::new(1e4, 1.0)], 1.0);
+    assert_eq!(kept.len(), 1);
+    assert!(kept[0].curve.len() >= 2 && kept[0].reach > 10.0, "{kept:?}");
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let first = app.world.terrain(terrain).unwrap().clone();
+    // Another cliff on from its end, turning out round a headland.
+    click_at(&mut app, terrain, &[-14.0, 20.0, 60.0]);
+    app.finish_coast(terrain);
+    assert_eq!(app.history.undo_label(), Some("Shape Cliff"));
+    let data = app.world.terrain(terrain).unwrap();
+    let (size_x, size_z) = data.size();
+    let mut inside = 0;
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let at = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
+            let near = axcenity_terrain::coast::distance_beside(&kept[0].curve, at)
+                .is_some_and(|d| d <= kept[0].reach);
+            if near {
+                inside += 1;
+                let i = z * size_x + x;
+                assert_eq!(data.heights()[i], first.heights()[i], "{at}");
+            }
+        }
+    }
+    assert!(inside > 100);
+    // Both cliffs' blocks stand.
+    let models = app
+        .world
+        .get(app.world.workspace())
+        .unwrap()
+        .children()
+        .iter()
+        .filter(|&&id| app.world.get(id).unwrap().name() == super::coast_rocks::CLIFF_ROCKS)
+        .count();
+    assert_eq!(models, 2);
     std::fs::remove_dir_all(folder).unwrap();
 }
 
@@ -337,5 +428,27 @@ fn a_coast_gives_default_water_a_coastal_seas_colour_but_keeps_a_set_one() {
         property(&app, "WaterColor"),
         Some(Value::Color3(Color3::new(0.1, 0.1, 0.1)))
     );
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn the_sea_look_offered_over_a_lakes_pond_look_is_one_undo_step() {
+    use axcenity_core::water::presets::water_preset;
+    let (pond, sea) = (
+        water_preset("Pond").unwrap(),
+        water_preset("Coastal Sea").unwrap(),
+    );
+    let (mut app, terrain, folder) = app_with_shore("sea-look", true);
+    for (property, value) in pond.look() {
+        app.world.set_property(terrain, property, value).unwrap();
+    }
+    app.terrain_action(TerrainAction::WaterLook(terrain, "Coastal Sea"));
+    assert!(sea.look_matches(app.world.get(terrain).unwrap()));
+    assert_eq!(
+        app.history.undo_label(),
+        Some("Give the Water the Coastal Sea Look")
+    );
+    app.undo();
+    assert!(pond.look_matches(app.world.get(terrain).unwrap()));
     std::fs::remove_dir_all(folder).unwrap();
 }

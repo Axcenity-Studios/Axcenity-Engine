@@ -178,6 +178,9 @@ pub enum TerrainAction {
     CancelFill,
     /// Take away all the terrain's painted water, as one undo step.
     ClearPaintedWater(InstanceId),
+    /// Give the terrain's water (its flood, lakes and rivers share it) the
+    /// look of the water preset named, as one undo step.
+    WaterLook(InstanceId, &'static str),
     /// A new flat terrain this many units across, tall and long, with
     /// `samples` samples along X.
     Create {
@@ -851,6 +854,7 @@ impl TerrainStudio {
             TerrainTool::Erode => self.erosion_settings(ui, actions),
             TerrainTool::Masks => self.mask_settings(ui),
         }
+        self.water_look_hint(ui, cx.world, terrain, tool, actions);
     }
 
     fn header(

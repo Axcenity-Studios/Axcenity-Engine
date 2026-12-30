@@ -2166,6 +2166,24 @@ impl TrackJoin {
             .length()
             * 0.35
     }
+
+    /// Whether the two ends touch (under a metre apart).
+    pub(crate) fn touching(&self) -> bool {
+        self.metres() < 1.0
+    }
+
+    /// The names of the two tracks (their Splines, as the Explorer shows
+    /// them): the selected one's, then the other's.
+    pub(crate) fn names(&self, world: &World) -> (String, String) {
+        let name = |path: InstanceId| {
+            world
+                .get(path)
+                .and_then(|p| p.parent())
+                .and_then(|s| world.get(s))
+                .map_or_else(String::new, |s| s.name().to_owned())
+        };
+        (name(self.path), name(self.other))
+    }
 }
 
 /// Whether `path` is a railway drawn with a Spline.

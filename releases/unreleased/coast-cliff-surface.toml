@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Coast tool: a cliff's face drawn as one weathered rock surface that rolls over into the ground"
+details = "A cliff made with the Coast tool now has a face of one rough rock surface along the coast, in place of rows of blocks. Most of the dark slots between rocks are gone; the few gullies left change width, lean and stop at ledges. The face is chipped into flat facets, leans back a little and rolls over at its top into the ground, with a ragged turf lip hanging over it and grass, sedge and low shrubs along the edge and on its ledges. Its colour drifts in broad patches and near-level beds from a warm grey through buff and ochre, so it reads as bedded stone from the sea, and the rubble and slabs at its foot are the same stone. The soil behind the top lies level from the edge and meets the land behind without a bank or a trench, and grows the land's own grass. You can walk the whole rim, and what you collide with is kept apart from what is drawn. A coast shaped beside an earlier cliff leaves that cliff's land as it was."
+features = ["terrain.studio"]
+prs = [1902]
