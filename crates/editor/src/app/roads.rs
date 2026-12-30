@@ -1256,6 +1256,7 @@ impl EditorApp {
         match action {
             RoadAction::Raise(steps) => self.road_draw.raise_by(steps),
             RoadAction::RaiseTo(units) => self.road_draw.raise_to(units),
+            RoadAction::RaiseAtLeast(units) => self.road_draw.raise_at_least(units),
             RoadAction::Stop => {
                 self.road_tool = None;
                 self.stop_laying();
@@ -1273,11 +1274,16 @@ impl EditorApp {
                 self.toasts.refused(words);
             }
             RoadAction::OnePoint => self.toasts.warning(tr(
-                "A road needs at least two points. Click where it goes next, then press Enter.",
+                "A road needs at least two points, so that one was let go. Click where the road starts.",
             )),
             RoadAction::Lay(points) => {
                 if let Some(preset) = self.road_tool {
-                    self.lay_more(preset, &points, false);
+                    let laid = self.lay_more(preset, &points, false);
+                    // Nothing could be laid and nothing was before: the
+                    // points go, so the next click doesn't start from them.
+                    if laid.is_none() && self.laying_road.is_none() {
+                        self.viewport.road_tool.stop();
+                    }
                 }
             }
             RoadAction::Finish(points) => {
