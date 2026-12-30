@@ -228,6 +228,7 @@ mod porch_options;
 mod wall_fixtures;
 mod building_lamps;
 mod enemy_fighter;
+mod player_health_bar;
 mod ceiling_lights;
 mod bay_windows;
 mod balconies;

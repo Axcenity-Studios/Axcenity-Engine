@@ -198,6 +198,13 @@ impl EditorApp {
     /// UI elements only show inside a ScreenGui, so inserting one where
     /// there's none makes a ScreenGui for it first.
     pub(super) fn insert(&mut self, what: Insertable, near: Option<InstanceId>) {
+        let hurting_before = player_health_bar::hurting(&self.world);
+        self.insert_one(what, near);
+        self.bring_a_health_bar(what, hurting_before);
+    }
+
+    /// [`Self::insert`] itself, before what follows an insert.
+    fn insert_one(&mut self, what: Insertable, near: Option<InstanceId>) {
         // A light or emitter with no part to go in stands on its own at the
         // camera's focus point, as in Unreal: no lamp or holder part.
         // (A Camera is placed where the editor's camera is, below.)
@@ -997,11 +1004,10 @@ impl EditorApp {
                      Value of the ObjectValue named Health inside each bar."
                 ));
             }
-            None => self.output.warning(
-                "There's no Health in the World, so the HUD bar follows nothing and no \
-                 billboard was made. Insert a Health into a character, then set the Value of \
-                 the ObjectValue named Health inside the bar.",
-            ),
+            None => self.output.info(axcenity_locale::tr(
+                "The bar at the top left shows each player their own health during Play. To \
+                 follow another Health, set the Value of the ObjectValue named Health inside it.",
+            )),
         }
         self.select_from_viewport(Some(made.hud));
     }
