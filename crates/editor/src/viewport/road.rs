@@ -135,18 +135,11 @@ impl Blocked {
                     said
                 }
             }
-            Blocked::Tight { radius, least } => axcenity_locale::tr_args(
-                "Too tight: a bend {radius} round, the least is {least}",
-                &[
-                    (
-                        "radius",
-                        &axcenity_editor_kit::lengths::text(f64::from(radius)),
-                    ),
-                    (
-                        "least",
-                        &axcenity_editor_kit::lengths::text(f64::from(least)),
-                    ),
-                ],
+            // In plain words, with a round number (the coordinator,
+            // 2026-12-29: "a bend 11.004 round" means nothing to a beginner).
+            Blocked::Tight { least, .. } => axcenity_locale::tr_args(
+                "The road can't bend tighter than {least} here",
+                &[("least", &whole(f64::from(least)))],
             ),
             Blocked::CrossesItself => axcenity_locale::tr("Crosses itself").to_owned(),
             Blocked::RunsAlong => axcenity_locale::tr("Runs along inside another road").to_owned(),
@@ -165,6 +158,20 @@ impl Blocked {
                 ],
             ),
         }
+    }
+}
+
+/// `units` (a length in world units) as a round number a beginner reads at
+/// a glance: whole feet with feet or inches chosen, else whole metres
+/// (`6 m`), as plain units mean nothing on their own.
+fn whole(units: f64) -> String {
+    use axcenity_core::units::{LengthUnit, METRES_PER_UNIT};
+    let metres = units * METRES_PER_UNIT;
+    match axcenity_editor_kit::lengths::shown() {
+        LengthUnit::Inches | LengthUnit::Feet | LengthUnit::FeetAndInches => {
+            format!("{:.0} ft", metres / 0.3048)
+        }
+        _ => format!("{metres:.0} m"),
     }
 }
 
@@ -1266,6 +1273,11 @@ fn lift_knob(screen: &Screen, at: Vec3) -> Option<(egui::Pos2, egui::Pos2)> {
     Some((foot, knob))
 }
 
+/// Where the knob of the height handle on a point at `at` is on screen.
+pub fn lift_knob_at(screen: &Screen, at: Vec3) -> Option<egui::Pos2> {
+    lift_knob(screen, at).map(|(_, knob)| knob)
+}
+
 /// Whether `pointer` is on the knob of the height handle on a point at `at`.
 pub fn on_lift_knob(screen: &Screen, at: Vec3, pointer: egui::Pos2) -> bool {
     lift_knob(screen, at).is_some_and(|(_, knob)| knob.distance(pointer) <= LIFT_GRAB)
@@ -1700,7 +1712,10 @@ mod tests {
         // A short leg turning hard bends tighter than the road is wide.
         let tight = shape_blocked(&points, &[Vec3::new(32.0, 0.0, 3.0)], limits, &[]);
         assert!(matches!(tight, Some(Blocked::Tight { .. })), "{tight:?}");
-        assert!(tight.unwrap().text().contains("Too tight"));
+        assert_eq!(
+            tight.unwrap().text(),
+            "The road can't bend tighter than 2 m here"
+        );
         // A long gentle one doesn't.
         assert_eq!(
             shape_blocked(&points, &[Vec3::new(70.0, 0.0, 12.0)], limits, &[]),
