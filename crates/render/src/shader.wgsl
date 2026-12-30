@@ -757,9 +757,10 @@ fn vs_shadow(
 struct ShadowCutOut {
     @builtin(position) clip_position: vec4<f32>,
     @location(0) uv: vec2<f32>,
-    // The item's own opacity, its cutoff, and how much of its shadow it
-    // casts (1 all of it; less near the end of its shadow's reach).
-    @location(1) @interpolate(flat) cut: vec3<f32>,
+    // The item's own opacity, its cutoff, how much of its shadow it casts
+    // (1 all of it; less near the end of its shadow's reach), and 1 when a
+    // plant's simpler copy casts its leaves fuller (lighting.rs `cast_by`).
+    @location(1) @interpolate(flat) cut: vec4<f32>,
     // A hair strand's coverage (`strand_spread`), or below 0 for any
     // other caster.
     @location(2) strand: f32,
@@ -794,7 +795,7 @@ fn vs_shadow_cut_out(
     out.clip_position = select(shadow_cascade * vec4<f32>(world, 1.0), FALLEN,
         fallen_leaf(foliage.w));
     out.uv = mat2x2<f32>(maps.uv_matrix.xy, maps.uv_matrix.zw) * uv + maps.uv_offset.xy;
-    out.cut = vec3<f32>(base_color.a, surface.z, emissive_fade.w);
+    out.cut = vec4<f32>(base_color.a, surface.z, emissive_fade.w, emissive_fade.x);
     out.strand = -1.0;
     if is_strand_corner(tangent.w) {
         // A hair strand, spread over the shadow map's texels as over the
@@ -836,14 +837,27 @@ fn isotropic_sample(texture: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
 // fringe into a partial shadow, not a hard slab edge.
 @fragment
 fn fs_shadow_cut_out(in: ShadowCutOut) {
-    let texel = isotropic_sample(base_color_texture, in.uv);
-    let opacity_texel = isotropic_sample(opacity_texture, in.uv);
-    let opacity = in.cut.x * mix(texel.a, map_value(opacity_texel, maps.opacity, maps.invert.w),
-        maps.settings.w);
+    var texel = isotropic_sample(base_color_texture, in.uv);
+    var opacity_texel = isotropic_sample(opacity_texture, in.uv);
     // A leaf casts the share it covers at the level its shadow map reads
     // (`leaf_cutoff`), as it's drawn.
     _ = cut_out_blur(in.uv);
     var threshold = select(in.cut.y, leaf_cutoff(in.cut.y), is_leaf_cut_out());
+    if in.cut.w > 0.0 && is_leaf_cut_out() && in.cut.y > 0.0 {
+        // Cast by a plant's simpler copy: each leaf's outline blurred to the
+        // level `FULLER_TEXELS` across and cut lower, so its fewer layers of
+        // cards shade as much as its own mesh's many (lighting.rs `cast_by`).
+        let size = vec2<f32>(select(textureDimensions(base_color_texture),
+            textureDimensions(opacity_texture), maps.settings.w > 0.5)) * exp2(maps.levels.x);
+        let level = max(cut_level, log2(max(size.x, 1.0) / FULLER_TEXELS));
+        texel = textureSampleLevel(base_color_texture, cut_out_sampler, in.uv,
+            max(level - maps.levels.x, 0.0));
+        opacity_texel = textureSampleLevel(opacity_texture, cut_out_sampler, in.uv,
+            max(level - maps.levels.x, 0.0));
+        threshold = clamp(FULLER_CUT * in.cut.y / leaf_coverage(level), 0.002, 0.998);
+    }
+    let opacity = in.cut.x * mix(texel.a, map_value(opacity_texel, maps.opacity, maps.invert.w),
+        maps.settings.w);
     if maps.shading.x == SHADING_HAIR {
         threshold = clamp(in.cut.y + HAIR_HASH_BAND * (pixel_noise(in.clip_position.xy) - 0.5),
             0.002, 0.998);
@@ -860,6 +874,15 @@ fn fs_shadow_cut_out(in: ShadowCutOut) {
         discard;
     }
 }
+
+// How many texels across a leaf atlas is read at when a plant's simpler
+// copy casts its leaves fuller (`fs_shadow_cut_out`): a 2048 atlas's
+// seventh level, where each leaf has blurred into its spray's outline. And
+// the share of the cutoff it's cut at there. Between them a maple's first
+// copy shades 89% of its outline under the sun, as its own mesh shades 88%
+// (83% at 64 texels and a quarter of the cutoff; PR 1935, 2026-12-29).
+const FULLER_TEXELS: f32 = 32.0;
+const FULLER_CUT: f32 = 0.15;
 
 // How much the normal map's mipmap spread the pixel's normals (1 over the
 // spread's von Mises-Fisher sharpness), set by `surface_normal`.
@@ -1886,6 +1909,11 @@ const LEAF_SCREEN_OCCLUSION: f32 = 0.5;
 // a brighter, yellower green.
 const THROUGH_LEAF_TINT: vec3<f32> = vec3<f32>(1.0, 1.12, 0.35);
 
+// How many layers of leaves a line right through a crown crosses: the sun
+// reaching a leaf part way through it has passed that share of them, each
+// passing `LEAF_PASS_ON` of it.
+const CROWN_LEAF_LAYERS: f32 = 1.5;
+
 // How far a leaf's light is turned from its own card toward the outside of
 // its plant. Foliage is a volume: it's lit by where in the crown it is far
 // more than by which way one card happens to face.
@@ -1960,6 +1988,11 @@ const LEAF_HUE_VARIATION: f32 = 0.18;
 // do. Only plants taller than `LEAF_GROUND_HEIGHTS` (grass and ferns have
 // variation of their own).
 const LEAF_PLANT_TONE: f32 = 0.16;
+// How much yellower a tree's sunlit clusters are, and bluer its shaded
+// ones deep in the crown, as a share of `LEAF_HUE_VARIATION` either way,
+// on top of the spray's own: sun leaves and shade leaves (a crown read one
+// even green, 2026-12-29 review). Only plants with their own foliage data.
+const LEAF_SUN_HUE: f32 = 0.6;
 const LEAF_PLANT_HUE: f32 = 0.1;
 
 // How much of the time from green to turned a cluster waits for its turn
@@ -2072,6 +2105,35 @@ fn leaf_canopy(world_position: vec3<f32>, middle: vec3<f32>, half_size: vec3<f32
     return canopy;
 }
 
+// The sunlight reaching a leaf at `world_position` through its crown's
+// other leaves (the item's box taken as a ball): what lights the crown's
+// sunward side, where a line toward the sun leaves it, less a layer's
+// `LEAF_PASS_ON` for each of the `CROWN_LEAF_LAYERS` it crosses on the way.
+// The shadow maps see a leaf behind the sunward layer as in shade, so
+// before 2026-12-29 a crown seen against the sun was near black-green, where
+// a real one glows yellow-green at its edges and between its layers. A crown
+// in a building's shadow is dark at its sunward side too, so stays dark.
+fn crown_sun_through(world_position: vec3<f32>, middle: vec3<f32>, half_size: vec3<f32>,
+    pixel: vec2<f32>) -> f32 {
+    let toward = frame.sun_direction.xyz;
+    let safe = max(half_size, vec3<f32>(0.001));
+    let p = (world_position - middle) / safe;
+    let d = toward / safe;
+    let a = dot(d, d);
+    let b = dot(p, d);
+    let reach = b * b - a * (dot(p, p) - 1.0);
+    if reach <= 0.0 || a < 1e-8 {
+        return 0.0;
+    }
+    let root = sqrt(reach);
+    // How far toward the sun to the crown's edge, and right across it.
+    let out = max((root - b) / a, 0.0);
+    let across = 2.0 * root / a;
+    let layers = CROWN_LEAF_LAYERS * clamp(out / max(across, 1e-4), 0.0, 1.0);
+    let edge = soft_sun_visibility(world_position + toward * out, toward, pixel);
+    return edge * pow(LEAF_PASS_ON, layers);
+}
+
 // A leaf's own brightness and hue: every card faces its own way, so the way
 // it faces tells them apart without any data of its own, and where it is
 // shifts whole sprays of them together, or its cluster's shade (`mask`, 0
@@ -2087,7 +2149,8 @@ fn leaf_tone(unflipped_normal: vec3<f32>, world_position: vec3<f32>, base_color:
     let spray = select(sin(dot(world_position, vec3<f32>(1.13, 0.71, 1.37))), 2.0 * mask - 1.0,
         mask >= 0.0);
     let tone = 0.65 * sin(dot(n, vec3<f32>(41.3, 67.1, 29.7))) + 0.35 * spray;
-    let hue = 0.65 * sin(dot(n, vec3<f32>(23.9, 13.7, 57.1))) + 0.35 * spray;
+    let sun_hue = select(0.0, LEAF_SUN_HUE * (2.0 * mask - 1.0), mask >= 0.0);
+    let hue = 0.65 * sin(dot(n, vec3<f32>(23.9, 13.7, 57.1))) + 0.35 * spray + sun_hue;
     // Olive one way, blue-green the other.
     let tint = vec3<f32>(1.0 + LEAF_HUE_VARIATION * hue + plant_hue, 1.0,
         1.0 - LEAF_HUE_VARIATION * hue - plant_hue);
@@ -2237,9 +2300,14 @@ fn lit_leaf(
     canopy_mirror_shade = CANOPY_MIRROR_SHADE;
     // What passes through isn't also reflected, and nothing passes snow.
     let through = amount * (1.0 - weather.snow);
+    // Low plants (grass, a ground cover) take their light through by their
+    // own cover (`sun_through_cover`), not a crown's.
+    let crown_sun = crown_sun_through(in.world_position, in.item_middle, in.item_half_size,
+        in.clip_position.xy) * (1.0 - low);
     return reflected_light * (1.0 - LEAF_REFLECTION_LOSS * through)
         + through_thin(in.world_position, geometric, shaded.normal, far, in.clip_position.xy,
-            weather.base_color, THROUGH_LEAF_TINT, occlusion, open, through, frame.leaves);
+            weather.base_color, THROUGH_LEAF_TINT, occlusion, open, through, crown_sun,
+            frame.leaves);
 }
 
 // Thin cloth that hangs (a drape, washing on a line), or a material file's
@@ -2280,7 +2348,7 @@ fn lit_thin_cloth(
     return reflected_light * kept
         + through_thin(in.world_position, geometric, shaded.normal, -shaded.normal,
             in.clip_position.xy, weather.base_color, vec3<f32>(1.0), occlusion, 1.0, through,
-            vec4<f32>(0.0));
+            0.0, vec4<f32>(0.0));
     // PHONE END
 }
 
@@ -2295,7 +2363,9 @@ fn lit_thin_cloth(
 // evenly, as cloth's is (and leaves' before RP8). Occlusion counts by half: what's close in front of a leaf doesn't
 // block what reaches it from behind. What passes is at most what the
 // surface doesn't reflect (`LEAF_REFLECTION_LOSS`), so a pale leaf with a
-// strong tint can't give back more than reaches it.
+// strong tint can't give back more than reaches it. `crown_sun` is the sun
+// reaching it through other leaves (`crown_sun_through`; 0 for cloth): it
+// gets the more of that and what the shadow maps let by.
 fn through_thin(
     world_position: vec3<f32>,
     geometric: vec3<f32>,
@@ -2307,9 +2377,10 @@ fn through_thin(
     occlusion: f32,
     open: f32,
     amount: f32,
+    crown_sun: f32,
     light: vec4<f32>,
 ) -> vec3<f32> {
-    let sun_visible = soft_sun_visibility(world_position, -geometric, pixel)
+    let sun_visible = max(soft_sun_visibility(world_position, -geometric, pixel), crown_sun)
         * cloud_shadow(frame.clouds, world_position, frame.sun_direction.xyz)
         * sun_through_cover;
     let wrap = light.z;
