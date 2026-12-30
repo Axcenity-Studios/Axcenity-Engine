@@ -310,3 +310,37 @@ fn a_part_dragged_across_the_floor_near_a_wall_goes_back_against_it() {
     let into = dragged_to(&mut app, crate_, AT + Vec3::new(9.8, 0.0, 0.0));
     assert!(into.x + 1.0 <= AT.x + 10.0 + 0.01, "{into}");
 }
+
+#[test]
+fn a_piece_dropped_on_a_small_top_stays_under_the_mouse_off_the_grid() {
+    let mut app = opened("back-to-wall-small-top");
+    let (floor, _) = floor_and_wall(&mut app);
+    // A nightstand off the 1-unit grid, well away from the wall.
+    let stand = part(
+        &mut app,
+        "Nightstand",
+        AT + Vec3::new(-4.3, 0.85, 0.4),
+        Vec3::new(1.7, 1.7, 1.7),
+    );
+    let vase = part(&mut app, "Vase", AT, Vec3::splat(0.4));
+    app.selection = vec![vase];
+    app.save_prefab();
+    let path = app.world.get(vase).unwrap().prefab().unwrap().path.clone();
+    app.world.set_parent(vase, None).unwrap();
+    app.history.seal();
+    let top = AT + Vec3::new(-4.3, 1.7, 0.4);
+    let on_top = drop_at(&mut app, &path, top, Vec3::Y, stand);
+    let at = middle(&app, on_top);
+    assert!(
+        (at.x - top.x).abs() < 0.01 && (at.z - top.z).abs() < 0.01,
+        "on the nightstand where it's let go: {at}"
+    );
+    // On the floor it still keeps to the grid.
+    let floor_spot = AT + Vec3::new(-4.3, 0.0, 0.4);
+    let on_floor = drop_at(&mut app, &path, floor_spot, Vec3::Y, floor);
+    let at = middle(&app, on_floor);
+    assert!(
+        (at.x - (AT.x - 4.0)).abs() < 0.01 && (at.z - AT.z).abs() < 0.01,
+        "on the grid on the floor: {at}"
+    );
+}

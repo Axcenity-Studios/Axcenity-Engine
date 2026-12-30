@@ -222,7 +222,12 @@ impl EditorApp {
         let point = ray.at(hit.distance);
         let turn = (turn as f32).to_radians();
         let mut body = standing.body.clone();
-        body.rest_at(point, hit.normal, |v| self.snap.units(v));
+        let grid = back_to_wall::grid_holds(world, Some(hit.part));
+        body.rest_at(
+            point,
+            hit.normal,
+            |v| if grid { self.snap.units(v) } else { v },
+        );
         let front = standing.front;
         if hit.normal.y >= 0.5 {
             let near = back_to_wall::back_to_wall(

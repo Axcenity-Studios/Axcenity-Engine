@@ -465,9 +465,10 @@ impl EditorApp {
         let normal = spot.normal.normalize_or(Vec3::Y);
         let reach = normal.abs().dot(half);
         let mut wanted = spot.point + normal * reach;
-        // Snap across the surface, never off it.
+        // Snap across the surface, never off it, and not on a small top.
+        let grid = super::back_to_wall::grid_holds(&self.world, spot.part);
         for axis in 0..3 {
-            if normal[axis].abs() < 0.5 {
+            if grid && normal[axis].abs() < 0.5 {
                 wanted[axis] = self.snap.units(wanted[axis]);
             }
         }

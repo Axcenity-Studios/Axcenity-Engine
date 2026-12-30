@@ -70,6 +70,23 @@ fn is_wall(world: &World, id: InstanceId, instance: &Instance) -> bool {
     reach.y * 2.0 >= WALL_TALL && reach.x.max(reach.z) * 2.0 >= WALL_LONG
 }
 
+/// Whether a piece put on `support` keeps to the move grid: on the
+/// ground, a floor plan's piece or a part at least [`WALL_LONG`] across
+/// both ways (a floor), but not on a nightstand's top or a shelf, where a
+/// 1-unit grid would put a lamp off the middle or off the edge.
+pub(in crate::app) fn grid_holds(world: &World, support: Option<InstanceId>) -> bool {
+    let Some((support, instance)) = support.and_then(|id| Some((id, world.get(id)?))) else {
+        return true;
+    };
+    if instance.class() == ClassName::Terrain || is_wall(world, support, instance) {
+        return true;
+    }
+    Pose::of(instance).is_none_or(|pose| {
+        let reach = world_reach(&pose);
+        reach.x.min(reach.z) * 2.0 >= WALL_LONG
+    })
+}
+
 /// A part's half size along each world axis, however it's turned.
 fn world_reach(pose: &Pose) -> Vec3 {
     let half = pose.size / 2.0;
