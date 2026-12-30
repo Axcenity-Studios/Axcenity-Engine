@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A road point past the ground's edge is refused, and a refused click says why"
+details = "Drawing a road, a click past the edge of the terrain (with nothing under it) put a point in the air without a word. It is refused now, and every refused click says why in the status line, for example: The next point can't go there: Too steep: 15%, the most is 12%. The mouse resting by the last point no longer shows a false Too steep card for a leg a fraction of a unit long."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

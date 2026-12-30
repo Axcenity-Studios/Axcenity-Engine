@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Nothing under it: past the edge of the ground": "Nichts darunter: hinter dem Rand des Bodens",
+    "The next point can't go there: {why}": "Der nächste Punkt kann nicht dorthin: {why}"
+  },
+  "es": {
+    "Nothing under it: past the edge of the ground": "No hay nada debajo: más allá del borde del terreno",
+    "The next point can't go there: {why}": "El siguiente punto no puede ir ahí: {why}"
+  },
+  "fr": {
+    "Nothing under it: past the edge of the ground": "Rien en dessous : au-delà du bord du sol",
+    "The next point can't go there: {why}": "Le point suivant ne peut pas aller là : {why}"
+  },
+  "it": {
+    "Nothing under it: past the edge of the ground": "Niente sotto: oltre il bordo del terreno",
+    "The next point can't go there: {why}": "Il punto successivo non può andare lì: {why}"
+  },
+  "ja": {
+    "Nothing under it: past the edge of the ground": "下に何もありません: 地面の端の外です",
+    "The next point can't go there: {why}": "次の点はそこに置けません: {why}"
+  },
+  "ko": {
+    "Nothing under it: past the edge of the ground": "아래에 아무것도 없음: 지면 가장자리 밖입니다",
+    "The next point can't go there: {why}": "다음 점을 그곳에 둘 수 없습니다: {why}"
+  },
+  "pl": {
+    "Nothing under it: past the edge of the ground": "Nic pod spodem: poza krawędzią terenu",
+    "The next point can't go there: {why}": "Następny punkt nie może się tam znaleźć: {why}"
+  },
+  "pt-BR": {
+    "Nothing under it: past the edge of the ground": "Nada embaixo: além da borda do terreno",
+    "The next point can't go there: {why}": "O próximo ponto não pode ir ali: {why}"
+  },
+  "ru": {
+    "Nothing under it: past the edge of the ground": "Под ней ничего нет: за краем земли",
+    "The next point can't go there: {why}": "Следующую точку нельзя поставить туда: {why}"
+  },
+  "tr": {
+    "Nothing under it: past the edge of the ground": "Altında hiçbir şey yok: zeminin kenarının ötesinde",
+    "The next point can't go there: {why}": "Sonraki nokta oraya konamaz: {why}"
+  },
+  "zh-Hans": {
+    "Nothing under it: past the edge of the ground": "下方没有东西：超出了地面的边缘",
+    "The next point can't go there: {why}": "下一个点不能放在那里：{why}"
+  }
+}

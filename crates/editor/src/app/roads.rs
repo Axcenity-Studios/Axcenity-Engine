@@ -1138,6 +1138,10 @@ impl EditorApp {
                 self.viewport.road_tool.stop();
             }
             RoadAction::Pick(at) => self.pick_road_kind(at),
+            RoadAction::Refused(why) => self.toasts.warning(axcenity_locale::tr_args(
+                "The next point can't go there: {why}",
+                &[("why", &why.text())],
+            )),
             RoadAction::Lay(points) => {
                 if let Some(preset) = self.road_tool {
                     self.lay_more(preset, &points, false);
