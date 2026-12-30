@@ -814,8 +814,8 @@ pub(super) struct MapsUniform {
     /// moss, damp, rust and peeling paint.
     pub(super) aging: [f32; 4],
     /// Then grime's share, the ground's height (below -1e8: the item's own
-    /// bottom), how high damp rises, and 1 for bare wood under the paint
-    /// plus the seed's fraction.
+    /// bottom), how high damp rises, and what's under the paint (0
+    /// plaster, 1 bare wood, 2 painted steel) plus the seed's fraction.
     pub(super) aging_place: [f32; 4],
     /// The levels the cut-out's alpha texture left out
     /// (`texture_need.rs`; set by `create_material`), a wire's radius
