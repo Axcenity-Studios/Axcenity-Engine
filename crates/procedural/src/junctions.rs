@@ -817,11 +817,18 @@ pub struct LaidCorner {
     /// apart, following the road's line as it bends, so they meet its
     /// own curb where it was cut back.
     pub straights: [Vec<DVec2>; 2],
+    /// Each road's edge the other way, from the arc's end back towards
+    /// where the two edges meet and a little past (`minor_tangent`'s,
+    /// then `major_tangent`'s), about a unit apart: what the corner's
+    /// surface meets. Where a road bends, its edge curves away from the straight
+    /// line between, and a corner laid to the straight line left an open
+    /// seam along it (2026-12-30).
+    pub backs: [Vec<DVec2>; 2],
 }
 
 /// The points of `road`'s edge through `tangent` (`tangent_along` along
-/// it) for `run` units on past it along `arm`'s way out, about a unit
-/// apart, not counting `tangent` itself.
+/// it) for `run` units on past it along `arm`'s way out (back in, below
+/// 0), about a unit apart, not counting `tangent` itself.
 fn edge_run(
     road: &Paved,
     arm: &crate::crossings::Arm,
@@ -835,7 +842,7 @@ fn edge_run(
     let right = |w: DVec2| DVec2::new(-w.y, w.x);
     let off = tangent - at;
     let (side, away) = (off.dot(right(way)), off.dot(way));
-    let count = run.ceil() as usize;
+    let count = run.abs().ceil() as usize;
     (1..=count)
         .filter_map(|i| {
             let along = tangent_along + arm.sign() * run * i as f64 / count as f64;
@@ -1418,6 +1425,9 @@ fn lay_crossing(
                 .find(|(point, _)| point.distance(tangent) < 1e-6)
                 .map_or(0.0, |&(_, run)| run)
         };
+        // Back from an arc's end to where the edges meet, and on a little
+        // past it, as a bend moves where they really meet.
+        let back = |tangent: DVec2| tangent.distance(corner.point) * 1.25 + 2.0;
         let laid = if a.id == road.id && (layer == ra.id) {
             let (other_crosswalk, run) = other_crosswalk(b, rb, corner.major_tangent);
             let runs = [own_run(corner.minor_tangent), run];
@@ -1431,6 +1441,22 @@ fn lay_crossing(
                 straights: [
                     edge_run(ra, a, corner.minor_tangent, corner.minor_along, runs[0]),
                     edge_run(rb, b, corner.major_tangent, corner.major_along, runs[1]),
+                ],
+                backs: [
+                    edge_run(
+                        ra,
+                        a,
+                        corner.minor_tangent,
+                        corner.minor_along,
+                        -back(corner.minor_tangent),
+                    ),
+                    edge_run(
+                        rb,
+                        b,
+                        corner.major_tangent,
+                        corner.major_along,
+                        -back(corner.major_tangent),
+                    ),
                 ],
             }
         } else {
@@ -1452,6 +1478,22 @@ fn lay_crossing(
                 straights: [
                     edge_run(rb, b, corner.major_tangent, corner.major_along, runs[0]),
                     edge_run(ra, a, corner.minor_tangent, corner.minor_along, runs[1]),
+                ],
+                backs: [
+                    edge_run(
+                        rb,
+                        b,
+                        corner.major_tangent,
+                        corner.major_along,
+                        -back(corner.major_tangent),
+                    ),
+                    edge_run(
+                        ra,
+                        a,
+                        corner.minor_tangent,
+                        corner.minor_along,
+                        -back(corner.minor_tangent),
+                    ),
                 ],
             }
         };

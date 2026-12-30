@@ -405,7 +405,8 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &LineToolInput, vi
                 let hint = if view.bus {
                     axcenity_locale::tr("Click by roads in the order the bus calls at them")
                 } else {
-                    axcenity_locale::tr("Click stations in the order the line calls at them")
+                    // Off the track a click adds nothing: say where to.
+                    axcenity_locale::tr("Click on a track to add a station")
                 };
                 label(painter, at, hint, Color32::from_black_alpha(170));
             }

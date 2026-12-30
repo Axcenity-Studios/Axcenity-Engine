@@ -353,3 +353,36 @@ fn a_click_on_a_tracks_last_stretch_is_its_end() {
     .unwrap();
     assert_eq!(kind, Snapped::Road);
 }
+
+/// The layout thread's job (2026-12-29): a second track beside the
+/// first. Draw more track starts at the first's end, but with the pointer
+/// behind that end (no track turns back on itself) the end is let go, so
+/// the click starts a new track there; ahead of it, it carries on.
+#[test]
+fn draw_more_track_behind_the_end_starts_a_track_beside_it() {
+    let (mut app, terrain) = wooded_ground();
+    let _track = panel_track(&mut app, terrain);
+    app.transit.adding = false;
+    app.start_drawing_track();
+    let tool = &mut app.viewport.road_tool;
+    let end = tool.points[0];
+    let (_, way) = tool.carry_on.expect("carrying on from the end");
+    // Ahead of the end, a little to one side: carried on.
+    tool.hover = Some(end + way * 60.0 + Vec3::new(-way.z, 0.0, way.x) * 20.0);
+    tool.follow_carry_on();
+    assert_eq!(tool.points, [end]);
+    // Back along the track and beside it: let go.
+    let beside = end - way * 200.0 + Vec3::new(-way.z, 0.0, way.x) * 80.0 / 0.35;
+    tool.hover = Some(beside);
+    tool.follow_carry_on();
+    assert!(tool.points.is_empty(), "{:?}", tool.points);
+    // Ahead again: back on the end.
+    tool.hover = Some(end + way * 30.0);
+    tool.follow_carry_on();
+    assert_eq!(tool.points, [end]);
+    // Once a point is down past it, it is settled.
+    tool.points.push(end + way * 30.0);
+    tool.follow_carry_on();
+    assert!(tool.carry_on.is_none());
+    assert_eq!(tool.points.len(), 2);
+}
