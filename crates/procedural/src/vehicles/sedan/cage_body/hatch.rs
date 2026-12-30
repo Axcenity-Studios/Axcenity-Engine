@@ -31,7 +31,7 @@ use super::{
 };
 
 mod detail;
-pub use detail::body;
+pub use detail::{body, headlamp_at};
 
 /// A body's two ends, each its own patch.
 pub struct Ends {

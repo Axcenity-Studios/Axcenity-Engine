@@ -1014,6 +1014,12 @@ pub fn bare_body(shape: &Shape) -> Mesh {
     mesh.mirrored_too()
 }
 
+/// The middle of the hatchback's right headlamp lens, metres, where its
+/// beam starts.
+pub fn hatchback_headlamp() -> DVec3 {
+    hatch::headlamp_at(&HATCHBACK, &hatch::ENDS)
+}
+
 /// The hatchback's finished body shell, both halves, with its fittings.
 pub fn hatchback_body() -> Mesh {
     hatch::body(&HATCHBACK, &hatch::ENDS)

@@ -9,7 +9,7 @@ use glam::DVec3;
 
 use super::sedan::cage_body::{self, HATCH_TYRE_RADIUS};
 use super::sedan::{self, TYRE_WIDTH};
-use super::{Vehicle, cabin, wheel};
+use super::{Vehicle, cabin, trim, wheel};
 
 /// The rim's radius: a 20-inch wheel.
 const RIM: f64 = 0.254;
@@ -35,6 +35,7 @@ pub fn hatchback() -> Vehicle {
         body,
         wheel: wheel::wheel(HATCH_TYRE_RADIUS, TYRE_WIDTH, RIM),
         wheel_radius: HATCH_TYRE_RADIUS,
+        lights: trim::low_beams(cage_body::hatchback_headlamp()),
         mass: 1350.0,
         ..vehicle
     }

@@ -751,7 +751,10 @@ fn the_hatchback_has_a_longer_nose_than_the_sedan_and_a_roof_highest_over_the_dr
     let hatch_back = measure(&bare_body(&HATCHBACK), 1.62);
     // The hatchback's nose, traced off its photographs, reaches 15 cm
     // further ahead of the front wheels than the sedan's.
-    assert!((sedan.0 - hatch.0 - 0.15).abs() < 0.02, "noses {sedan:?} {hatch:?}");
+    assert!(
+        (sedan.0 - hatch.0 - 0.15).abs() < 0.02,
+        "noses {sedan:?} {hatch:?}"
+    );
     assert!(
         (sedan.1 - sedan.0 - 4.63).abs() < 0.02,
         "the sedan is {} m long",
@@ -782,4 +785,79 @@ fn the_hatchback_has_a_longer_nose_than_the_sedan_and_a_roof_highest_over_the_dr
         "the hatchback's roof 21 cm behind the rear axle is {} m",
         hatch_back.2
     );
+}
+
+#[test]
+fn the_cars_headlights_ride_on_the_body_and_light_the_road_well_ahead() {
+    use axcenity_core::{ClassName, Value, Vector3, World};
+    for vehicle in [
+        vehicles::make("Sedan").unwrap(),
+        vehicles::hatchback::hatchback(),
+    ] {
+        let mut world = World::new();
+        let model = vehicles::place::build(
+            &mut world,
+            &vehicle,
+            "assets/vehicles/Test",
+            Vector3::new(0.0, 0.0, 0.0),
+        );
+        let body = world
+            .descendants_iter(model)
+            .find(|&id| world.get(id).is_some_and(|i| i.name() == "Body"))
+            .unwrap();
+        let vector = |id, name: &str| {
+            world
+                .get(id)
+                .unwrap()
+                .property(name)
+                .unwrap()
+                .as_vector3()
+                .unwrap()
+        };
+        let body_at = vector(body, "Position");
+        let lights: Vec<_> = world
+            .get(body)
+            .unwrap()
+            .children()
+            .iter()
+            .copied()
+            .filter(|&id| world.get(id).is_some_and(|i| i.name() == "Headlight"))
+            .collect();
+        assert_eq!(lights.len(), 2, "{}", vehicle.name);
+        let mut sides = Vec::new();
+        for light in lights {
+            let instance = world.get(light).unwrap();
+            assert_eq!(instance.class(), ClassName::SpotLight);
+            assert_eq!(instance.property("SitsOnPart"), Some(&Value::Bool(false)));
+            // Its place is an offset on the body, in units: at the nose,
+            // about lamp height.
+            let offset = vector(light, "Position");
+            let (x, y, z) = (
+                (body_at.x + offset.x) * 0.35,
+                (body_at.y + offset.y) * 0.35,
+                (body_at.z + offset.z) * 0.35,
+            );
+            assert!(
+                z < -1.8 && (0.55..0.85).contains(&y),
+                "{}: lamp at {x} {y} {z} m",
+                vehicle.name
+            );
+            sides.push(x);
+            // Its beam's middle meets the road 12 to 25 m ahead.
+            let toward = vector(light, "Direction");
+            assert!(toward.z < 0.0 && toward.y < 0.0);
+            let ahead = y * (toward.z / toward.y).abs();
+            assert!(
+                (12.0..25.0).contains(&ahead),
+                "{}: beam lands {ahead} m ahead",
+                vehicle.name
+            );
+        }
+        sides.sort_by(f32::total_cmp);
+        assert!(
+            sides[0] < -0.4 && sides[1] > 0.4,
+            "{}: lamps at {sides:?}",
+            vehicle.name
+        );
+    }
 }

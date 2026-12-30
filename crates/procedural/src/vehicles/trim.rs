@@ -732,21 +732,38 @@ pub(super) fn orient_x_to(body: &mut Body, at: DVec3, toward: DVec3) {
 
 /// The sedan's two headlamp beams, metres, from the projectors.
 pub fn sedan_headlights() -> Vec<KitLight> {
+    let (p, n) = sedan::surface(Zone::Front(0.55), 8.7);
+    low_beams(p - n * 0.05)
+}
+
+/// A low beam's cone, degrees edge to edge, and how far under level its
+/// middle points (the way's fall per unit ahead): from a lamp about
+/// 0.7 m up its middle meets the road some 18 m ahead. A wide cone from
+/// that low lights the road under the bumper hardest (light falls off
+/// with the square of the distance), so the road ahead stayed dim; a
+/// narrow one with a soft edge puts the brightest of it out ahead, as a
+/// real low beam aims its brightest just under the horizon.
+pub const LOW_BEAM_ANGLE: f64 = 24.0;
+pub const LOW_BEAM_FALL: f64 = 0.038;
+/// Its brightness and reach (units): far brighter than a lamp overhead,
+/// since what it lights is 15 to 25 m off and struck at a slant.
+pub const LOW_BEAM_BRIGHTNESS: f64 = 12.0;
+pub const LOW_BEAM_RANGE: f64 = 170.0;
+
+/// A car's two low beams, from a projector at `at` (metres, either side)
+/// and its mirror across the middle.
+pub fn low_beams(at: DVec3) -> Vec<KitLight> {
     [-1.0, 1.0]
         .into_iter()
-        .map(|side| {
-            let (p, n) = sedan::surface(Zone::Front(0.55), 8.7);
-            let p = p - n * 0.05;
-            KitLight {
-                at: DVec3::new(p.x * side, p.y, p.z),
-                toward: DVec3::new(0.0, -0.05, -1.0).normalize(),
-                angle: 70.0,
-                range: 60.0,
-                lumens: 1500.0,
-                brightness: 2.0,
-                color: Color3::new(1.0, 0.97, 0.92),
-                point: false,
-            }
+        .map(|side| KitLight {
+            at: DVec3::new(at.x.abs() * side, at.y, at.z),
+            toward: DVec3::new(0.0, -LOW_BEAM_FALL, -1.0).normalize(),
+            angle: LOW_BEAM_ANGLE,
+            range: LOW_BEAM_RANGE,
+            lumens: 1500.0,
+            brightness: LOW_BEAM_BRIGHTNESS,
+            color: Color3::new(1.0, 0.97, 0.92),
+            point: false,
         })
         .collect()
 }

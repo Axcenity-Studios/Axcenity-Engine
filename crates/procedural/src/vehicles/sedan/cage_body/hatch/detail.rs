@@ -515,7 +515,7 @@ fn fittings(ends: &Ends, s: &Surfaces) -> Mesh {
     }
     // The headlamp: one projector deep in its housing, and a light guide
     // along its foot.
-    let (p, n) = front_at(s, 0.72, 8.6);
+    let (p, n) = projector(s);
     mesh.extend(trim::projector(p - n * 0.05, n, 0.8, 0.034));
     let guide: Vec<DVec3> = (0..=14)
         .map(|k| {
@@ -551,6 +551,20 @@ fn fittings(ends: &Ends, s: &Surfaces) -> Mesh {
 }
 
 /// The hatchback's body shell, both halves, with its fittings.
+/// Where the headlamp's projector sits on the nose, and the way it faces.
+fn projector(s: &Surfaces) -> (DVec3, DVec3) {
+    front_at(s, 0.72, 8.6)
+}
+
+/// The middle of the projector's lens (metres, on the right), where its
+/// beam starts.
+pub fn headlamp_at(shape: &Shape, ends: &Ends) -> DVec3 {
+    let (_, mut s) = surfaces(shape, ends, LEVELS);
+    bend_for_lamps(ends, &mut s);
+    let (p, n) = projector(&s);
+    p - n * 0.05
+}
+
 pub fn body(shape: &Shape, ends: &Ends) -> Mesh {
     let (_, mut s) = surfaces(shape, ends, LEVELS);
     bend_for_lamps(ends, &mut s);
