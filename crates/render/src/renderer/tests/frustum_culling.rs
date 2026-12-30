@@ -242,6 +242,9 @@ fn shadow_views_leave_out_casters_they_cannot_reach() {
         return;
     };
     let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+    // Counts what the cascades draw each frame: none kept for standing
+    // still (`keep_still_cascades`).
+    renderer.scene.keep_still_cascades = false;
     let mut list = shadowed_wall();
     middle_of(&mut renderer, &list);
     let near = renderer.stats();

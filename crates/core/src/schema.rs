@@ -561,6 +561,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanBalconyKind",
         items: &["Slab", "Brackets", "Juliet"],
     },
+    // How a bracketed PlanBalcony's brackets are made (balconies).
+    PropertyEnum {
+        name: "PlanBalconyBrackets",
+        items: &["Welded", "Scroll"],
+    },
     // A PlanPorch's roof shape (simple porches).
     PropertyEnum {
         name: "PlanPorchRoof",

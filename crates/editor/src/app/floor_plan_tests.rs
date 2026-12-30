@@ -260,6 +260,44 @@ fn with_no_project_a_new_floor_plan_keeps_the_classs_trim() {
     );
 }
 
+#[test]
+fn baking_a_weathered_house_saves_its_wear_stains_pictures_in_the_project() {
+    let folder = super::tests::copy_of_example("part", "wear-bake");
+    let mut app = EditorApp::new(Some(&folder));
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    square(&mut app, plan);
+    let weathering = app.world.create(ClassName::Weathering).unwrap();
+    app.world.set_parent(weathering, Some(plan)).unwrap();
+    for (name, value) in [
+        ("Age", Value::Number(1.0)),
+        ("FollowsClimate", Value::Bool(false)),
+    ] {
+        app.world.set_property(weathering, name, value).unwrap();
+    }
+    app.generate_frame();
+    let walls = children_of(&app, plan, ClassName::PlanWall);
+    app.apply(walls[0], Edit::BakeSpline);
+    let model = app.selected.unwrap();
+    let textures: Vec<String> = app
+        .world
+        .descendants(model)
+        .into_iter()
+        .filter_map(|id| app.world.get(id))
+        .filter(|decal| decal.class() == ClassName::ProjectedDecal && decal.name() == "Wear")
+        .filter_map(|decal| match decal.property("Texture") {
+            Some(Value::String(texture)) => Some(texture.clone()),
+            _ => None,
+        })
+        .collect();
+    // The walls' feet at least are splashed; every stain now draws from a
+    // picture saved in the project, not one made in memory.
+    assert!(!textures.is_empty());
+    for texture in &textures {
+        assert!(texture.starts_with("assets/decals/wear/"), "{texture}");
+        assert!(folder.join(texture).is_file(), "{texture}");
+    }
+}
+
 fn preset_index(name: &str) -> usize {
     PRESETS.iter().position(|p| p.name == name).unwrap()
 }

@@ -447,6 +447,24 @@ pub fn resolve(library: &Library, description: &Description) -> Result<Resolved,
         if manifest.kind == crate::ItemKind::Garment && !under.is_empty() {
             shapes.insert(crate::fit::SHRINK_UNDER_SHAPE.to_owned(), 1.0);
         }
+        // A top or a jacket under a bottom is tucked into it.
+        let tucked_into: Vec<String> = manifest
+            .wearing_order()
+            .filter(|_| matches!(manifest.slot.as_str(), "top" | "outerwear"))
+            .map(|own| {
+                covering
+                    .iter()
+                    .filter(|(id, order, _, bottom)| *bottom && *id != manifest.id && *order > own)
+                    .map(|(_, _, map, _)| map.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        // Tucked in, it wears its `Tucked_In` shape, if it has one: its
+        // cloth below the waistband laid inside the bottom's
+        // (`axcenity_assets::TUCKED_IN_SHAPE`).
+        if !tucked_into.is_empty() {
+            shapes.insert(axcenity_assets::TUCKED_IN_SHAPE.to_owned(), 1.0);
+        }
         parts.push(ResolvedPart {
             name: name.to_owned(),
             item: Some(manifest.id.clone()),
@@ -460,20 +478,7 @@ pub fn resolve(library: &Library, description: &Description) -> Result<Resolved,
             shapes,
             transform: item.transform.unwrap_or_default(),
             under,
-            // A top or a jacket under a bottom is tucked into it.
-            tucked_into: manifest
-                .wearing_order()
-                .filter(|_| matches!(manifest.slot.as_str(), "top" | "outerwear"))
-                .map(|own| {
-                    covering
-                        .iter()
-                        .filter(|(id, order, _, bottom)| {
-                            *bottom && *id != manifest.id && *order > own
-                        })
-                        .map(|(_, _, map, _)| map.clone())
-                        .collect()
-                })
-                .unwrap_or_default(),
+            tucked_into,
             wearing: manifest.wearing_order(),
         });
         hidden.extend(manifest.hides.iter().map(String::as_str));

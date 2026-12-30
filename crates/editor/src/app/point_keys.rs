@@ -35,6 +35,9 @@ pub(super) struct PointNudge {
     laid: LaidGround,
     check: Option<ReshapeCheck>,
     last: Instant,
+    /// Moved by the Move, Resize or Turn handles: the run ends when the
+    /// mouse is let go, not when it's been still a moment.
+    held: bool,
 }
 
 /// One point a key press moves: from `at` to `to`, its `Elevation` from
@@ -116,6 +119,13 @@ fn nudged_points(
 }
 
 impl EditorApp {
+    /// The world from before the arrow keys' move under way, if any.
+    pub(super) fn point_nudge_before(&mut self) -> Option<&mut World> {
+        self.point_nudge.as_mut().map(|nudge| &mut nudge.before)
+    }
+}
+
+impl EditorApp {
     /// Whether the arrow keys would move something now.
     pub(super) fn has_points_to_nudge(&self) -> bool {
         // While a road is being drawn the keys belong to the Draw Road
@@ -151,7 +161,7 @@ impl EditorApp {
         if self
             .point_nudge
             .as_ref()
-            .is_some_and(|run| run.points != points)
+            .is_some_and(|run| run.held || run.points != points)
         {
             self.finish_point_nudge();
         }
@@ -165,6 +175,7 @@ impl EditorApp {
                 before: self.world.clone(),
                 points: points.clone(),
                 last: Instant::now(),
+                held: false,
             });
         }
         let step = if self.snap.move_on && self.snap.move_step > 0.0 {
@@ -344,7 +355,12 @@ impl EditorApp {
 
     /// Ends the move by keys once the keys have been still a moment.
     pub(super) fn settle_point_nudge(&mut self, ctx: &eframe::egui::Context) {
-        let Some(last) = self.point_nudge.as_ref().map(|run| run.last) else {
+        let Some(last) = self
+            .point_nudge
+            .as_ref()
+            .filter(|run| !run.held)
+            .map(|run| run.last)
+        else {
             return;
         };
         let still = last.elapsed();
@@ -353,5 +369,101 @@ impl EditorApp {
         } else {
             ctx.request_repaint_after(SETTLE - still);
         }
+    }
+}
+
+impl EditorApp {
+    /// A drag of the Move, Resize or Turn handles that moves only Spline
+    /// points: the points go where the handles say, and a road's ground
+    /// waits for the let go ([`Self::let_go_point_handles`]), so the whole
+    /// drag is one undo step with the ground, as a drag of a point is.
+    /// `false` when the drag moves anything else, to be done as any other.
+    pub(super) fn drag_point_handles(&mut self, parts: &crate::gizmo::PartValues) -> bool {
+        let points: Vec<InstanceId> = parts.iter().map(|(id, _)| *id).collect();
+        let all_points = !points.is_empty()
+            && points.iter().all(|&id| {
+                self.world.get(id).map(|point| point.class()) == Some(ClassName::SplinePoint)
+            });
+        if !all_points {
+            return false;
+        }
+        if self
+            .point_nudge
+            .as_ref()
+            .is_some_and(|run| !run.held || run.points != points)
+        {
+            self.finish_point_nudge();
+        }
+        if self.point_nudge.is_none() {
+            let mut paths: Vec<InstanceId> = Vec::new();
+            for &point in &points {
+                for path in self.roads_changed_by(point) {
+                    if !paths.contains(&path) {
+                        paths.push(path);
+                    }
+                }
+            }
+            self.point_nudge = Some(PointNudge {
+                laid: self.laid_ground(&paths),
+                check: None,
+                before: self.world.clone(),
+                points: points.clone(),
+                last: Instant::now(),
+                held: true,
+            });
+        }
+        for (id, values) in parts {
+            for (name, value) in values {
+                if *name != "Position" {
+                    continue;
+                }
+                let _ = self.world.set_property(*id, name, value.clone());
+                // Raised or lowered by the up arrow, a road's point on the
+                // ground takes its height from where it is now, as the
+                // height knob does.
+                let was_y = self
+                    .point_nudge
+                    .as_ref()
+                    .and_then(|run| run.before.get(*id)?.property("Position")?.as_vector3());
+                let moved_up = match (was_y, value.as_vector3()) {
+                    (Some(was), Some(now)) => (now.y - was.y).abs() > 1e-3,
+                    _ => false,
+                };
+                if moved_up
+                    && Elevation::of(&self.world, *id) == Elevation::Ground
+                    && !self.roads_changed_by(*id).is_empty()
+                {
+                    let _ = self.world.set_property(
+                        *id,
+                        "Elevation",
+                        elevation_value(Elevation::Automatic),
+                    );
+                }
+            }
+        }
+        if let Some(run) = self.point_nudge.as_mut() {
+            run.last = Instant::now();
+        }
+        true
+    }
+
+    /// The handles were let go: the points' move ends, the road's old
+    /// ground goes back and it lays its new one, as one undo step.
+    pub(super) fn let_go_point_handles(&mut self) {
+        if self.point_nudge.as_ref().is_some_and(|run| run.held) {
+            self.finish_point_nudge();
+        }
+    }
+
+    /// Escape stopped the handles: the points go back where they were,
+    /// with nothing to undo.
+    pub(super) fn cancel_point_handles(&mut self) -> bool {
+        if !self.point_nudge.as_ref().is_some_and(|run| run.held) {
+            return false;
+        }
+        if let Some(run) = self.point_nudge.take() {
+            self.world = run.before;
+        }
+        true
     }
 }

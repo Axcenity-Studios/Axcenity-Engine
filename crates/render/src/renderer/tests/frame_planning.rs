@@ -180,6 +180,9 @@ fn the_far_cascades_of_a_heavy_scene_take_turns_and_a_small_scene_draws_them_all
     let block = || item(Shape::Block, Vec3::new(0.0, 0.0, -4.0), 1.0);
     let heavy = list_of((0..casters).map(|_| block()).collect());
     let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+    // Counts what the cascades draw each frame: none kept for standing
+    // still (`keep_still_cascades`).
+    renderer.scene.keep_still_cascades = false;
     let drawn = |renderer: &mut TextureRenderer| {
         renderer.render(&heavy).unwrap();
         renderer.stats().shadow_casters_drawn
@@ -192,6 +195,7 @@ fn the_far_cascades_of_a_heavy_scene_take_turns_and_a_small_scene_draws_them_all
 
     let small = list_of((0..100).map(|_| block()).collect());
     let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+    renderer.scene.keep_still_cascades = false;
     for _ in 0..3 {
         renderer.render(&small).unwrap();
         assert_eq!(renderer.stats().shadow_casters_drawn, 300);
