@@ -100,6 +100,28 @@ const STEP_RISE: f32 = 0.02;
 /// How far it sinks as the other leg swings over, a share of its height
 /// (8 cm), and at most half its rise.
 const STEP_SAG: f32 = 0.047;
+/// How far it has risen as the leading foot goes onto the top: up to
+/// [`STEP_EARLY_UNDER`] of its height under the top (on the default body
+/// 0.79 m under it: 11 cm under a 0.9 m top; over a chest high one the
+/// other foot comes off the ground before), and at least [`STEP_EARLY`]
+/// of it (3.5 cm), so the other foot is still on the ground pushing up to
+/// there. It reaches the crest, the leading leg
+/// standing it up, as its middle is [`STEP_PEAK_PAST`] of its height (7
+/// cm) past the face, whatever the depth (the other knee comes through
+/// over the edge then).
+const STEP_EARLY: f32 = 0.02;
+const STEP_EARLY_UNDER: f32 = 0.45;
+const STEP_PEAK_PAST: f32 = 0.04;
+/// The share of a step over after which the hand lets go of the top: as
+/// the other foot comes down beyond (`anim` `hands.rs`, by the movement
+/// record's [`Ledge::let_go`](axcenity_core::locomotion::Ledge)).
+pub const STEP_LET_GO_PHASE: f32 = 0.8;
+/// How far onto the top the hand goes, a share of the top's depth and at
+/// most a share of
+/// its height (0.35 m): most of the way across, so it stays on the top as
+/// the body goes over and down beyond (`StepVault` plants it there).
+const STEP_HAND_SHARE: f32 = 0.7;
+const STEP_HAND_IN: f32 = 0.2;
 /// The deepest top it steps over (0.88 m) and the highest (1.31 m, chest
 /// high); deeper, it climbs onto it.
 pub const STEP_DEEPEST: f32 = 0.5;
@@ -136,6 +158,10 @@ pub struct Vault {
     /// Stepping over, how far it sinks from the crest as the other leg
     /// swings over (0 at a run).
     pub sag: f32,
+    /// Stepping over, its feet's height as the leading foot goes onto the
+    /// top (the crest at a run), and the seconds in when it's at the crest.
+    pub early: f32,
+    pub peak: f32,
     /// Seconds since it left the ground.
     pub time: f32,
     /// Seconds in when its rise ends (stepping over: the leading foot is on
@@ -156,7 +182,8 @@ impl Vault {
     /// push off the ground and slowing to the crest as its middle passes
     /// over, then down, quickening, to the ground beyond. Stepping over: up
     /// smoothly onto the top, sinking a little while the other leg swings
-    /// over, then down, quickening.
+    /// over, then down, quickening and slowing a little as the other foot
+    /// takes it.
     pub fn feet_at(&self, time: f32) -> f32 {
         let down = |high: f32| {
             let u = ((time - self.off) / (self.down - self.off).max(1e-3)).clamp(0.0, 1.0);
@@ -169,16 +196,39 @@ impl Vault {
             }
             return down(self.crest);
         }
-        let sag = self.sag;
-        if time <= self.on {
+        let (sag, rest, peak) = (self.sag, self.crest - self.early, self.peak);
+        if rest <= 1e-3 {
+            // Over a low top it is at the crest as the foot goes on.
+            if time <= self.on {
+                let u = (time / self.on.max(1e-3)).clamp(0.0, 1.0);
+                return self.from + (self.crest - self.from) * smooth(u);
+            }
+        } else if time <= self.on {
+            // Quickening up while the other foot still pushes...
             let u = (time / self.on.max(1e-3)).clamp(0.0, 1.0);
-            self.from + (self.crest - self.from) * smooth(u)
-        } else if time <= self.off {
-            let u = ((time - self.on) / (self.off - self.on).max(1e-3)).clamp(0.0, 1.0);
-            self.crest - sag * smooth(u)
-        } else {
-            down(self.crest - sag)
+            return self.from + (self.early - self.from) * u * u;
+        } else if time <= peak {
+            // ...and on up, slowing to the crest, standing on the top: at
+            // the speed it was going (no quicker than twice the rest of the
+            // rise over the time, so it never goes past the crest).
+            let span = (peak - self.on).max(1e-3);
+            let s = ((time - self.on) / span).clamp(0.0, 1.0);
+            let speed = 2.0 * (self.early - self.from) / self.on.max(1e-3);
+            let slope = (speed * span).min(2.0 * rest);
+            return self.early
+                + slope * (s * s * s - 2.0 * s * s + s)
+                + rest * (3.0 * s * s - 2.0 * s * s * s);
         }
+        if time <= self.off {
+            let from = if rest <= 1e-3 { self.on } else { peak };
+            let u = ((time - from) / (self.off - from).max(1e-3)).clamp(0.0, 1.0);
+            return self.crest - sag * smooth(u);
+        }
+        // Down, quickest two thirds of the way and as quick as on average
+        // as it comes down.
+        let high = self.crest - sag;
+        let u = ((time - self.off) / (self.down - self.off).max(1e-3)).clamp(0.0, 1.0);
+        high + (self.land - high) * u * u * (2.0 - u)
     }
 
     /// How far through it is, 0 to 1. Stepping over, the take's keys stay
@@ -203,7 +253,7 @@ impl Vault {
     }
 
     /// The values `net` sends, and back.
-    pub fn to_array(&self) -> [f32; 16] {
+    pub fn to_array(&self) -> [f32; 18] {
         [
             self.way[0],
             self.way[1],
@@ -215,6 +265,8 @@ impl Vault {
             self.crest,
             self.land,
             self.sag,
+            self.early,
+            self.peak,
             self.time,
             self.on,
             self.off,
@@ -224,7 +276,7 @@ impl Vault {
         ]
     }
 
-    pub fn from_array(v: [f32; 16]) -> Self {
+    pub fn from_array(v: [f32; 18]) -> Self {
         Self {
             way: [v[0], v[1]],
             wall: [v[2], v[3]],
@@ -234,12 +286,14 @@ impl Vault {
             crest: v[7],
             land: v[8],
             sag: v[9],
-            time: v[10],
-            on: v[11],
-            off: v[12],
-            down: v[13],
-            seconds: v[14],
-            steps: v[15] > 0.5,
+            early: v[10],
+            peak: v[11],
+            time: v[12],
+            on: v[13],
+            off: v[14],
+            down: v[15],
+            seconds: v[16],
+            steps: v[17] > 0.5,
         }
     }
 
@@ -257,6 +311,12 @@ impl Vault {
             && self.seconds <= STEP_LONGEST
             && (0.0..=self.seconds + 0.1).contains(&self.time)
     }
+}
+
+/// How far onto a top `depth` deep (`None`: deeper than a vault looks) a
+/// body `height` tall stepping over it puts its hand, units.
+pub fn step_hand_in(depth: Option<f32>, height: f32) -> f32 {
+    (depth.unwrap_or(f32::INFINITY) * STEP_HAND_SHARE).min(STEP_HAND_IN * height)
 }
 
 /// 0 to 1, easing in and out.
@@ -398,10 +458,16 @@ pub(crate) fn starts(
         // The same sink whatever it steps onto (the leading foot stays on
         // the top), and no more than half its rise over a low one.
         let sag = (STEP_SAG * height).min((crest - body.feet_y) * 0.5);
+        let early = (top - STEP_EARLY_UNDER * height)
+            .max(body.feet_y + STEP_EARLY * height)
+            .min(crest);
+        let peak = (d + STEP_PEAK_PAST * height) / speed;
         Vault {
             speed,
             crest,
             sag,
+            early,
+            peak: peak.max(on / speed + 0.05).min(off / speed),
             on: on / speed,
             off: off / speed,
             down: down / speed,

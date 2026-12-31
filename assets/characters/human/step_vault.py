@@ -7,8 +7,9 @@ up in front of it with the hands short of the top, stood on it, walked
 along it and fell off the far side (coordinator, 2026-12-31, from a film
 beside a motion capture of a person stepping over a 0.99 m box). A person
 walking at a box like that doesn't stop: about a metre out the leading
-(left) foot lifts, the right hand goes down onto the top just past its
-near edge, the left foot steps onto the top, the hips rise about half a
+(left) foot lifts, the right hand goes down onto the top a third of a
+metre in from its near edge, the left foot steps onto the top while the
+right still pushes off the ground, the hips rise about half a
 metre over it with the back folded forward over the hand, the right leg
 swings through between the hand and the left foot, the left foot pushes
 off, the right comes down beyond and the left swings over and down ahead,
@@ -30,11 +31,16 @@ whatever it steps over. At each key:
   right as the left swings over (`ROLL`, `YAW`); the back folds forward
   over the hand (`LEAN`, shared by the hips, spine and chest), the head
   kept a share level (`STEADY`).
-- The right hand reaches for the top just past its near edge (`PLANT`)
-  and is held there in the world while the body goes over, let go as the
-  left foot leaves the top; the game puts it on the real top (`anim`
-  `hands.rs`), the palm turned most of the way flat (`FLAT`). The left arm
-  swings out and forward for balance (`BALANCE`).
+- The right hand reaches for the top 0.35 m in from its near edge
+  (`PLANT`) and is held there in the world while the body goes over, let
+  go as the right foot comes down beyond; the game puts it on the real top
+  (`anim` `hands.rs`), the palm turned most of the way flat (`FLAT`). The
+  left arm, bent, swings out and forward for balance and back down
+  (`BALANCE`, its elbow's bend from the capture).
+- The hips dip as the right foot lands and the knee gives (`GIVE`), and
+  hold back over the near edge as the right leg swings through (`BACK`);
+  the left foot stays on the top, its heel rising, until the right is down
+  (`HEEL`).
 - Each ankle goes where `FEET` has it over the ground along the course
   (the left onto the top and held there, the right through and down
   beyond), the knees toward `KNEES` (`vault.leg_reach`), and the elbows
@@ -86,6 +92,12 @@ NOMINAL = (0.9, 0.5)
 #: far it sinks while the right leg swings over (at most half its rise).
 REACH, FOOT, IN, BEFORE, PAST, AGAIN = 0.53, 0.27, 0.143, 0.083, 0.23, 0.41
 UNDER, SAG = 0.2, 0.047
+#: How far under the top its middle is as the leading foot goes onto it,
+#: the least it has risen by then, and how far past the face its middle is
+#: at the crest (shares of its height; `vault.rs` `STEP_EARLY_UNDER`,
+#: `STEP_EARLY`, `STEP_PEAK_PAST`): the other foot pushes on the ground
+#: until the leading one is on the top.
+EARLY_UNDER, EARLY_LEAST, PEAK_PAST = 0.45, 0.02, 0.04
 #: Where along the way (metres from where it starts) the face is, and the
 #: course's times: the left foot on the top (a quarter of a metre past its
 #: near edge), off it (the middle short of the far face), the right down
@@ -96,6 +108,8 @@ OFF_AT = (FACE + NOMINAL[1] - BEFORE * HEIGHT) / SPEED
 DOWN_AT = (FACE + NOMINAL[1] + PAST * HEIGHT) / SPEED
 SECONDS = (FACE + NOMINAL[1] + AGAIN * HEIGHT) / SPEED
 CREST = NOMINAL[0] - UNDER * HEIGHT
+EARLY = min(max(NOMINAL[0] - EARLY_UNDER * HEIGHT, EARLY_LEAST * HEIGHT), CREST)
+PEAK_AT = min(max((FACE + PEAK_PAST * HEIGHT) / SPEED, ON_AT + 0.05), OFF_AT)
 #: Degrees the hips roll right side down, turn left (from above) and the
 #: back folds forward (hips and spine together), at times in seconds
 #: (Catmull-Rom between). The capture's, about four fifths as far.
@@ -103,8 +117,9 @@ ROLL = ((0.0, 0.0), (0.1, 10.0), (0.25, 24.0), (0.33, 28.0), (0.45, 26.0), (0.6,
         (0.72, 24.0), (0.85, 24.0), (0.95, 20.0), (1.05, 12.0), (1.15, 5.0), (SECONDS, 0.0))
 YAW = ((0.0, 0.0), (0.12, 3.0), (0.25, 14.0), (0.33, 18.0), (0.45, 10.0), (0.6, 6.0),
        (0.75, -4.0), (0.85, -14.0), (0.97, -20.0), (1.1, -12.0), (SECONDS, 0.0))
-LEAN = ((0.0, 0.0), (0.12, 12.0), (0.25, 40.0), (0.33, 62.0), (0.45, 78.0), (0.6, 76.0),
-        (0.7, 62.0), (0.8, 34.0), (0.9, 8.0), (0.98, -6.0), (1.08, -4.0), (SECONDS, 0.0))
+LEAN = ((0.0, 0.0), (0.08, 18.0), (0.18, 32.0), (0.28, 38.0), (0.36, 44.0), (0.45, 62.0),
+        (0.55, 82.0), (0.65, 80.0), (0.74, 68.0), (0.84, 48.0), (0.92, 28.0), (0.98, 16.0),
+        (1.04, 22.0), (1.1, 22.0), (1.17, 10.0), (SECONDS, 0.0))
 #: How much of the fold the hips take (the spine and chest the rest), how
 #: much of the hips' turn the spine turns back, and how much of the fold
 #: and roll the neck turns back.
@@ -112,35 +127,58 @@ HIPS_SHARE, UNWIND, STEADY = 0.5, 0.3, 0.5
 #: The right hand: from the walk's swing toward the top (its place across
 #: the way, metres right of the middle, and in from the near edge), held
 #: there in the world from `PLANT_AT` until `LET_GO` (seconds), as the
-#: left foot leaves the top (`hands.rs` lets go at 0.6 of a vault).
-REACH_FROM, PLANT_AT, LET_GO, BACK_BY = 0.05, 0.26, 0.70, 0.92
-PLANT = (-0.22, 0.12)
+#: right foot comes down beyond (`hands.rs` lets go then too: `vault.rs`
+#: `STEP_LET_GO_PHASE`, 0.8 of the course).
+REACH_FROM, PLANT_AT, LET_GO, BACK_BY = 0.05, 0.30, 0.98, 1.16
+PLANT = (-0.22, 0.35)
 #: How high the wrist's joint is over the top with the palm on it, metres,
 #: how much of the way to flat the palm turns, and how far over the top
 #: the hand comes before it goes down onto it.
 PALM, FLAT, OVER_EDGE = 0.065, 0.7, 0.12
 #: The left arm out for balance: the hand's place from the left shoulder
 #: (out, up, ahead, metres) at times, eased in and out.
-BALANCE = ((0.0, (0.25, -0.45, 0.10)), (0.2, (0.32, -0.30, 0.40)), (0.6, (0.36, -0.28, 0.40)),
-           (0.9, (0.32, -0.12, 0.34)), (SECONDS, (0.25, -0.45, 0.10)))
-BALANCE_IN = (0.04, 0.22, 1.0, SECONDS)
+#: Bent at the elbow throughout: out and back as the leading foot goes up,
+#: forward and in over the top, up as it comes down and down again as it
+#: lands (the capture's, from the shoulder).
+BALANCE = ((0.0, (0.22, -0.46, 0.08)), (0.15, (0.34, -0.24, -0.14)), (0.35, (0.40, -0.10, -0.10)),
+           (0.50, (0.26, -0.24, 0.18)), (0.68, (0.20, -0.06, 0.30)), (0.86, (0.14, 0.08, 0.26)),
+           (0.98, (0.13, -0.12, 0.20)), (1.10, (0.16, -0.34, 0.10)), (SECONDS, (0.22, -0.46, 0.08)))
+BALANCE_IN = (0.02, 0.16, 1.06, SECONDS)
+#: How far the hips hold back over the box's near edge as the right leg
+#: comes through under them (the knee kept clear of the face), and how far
+#: they go down as it lands on the right leg and come back up
+#: as it walks on, metres (the knee gives).
+BACK = ((0.0, 0.0), (0.36, 0.0), (0.46, 0.15), (0.52, 0.17), (0.58, 0.12), (0.68, 0.0), (SECONDS, 0.0))
+GIVE = ((0.0, 0.0), (DOWN_AT - 0.1, 0.0), (DOWN_AT - 0.02, 0.03), (DOWN_AT + 0.05, 0.065),
+        (DOWN_AT + 0.12, 0.05), (SECONDS, 0.0))
 #: Each ankle's place over the ground along the course (x left of the
 #: way, y up, z along it from where the middle starts, metres) at times
 #: in seconds; `None` keeps the walk's (where the take starts and ends).
 FEET = {
-    "Left": ((0.0, None), (0.12, (0.14, 0.46, 0.30)), (0.25, (0.16, 1.20, 0.86)),
+    "Left": ((0.0, None), (0.12, (0.14, 0.46, 0.30)), (0.25, (0.16, 1.12, 0.86)),
              (ON_AT, (0.16, NOMINAL[0] + 0.105, 1.12)), (OFF_AT, (0.16, NOMINAL[0] + 0.105, 1.12)),
-             (0.85, (0.34, 1.12, 1.30)), (0.95, (0.36, 0.98, 1.78)), (1.06, (0.24, 0.70, 2.10)),
-             (1.15, (0.15, 0.30, 2.40)), (SECONDS, None)),
-    "Right": ((0.0, None), (0.22, (-0.135, 0.10, 0.385)), (0.32, (-0.08, 0.35, 0.50)),
-              (0.42, (-0.02, 0.92, 0.66)), (0.50, (0.0, 1.16, 0.95)), (0.58, (0.0, 1.18, 1.22)),
-              (0.66, (-0.02, 1.13, 1.58)), (0.78, (-0.06, 0.66, 1.84)), (0.92, (-0.10, 0.17, 1.80)),
-              (1.0, (-0.12, 0.086, 1.80)), (SECONDS, None)),
+             # The heel up, the toes still on the top, until the right foot
+             # is down beyond; then over the far edge and down ahead.
+             (0.82, (0.17, NOMINAL[0] + 0.15, 1.17)), (0.90, (0.19, NOMINAL[0] + 0.19, 1.22)),
+             (0.96, (0.21, NOMINAL[0] + 0.21, 1.26)), (1.02, (0.24, 0.86, 1.60)), (1.08, (0.22, 0.55, 2.05)),
+             (1.15, (0.15, 0.25, 2.35)), (SECONDS, None)),
+    # Down and pushing (the heel coming up) until the left foot is on the
+    # top, then through between the hand and it, and down beyond.
+    "Right": ((0.0, None), (0.2, (-0.135, 0.10, 0.385)), (0.3, (-0.13, 0.12, 0.395)),
+              (ON_AT, (-0.12, 0.18, 0.42)), (0.46, (-0.10, 0.36, 0.46)), (0.50, (-0.07, 0.72, 0.52)),
+              (0.53, (-0.05, 0.92, 0.62)), (0.57, (-0.03, 1.08, 0.78)), (0.60, (-0.01, 1.15, 0.92)),
+              (0.66, (0.0, 1.12, 1.12)), (0.72, (0.0, 1.11, 1.42)),
+              (0.80, (-0.04, 0.95, 1.72)), (0.90, (-0.08, 0.45, 1.86)), (0.97, (-0.10, 0.14, 1.88)),
+              (1.01, (-0.11, 0.086, 1.88)), (SECONDS, None)),
 }
+#: How far the left heel comes up off the top as the body goes down beyond
+#: (degrees, the toes kept on it), at times.
+HEEL = ((0.0, 0.0), (OFF_AT, 0.0), (0.82, 22.0), (0.90, 36.0), (0.96, 44.0), (1.02, 30.0), (SECONDS, 0.0))
 #: Which way each knee points (x left, y up, z ahead, of the turned hips).
 KNEES = {
     "Left": ((0.0, (0.1, 0.3, 1.0)), (ON_AT, (0.15, 0.5, 1.0)), (SECONDS, (0.1, 0.3, 1.0))),
-    "Right": ((0.0, (-0.1, 0.3, 1.0)), (0.5, (0.0, 0.6, 1.0)), (SECONDS, (-0.1, 0.3, 1.0))),
+    "Right": ((0.0, (-0.1, 0.3, 1.0)), (0.5, (-0.4, 0.8, 0.6)), (0.7, (-0.2, 0.6, 1.0)),
+              (SECONDS, (-0.1, 0.3, 1.0))),
 }
 
 
@@ -148,14 +186,21 @@ def box_bottom(t):
     """Where the controller has the body's box `t` seconds in, metres over
     the ground (`Vault::feet_at` for the `NOMINAL` box)."""
     sag = min(SAG * HEIGHT, CREST * 0.5)
+    rest = CREST - EARLY
     if t <= ON_AT:
         u = t / ON_AT
-        return CREST * u * u * (3 - 2 * u)
+        return EARLY * u * u if rest > 1e-3 else CREST * u * u * (3 - 2 * u)
+    if t <= PEAK_AT and rest > 1e-3:
+        span = PEAK_AT - ON_AT
+        s = (t - ON_AT) / span
+        slope = min(2.0 * EARLY / ON_AT * span, 2.0 * rest)
+        return EARLY + slope * (s ** 3 - 2 * s * s + s) + rest * (3 * s * s - 2 * s ** 3)
     if t <= OFF_AT:
-        u = (t - ON_AT) / (OFF_AT - ON_AT)
+        start = PEAK_AT if rest > 1e-3 else ON_AT
+        u = (t - start) / (OFF_AT - start)
         return CREST - sag * u * u * (3 - 2 * u)
     u = min((t - OFF_AT) / (DOWN_AT - OFF_AT), 1.0)
-    return (CREST - sag) * (1 - u * u)
+    return (CREST - sag) * (1 - u * u * (2 - u))
 
 
 def in_box(point, t, rest_hips):
@@ -211,7 +256,15 @@ def build(model):
         turn_world(model, channels, calm, key, "UpperChest", unwind)
         back = about(np.array([1.0, 0.0, 0.0]), -lean * STEADY) @ about(np.array([0.0, 0.0, 1.0]), -roll * STEADY)
         turn_world(model, channels, calm, key, "Neck", back)
-        # The right hand: toward the top just past its near edge, held
+        # Held back as the right knee comes through, and landing, down and
+        # up again (the knee gives).
+        give, held_back = float(curve(GIVE, t)), float(curve(BACK, t))
+        if give > 0.0 or held_back > 0.0:
+            hips = model.names["Hips"]
+            placed = pose_at(model, calm, channels, key)
+            above = placed[model.parent[hips]][:3, :3] if hips in model.parent else np.eye(3)
+            channels[(hips, "translation")][key] = channels[(hips, "translation")][key] + above.T @ np.array([0.0, -give, -held_back])
+        # The right hand: toward the top, a third of a metre in, held
         # there in the world, then back to the walk's swing.
         placed = pose_at(model, calm, channels, key)
         on_top = (PLANT[0], NOMINAL[0] + PALM, FACE + PLANT[1])
@@ -262,11 +315,12 @@ def build(model):
             # foot, turned the way the hips face).
             end_world = None
             if side == "Left":
-                w = smoothstep(ON_AT - 0.1, ON_AT, t) * (1.0 - smoothstep(OFF_AT, OFF_AT + 0.1, t))
+                w = smoothstep(ON_AT - 0.1, ON_AT, t) * (1.0 - smoothstep(0.96, 1.06, t))
                 if w > 0:
                     foot = model.names[side + "Foot"]
                     now = matrix_quat(placed[foot][:3, :3])
-                    flat = matrix_quat(facing @ rest_pose[foot][:3, :3])
+                    heel = np.radians(float(curve(HEEL, t)))
+                    flat = matrix_quat(about(facing @ np.array([1.0, 0.0, 0.0]), heel) @ facing @ rest_pose[foot][:3, :3])
                     end_world = quat_matrix(slerp(now, flat, w))
             two_bone(model, channels, placed, (side + "UpperLeg", side + "LowerLeg", side + "Foot"),
                      ankle, knee, key, end_world=end_world, limb=legs[side], free=1.0)

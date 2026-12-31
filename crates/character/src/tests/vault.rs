@@ -245,10 +245,11 @@ fn a_vaulters_steps_taken_again_from_its_state_end_the_same() {
 }
 
 /// Walking at a box knee to chest high and up to half its height deep, it
-/// steps over in one movement (2026-12-31): rising onto the top as it
-/// nears it (its box about a quarter of its height under the top), a
-/// little lower while the other leg swings over, then down beyond and
-/// walking on, its take keyed where the leading foot is.
+/// steps over in one movement (2026-12-31): hardly rising until the
+/// leading foot is on the top (the other still on the ground), then up
+/// onto it (its box about a fifth of its height under the top), a little
+/// lower while the other leg swings over, then down beyond, quickening,
+/// and walking on, its take keyed where the leading foot is.
 #[test]
 fn walking_at_a_box_it_steps_over_it() {
     for (height, depth) in [(1.3, 1.5), (2.4, 1.5), (2.8, 1.9), (3.7, 2.4), (2.4, 0.4)] {
@@ -258,7 +259,7 @@ fn walking_at_a_box_it_steps_over_it() {
         let mut controllers = Controllers::default();
         run(&mut world, &mut controllers, MoveInput::default(), 5);
         let (mut started, mut highest, mut frames) = (None, 0.0_f32, 0);
-        let mut phases = Vec::new();
+        let (mut phases, mut down) = (Vec::new(), Vec::new());
         let mut on_top = None;
         for _ in 0..360 {
             run(&mut world, &mut controllers, forward(), 1);
@@ -279,6 +280,9 @@ fn walking_at_a_box_it_steps_over_it() {
                 if on_top.is_none() && phase >= crate::vault::STEP_ON_PHASE {
                     on_top = Some((z, feet));
                 }
+                if (crate::vault::STEP_OFF_PHASE..crate::vault::STEP_DOWN_PHASE).contains(&phase) {
+                    down.push(feet);
+                }
                 phases.push(phase);
             }
         }
@@ -295,10 +299,20 @@ fn walking_at_a_box_it_steps_over_it() {
             (highest - crest).abs() < 0.05,
             "{height} {depth}: {highest} vs {crest}"
         );
+        // As the leading foot goes on, the hips no more than 0.45 of its
+        // height under the top: up only a little from the ground for a box up to
+        // about hip high.
+        let early = (height - 0.45 * 5.0).clamp(0.1, crest);
         let (z, feet_on) = on_top.unwrap();
         assert!(
-            (feet_on - crest).abs() < 0.05,
-            "{height} {depth}: {feet_on}"
+            (feet_on - early).abs() < 0.12,
+            "{height} {depth}: {feet_on} vs {early}"
+        );
+        // Coming down beyond, quicker in its second half.
+        let half = down.len() / 2;
+        assert!(
+            down[half] - down[down.len() - 1] > (down[0] - down[half]) * 1.3,
+            "{height} {depth}: {down:?}"
         );
         // The leading foot (a quarter of its height ahead) on the top.
         let foot = z - 0.27 * 5.0;

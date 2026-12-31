@@ -307,6 +307,16 @@ pub(crate) fn next(
         (MoveKind::Mantle, Some(Ledge { depth: Some(_), .. })) => MoveKind::Vault,
         _ => kind,
     };
+    // Stepping over, the hand goes most of the way across the top and stays
+    // on it until the other foot is down beyond.
+    let ledge = match (kind, vault) {
+        (MoveKind::Vault, Some(vault)) if vault.steps => ledge.map(|ledge| Ledge {
+            let_go: Some(crate::vault::STEP_LET_GO_PHASE),
+            hand_in: Some(crate::vault::step_hand_in(ledge.across, body.height)),
+            ..ledge
+        }),
+        _ => ledge,
+    };
     let phase = match kind {
         MoveKind::Vault if vault.is_some() => vault.map(|vault| vault.phase()),
         // A pull-up's goes on as it steps on along the top.
@@ -422,6 +432,7 @@ pub(crate) fn find_ledge(
         }
         behind += 0.1;
     }
+    let across = depth;
     // Deep enough to stand on: not a vault.
     if depth.is_some_and(|depth| depth >= 2.0 * body.radius) {
         depth = None;
@@ -437,6 +448,9 @@ pub(crate) fn find_ledge(
         height: hold.top - body.feet_y,
         depth,
         land,
+        let_go: None,
+        hand_in: None,
+        across,
     })
 }
 

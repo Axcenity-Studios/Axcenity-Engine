@@ -1362,14 +1362,14 @@ mod tests {
             }
         }
         let ground = place(&posed("Idle", 0.0), "LeftFoot").y;
-        let over = posed("StepVault", 0.55);
+        let over = posed("StepVault", 0.68);
         let (left, right) = (place(&over, "LeftFoot"), place(&over, "RightFoot"));
         assert!(
             (0.3..0.45).contains(&(left.y - ground)),
             "the left foot {:.2} m up",
             left.y - ground
         );
-        assert!(right.y > left.y + 0.1, "the right over it: {right} {left}");
+        assert!(right.y > left.y + 0.08, "the right over it: {right} {left}");
         let (hand, hips) = (place(&over, "RightHand"), place(&over, "Hips"));
         assert!(hips.y - hand.y > 0.3, "the right hand down: {hand} {hips}");
     }

@@ -55,6 +55,12 @@ const HEEL_SHARE: f32 = 0.3;
 const TOE_END_SHARE: f32 = 0.45;
 /// Under the floor by less than this (units) is left: a sole's edge.
 const LEAVE: f32 = 0.01;
+/// A foot standing on a top this far over it (shares of the shin's
+/// length: about 13 cm on the default body) or less is brought down onto
+/// it, all the way from up to [`SETTLE_FULL`] (7 cm) and less and less
+/// further up.
+const SETTLE_MOST: f32 = 0.3;
+const SETTLE_FULL: f32 = 0.16;
 
 /// A place on a limb that may meet the floor.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -273,6 +279,89 @@ pub(crate) fn lift(
     }
 }
 
+/// Lifts each foot of `pose` (its file's space put in the world by
+/// `place`, its soles at rest at the height `floor`) whose ankle `over`
+/// says is over a top at height `top` and that is under it back onto it,
+/// the knee bending, and the left foot (the one a step over's take stands
+/// on the top) down onto it from up to [`SETTLE_MOST`] over it: stepping
+/// over a box,
+/// the take is keyed for one box, and over a taller one the foot on the
+/// top sank into it as the body went down beyond, over a lower or a
+/// deeper one it stood a few centimetres over it (2026-12-31).
+pub(crate) fn lift_feet_onto(
+    rig: &Rig,
+    bones: &FloorBones,
+    pose: &mut Pose,
+    place: Mat4,
+    (floor, top): (f32, f32),
+    over: impl Fn(Vec3) -> bool,
+) {
+    let place_inv = place.inverse();
+    let floor_in_file = place_inv
+        .transform_point3(Vec3::new(place.w_axis.x, floor, place.w_axis.z))
+        .y;
+    let scale = place.determinant().abs().cbrt();
+    let up = place_inv.transform_vector3(Vec3::Y);
+    // The feet are the first two limbs, the left first (`FloorBones::find`).
+    for (k, limb) in bones.limbs.iter().take(2).enumerate() {
+        let now = rig.world(pose);
+        let ankle = place.transform_point3(now[limb.end].w_axis.truncate());
+        if !over(ankle) {
+            continue;
+        }
+        if k == 0 {
+            // Its sole's lowest point over the top: brought down onto it.
+            let shin = now[limb.chain[0]]
+                .w_axis
+                .truncate()
+                .distance(now[limb.end].w_axis.truncate())
+                * scale;
+            let gap = limb
+                .contacts
+                .iter()
+                .map(|&contact| {
+                    lowest(&now, &bones.rest, place, floor_in_file, scale, contact) - top
+                })
+                .fold(f32::INFINITY, f32::min);
+            let (full, most) = (SETTLE_FULL * shin, SETTLE_MOST * shin);
+            if gap > 0.0 && gap < most {
+                let u = ((gap - full) / (most - full)).clamp(0.0, 1.0);
+                let down = gap * (1.0 - u * u * (3.0 - 2.0 * u));
+                let joints: Vec<Vec3> = now.iter().map(|m| m.w_axis.truncate()).collect();
+                let turn = now[limb.end].to_scale_rotation_translation().1;
+                let [mid, hip] = limb.chain;
+                let middle = (joints[hip] + joints[limb.end]) * 0.5;
+                let pole = Some(joints[mid] + (joints[mid] - middle));
+                ik::reach_toward(
+                    rig,
+                    pose,
+                    &[mid, hip],
+                    limb.end,
+                    joints[limb.end] - up * down,
+                    pole,
+                );
+                let after = rig.world(pose);
+                let parent = ik::parent_turn(rig, &after, limb.end);
+                pose[limb.end].rotation = (parent.inverse() * turn).normalize();
+            }
+        }
+        {
+            lift_end(
+                rig,
+                bones,
+                limb,
+                pose,
+                place,
+                floor_in_file,
+                top,
+                scale,
+                up,
+                1.0,
+            );
+        }
+    }
+}
+
 /// Lifts `limb`'s hand or foot by its two bones as far as it is under.
 #[allow(clippy::too_many_arguments)]
 fn lift_end(
@@ -377,7 +466,7 @@ fn lowest(
 }
 
 /// The height of the bottom of a part's box.
-fn bottom_of(world: &World, part: InstanceId) -> Option<f32> {
+pub(crate) fn bottom_of(world: &World, part: InstanceId) -> Option<f32> {
     let instance = world.get(part)?;
     let vector = |name| instance.property(name).and_then(Value::as_vector3);
     Some(vector("Position")?.y - vector("Size")?.y.abs() * 0.5)

@@ -1784,7 +1784,11 @@ fn walking_at_a_box_steps_over_it_a_foot_and_a_hand_on_the_top() {
     ];
     let (mut frames, mut seen) = (0, Vec::new());
     let (mut foot_on, mut hand_on, mut hips) = (0, 0, 0.0_f32);
-    let mut deepest = 0.0_f32;
+    let (mut deepest, mut deepest_at) = (0.0_f32, ("", 0.0_f32));
+    // The frames nothing carries it (no foot on the ground or the top, no
+    // hand on the top), and the hips' height from pushing off the top to
+    // the right foot coming down beyond.
+    let (mut unsupported, mut drop, mut landed) = (Vec::new(), Vec::new(), false);
     // 5 units a second: at the box in about 3.5 s, over it by 4.8.
     for _ in 0..320 {
         game.frames(1, walk());
@@ -1797,10 +1801,57 @@ fn walking_at_a_box_steps_over_it_a_foot_and_a_hand_on_the_top() {
         if seen.last() != Some(&now) {
             seen.push(now);
         }
+        // On what's under it: the toes within 4 cm, the tips of the toes
+        // (5 cm on along the foot) within 2, or the ankle within 11 (about 2
+        // cm under a foot flat on it); a hand's wrist within 10. The left
+        // foot rolls up onto the tips of its toes as the body goes down off
+        // the top.
+        let under = |at: Vec3| {
+            if (far..near).contains(&at.z) {
+                top
+            } else {
+                floor
+            }
+        };
+        let on = |name: &str, within: f32| {
+            let at = bone_world(&game, body, MODEL, name);
+            at.y - under(at) < within / 0.35
+        };
+        let tip_on = |side: &str| {
+            let (ankle, toes) = (
+                bone_world(&game, body, MODEL, &format!("{side}Foot")),
+                bone_world(&game, body, MODEL, &format!("{side}Toes")),
+            );
+            let tip = toes + (toes - ankle).normalize_or_zero() * (0.05 / 0.35);
+            tip.y - under(tip) < 0.02 / 0.35
+        };
+        let feet = ["Left", "Right"].map(|side| {
+            on(&format!("{side}Toes"), 0.04) || on(&format!("{side}Foot"), 0.11) || tip_on(side)
+        });
+        let hand = {
+            let at = bone_world(&game, body, MODEL, "RightHand");
+            (far..near + 0.15).contains(&at.z) && at.y - top < 0.1 / 0.35
+        };
+        let phase = game
+            .characters
+            .movement(controller)
+            .and_then(|frame| frame.phase)
+            .unwrap_or(0.0);
+        if !feet.contains(&true) && !hand {
+            unsupported.push(phase);
+        }
+        if phase >= axcenity_character::vault::STEP_OFF_PHASE && !landed {
+            landed = feet[1] && !drop.is_empty();
+            if !landed {
+                drop.push(bone_world(&game, body, MODEL, "Hips").y);
+            }
+        }
         for name in joints {
             let at = bone_world(&game, body, MODEL, name);
             let inside = (top - at.y).min(near - at.z).min(at.z - far);
-            deepest = deepest.max(inside);
+            if inside > deepest {
+                (deepest, deepest_at) = (inside, (name, phase));
+            }
             let over = (far..near).contains(&at.z);
             // The ankle's joint and the wrist's sit about 9 and 6 cm over
             // what the sole and the palm are on.
@@ -1828,7 +1879,28 @@ fn walking_at_a_box_steps_over_it_a_foot_and_a_hand_on_the_top() {
         "the hips {:.2} m over the top",
         hips * 0.35
     );
-    assert!(deepest <= 0.0, "a joint {deepest} into the box");
+    assert!(
+        deepest <= 0.0,
+        "{} {deepest} into the box at phase {}",
+        deepest_at.0,
+        deepest_at.1
+    );
+    // Always on a foot or the hand: the back foot pushes on the ground
+    // until the leading one is on the top, the hand stays on it until the
+    // right foot is down beyond.
+    assert!(
+        unsupported.is_empty(),
+        "nothing carries it at phases {unsupported:?}"
+    );
+    // Coming down it quickens: the second half of the drop faster than
+    // the first.
+    let half = drop.len() / 2;
+    assert!(half >= 4, "{drop:?}");
+    let (first, second) = (drop[0] - drop[half], drop[half] - drop[drop.len() - 1]);
+    assert!(
+        second > first * 1.3,
+        "came down {first} then {second}: {drop:?}"
+    );
     // Over it and walking on.
     let at = game.vector(body, "Position");
     assert!(at.z < far - 2.0, "{at:?}");

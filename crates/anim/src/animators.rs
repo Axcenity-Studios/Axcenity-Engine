@@ -1844,6 +1844,33 @@ impl Animators {
                                 None => {}
                             }
                         }
+                        // Stepping over at a walk, a foot over the top is
+                        // kept on it, not in it.
+                        let step_top = moving
+                            .frame
+                            .filter(|frame| {
+                                frame.kind == axcenity_core::locomotion::MoveKind::Vault
+                            })
+                            .and_then(|frame| frame.ledge)
+                            .filter(|ledge| ledge.hand_in.is_some());
+                        if let (Some(ledge), Some(bones), Some(place), Some(floor)) = (
+                            step_top,
+                            &running.floor_bones,
+                            crate::ragdoll::placement(world, owner, rig),
+                            crate::floor::bottom_of(world, owner),
+                        ) {
+                            let edge = crate::ragdoll::to_vec3(ledge.edge);
+                            let into = -crate::ragdoll::to_vec3(ledge.normal);
+                            let across = ledge.across.unwrap_or(f32::INFINITY);
+                            crate::floor::lift_feet_onto(
+                                rig,
+                                bones,
+                                &mut pose,
+                                place,
+                                (floor, ledge.top),
+                                |at| (0.0..across).contains(&(at - edge).dot(into)),
+                            );
+                        }
                         // Hanging from a ledge, the legs swing loose and
                         // the toes rest on a wall under it (after the feet,
                         // which leave a hang alone).
