@@ -31,6 +31,7 @@ pub mod cage;
 pub mod hatchback;
 pub mod panel_line;
 pub mod place;
+pub mod proportions;
 pub mod quad_cage;
 pub mod sedan;
 pub mod shell;
@@ -577,7 +578,7 @@ pub const KINDS: &[VehicleKind] = &[
     },
     VehicleKind {
         name: "Hatchback",
-        about: "A five-door hatchback: 4.5 m long, five seats, front-wheel drive",
+        about: "A five-door hatchback: 4.4 m long, five seats, front-wheel drive",
         build: hatchback::hatchback,
     },
     VehicleKind {
