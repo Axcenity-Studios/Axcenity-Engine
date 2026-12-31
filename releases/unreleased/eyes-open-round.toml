@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "Default characters' eyes look round, not square"
+details = "The default character's lower lid cut straight across the bottom of the iris, and on the masculine body the upper lid covered its top, so the eyes looked boxed in and square. The lower lid now curves down to meet the bottom of the iris, the outer corner opens a little, and the masculine upper lid sits a little higher. No white shows below the iris. The edge of the lower lid is painted pale and moist and the inner corner soft pink, so the lid stands out from the eye. Blinks and closed eyes close as before, and squints keep their shape."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
