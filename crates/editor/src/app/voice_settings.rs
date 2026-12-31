@@ -153,7 +153,9 @@ impl EditorApp {
         page_title(
             ui,
             tr("Voices"),
-            tr("Optional voices that say characters' lines out loud in Character Studio."),
+            tr(
+                "Optional voices that say characters' lines out loud in Character Studio, and read a transit line's announcements: once one is installed, they're made by themselves.",
+            ),
         );
         let palette = theme::palette(ui.ctx());
         let weak = |ui: &mut egui::Ui, text: &str| {
