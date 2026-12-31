@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "The polo's collar no longer looks torn"
+details = "On most bodies, and worst on women, the polo's collar slipped partly under the shirt's neckline, so the neck edge looked torn and jagged and the collar's points crumpled. The collar and the buttons now move with the shirt on every body. The two buttons showed as black squares and are now the shirt's colour."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

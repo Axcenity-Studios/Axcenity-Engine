@@ -144,6 +144,7 @@ python -I assets/characters/human/skin_detail.py      # the skin's normal map (a
 python -I assets/characters/human/eyes.py --assets <MakeHuman system assets>   # the eyes' wet look and lashes, then:
 python -I assets/characters/human/manifests.py
 python -I assets/characters/human/correctives.py      # the pose correctives, and the garments' copies (about a minute)
+python -I assets/characters/human/garment_pieces.py   # the polo's collar and buttons ride the shirt on every shape, after correctives.py
 python -I assets/characters/human/brows.py --assets <MakeHuman system assets>   # the brows seated, their painting and cut-off
 python -I assets/characters/human/teeth.py           # MakeHuman's own teeth: the enamel ivory and lighter, the tongue's material, the mouth's shade
 python -I assets/characters/human/face_shapes.py --data <MPFB data>   # the face's missing shapes (about a minute)
