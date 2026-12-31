@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Bus stops clear of crossings, and bus lines that loop"
+details = "A bus stop clicked near a crossing slides along the pavement until the bus calling there is clear of the other street and its crosswalk, and the stop across the road does the same; where there's no room across the road it's left out and the card says so. A stop that ends up in a road or on a crossing (a street drawn past it later) is marked with a warning. The Add stops card now shows Loop and Turn back, the other way's route drawn while you point at it, and a line whose stops come back round loops by itself; switching takes the stops' other sides off or puts them back in one undo step. Turning back, buses drive round a block rather than into a dead end. A loop's headsign reads \"40 Circle via Market Street\" and the bus says its next stop outside. Riders on a line bus are offered a seat, never the wheel."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

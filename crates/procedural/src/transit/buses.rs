@@ -125,8 +125,9 @@ struct BusLine {
     route: Arc<Route>,
     said: Arc<Vec<Announcement>>,
     calls: Vec<Call>,
-    /// Where each leg goes, as the outside speaker says it.
-    going: Vec<String>,
+    /// Where it goes from each call, by leg and stop, as the outside
+    /// speaker says it.
+    going: Vec<Vec<String>>,
     buses: Vec<Bus>,
 }
 
@@ -205,8 +206,8 @@ impl Buses {
                         let _ = world.set_property(mechanism, "IsOpen", Value::Bool(doors));
                     }
                     // Outside, as the doors open: which line, where to.
-                    if let Some(&(leg, _, _, _)) = call.filter(|_| doors)
-                        && let Some(going) = line.going.get(leg)
+                    if let Some(&(leg, stop, _, _)) = call.filter(|_| doors)
+                        && let Some(going) = line.going.get(leg).and_then(|g| g.get(stop))
                     {
                         bus.outside
                             .say(world, &assets, Chime::Attention, going, now);
@@ -365,23 +366,28 @@ fn headsign_model(face: &Face, size: (f64, f64)) -> Option<Model> {
     Model::from_primitives_with_copies(primitives, Vec::new()).ok()
 }
 
-/// Where each leg of `line`'s route goes, as its headsigns show it and
-/// its outside speaker says it.
+/// Where each leg of `line`'s route goes, as its headsigns show it: its
+/// last stop, or round a loop "Circle via" the first street with a name
+/// it calls on after its first stop (else its second stop).
 fn destinations(line: &Line, route: &Route) -> Vec<String> {
-    let name = |stop: usize| {
-        line.route
-            .stops
-            .get(stop)
-            .map_or_else(String::new, |s| s.name.clone())
-    };
+    let stops = &line.route.stops;
+    let name = |stop: usize| stops.get(stop).map_or_else(String::new, |s| s.name.clone());
     route
         .legs
         .iter()
         .map(|leg| {
             if route.looped {
-                leg.stops
-                    .get(1)
-                    .map_or_else(String::new, |s| format!("Loop via {}", name(s.stop)))
+                let street = leg
+                    .stops
+                    .iter()
+                    .cycle()
+                    .skip(1)
+                    .take(leg.stops.len())
+                    .filter_map(|s| stops.get(s.stop))
+                    .find(|s| !s.street.is_empty())
+                    .map(|s| s.street.clone());
+                let via = street.or_else(|| leg.stops.get(1).map(|s| name(s.stop)));
+                via.map_or_else(|| "Circle".to_owned(), |via| format!("Circle via {via}"))
             } else {
                 leg.stops.last().map_or_else(String::new, |s| name(s.stop))
             }
@@ -420,12 +426,32 @@ pub(super) fn bus_round(lines: &[Line], k: usize) -> Option<(LineTimetable, Vec<
     Some((table, said))
 }
 
-/// What the outside speaker says for each leg: "Copper Line to Harbor
-/// Point."
-fn outside_words(line: &Line, going: &[String]) -> Vec<String> {
-    going
+/// What the outside speaker says at each call, by leg and stop: "Copper
+/// Line to Harbor Point.", or round a loop "Route 40, Circle via Market
+/// Street. Next stop: Mill Lane."
+fn outside_words(line: &Line, route: &Route, going: &[String]) -> Vec<Vec<String>> {
+    let name = line.settings.name.trim();
+    let stops = &line.route.stops;
+    route
+        .legs
         .iter()
-        .map(|to| format!("{} to {to}.", line.settings.name.trim()))
+        .zip(going)
+        .map(|(leg, to)| {
+            (0..leg.stops.len())
+                .map(|k| {
+                    if !route.looped {
+                        return format!("{name} to {to}.");
+                    }
+                    let next = &leg.stops[(k + 1) % leg.stops.len()];
+                    match stops.get(next.stop).map(|s| s.name.as_str()) {
+                        Some(next) if !next.is_empty() => {
+                            format!("{name}, {to}. Next stop: {next}.")
+                        }
+                        _ => format!("{name}, {to}."),
+                    }
+                })
+                .collect()
+        })
         .collect()
 }
 
@@ -440,7 +466,11 @@ pub(crate) fn all_words(world: &World) -> Vec<String> {
         let Some(route) = &line.route.route else {
             continue;
         };
-        words.extend(outside_words(line, &destinations(line, route)));
+        words.extend(
+            outside_words(line, route, &destinations(line, route))
+                .into_iter()
+                .flatten(),
+        );
         if let Some((_, said)) = bus_round(&lines, k) {
             words.extend(said.into_iter().map(|s| s.text));
         }
@@ -507,6 +537,19 @@ pub(crate) fn make_line_buses(
     for train in 0..table.trains {
         let model = vehicles::place::build(world, vehicle, folder, Vector3::new(0.0, 0.0, 0.0));
         let _ = world.set_name(model, format!("Bus {}", train + 1));
+        // The line drives it: a rider is offered a seat, never the wheel.
+        let drive: Vec<InstanceId> = world
+            .descendants(model)
+            .into_iter()
+            .filter(|&p| {
+                world.get(p).is_some_and(|p| {
+                    p.class() == ClassName::ProximityPrompt && p.name() == "DrivePrompt"
+                })
+            })
+            .collect();
+        for prompt in drive {
+            let _ = world.destroy(prompt);
+        }
         if world.set_parent(model, Some(id)).is_err() {
             let _ = world.destroy(model);
             continue;
@@ -572,7 +615,7 @@ pub(crate) fn make_line_buses(
     }
     buses.lines.push(BusLine {
         id,
-        going: outside_words(line, &going),
+        going: outside_words(line, &route, &going),
         table,
         route,
         said,

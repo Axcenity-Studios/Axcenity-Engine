@@ -277,6 +277,7 @@ mod utility_line;
 mod transit_ferry;
 mod transit_ferry_bar;
 mod transit_loose_train;
+mod transit_ends;
 mod transit_land;
 mod transit_lines;
 mod transit_pill;
@@ -3772,6 +3773,8 @@ mod street_kit_tests;
 mod utility_line_tests;
 #[cfg(test)]
 mod transit_lines_tests;
+#[cfg(test)]
+mod transit_ends_tests;
 #[cfg(test)]
 mod transit_pill_tests;
 #[cfg(test)]

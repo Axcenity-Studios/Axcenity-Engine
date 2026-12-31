@@ -55,6 +55,7 @@ fn line(world: &mut World, name: &str, badge: &str) -> (InstanceId, Vec<Instance
     let mut stops = Vec::new();
     for (x, stop_name) in [(300.0, "Mill Lane"), (900.0, "Quarry Road")] {
         let (here, there) = kerb_spots(world, DVec3::new(x, 0.0, 30.0)).unwrap();
+        let there = there.expect("room across the road");
         let v = |p: DVec3| Value::Vector3(Vector3::new(p.x as f32, p.y as f32, p.z as f32));
         let stop = world.create(ClassName::TransitStop).unwrap();
         let other = world.create(ClassName::TransitStop).unwrap();

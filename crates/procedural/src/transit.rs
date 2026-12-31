@@ -218,6 +218,9 @@ pub struct StopInfo {
     pub name: String,
     /// Where it is on the railways (at a station) or, on a bus line, the roads.
     pub on: Option<StopOn>,
+    /// On a bus line, the name of the street it's on (its StreetName),
+    /// if it has one.
+    pub street: String,
 }
 
 /// Something that keeps a line from running, said so its maker can fix
@@ -234,6 +237,9 @@ pub struct LineRoute {
     pub stops: Vec<StopInfo>,
     pub route: Option<Route>,
     pub problems: Vec<Problem>,
+    /// What's said about it that doesn't keep it from running (a bus stop
+    /// standing on a crossing).
+    pub notes: Vec<Problem>,
 }
 
 fn position(world: &World, id: InstanceId) -> DVec3 {
@@ -585,6 +591,7 @@ pub fn line_route(world: &World, line: InstanceId) -> LineRoute {
             id,
             name,
             on: found.map(|(on, _)| on),
+            street: String::new(),
         });
     }
     if ids.len() < 2 {
@@ -682,10 +689,29 @@ fn bus_route(world: &World, ids: &[InstanceId], settings: &LineSettings) -> Line
                 ),
             });
         }
+        if let Some(on) = &found
+            && stop_in_the_way(&roads, on, position(world, id))
+        {
+            out.notes.push(Problem {
+                stop: Some(id),
+                text: format!(
+                    "{name} is in the road or on a crossing: drag it along the pavement, clear of the other street."
+                ),
+            });
+        }
+        let street = found
+            .and_then(|on| roads.get(on.railway))
+            .and_then(|(road, _)| world.get(*road)?.property("StreetName").cloned())
+            .and_then(|v| match v {
+                Value::String(s) if !s.trim().is_empty() => Some(s.trim().to_owned()),
+                _ => None,
+            })
+            .unwrap_or_default();
         out.stops.push(StopInfo {
             id,
             name,
             on: found,
+            street,
         });
     }
     if calls.len() < 2 {
@@ -793,33 +819,176 @@ fn stop_on_road(roads: &[(InstanceId, RoadPiece)], p: DVec3) -> Option<StopOn> {
 /// (within [`STOP_REACH`] of its edge): on the pavement on the side
 /// clicked, and its other side's spot across the road, a little further
 /// along the way buses calling at the first go (the roads' own ends
-/// permitting).
-pub fn kerb_spots(world: &World, p: DVec3) -> Option<(DVec3, DVec3)> {
-    let roads = roads(world);
-    let on = stop_on_road(&roads, p)?;
-    let piece = &roads[on.railway].1;
+/// permitting). Neither stands in another street or on its crossing: a
+/// click there slides along to the nearest clear pavement, and the other
+/// side is left out (`None`) where there's none clear across the road.
+pub fn kerb_spots(world: &World, p: DVec3) -> Option<(DVec3, Option<DVec3>)> {
+    kerb_spots_on(&roads(world), p)
+}
+
+/// [`kerb_spots`] on `roads` (as [`roads`] gives them).
+fn kerb_spots_on(roads: &[(InstanceId, RoadPiece)], p: DVec3) -> Option<(DVec3, Option<DVec3>)> {
+    let on = stop_on_road(roads, p)?;
+    let k = on.railway;
+    let piece = &roads[k].1;
     let alongs = route::alongs_of(&piece.line);
     let end = alongs.last().copied().unwrap_or(0.0);
     let spot = |along: f64, right: bool| {
-        let at = route::point_at(&piece.line, &alongs, along);
-        let ahead = route::point_at(&piece.line, &alongs, (along + 1.0).min(end));
-        let behind = route::point_at(&piece.line, &alongs, (along - 1.0).max(0.0));
-        let way = DVec3::new(ahead.x - behind.x, 0.0, ahead.z - behind.z).normalize_or_zero();
+        let (at, way) = along_way(&piece.line, &alongs, along);
         let side = DVec3::new(-way.z, 0.0, way.x) * if right { 1.0 } else { -1.0 };
         at + side * (piece.half_width + KERB_OUT)
     };
+    let clear = |along: f64, right: bool| in_the_way(roads, k, along, right).is_none();
     // Clicked on the road's middle: the right side going forward.
     let right = on.right || !on.left;
-    let here = spot(on.along, right);
+    // Where it was clicked, else the nearest clear pavement on that side
+    // (else where it was clicked after all: the line says it's in the way).
+    let along = nearest_clear(on.along, end, |a| clear(a, right)).unwrap_or(on.along);
+    let here = spot(along, right);
     // A bus at the right side goes forward; its other side is further
     // forward, on the left.
     let ahead = if right { ACROSS_ALONG } else { -ACROSS_ALONG };
-    let mut along = on.along + ahead;
-    if !(0.0..=end).contains(&along) {
-        along = on.along - ahead;
+    let mut want = along + ahead;
+    if !(0.0..=end).contains(&want) {
+        want = along - ahead;
     }
-    let there = spot(along.clamp(0.0, end), !right);
+    let there = nearest_clear(want.clamp(0.0, end), end, |a| {
+        (a - along).abs() >= ACROSS_APART && clear(a, !right)
+    })
+    .map(|a| spot(a, !right));
     Some((here, there))
+}
+
+/// How far past another street's edge a bus stop, and the bus calling
+/// there, keep, units: clear of its crosswalk and its corners' curbs (8 m).
+const CROSSING_CLEAR: f64 = u(8.0);
+
+/// How far a bus calling at a stop stands along the road either way of
+/// it, units (half a bus: its sign is within that ahead).
+const STOP_SPAN: f64 = u(6.0);
+
+/// How far along its road a stop slides at most to be clear of crossings,
+/// units.
+const CLEAR_SEARCH: f64 = u(60.0);
+
+/// How much further along a stop's other side is at least, units, so the
+/// two buses don't stand side by side.
+const ACROSS_APART: f64 = u(12.0);
+
+/// The point `along` a line and the flat way it goes there.
+fn along_way(line: &[DVec3], alongs: &[f64], along: f64) -> (DVec3, DVec3) {
+    let end = alongs.last().copied().unwrap_or(0.0);
+    let at = route::point_at(line, alongs, along);
+    let ahead = route::point_at(line, alongs, (along + 1.0).min(end));
+    let behind = route::point_at(line, alongs, (along - 1.0).max(0.0));
+    let way = DVec3::new(ahead.x - behind.x, 0.0, ahead.z - behind.z).normalize_or_zero();
+    (at, way)
+}
+
+/// The nearest place to `from` along a road (0 to `end`), within
+/// [`CLEAR_SEARCH`] of it, where `fits`: every metre, nearest first.
+fn nearest_clear(from: f64, end: f64, fits: impl Fn(f64) -> bool) -> Option<f64> {
+    let steps = (CLEAR_SEARCH / u(1.0)).round() as i32;
+    (0..=steps)
+        .flat_map(|n| [n, -n])
+        .map(|n| from + u(1.0) * f64::from(n))
+        .filter(|a| (0.0..=end).contains(a))
+        .find(|&a| fits(a))
+}
+
+/// The other road (its index in `roads`) a bus stop `along` road `k`, on
+/// its `right` (else left) side, would stand in or on the crossing with:
+/// the bus calling there or the pavement beside it within
+/// [`CROSSING_CLEAR`] of that road's edge. Not a road going the same way
+/// (one carrying on from this one's end), nor one ending at this road
+/// from its other side (the far side of a T).
+fn in_the_way(
+    roads: &[(InstanceId, RoadPiece)],
+    k: usize,
+    along: f64,
+    right: bool,
+) -> Option<usize> {
+    let piece = &roads[k].1;
+    let alongs = route::alongs_of(&piece.line);
+    let end = alongs.last().copied().unwrap_or(0.0);
+    // A bus on the right goes forward along the road, on the left back.
+    let sign = if right { 1.0 } else { -1.0 };
+    let others: Vec<(usize, &RoadPiece, Vec<f64>)> = roads
+        .iter()
+        .enumerate()
+        .filter(|&(j, _)| j != k)
+        .map(|(j, (_, other))| (j, other, route::alongs_of(&other.line)))
+        .collect();
+    for step in -2..=2 {
+        let at = (along + sign * STOP_SPAN * f64::from(step) / 2.0).clamp(0.0, end);
+        let (middle, way) = along_way(&piece.line, &alongs, at);
+        let out = DVec3::new(-way.z, 0.0, way.x) * sign;
+        for offset in [piece.lane, piece.half_width + KERB_OUT] {
+            let p = middle + out * offset;
+            for (j, other, o_alongs) in &others {
+                let Some((o_along, from_middle, _)) = road_route::nearest(&other.line, o_alongs, p)
+                else {
+                    continue;
+                };
+                if from_middle >= other.half_width + CROSSING_CLEAR {
+                    continue;
+                }
+                let (_, o_way) = along_way(&other.line, o_alongs, o_along);
+                if o_way.dot(way).abs() > 30f64.to_radians().cos() {
+                    continue;
+                }
+                if ends_across(piece, &alongs, other, o_alongs, o_along, right) {
+                    continue;
+                }
+                return Some(*j);
+            }
+        }
+    }
+    None
+}
+
+/// Whether `other`, nearest a stop at its end `o_along`, ends at `piece`
+/// (within its edge) coming from the side of it the stop isn't on
+/// (`right` of it going forward, else left): the far side of a T.
+fn ends_across(
+    piece: &RoadPiece,
+    alongs: &[f64],
+    other: &RoadPiece,
+    o_alongs: &[f64],
+    o_along: f64,
+    right: bool,
+) -> bool {
+    let o_end = o_alongs.last().copied().unwrap_or(0.0);
+    let inward = if o_along <= 1e-6 {
+        u(10.0).min(o_end)
+    } else if o_along >= o_end - 1e-6 {
+        (o_end - u(10.0)).max(0.0)
+    } else {
+        return false;
+    };
+    let tip = route::point_at(&other.line, o_alongs, o_along);
+    let Some((at, from_middle, _)) = road_route::nearest(&piece.line, alongs, tip) else {
+        return false;
+    };
+    if from_middle > piece.half_width + u(2.0) {
+        return false;
+    }
+    let body = route::point_at(&other.line, o_alongs, inward);
+    let (middle, way) = along_way(&piece.line, alongs, at);
+    let side =
+        DVec3::new(body.x - middle.x, 0.0, body.z - middle.z).dot(DVec3::new(-way.z, 0.0, way.x));
+    if right { side < 0.0 } else { side > 0.0 }
+}
+
+/// Whether a bus stop at `p` stands in a roadway, or the bus calling
+/// there in another street or on its crossing.
+fn stop_in_the_way(roads: &[(InstanceId, RoadPiece)], on: &StopOn, p: DVec3) -> bool {
+    let in_a_road = roads.iter().any(|(_, piece)| {
+        let alongs = route::alongs_of(&piece.line);
+        road_route::nearest(&piece.line, &alongs, p)
+            .is_some_and(|(_, from_middle, _)| from_middle < piece.half_width)
+    });
+    in_a_road || in_the_way(roads, on.railway, on.along, on.right || !on.left).is_some()
 }
 
 /// A stop's name: its own StopName, else its station's, else "Stop N".
@@ -864,3 +1033,7 @@ pub fn round_trip_seconds(route: &Route, speed_kmh: f64, stop_secs: f64) -> f64 
 #[cfg(test)]
 #[path = "transit_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "transit_kerb_tests.rs"]
+mod kerb_tests;

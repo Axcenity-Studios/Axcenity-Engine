@@ -19,6 +19,9 @@ use crate::history::Place;
 use crate::viewport::line_tool::{LineToolAction, LineView, StationSpot, StopMark};
 use crate::widgets::Tip;
 
+/// Units a new bus stop keeps from the line's others (15 m).
+const STOPS_APART: f32 = 15.0 / 0.35;
+
 /// Made-up lines a new one starts as, in turn: a name, its badge and its
 /// colour (sRGB). None is a real system's.
 const NEW_LINES: [(&str, &str, [u8; 3]); 8] = [
@@ -82,6 +85,9 @@ pub(in crate::app) struct TransitLines {
     /// The panel showed at the top of Properties last frame
     /// (`app/tool_panel.rs`), which counts as open for `current`.
     pub(in crate::app) in_properties: bool,
+    /// The route a line would take looping or turning back, drawn while
+    /// the pointer is on that choice, by (revision, line, looping).
+    pub(in crate::app) ends_preview: Option<super::transit_ends::EndsPreview>,
 }
 
 fn enum_item(enum_name: &str, item: &str) -> Value {
@@ -531,16 +537,45 @@ impl EditorApp {
         // A bus stop stands on the pavement on the side clicked; out and
         // back, its other side goes across the road too, a little further
         // along, so buses going the other way have their own.
-        let (here, across) = if settings.mode.on_rails() {
+        let (here, mut across) = if settings.mode.on_rails() {
             (at, None)
         } else {
             match transit::kerb_spots(&self.world, at.as_dvec3()) {
-                Some((here, there)) => {
-                    (here.as_vec3(), (!settings.looped).then(|| there.as_vec3()))
+                Some((here, _)) if settings.looped => (here.as_vec3(), None),
+                Some((here, Some(there))) => (here.as_vec3(), Some(there.as_vec3())),
+                // No pavement across the road clear of the crossings: one
+                // side only, and it says so.
+                Some((here, None)) => {
+                    self.toasts.refused(tr_args(
+                        "Stop {number}'s other side doesn't fit across the road clear of the crossing, so buses both ways stop at this one.",
+                        &[("number", &number)],
+                    ));
+                    (here.as_vec3(), None)
                 }
                 None => (at, None),
             }
         };
+        // A click near a crossing slides along the pavement clear of it,
+        // which can bring it beside a stop already there (2026-12-31
+        // walk: Stop 1 slid to 3 m from Stop 2): never two side by side.
+        if !settings.mode.on_rails()
+            && let Some(near) = stops.iter().find(|&&stop| {
+                self.world
+                    .get(stop)
+                    .and_then(|i| match i.property("Position") {
+                        Some(Value::Vector3(p)) => Some(Vec3::new(p.x, p.y, p.z)),
+                        _ => None,
+                    })
+                    .is_some_and(|p| p.distance(here) < STOPS_APART)
+            })
+        {
+            let name = self.world.get(*near).map_or_else(String::new, |i| i.name().to_owned());
+            self.toasts.refused(tr_args(
+                "{name} is already here: click further along the street for the next stop.",
+                &[("name", &name)],
+            ));
+            return None;
+        }
         let make = |world: &mut World, at: Vec3, name: &str| -> Option<InstanceId> {
             let id = world.create(ClassName::TransitStop).ok()?;
             world
@@ -554,6 +589,24 @@ impl EditorApp {
             world.set_name(id, &name).ok()?;
             Some(id)
         };
+        // A bus line whose stops come back round (its last near its first,
+        // or turning back would turn round in a dead end) loops by itself,
+        // in the same undo step, until Loop or Turn back is picked.
+        let mut looping = None;
+        let picked = self
+            .world
+            .get(line)
+            .is_some_and(|l| l.attribute(super::transit_ends::ENDS_PICKED).is_some());
+        if !settings.mode.on_rails() && !settings.looped && !picked {
+            let mut trial = self.world.clone();
+            if let Some(id) = make(&mut trial, here, "Trial") {
+                let _ = trial.set_parent(id, Some(line));
+            }
+            if super::transit_ends::loop_suits(&trial, line) {
+                looping = Some(self.world.clone());
+                across = None;
+            }
+        }
         // On a rail line a click calls at the station there, or puts a
         // new Station there (unless one doesn't fit, which the Scene
         // view's ghost already says).
@@ -708,6 +761,24 @@ impl EditorApp {
                     &[("cars", &cars)],
                 )
             });
+            self.generate_frame();
+        } else if let Some(before) = looping {
+            // The stop, and the line looping without its stops' other
+            // sides: one step, and it says so.
+            for (stop, place) in places {
+                if let Err(err) = crate::history::put(&mut self.world, stop, place) {
+                    self.output.error(format!("Could not do that: {err}"));
+                }
+            }
+            super::transit_ends::apply_ends(&mut self.world, line, true);
+            self.history.seal();
+            self.history
+                .record_world(&mut self.world, label.to_owned(), before);
+            self.history.seal();
+            self.toasts.success(tr_args(
+                "{line} now loops, as its stops come back round: buses go on from the last stop to the first. Turn back is beside Loop on the Add stops card.",
+                &[("line", &settings.name)],
+            ));
             self.generate_frame();
         } else if !self.put_all(places, label.to_owned()) {
             return None;
@@ -1183,6 +1254,13 @@ impl EditorApp {
                     if let Some(problem) = problem(found.stops[k].id) {
                         ui.colored_label(theme::palette(ui.ctx()).error, icons::WARNING)
                             .tip(&problem.text);
+                    } else if let Some(note) = found
+                        .notes
+                        .iter()
+                        .find(|n| n.stop == Some(found.stops[k].id))
+                    {
+                        ui.colored_label(theme::palette(ui.ctx()).warning, icons::WARNING)
+                            .tip(&note.text);
                     }
                 }
                 let mut name = stop.name.clone();
@@ -1269,10 +1347,7 @@ impl EditorApp {
             )
             .0
             {
-                let item = if ends_loop { "Loop" } else { "TurnBack" };
-                self.history.seal();
-                self.set_line_property(line, "Ends", enum_item("TransitLineEnds", item), tr("Change line ends"));
-                self.history.seal();
+                self.set_line_ends(line, ends_loop);
             }
             // Right under Loop and Turn back too, for a panel scrolled
             // down here.
