@@ -561,6 +561,254 @@ fn scatter_erases_the_palettes_items_or_everything_and_undoes_as_one_step() {
     assert!(data.foliage().is_empty());
 }
 
+/// A dug pond on flat ground: a bowl under the brush, never raised, water
+/// only where its ground dips under it, and its edge, where the water
+/// meets the bank, round, not the cells' steps (2026-12-30 beginner's walk).
+#[test]
+fn a_dug_pond_meets_its_bank_in_a_round_waterline() {
+    let (mut data, placement) = flat(0.2);
+    let brush = Brush {
+        radius: 8.0,
+        ..Brush::default()
+    };
+    // Off the grid, so no sample sits on the circle by luck.
+    let middle = Vec2::new(0.7, -0.4);
+    let level = 20.0 - pond_below(2.0);
+    let pond = Operation::Water {
+        level,
+        erase: false,
+        dig: 1.5,
+    };
+    apply(
+        &mut data,
+        &placement,
+        &brush,
+        &pond,
+        Vec3::new(middle.x, 20.0, middle.y),
+    );
+    assert!(
+        data.heights().iter().all(|&h| h <= 0.2 + 1e-6),
+        "never raised"
+    );
+    let deepest = level - height_at(&data, &placement, middle.x, middle.y);
+    assert!((1.0..=1.5).contains(&deepest), "{deepest} deep");
+    // The bank rises out of the water to the ground and stops there.
+    assert!(height_at(&data, &placement, middle.x + 9.0, middle.y) < 20.0 - 0.1);
+    assert!((height_at(&data, &placement, middle.x + 12.0, middle.y) - 20.0).abs() < 1e-3);
+    // Water in every cell whose ground dips under it, and no other.
+    let target = placement.height_of(level);
+    let (size_x, size_z) = data.size();
+    let mut cells = 0;
+    for z in 0..size_z - 1 {
+        for x in 0..size_x - 1 {
+            let dips = [(0, 0), (1, 0), (0, 1), (1, 1)]
+                .iter()
+                .any(|&(dx, dz)| data.heights()[(z + dz) * size_x + x + dx] < target);
+            assert_eq!(data.water_at(x, z).is_some(), dips, "cell ({x}, {z})");
+            cells += usize::from(dips);
+        }
+    }
+    assert!(cells > 50, "{cells} cells of water");
+    // Where the water's surface meets the ground's triangles, all round:
+    // on the brush's circle, short of it only by how a triangle's flat
+    // face cuts a corner of the round bank, and never in a step between
+    // neighbouring ways (on the old bowl, which met flat ground within a
+    // sample of its waterline, it went in steps and notches).
+    let mut last: Option<f32> = None;
+    for i in 0..=72 {
+        let angle = i as f32 / 72.0 * std::f32::consts::TAU;
+        let way = Vec2::new(angle.cos(), angle.sin());
+        let edge = (0..2000)
+            .map(|step| step as f32 * 0.01)
+            .find(|&r| {
+                let at = middle + way * r;
+                height_at(&data, &placement, at.x, at.y) >= level
+            })
+            .unwrap();
+        assert!((edge - 8.0).abs() < 0.15, "{edge} out at {angle} rad");
+        if let Some(last) = last {
+            assert!(
+                (edge - last).abs() < 0.1,
+                "{last} then {edge} at {angle} rad"
+            );
+        }
+        last = Some(edge);
+    }
+}
+
+/// Shift over a dug pond fills its ground back in where the water goes:
+/// no dry pit is left under the water's level, and the water left meets
+/// the new bank on the brush's circle.
+#[test]
+fn taking_water_from_a_dug_pond_fills_its_ground_back_in() {
+    let (mut data, placement) = flat(0.2);
+    let level = 20.0 - pond_below(2.0);
+    let brush = Brush {
+        radius: 10.0,
+        ..Brush::default()
+    };
+    let dig = Operation::Water {
+        level,
+        erase: false,
+        dig: 1.5,
+    };
+    apply(
+        &mut data,
+        &placement,
+        &brush,
+        &dig,
+        Vec3::new(0.0, 20.0, 0.0),
+    );
+    let dug = data.heights().to_vec();
+    // A bite out of its side.
+    let bite = Vec2::new(8.0, 0.3);
+    let small = Brush {
+        radius: 5.0,
+        ..Brush::default()
+    };
+    let take = Operation::Water {
+        level,
+        erase: true,
+        dig: 1.0,
+    };
+    apply(
+        &mut data,
+        &placement,
+        &small,
+        &take,
+        Vec3::new(bite.x, 20.0, bite.y),
+    );
+    assert!(
+        data.heights().iter().zip(&dug).all(|(now, was)| now >= was),
+        "never lowered"
+    );
+    let target = placement.height_of(level);
+    let (size_x, size_z) = data.size();
+    let mut dry_pits = 0;
+    for z in 0..size_z - 1 {
+        for x in 0..size_x - 1 {
+            let dips = [(0, 0), (1, 0), (0, 1), (1, 1)]
+                .iter()
+                .any(|&(dx, dz)| data.heights()[(z + dz) * size_x + x + dx] < target);
+            if dips && data.water_at(x, z).is_none() {
+                dry_pits += 1;
+            }
+            if data.water_at(x, z).is_some() {
+                assert!(dips, "water over the ground at cell ({x}, {z})");
+            }
+        }
+    }
+    assert_eq!(dry_pits, 0);
+    // Water still in the middle; the bite is land.
+    assert!(height_at(&data, &placement, 0.0, 0.0) < level - 1.0);
+    assert!(height_at(&data, &placement, bite.x, bite.y) >= level);
+    // Toward the pond's middle, the waterline is on the bite's circle.
+    for i in 0..=12 {
+        let angle = std::f32::consts::PI * (0.75 + 0.5 * i as f32 / 12.0);
+        let way = Vec2::new(angle.cos(), angle.sin());
+        let edge = (0..1000)
+            .map(|step| step as f32 * 0.01)
+            .find(|&r| {
+                let at = bite + way * r;
+                height_at(&data, &placement, at.x, at.y) < level
+            })
+            .unwrap();
+        assert!((edge - 5.0).abs() < 0.2, "{edge} out at {angle} rad");
+    }
+}
+
+/// Shift fills back only what the Lake brush dug: a hollow shaped by hand
+/// first, a lake then painted in it, comes back as the hand left it when
+/// the water is taken away, dry.
+#[test]
+fn taking_water_from_a_lake_in_a_hollow_made_by_hand_gives_the_hollow_back() {
+    let (mut data, placement) = flat(0.2);
+    // A hollow 4 deep, 12 round, lowered by hand.
+    let lower = Brush {
+        radius: 12.0,
+        falloff: 0.5,
+        ..Brush::default()
+    };
+    for _ in 0..40 {
+        apply(
+            &mut data,
+            &placement,
+            &lower,
+            &Operation::Lower,
+            Vec3::new(0.0, 20.0, 0.0),
+        );
+    }
+    let floor = height_at(&data, &placement, 0.0, 0.0);
+    assert!(floor < 17.0, "{floor}");
+    let shaped = data.heights().to_vec();
+    // A lake painted from its rim, dug wherever the bowl is lower.
+    let level = 20.0 - pond_below(2.0);
+    let brush = Brush {
+        radius: 10.0,
+        ..Brush::default()
+    };
+    let dig = Operation::Water {
+        level,
+        erase: false,
+        dig: 1.5,
+    };
+    apply(
+        &mut data,
+        &placement,
+        &brush,
+        &dig,
+        Vec3::new(0.0, 20.0, 0.0),
+    );
+    assert!(data.has_water());
+    // Taken away all over, with a brush as big as the hollow and more.
+    let take = Operation::Water {
+        level,
+        erase: true,
+        dig: 1.0,
+    };
+    let wide = Brush {
+        radius: 16.0,
+        ..Brush::default()
+    };
+    apply(
+        &mut data,
+        &placement,
+        &wide,
+        &take,
+        Vec3::new(0.0, 20.0, 0.0),
+    );
+    assert!(!data.has_water(), "the water is gone");
+    // Every sample is back to the hand's ground or the dug bowl's, never
+    // over the hand's: the hollow's floor is still its floor.
+    for (index, (&now, &hand)) in data.heights().iter().zip(&shaped).enumerate() {
+        assert!(
+            now <= hand + 1e-6,
+            "sample {index} raised over the hand's ground"
+        );
+    }
+    assert!((height_at(&data, &placement, 0.0, 0.0) - floor).abs() < 1e-3);
+    // Where the bowl dug under the hand's ground, well inside the brush
+    // (where its bank reaches the ground the pond was dug from), it's
+    // filled back to just that.
+    let (size_x, _) = data.size();
+    let mut restored = 0;
+    for &index in data.undug().keys() {
+        let index = index as usize;
+        let at = placement.to_world_xz(
+            &data,
+            Vec2::new((index % size_x) as f32, (index / size_x) as f32),
+        );
+        if at.length() < 13.0 {
+            assert!(
+                (data.heights()[index] - shaped[index]).abs() < 1e-6,
+                "sample {index}"
+            );
+            restored += 1;
+        }
+    }
+    assert!(restored > 4, "{restored} dug samples");
+}
+
 #[test]
 fn water_fills_the_cells_under_the_brush_at_its_level_and_undoes() {
     let (mut data, placement) = flat(0.2);
@@ -577,6 +825,7 @@ fn water_fills_the_cells_under_the_brush_at_its_level_and_undoes() {
     let fill = Operation::Water {
         level: 25.0,
         erase: false,
+        dig: 0.0,
     };
     let rect = apply(
         &mut data,
@@ -602,6 +851,7 @@ fn water_fills_the_cells_under_the_brush_at_its_level_and_undoes() {
     let erase = Operation::Water {
         level: 0.0,
         erase: true,
+        dig: 0.0,
     };
     apply(
         &mut data,
@@ -627,6 +877,7 @@ fn a_water_stamp_that_changes_nothing_marks_no_chunk() {
     let fill = Operation::Water {
         level: 25.0,
         erase: false,
+        dig: 0.0,
     };
     let middle = Vec3::new(0.0, 20.0, 0.0);
     apply(&mut data, &placement, &brush, &fill, middle);
@@ -645,6 +896,7 @@ fn a_water_stamp_that_changes_nothing_marks_no_chunk() {
     let erase = Operation::Water {
         level: 0.0,
         erase: true,
+        dig: 0.0,
     };
     let corner = placement.to_world_xz(&data, Vec2::new(4.0, 4.0));
     apply(
@@ -673,6 +925,7 @@ fn water_brush_falloff_blends_existing_water_levels_smoothly() {
         &Operation::Water {
             level: 20.0,
             erase: false,
+            dig: 0.0,
         },
         Vec3::new(0.0, 15.0, 0.0),
     );
@@ -690,6 +943,7 @@ fn water_brush_falloff_blends_existing_water_levels_smoothly() {
         &Operation::Water {
             level: 40.0,
             erase: false,
+            dig: 0.0,
         },
         Vec3::new(0.0, 15.0, 0.0),
     );

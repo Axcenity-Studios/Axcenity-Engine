@@ -35,6 +35,11 @@
 //!   painted plants and trees the roads took away (as `foliage.json`).
 //!   Extra files, written only when there's some; missing, a road taken
 //!   away smooths its banks instead.
+//! - `water-dug.bin`: the ground the Lake brush dug its ponds into, as it
+//!   was before (`TerrainData::undug`), so taking their water away fills
+//!   back only what it dug: each sample by index with its height then.
+//!   An extra file, written only when there's some; missing, taking the
+//!   water away fills nothing in.
 //! - `removed-plants.json`: the spots where the scatter rules placed a
 //!   plant that was deleted or moved by hand, which they leave empty
 //!   (`axcenity_core::RemovedPlant`). An extra file, written only when
@@ -72,6 +77,11 @@ pub const KEPT_FOLIAGE_FILE: &str = "roads-foliage.json";
 /// The spots the scatter rules leave empty (written only when there are
 /// some).
 pub const REMOVED_PLANTS_FILE: &str = "removed-plants.json";
+/// The ground the Lake brush dug into, as it was (written only when
+/// there's some).
+pub const UNDUG_FILE: &str = "water-dug.bin";
+/// What an [`UNDUG_FILE`] starts with.
+const UNDUG_MAGIC: &[u8; 4] = b"AXWD";
 /// What a [`KEPT_GROUND_FILE`] starts with.
 const KEPT_MAGIC: &[u8; 4] = b"AXRG";
 
@@ -266,7 +276,60 @@ pub fn encode(data: &TerrainData) -> Vec<(&'static str, Vec<u8>)> {
     if !data.removed_plants().is_empty() {
         files.push((REMOVED_PLANTS_FILE, encode_removed(data.removed_plants())));
     }
+    if !data.undug().is_empty() {
+        files.push((UNDUG_FILE, encode_undug(data.undug())));
+    }
     files
+}
+
+/// The dug samples as bytes: the magic, a version (1), how many, then
+/// each one's index (u32) and height (f32), little-endian.
+fn encode_undug(undug: &std::collections::BTreeMap<u32, f32>) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(9 + undug.len() * 8);
+    bytes.extend_from_slice(UNDUG_MAGIC);
+    bytes.push(1);
+    bytes.extend_from_slice(&(undug.len() as u32).to_le_bytes());
+    for (index, height) in undug {
+        bytes.extend_from_slice(&index.to_le_bytes());
+        bytes.extend_from_slice(&height.to_le_bytes());
+    }
+    bytes
+}
+
+/// The samples [`encode_undug`] wrote, for a terrain of `count` samples.
+fn decode_undug(
+    bytes: &[u8],
+    count: usize,
+) -> Result<std::collections::BTreeMap<u32, f32>, String> {
+    let short = || "it's cut short".to_owned();
+    let header = bytes.get(..9).ok_or_else(short)?;
+    if &header[..4] != UNDUG_MAGIC {
+        return Err("it doesn't start as one".to_owned());
+    }
+    if header[4] != 1 {
+        return Err(format!(
+            "it's version {}, newer than this engine",
+            header[4]
+        ));
+    }
+    let samples = u32::from_le_bytes(header[5..9].try_into().expect("4 bytes")) as usize;
+    let body = &bytes[9..];
+    if body.len() != samples.checked_mul(8).ok_or_else(short)? {
+        return Err(short());
+    }
+    let mut undug = std::collections::BTreeMap::new();
+    for chunk in body.chunks_exact(8) {
+        let index = u32::from_le_bytes(chunk[..4].try_into().expect("4 bytes"));
+        let height = f32::from_le_bytes(chunk[4..].try_into().expect("4 bytes"));
+        if index as usize >= count {
+            return Err(format!("sample {index} is off the terrain"));
+        }
+        if !height.is_finite() {
+            return Err(format!("sample {index}'s height isn't a number"));
+        }
+        undug.insert(index, height.clamp(0.0, 1.0));
+    }
+    Ok(undug)
 }
 
 /// The removed spots as JSON: `{"spots": [{"kind", "name", "x", "z"}]}`,
@@ -663,6 +726,17 @@ pub fn decode_reporting(
     if !kept.is_empty() {
         *data.kept_ground_mut() = kept;
     }
+    // Missing or damaged, taking a pond's water away fills nothing in, so
+    // it's noted, not refused.
+    if let Some(bytes) = read(UNDUG_FILE) {
+        match decode_undug(&bytes, count) {
+            Ok(undug) => *data.undug_mut() = undug,
+            Err(error) => notes.push(format!(
+                "`{UNDUG_FILE}` couldn't be read ({error}), so taking a dug pond's water away \
+                 leaves its hollow"
+            )),
+        }
+    }
     Ok(data)
 }
 
@@ -824,6 +898,38 @@ mod tests {
         // Saving the loaded one gives the same files.
         let again: HashMap<&str, Vec<u8>> = encode(&loaded).into_iter().collect();
         assert_eq!(again, files);
+    }
+
+    #[test]
+    fn the_ground_a_pond_was_dug_into_saves_only_when_there_is_some_and_loads_the_same() {
+        let mut data = sample_terrain();
+        let names = |data: &TerrainData| -> Vec<&str> {
+            encode(data).into_iter().map(|(name, _)| name).collect()
+        };
+        assert!(!names(&data).contains(&UNDUG_FILE));
+        data.undug_mut().insert(7, 0.25);
+        data.undug_mut().insert(40, 0.5);
+        let files: HashMap<&str, Vec<u8>> = encode(&data).into_iter().collect();
+        assert!(files.contains_key(UNDUG_FILE));
+        let mut notes = Vec::new();
+        let loaded = decode_reporting(|name| files.get(name).cloned(), &mut notes).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        assert_eq!(loaded.undug(), data.undug());
+        // Damaged, it loads with none and says so.
+        let mut notes = Vec::new();
+        let broken = decode_reporting(
+            |name| {
+                if name == UNDUG_FILE {
+                    Some(b"AXWD".to_vec())
+                } else {
+                    files.get(name).cloned()
+                }
+            },
+            &mut notes,
+        )
+        .unwrap();
+        assert!(broken.undug().is_empty());
+        assert_eq!(notes.len(), 1, "{notes:?}");
     }
 
     #[test]

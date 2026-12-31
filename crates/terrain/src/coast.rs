@@ -729,9 +729,14 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
                         // it thins is moved about by noise at a few sizes,
                         // so the grass comes in a tuft and a patch at a
                         // time, never along a line or in squares.
-                        let noise = 0.5 * speckle(at, 7.0)
-                            + 0.3 * speckle(at + Vec2::new(31.0, 11.0), 2.6)
-                            + 0.2 * speckle(at + Vec2::new(5.0, 47.0), 1.3);
+                        // No noise finer than `FINEST_PAINT_CELLS` cells:
+                        // finer, each sample took its own value and the
+                        // edge drew as saw teeth along the grid
+                        // (2026-12-31 review).
+                        let fine = |size: f32| size.max(FINEST_PAINT_CELLS * step);
+                        let noise = 0.5 * speckle(at, fine(7.0))
+                            + 0.3 * speckle(at + Vec2::new(31.0, 11.0), fine(2.6))
+                            + 0.2 * speckle(at + Vec2::new(5.0, 47.0), fine(1.3));
                         let keep = 1.0 - cliff_at(along).narrow;
                         let up = inland / (inward * keep) + 0.35 * (noise - 0.5);
                         let top = 1.0 - smoothstep((up - DUNE_FROM + 0.1) / 0.35);
@@ -781,6 +786,9 @@ fn end_fade(past: f32, at: Vec2) -> f32 {
     let ragged = past - END_FADE * 0.6 * (2.0 - 2.0 * noise);
     1.0 - smoothstep(ragged / END_FADE)
 }
+
+/// The finest a beach's paint noise is, in cells.
+const FINEST_PAINT_CELLS: f32 = 2.5;
 
 /// How far past a coast's ends its paint fades out, in units.
 const END_FADE: f32 = 8.0;

@@ -295,11 +295,26 @@ impl EditorApp {
             .and_then(Value::as_number)
             .map(|level| level as f32)
             .filter(|level| level.is_finite());
+        // The dry ground's, away from painted water: a dug pond's bed and
+        // bank are the pond's own, and counted they made the plain's own
+        // level look like one that floods a little (2026-12-31: on a new
+        // terrain with a pond dug in it, Fill flooded the pond's bank and
+        // nothing else).
+        let by_paint = by_painted_water(data, PAINTED_REACH);
         let mut heights: Vec<f32> = data
             .heights()
             .iter()
-            .map(|&height| placement.world_y(height))
+            .zip(&by_paint)
+            .filter(|&(_, &by)| !by)
+            .map(|(&height, _)| placement.world_y(height))
             .collect();
+        if heights.is_empty() {
+            heights = data
+                .heights()
+                .iter()
+                .map(|&height| placement.world_y(height))
+                .collect();
+        }
         heights.sort_by(f32::total_cmp);
         let (&lowest, &highest) = (heights.first()?, heights.last()?);
         // The level it has, if that floods some of the ground but not
@@ -710,4 +725,32 @@ fn piece_spot(world: &World, id: InstanceId) -> Option<Vec3> {
         .children()
         .iter()
         .find_map(|&child| piece_spot(world, child))
+}
+
+/// Samples from painted water that Fill the low ground leaves out as the
+/// water's own bank: a dug pond's reaches 1.25 samples out.
+const PAINTED_REACH: usize = 2;
+
+/// Whether each sample of `data` (row by row) is within `reach` samples of
+/// a cell of painted water.
+fn by_painted_water(data: &TerrainData, reach: usize) -> Vec<bool> {
+    let (size_x, size_z) = data.size();
+    let wet = |x: usize, z: usize| data.water_at(x, z).is_some();
+    // Along X, then along Z: a square `reach` samples round each cell.
+    let mut along = vec![false; size_x * size_z];
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let from = x.saturating_sub(reach + 1);
+            along[z * size_x + x] = (from..=(x + reach).min(size_x - 1)).any(|cx| wet(cx, z));
+        }
+    }
+    let mut by = vec![false; size_x * size_z];
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let from = z.saturating_sub(reach + 1);
+            by[z * size_x + x] =
+                (from..=(z + reach).min(size_z - 1)).any(|cz| along[cz * size_x + x]);
+        }
+    }
+    by
 }

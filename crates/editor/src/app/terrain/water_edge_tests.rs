@@ -23,6 +23,9 @@ fn app_with_lake_brush(name: &str) -> (EditorApp, InstanceId, std::path::PathBuf
     let terrain = app.terrain.target.expect("the new terrain is the target");
     app.terrain.pick(Some(TerrainTool::Water));
     app.terrain.brush.radius = 10.0;
+    // Poured at a set depth over the stroke's start, not dug: these
+    // check the banks and waterline of the water as it was painted.
+    app.terrain.water_dig = false;
     app.terrain.water_depth = 1.0;
     (app, terrain, parent)
 }

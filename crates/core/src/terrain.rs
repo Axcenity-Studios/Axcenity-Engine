@@ -571,6 +571,13 @@ pub struct TerrainData {
     /// The ground under its roads as it was before them
     /// ([`crate::kept_ground`]). Shared until changed.
     kept: Arc<KeptGround>,
+    /// The ground the Lake brush dug into, as it was before: each sample
+    /// it lowered, by index, with its height then (0 to 1). Taking that
+    /// water away fills only this back in, so ground shaped by hand stays
+    /// as it was. Shared until changed; not part of undo copies (a
+    /// height it holds is never over the ground's before any pond was dug
+    /// there, so a stale one only lets the fill go back that far).
+    undug: Arc<std::collections::BTreeMap<u32, f32>>,
 }
 
 /// A copy is a different terrain from then on, with a number of its own.
@@ -602,6 +609,7 @@ impl Clone for TerrainData {
             grass_revisions: self.grass_revisions,
             generation: self.generation.clone(),
             kept: self.kept.clone(),
+            undug: self.undug.clone(),
         }
     }
 }
@@ -636,6 +644,7 @@ impl TerrainData {
             &self.grass,
             [&self.mown, &self.thinned],
         ) + self.kept.memory_bytes()
+            + self.undug.len() * std::mem::size_of::<(u32, f32)>()
     }
 
     /// A flat terrain at `height` (0 to 1) with nothing painted.
@@ -705,6 +714,7 @@ impl TerrainData {
             grass_revisions: 0,
             generation: None,
             kept: Arc::default(),
+            undug: Arc::default(),
         })
     }
 
@@ -717,6 +727,17 @@ impl TerrainData {
     /// The ground kept under its roads, to change.
     pub fn kept_ground_mut(&mut self) -> &mut KeptGround {
         Arc::make_mut(&mut self.kept)
+    }
+
+    /// The ground the Lake brush dug into, as it was before (see the
+    /// field): sample index to height (0 to 1).
+    pub fn undug(&self) -> &std::collections::BTreeMap<u32, f32> {
+        &self.undug
+    }
+
+    /// The ground the Lake brush dug into, to change.
+    pub fn undug_mut(&mut self) -> &mut std::collections::BTreeMap<u32, f32> {
+        Arc::make_mut(&mut self.undug)
     }
 
     /// This terrain's number: no other terrain data has had it.
@@ -1456,6 +1477,7 @@ impl TerrainData {
         // landscape keeping the old one's would lay a strip of the old
         // ground back into it when a road came off.
         self.kept.clone_from(&other.kept);
+        self.undug.clone_from(&other.undug);
         let chunks = chunk_count(self.size_x) * chunk_count(self.size_z);
         let next = next_version();
         self.height_versions = vec![next; chunks];
