@@ -805,27 +805,24 @@ fn inside_outline(first: i32, corners: i32, point: vec2<f32>) -> bool {
     return inside;
 }
 
-// How much of a lamp's light reaches `point` past the room it's in
-// (`LampRoom` in draw_list.rs): all of it inside the room's walls and
-// between its floor and ceiling, and outside it only what comes through one
-// of the room's openings (a door as far as it stands open, a window, a
-// stairwell, the gap over a low wall): the way from the lamp to the point
-// crosses the opening's plane inside it, with a soft edge as wide as the
-// lamp's bulb makes it there (as a shadow's from the opening's edge). 1 for
-// a lamp in no room. Rooms keep lamps with no shadow map (most, below
-// Ultra; all on Low) from lighting the rooms round theirs.
-fn lamp_in_room(light: Light, point: vec3<f32>) -> f32 {
-    let at = i32(light.room.x);
-    if at < 0 {
-        return 1.0;
-    }
-    let first = i32(frame.lamp_rooms.x) + at;
+// Whether `point` is in the lamp room whose entries start at `first` of
+// `weather_field` (`LampRoom` in draw_list.rs): inside its walls' middle
+// lines and between its floor and ceiling (within `ROOM_EDGE`).
+fn in_lamp_room(first: i32, point: vec3<f32>) -> bool {
+    let room = weather_field[first];
+    return point.y > room.x - ROOM_EDGE && point.y < room.y + ROOM_EDGE
+        && inside_outline(first + 1, i32(room.z), point.xz);
+}
+
+// How much of `light` reaches `point` through the openings of the lamp
+// room whose entries start at `first` (a door as far as it stands open, a
+// window, a stairwell, the gap over a low wall): where the way from the
+// lamp to the point crosses an opening's plane inside it, with a soft
+// edge as wide as the lamp's bulb makes it there (as a shadow's from the
+// opening's edge). The same from inside the room out and from outside in.
+fn through_lamp_room(first: i32, light: Light, point: vec3<f32>) -> f32 {
     let room = weather_field[first];
     let corners = i32(room.z);
-    if point.y > room.x - ROOM_EDGE && point.y < room.y + ROOM_EDGE
-        && inside_outline(first + 1, corners, point.xz) {
-        return 1.0;
-    }
     let lamp = light.position_range.xyz;
     let way = point - lamp;
     // A bulb's radius, or a rect light's panel's half size.
@@ -866,6 +863,38 @@ fn lamp_in_room(light: Light, point: vec3<f32>) -> f32 {
         through = max(through, smoothstep(-soft, soft, inside) * place.w);
     }
     return through;
+}
+
+// How much of a lamp's light reaches `point` past its room (`LampRoom` in
+// draw_list.rs). A lamp in a room lights all of the room, and outside it
+// only what comes through the room's openings (`through_lamp_room`). A lamp
+// outdoors near a house keeps out of the rooms listed for it (an entry
+// whose third number is minus how many, then their places four to an
+// entry): inside one it lights only what comes in through that room's
+// openings. 1 for a lamp with neither. Rooms keep lamps with no shadow map
+// (most, below Ultra; all on Low) from lighting the rooms round theirs, and
+// porch and garden lamps from lighting the house through its walls.
+fn lamp_in_room(light: Light, point: vec3<f32>) -> f32 {
+    let at = i32(light.room.x);
+    if at < 0 {
+        return 1.0;
+    }
+    let rooms = i32(frame.lamp_rooms.x);
+    let first = rooms + at;
+    let head = weather_field[first];
+    if head.z < 0.0 {
+        for (var k = 0; k < i32(-head.z); k++) {
+            let room = rooms + i32(weather_field[first + 1 + k / 4][k % 4]);
+            if in_lamp_room(room, point) {
+                return through_lamp_room(room, light, point);
+            }
+        }
+        return 1.0;
+    }
+    if in_lamp_room(first, point) {
+        return 1.0;
+    }
+    return through_lamp_room(first, light, point);
 }
 
 // How much of a spot or point light reaches `world_position`: 1 in the

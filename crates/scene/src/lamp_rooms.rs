@@ -20,7 +20,7 @@ use axcenity_core::{ClassName, InstanceId, Value, World};
 use axcenity_procedural::DOOR_SECONDS;
 use axcenity_procedural::floor_plan::{self, Layout, Opening, OpeningKind, Plan, Stair};
 use axcenity_render::glam::{Vec2, Vec3};
-use axcenity_render::{LampOpening, LampRoom, Light, MAX_ROOM_CORNERS};
+use axcenity_render::{LampOpening, LampRoom, Light, MAX_ROOM_CORNERS, MAX_ROOMS_KEPT_OUT};
 use rustc_hash::FxHashMap;
 use std::hash::{Hash, Hasher};
 use web_time::Instant;
@@ -116,14 +116,29 @@ impl LampRooms {
             if !shadows || self.found.is_empty() {
                 continue;
             }
-            let Some(index) = room_of(&self.found, light.position) else {
-                continue;
+            let mut place = |index: usize, rooms: &mut Vec<LampRoom>| {
+                *placed.entry(index).or_insert_with(|| {
+                    rooms.push(self.found[index].room.clone());
+                    rooms.len() as u32 - 1
+                })
             };
-            let room = *placed.entry(index).or_insert_with(|| {
-                rooms.push(self.found[index].room.clone());
-                rooms.len() as u32 - 1
-            });
-            light.room = Some(room);
+            if let Some(index) = room_of(&self.found, light.position) {
+                light.room = Some(place(index, &mut rooms));
+                continue;
+            }
+            // Outdoors: it keeps out of the nearest rooms in its reach.
+            let near = rooms_near(&self.found, light.position, light.range);
+            if !near.is_empty() {
+                let keeps_out_of = near
+                    .into_iter()
+                    .map(|index| place(index, &mut rooms))
+                    .collect();
+                rooms.push(LampRoom {
+                    keeps_out_of,
+                    ..LampRoom::default()
+                });
+                light.room = Some(rooms.len() as u32 - 1);
+            }
         }
         rooms
     }
@@ -151,6 +166,25 @@ fn room_of(found: &[Found], at: Vec3) -> Option<usize> {
         .filter(|(_, f)| floor_plan::inside(&f.outline, Vec2::new(at.x, at.z)))
         .max_by(|(_, a), (_, b)| a.room.floor.total_cmp(&b.room.floor))
         .map(|(index, _)| index)
+}
+
+/// The rooms of `found` within `range` of `at` (from the nearest point of
+/// their box), nearest first, as many as [`MAX_ROOMS_KEPT_OUT`].
+fn rooms_near(found: &[Found], at: Vec3, range: f32) -> Vec<usize> {
+    let mut near: Vec<(f32, usize)> = (found.iter().enumerate())
+        .filter_map(|(index, f)| {
+            let [x0, z0, x1, z1] = f.bounds;
+            let least = Vec3::new(x0, f.room.floor, z0);
+            let most = Vec3::new(x1, f.room.ceiling.min(f.room.floor + OPEN_ROOF), z1);
+            let distance = at.clamp(least, most).distance(at);
+            (distance <= range).then_some((distance, index))
+        })
+        .collect();
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    near.into_iter()
+        .take(MAX_ROOMS_KEPT_OUT)
+        .map(|(_, index)| index)
+        .collect()
 }
 
 /// What the rooms are found from: each floor plan's own items, by ID and
@@ -292,6 +326,7 @@ fn plan_rooms(world: &World, id: InstanceId, plan: &Plan) -> Vec<Found> {
                     floor,
                     ceiling: ceiling.map_or(f32::INFINITY, |c| floor + c),
                     openings,
+                    keeps_out_of: Vec::new(),
                 },
                 bounds,
                 doors,
