@@ -1399,3 +1399,128 @@ fn a_sleeve_bent_at_the_elbow_stays_off_the_forearm() {
         "{placed} corners in or within 2 mm of the skin, {skinned} as skinned"
     );
 }
+
+/// `dressed`, standing at `x` along the X axis.
+fn dressed_at(world: &mut World, assets: &Assets, x: f32) -> InstanceId {
+    let (body, pants, _) = dressed(world, assets);
+    set(
+        world,
+        body,
+        "Position",
+        Value::Vector3(Vector3::new(x, 2.5, 0.0)),
+    );
+    pants
+}
+
+/// The most any corner of `a` is from the same corner of `b`.
+fn farthest_apart(a: &[Vec3], b: &[Vec3]) -> f32 {
+    assert_eq!(a.len(), b.len());
+    a.iter()
+        .zip(b)
+        .map(|(a, b)| a.distance(*b))
+        .fold(0.0, f32::max)
+}
+
+#[test]
+fn a_garment_back_in_reach_keeps_its_cloth_and_starts_again_where_the_body_is() {
+    // Walking away from a character and back made its clothes' cloth
+    // again, 30 to 45 ms each on the frame (the owner's forest,
+    // 2026-12-31): it's kept, and starts where a new one would.
+    let assets = assets();
+    let near = Some(Vector3::new(0.0, 2.5, 10.0));
+    let far = Some(Vector3::new(0.0, 2.5, 200.0));
+    let mut world = World::new();
+    let pants = dressed_at(&mut world, &assets, 0.0);
+    let mut animators = Animators::new();
+    animators.set_viewer(near, None);
+    for _ in 0..20 {
+        animators.update(&mut world, &assets, 1.0 / 60.0);
+    }
+    assert_eq!(animators.garments.made(), (1, 0));
+    animators.set_viewer(far, None);
+    for _ in 0..20 {
+        animators.update(&mut world, &assets, 1.0 / 60.0);
+    }
+    assert!(world.soft_shape(pants).is_none(), "skinned while far");
+    animators.set_viewer(near, None);
+    animators.update(&mut world, &assets, 1.0 / 60.0);
+    let back = points(&world, pants);
+    assert_eq!(animators.garments.made(), (1, 0), "kept, not made again");
+    // A renderer that never saw it before, at the same update.
+    let mut fresh_world = World::new();
+    let fresh_pants = dressed_at(&mut fresh_world, &assets, 0.0);
+    let mut fresh = Animators::new();
+    fresh.set_viewer(far, None);
+    for _ in 0..40 {
+        fresh.update(&mut fresh_world, &assets, 1.0 / 60.0);
+    }
+    fresh.set_viewer(near, None);
+    fresh.update(&mut fresh_world, &assets, 1.0 / 60.0);
+    let apart = farthest_apart(&back, &points(&fresh_world, fresh_pants));
+    assert!(apart < 1e-3, "starts as new cloth would: {apart} apart");
+}
+
+#[test]
+fn cloth_made_off_the_frame_starts_as_on_the_frame_and_many_at_once_wait_on_none() {
+    // Four characters coming in reach together: each one's cloth is made
+    // on a thread of its own, two at a time, the update that wants them
+    // makes none, and
+    // each is drawn skinned until its cloth is made, then starts as cloth
+    // made on the frame that update would (no jump or drop).
+    let assets = assets();
+    let far = Some(Vector3::new(6.0, 2.5, 200.0));
+    let near = Some(Vector3::new(6.0, 2.5, 12.0));
+    let mut world = World::new();
+    let garments: Vec<InstanceId> = (0..4)
+        .map(|i| dressed_at(&mut world, &assets, i as f32 * 4.0))
+        .collect();
+    let mut animators = Animators::new();
+    animators.set_cloth_made_in_background(true);
+    animators.set_viewer(far, None);
+    for _ in 0..5 {
+        animators.update(&mut world, &assets, 1.0 / 60.0);
+    }
+    animators.set_viewer(near, None);
+    let started = std::time::Instant::now();
+    animators.update(&mut world, &assets, 1.0 / 60.0);
+    println!("the update they came in reach: {:?}", started.elapsed());
+    assert_eq!(
+        animators.garments.made(),
+        (2, 2),
+        "two made off the frame at a time"
+    );
+    assert!(garments.iter().all(|&g| world.soft_shape(g).is_none()));
+    // How many updates after that each one's cloth came in, and its
+    // corners then.
+    let mut first: Vec<Option<(usize, Vec<Vec3>)>> = vec![None; garments.len()];
+    for late in 1..2000 {
+        animators.update(&mut world, &assets, 1.0 / 60.0);
+        for (i, &garment) in garments.iter().enumerate() {
+            if first[i].is_none() && world.soft_shape(garment).is_some() {
+                first[i] = Some((late, points(&world, garment)));
+            }
+        }
+        if first.iter().all(Option::is_some) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(animators.garments.made(), (4, 0), "made once each");
+    for (i, made) in first.into_iter().enumerate() {
+        let (late, corners) = made.expect("its cloth came in");
+        // The same character with its cloth made on the frame, coming in
+        // reach on the update this one's cloth came in.
+        let mut on_frame_world = World::new();
+        let on_frame_pants = dressed_at(&mut on_frame_world, &assets, i as f32 * 4.0);
+        let mut on_frame = Animators::new();
+        on_frame.set_viewer(far, None);
+        for _ in 0..5 + late {
+            on_frame.update(&mut on_frame_world, &assets, 1.0 / 60.0);
+        }
+        on_frame.set_viewer(near, None);
+        on_frame.update(&mut on_frame_world, &assets, 1.0 / 60.0);
+        let apart = farthest_apart(&corners, &points(&on_frame_world, on_frame_pants));
+        println!("character {i}: cloth {late} updates late, {apart} from cloth made on the frame");
+        assert!(apart < 2e-3, "character {i}: {apart} apart");
+    }
+}

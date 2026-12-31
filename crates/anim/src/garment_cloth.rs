@@ -220,10 +220,35 @@ impl GarmentSettings {
     }
 }
 
+/// At most this many garments gone out of reach keep their cloth
+/// ([`Garments::resting`]), the latest to leave.
+const MOST_RESTING: usize = 16;
+
+/// At most this many garments' cloth is made off the frame at a time, so
+/// a crowd coming in reach together doesn't take every core from the
+/// frame's own threads; the rest wait their turn, drawn skinned.
+const MOST_STARTING: usize = 2;
+
 /// Each simulated garment, by MeshPart.
 #[derive(Default)]
 pub(crate) struct Garments {
     sims: HashMap<InstanceId, Sim>,
+    /// Garments gone out of reach, their cloth kept as it was made (with
+    /// the update they left in), for when they come back: making a
+    /// garment's cloth ([`Sim::new`]) and tying it ([`Tied::new`]) took 30
+    /// to 45 ms each on the frame for the owner's character's two
+    /// garments, every time the camera came back within [`NEAR`]
+    /// (2026-12-31).
+    resting: HashMap<InstanceId, (Sim, u64)>,
+    /// Cloth being made off the frame ([`Garments::set_background`]), by
+    /// garment: drawn skinned until it's done.
+    starting: HashMap<InstanceId, std::thread::JoinHandle<Option<Sim>>>,
+    /// Whether a garment's cloth is made on a thread of its own rather
+    /// than in the update that first wants it.
+    background: bool,
+    updates: u64,
+    /// How many garments' cloth has been made, on the frame or off it.
+    made: u64,
 }
 
 /// Whether a garment `distance` from the viewer is simulated, `was` it
@@ -240,6 +265,7 @@ pub(crate) fn tie_for(distance: f32) -> f32 {
 }
 
 /// One garment to step: its MeshPart, settings, the body it's worn on.
+#[derive(Clone)]
 pub(crate) struct Worn {
     pub(crate) garment: InstanceId,
     pub(crate) settings: GarmentSettings,
@@ -1066,6 +1092,105 @@ impl Garments {
         self.sims.contains_key(&garment)
     }
 
+    /// Makes each garment's cloth, tied to the skin as well, on a thread
+    /// of its own, the garment drawn skinned until it's done (a frame or
+    /// three), rather than in the update that first wants it. Hosts that
+    /// draw frames turn it on; tests stepping updates one by one leave it
+    /// off.
+    pub(crate) fn set_background(&mut self, background: bool) {
+        self.background = background;
+    }
+
+    /// The cloth for `worn`: the one simulated last update, one kept
+    /// from when it was last in reach, or one made now; `None` while it's
+    /// being made in the background, or if it has none.
+    fn cloth_for(&mut self, worn: &Worn) -> Option<&mut Sim> {
+        let id = worn.garment;
+        if self.sims.get(&id).is_some_and(|sim| sim.fits(worn)) {
+            return self.sims.get_mut(&id);
+        }
+        self.sims.remove(&id);
+        let mut sim = match self.resting.remove(&id) {
+            Some((mut sim, _)) if sim.fits(worn) => {
+                sim.restart(worn);
+                sim
+            }
+            _ if self.background => {
+                let finished = self.starting.get(&id).is_some_and(|job| job.is_finished());
+                if !finished {
+                    if !self.starting.contains_key(&id) {
+                        if self.starting.len() >= MOST_STARTING {
+                            // Waits its turn, drawn skinned.
+                            return None;
+                        }
+                        self.made += 1;
+                        let owned = worn.clone();
+                        let job = std::thread::Builder::new()
+                            .name("garment cloth".into())
+                            .spawn(move || Sim::prepared(&owned));
+                        match job {
+                            Ok(job) => {
+                                self.starting.insert(id, job);
+                            }
+                            Err(_) => return self.made_now(worn),
+                        }
+                    }
+                    return None;
+                }
+                let made = self.starting.remove(&id)?.join().ok().flatten();
+                match made {
+                    Some(mut sim) if sim.fits(worn) => {
+                        sim.restart(worn);
+                        sim
+                    }
+                    // Made for a model or shape since changed: again.
+                    Some(_) => return self.cloth_for(worn),
+                    None => return None,
+                }
+            }
+            _ => return self.made_now(worn),
+        };
+        sim.tie(worn);
+        Some(self.sims.entry(id).insert_entry(sim).into_mut())
+    }
+
+    /// `worn`'s cloth made in this update.
+    fn made_now(&mut self, worn: &Worn) -> Option<&mut Sim> {
+        let started = crate::slow_steps_ms().map(|_| std::time::Instant::now());
+        let made = Sim::new(worn);
+        self.made += u64::from(made.is_some());
+        if let (Some(limit), Some(started)) = (crate::slow_steps_ms(), started) {
+            let ms = started.elapsed().as_secs_f64() * 1000.0;
+            if ms > limit {
+                let corners: usize = worn
+                    .model
+                    .primitives
+                    .iter()
+                    .map(|p| p.positions.len())
+                    .sum();
+                eprintln!("slow garment cloth start: {ms:.1} ms ({corners} corners)");
+            }
+        }
+        Some(self.sims.entry(worn.garment).insert_entry(made?).into_mut())
+    }
+
+    /// Keeps `garment`'s cloth for when it comes back in reach, the
+    /// longest kept going first past [`MOST_RESTING`].
+    fn rest(&mut self, garment: InstanceId, sim: Sim) {
+        self.resting.insert(garment, (sim, self.updates));
+        while self.resting.len() > MOST_RESTING {
+            let Some(oldest) = self
+                .resting
+                .iter()
+                .min_by_key(|(_, (_, left))| *left)
+                .map(|(&id, _)| id)
+            else {
+                break;
+            };
+            self.resting.remove(&oldest);
+        }
+    }
+
     pub(crate) fn wanted(world: &World) -> Vec<(InstanceId, InstanceId, InstanceId)> {
         world
             .all_of(ClassName::ClothSimulation)
@@ -1081,6 +1206,7 @@ impl Garments {
     /// Steps each of `worn` by `dt` seconds and writes its corners into
     /// `world`; forgets the rest, and their shapes.
     pub(crate) fn step(&mut self, world: &mut World, worn: Vec<Worn>, dt: f64) {
+        self.updates += 1;
         let stepped: HashSet<InstanceId> = worn.iter().map(|worn| worn.garment).collect();
         let gone: Vec<InstanceId> = self
             .sims
@@ -1089,11 +1215,27 @@ impl Garments {
             .filter(|id| !stepped.contains(id))
             .collect();
         for id in gone {
-            self.sims.remove(&id);
+            let Some(sim) = self.sims.remove(&id) else {
+                continue;
+            };
             if world.contains(id) {
                 world.set_soft_shape(id, None);
+                self.rest(id, sim);
             }
         }
+        // Cloth made for a garment no longer wanted is kept with the rest.
+        let done: Vec<InstanceId> = self
+            .starting
+            .iter()
+            .filter(|(id, job)| !stepped.contains(id) && job.is_finished())
+            .map(|(&id, _)| id)
+            .collect();
+        for id in done {
+            if let Some(Ok(Some(sim))) = self.starting.remove(&id).map(|job| job.join()) {
+                self.rest(id, sim);
+            }
+        }
+        self.resting.retain(|&id, _| world.contains(id));
         let workspace = world.workspace();
         let property = |name| world.get(workspace).and_then(|w| w.property(name).cloned());
         let gravity = property("Gravity")
@@ -1116,36 +1258,9 @@ impl Garments {
         let mut layers: HashMap<InstanceId, Vec<(f32, crate::garment_layers::Under)>> =
             HashMap::new();
         for worn in worn {
-            let sim = match self.sims.get_mut(&worn.garment) {
-                Some(sim)
-                    if sim.model_key == worn.model.key()
-                        && sim.looseness == worn.settings.looseness
-                        && sim.shape == worn.shape =>
-                {
-                    sim
-                }
-                _ => {
-                    let started = crate::slow_steps_ms().map(|_| std::time::Instant::now());
-                    let made = Sim::new(&worn);
-                    if let (Some(limit), Some(started)) = (crate::slow_steps_ms(), started) {
-                        let ms = started.elapsed().as_secs_f64() * 1000.0;
-                        if ms > limit {
-                            let corners: usize = worn
-                                .model
-                                .primitives
-                                .iter()
-                                .map(|p| p.positions.len())
-                                .sum();
-                            eprintln!("slow garment cloth start: {ms:.1} ms ({corners} corners)");
-                        }
-                    }
-                    let Some(sim) = made else {
-                        self.sims.remove(&worn.garment);
-                        world.set_soft_shape(worn.garment, None);
-                        continue;
-                    };
-                    self.sims.entry(worn.garment).insert_entry(sim).into_mut()
-                }
+            let Some(sim) = self.cloth_for(&worn) else {
+                world.set_soft_shape(worn.garment, None);
+                continue;
             };
             sim.tie(&worn);
             let mut floor = SkinFloor::default();
@@ -1225,6 +1340,13 @@ impl Garments {
     #[cfg(test)]
     pub(crate) fn sim(&self, garment: InstanceId) -> Option<&Sim> {
         self.sims.get(&garment)
+    }
+
+    /// How many garments' cloth has been made, and how many are being
+    /// made off the frame now.
+    #[cfg(test)]
+    pub(crate) fn made(&self) -> (u64, usize) {
+        (self.made, self.starting.len())
     }
 }
 
@@ -1334,6 +1456,41 @@ pub(crate) struct Sim {
 }
 
 impl Sim {
+    /// Whether this cloth was made for `worn` as it is now: its model,
+    /// looseness and body shape.
+    fn fits(&self, worn: &Worn) -> bool {
+        self.model_key == worn.model.key()
+            && self.looseness == worn.settings.looseness
+            && self.shape == worn.shape
+    }
+
+    /// [`new`](Self::new), tied to the skin too whatever `worn`'s
+    /// distance (the tie is only used once it's near enough): for making
+    /// it off the frame.
+    fn prepared(worn: &Worn) -> Option<Self> {
+        let mut sim = Self::new(worn)?;
+        if !sim.tie_tried {
+            sim.tie_tried = true;
+            sim.tied = worn
+                .skin
+                .as_ref()
+                .and_then(|skin| Tied::new(skin, worn, &sim.corner_of, &sim.sides, sim.scale));
+        }
+        Some(sim)
+    }
+
+    /// Starts the cloth again where `worn`'s body puts it now: cloth made
+    /// a while ago (off the frame, or kept from when it was last in
+    /// reach) would otherwise swing in from where the body was then.
+    fn restart(&mut self, worn: &Worn) {
+        let targets = self.targets(worn);
+        if targets.len() == self.x.len() {
+            self.x.clone_from(&targets);
+            self.previous.clone_from(&targets);
+            self.last = targets;
+        }
+    }
+
     /// The garment `worn` as particles at its targets, or `None` if it has
     /// no corners or no body to hang off.
     pub(crate) fn new(worn: &Worn) -> Option<Self> {

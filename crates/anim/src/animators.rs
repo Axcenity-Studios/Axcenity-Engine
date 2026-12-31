@@ -615,6 +615,14 @@ impl Animators {
             .filter(|look| *look != Vec3::ZERO);
     }
 
+    /// Makes garments' cloth off the frame, each drawn skinned until it's
+    /// made (a frame or three), rather than in the update that first
+    /// wants it: hosts drawing frames turn it on, so a character's
+    /// clothes coming in reach don't stall one ([`crate::garment_cloth`]).
+    pub fn set_cloth_made_in_background(&mut self, background: bool) {
+        self.garments.set_background(background);
+    }
+
     /// The character (Model or part) the device's player moves, if any:
     /// with its controller's LookAround on it looks where the camera looks
     /// (`look_around.rs`). Hosts set it before each update.
@@ -3146,6 +3154,26 @@ fn held_stride(was: f64, now: f64, held: bool) -> (f64, bool) {
     }
 }
 
+/// `AXCENITY_SLOW_STEPS`' timing of an update's parts: each part slower
+/// than the limit is printed.
+struct SlowParts(Option<(f64, std::time::Instant)>);
+
+impl SlowParts {
+    fn new() -> Self {
+        Self(crate::slow_steps_ms().map(|limit| (limit, std::time::Instant::now())))
+    }
+
+    fn lap(&mut self, name: &str) {
+        if let Some((limit, since)) = &mut self.0 {
+            let ms = since.elapsed().as_secs_f64() * 1000.0;
+            if ms > *limit {
+                eprintln!("slow animators part {name}: {ms:.1} ms");
+            }
+            *since = std::time::Instant::now();
+        }
+    }
+}
+
 #[cfg(test)]
 mod eased_fade_tests {
     use super::*;
@@ -3185,25 +3213,5 @@ mod eased_fade_tests {
             a > 0.45 && a < 0.55,
             "eases out of 0.45, slower than the weight: {a}"
         );
-    }
-}
-
-/// `AXCENITY_SLOW_STEPS`' timing of an update's parts: each part slower
-/// than the limit is printed.
-struct SlowParts(Option<(f64, std::time::Instant)>);
-
-impl SlowParts {
-    fn new() -> Self {
-        Self(crate::slow_steps_ms().map(|limit| (limit, std::time::Instant::now())))
-    }
-
-    fn lap(&mut self, name: &str) {
-        if let Some((limit, since)) = &mut self.0 {
-            let ms = since.elapsed().as_secs_f64() * 1000.0;
-            if ms > *limit {
-                eprintln!("slow animators part {name}: {ms:.1} ms");
-            }
-            *since = std::time::Instant::now();
-        }
     }
 }
