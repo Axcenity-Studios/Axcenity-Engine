@@ -524,6 +524,7 @@ impl FrameTargets {
                     SceneViews {
                         hdr: &hdr_view,
                         depth: &prepass.depth_view,
+                        normal: &prepass.normal_view,
                         taa_source,
                     },
                     temporal,

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Lashes stay smooth as a blink opens"
+details = "With TAA on, a character's lashes broke into dots for several frames each time a blink opened, as the eye behind them was uncovered. TAA now builds up what it uncovers in a few frames instead of about twenty, and smooths a character's freshly uncovered pixels for their first frame. Everything else looks the same."
+features = ["renderer.temporal"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

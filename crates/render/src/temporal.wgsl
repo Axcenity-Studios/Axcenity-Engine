@@ -69,6 +69,11 @@ struct Temporal {
 @group(0) @binding(5) var previous_motion: texture_2d<f32>;
 @group(0) @binding(6) var history_sampler: sampler;
 @group(0) @binding(7) var tiles: texture_2d<f32>;
+// The prepass's normals, for its marks (`w`): TAA's, where a character's
+// pixels are (`PREPASS_CHARACTER`, `PREPASS_CHARACTER_CUT_OUT`).
+@group(0) @binding(8) var prepass_normals: texture_2d<f32>;
+const PREPASS_CHARACTER: f32 = 0.5;
+const PREPASS_CHARACTER_CUT_OUT: f32 = 0.625;
 
 @vertex
 fn vs_main(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
@@ -102,6 +107,9 @@ const TAA_PROBE_SOFT: u32 = 2u;
 const TAA_PROBE_OWN: u32 = 4u;
 const TAA_PROBE_JUMPY: u32 = 8u;
 const TAA_PROBE_STEADY: u32 = 16u;
+const TAA_PROBE_DROPPED: u32 = 32u;
+const TAA_PROBE_WHY: u32 = 64u;
+const TAA_PROBE_PLAIN: u32 = 128u;
 
 // How much the camera alone changed the motion of the still surface at the
 // scene's pixel `at` and `depth` since last frame, in texture coordinates:
@@ -223,6 +231,17 @@ fn fs_taa(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
         - own_change(textureLoad(motion, pixel, 0), nearest, nearest_depth);
     let difference = length(change * temporal.size.xy);
     let kept = 1.0 - saturate((difference - 0.5) / 1.5);
+    // How much the motion changed (red), how much of that the surface's
+    // own change of pace excuses (green) and what's left (blue), by 8 px.
+    if (probe & TAA_PROBE_WHY) != 0u {
+        let raw = length((moved - moved_before) * temporal.size.xy);
+        let own = length(textureLoad(motion, pixel, 0).zw * temporal.size.xy);
+        return vec4<f32>(saturate(raw / 8.0), saturate(own / 8.0), saturate(difference / 8.0), 1.0);
+    }
+    if (probe & TAA_PROBE_DROPPED) != 0u {
+        // Where history is dropped, in red by how much.
+        return vec4<f32>(mix(vec3<f32>(4.0, 0.0, 0.0), current, kept), 1.0);
+    }
     // Read through the spline, as the upscaling path reads it: between
     // pixels a plain blend of the four around softened the picture a
     // little more every frame the camera moved.
@@ -231,15 +250,33 @@ fn fs_taa(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
         past = max(textureSampleLevel(history, history_sampler, was, 0.0).rgb, vec3<f32>(0.0));
     }
     past = from_ycocg(clamp(to_ycocg(past), low, high));
-    let share = mix(1.0, temporal.settings.y, kept);
-    let current_weight = share * blend_weight(current);
+    // Where a character's history is dropped, this frame's colors round
+    // the pixel stand in for it: a hair card's hashed cut-outs (lashes as a
+    // blink uncovers the eye behind them) are dots on their own. Not
+    // elsewhere, where what a moving part uncovers stays sharp.
+    var fresh = current;
+    let mark = textureLoad(prepass_normals, pixel, 0).w;
+    let character = abs(mark - PREPASS_CHARACTER) < 0.01 || abs(mark - PREPASS_CHARACTER_CUT_OUT) < 0.01;
+    if character && (probe & TAA_PROBE_PLAIN) == 0u {
+        fresh = mix(from_ycocg(sum / 9.0), current, kept);
+    }
+    // How many frames the history holds (its alpha), so one that has just
+    // started again (or the first frames of all) averages its frames
+    // evenly rather than leaving its first for many frames: a hair card's
+    // hashed cut-outs, uncovered, are smooth in a few frames, not twenty.
+    var age = 1.0 + textureSampleLevel(history, history_sampler, was, 0.0).a * kept;
+    var share = mix(1.0, temporal.settings.y, kept);
+    if (probe & TAA_PROBE_PLAIN) == 0u {
+        share = max(share, 1.0 / age);
+    }
+    let current_weight = share * blend_weight(fresh);
     let past_weight = (1.0 - share) * blend_weight(past);
-    let blended = (current * current_weight + past * past_weight) / max(current_weight + past_weight, 1e-6);
+    let blended = (fresh * current_weight + past * past_weight) / max(current_weight + past_weight, 1e-6);
     // A NaN or infinity anywhere would stay in the history for good.
     if any(blended != blended) || any(abs(blended) > vec3<f32>(65000.0)) {
         return vec4<f32>(current, 1.0);
     }
-    return vec4<f32>(blended, 1.0);
+    return vec4<f32>(blended, min(age, 64.0));
 }
 
 // How much one of the scene's samples counts for an output pixel `d` of
