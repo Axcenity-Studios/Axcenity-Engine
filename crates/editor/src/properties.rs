@@ -300,7 +300,7 @@ pub fn show(
                 edit = Some(Edit::BuildRagdoll);
             }
             if !playing {
-                collect_rows(ui, world, id, &mut edit);
+                collect_rows(ui, world, assets, id, &mut edit);
             }
             if !playing && instance.class() == ClassName::Mechanism {
                 mechanism::rows(ui, instance, &mut edit);
@@ -2198,10 +2198,80 @@ mod tests;
 /// A coin (a part with a Pickup) says what it is, with a button to its
 /// settings; a Counter whose goal can never be reached says why
 /// (`pickups::needs_a_number`: every coin at once, while coins come back).
-fn collect_rows(ui: &mut egui::Ui, world: &World, id: InstanceId, edit: &mut Option<Edit>) {
+fn collect_rows(
+    ui: &mut egui::Ui,
+    world: &World,
+    assets: &Assets,
+    id: InstanceId,
+    edit: &mut Option<Edit>,
+) {
     let Some(instance) = world.get(id) else {
         return;
     };
+    // A moving platform's part: what it does, and how fast and how long
+    // it waits, here on the part (the obstacle course walk, 2026-12-31).
+    let mover = instance
+        .children()
+        .iter()
+        .copied()
+        .find(|&c| world.get(c).map(|c| c.class()) == Some(ClassName::MovingPlatform));
+    if instance.class().is_base_part()
+        && let Some(mover) = mover.and_then(|m| world.get(m).map(|i| (m, i)))
+    {
+        ui.label(tr(
+            "A moving platform: during Play it goes to its see-through End and back, carrying \
+             whoever stands on it. Drag the End in the Scene to change where it goes.",
+        ));
+        let (mover, settings) = mover;
+        if let Some(Edit::Property(name, value)) =
+            property_rows(ui, settings, assets, &["Speed", "Wait"], "moving platform")
+        {
+            *edit = Some(Edit::PropertyOf(mover, name, value));
+        }
+        let end = axcenity_gameplay::moving_platform::end_of(world, mover);
+        ui.horizontal_wrapped(|ui| {
+            if let Some(end) = end
+                && ui
+                    .button(theme::with_icon(icons::CROSSHAIR, tr("Select its End")))
+                    .tip(tr(
+                        "Select the see-through End, to drag it where the platform goes.",
+                    ))
+                    .clicked()
+            {
+                *edit = Some(Edit::Select(end));
+            }
+            if ui
+                .button(theme::with_icon(
+                    icons::ARROWS_LEFT_RIGHT,
+                    tr("Platform settings"),
+                ))
+                .tip(tr("Select its MovingPlatform: all of its settings."))
+                .clicked()
+            {
+                *edit = Some(Edit::Select(mover));
+            }
+        });
+    }
+    // A moving platform's End: whose it is.
+    let platform = axcenity_gameplay::moving_platform::moving_platforms(world)
+        .into_iter()
+        .filter(|&m| axcenity_gameplay::moving_platform::end_of(world, m) == Some(id))
+        .find_map(|m| axcenity_gameplay::moving_platform::platform_of(world, m));
+    if let Some(platform) = platform {
+        ui.label(tr(
+            "A moving platform's End: the platform goes here and back during Play. It's hidden \
+             in the game.",
+        ));
+        if ui
+            .button(theme::with_icon(
+                icons::ARROWS_LEFT_RIGHT,
+                tr("Select its platform"),
+            ))
+            .clicked()
+        {
+            *edit = Some(Edit::Select(platform));
+        }
+    }
     if instance.class().is_base_part()
         && let Some(&pickup) = instance
             .children()

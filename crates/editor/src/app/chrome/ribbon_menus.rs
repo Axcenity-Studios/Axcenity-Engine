@@ -77,6 +77,7 @@ mod tests {
             &Insertable::SEATS,
             &Insertable::INTERACTION,
             &Insertable::COLLECTING,
+            &Insertable::MOVING,
             &Insertable::HUMANOIDS,
             &Insertable::SPAWNING,
             &Insertable::TOOLS,

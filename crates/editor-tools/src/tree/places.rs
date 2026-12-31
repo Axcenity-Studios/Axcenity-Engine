@@ -94,6 +94,7 @@ const WORLD: &[Insertable] = &[
     Insertable::SpawnLocation,
     Insertable::DamageZone,
     Insertable::Coin,
+    Insertable::MovingPlatform,
     Insertable::Seat,
     Insertable::Tool,
     Insertable::Vehicle,

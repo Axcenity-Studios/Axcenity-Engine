@@ -205,6 +205,7 @@
     * [Clickable](api/classes/Clickable.md)
     * [Mechanism](api/classes/Mechanism.md)
     * [Pickup](api/classes/Pickup.md)
+    * [MovingPlatform](api/classes/MovingPlatform.md)
     * [TitleScreen](api/classes/TitleScreen.md)
     * [GameResult](api/classes/GameResult.md)
     * [Fighter](api/classes/Fighter.md)

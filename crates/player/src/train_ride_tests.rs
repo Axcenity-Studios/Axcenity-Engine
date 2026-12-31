@@ -307,3 +307,105 @@ fn ride(along: f32, across: f32, what: &str) {
     assert!(turned > 20.0, "the curve turned it only {turned}°");
     assert!(climbed > 10.0, "it climbed only {climbed}");
 }
+
+/// A Moving Platform (the obstacle course walk, 2026-12-31): a rider
+/// standing on it goes there and back with it, through waits at the ends
+/// and late frames (the clock jumps between two character steps), as on a
+/// train.
+#[test]
+fn a_rider_stays_on_a_moving_platform_there_and_back_through_late_frames() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let part = |world: &mut World, name: &str, at: Vector3, size: Vector3| {
+        let id = world.create(ClassName::Part).unwrap();
+        world.set_name(id, name).unwrap();
+        world.set_parent(id, Some(world.workspace())).unwrap();
+        set(world, id, "Anchored", Value::Bool(true));
+        set(world, id, "Size", Value::Vector3(size));
+        set(world, id, "Position", Value::Vector3(at));
+        id
+    };
+    part(
+        &mut world,
+        "Ground",
+        Vector3::new(0.0, -0.5, 0.0),
+        Vector3::new(200.0, 1.0, 200.0),
+    );
+    // A platform 6 units up, going 40 units along X and back at 8 a
+    // second, waiting a second at each end.
+    let from = Vector3::new(-20.0, 6.0, 0.0);
+    let platform = part(
+        &mut world,
+        "Moving Platform",
+        from,
+        Vector3::new(8.0, 1.0, 8.0),
+    );
+    let end = part(
+        &mut world,
+        "Moving Platform End",
+        Vector3::new(20.0, 6.0, 0.0),
+        Vector3::new(8.0, 1.0, 8.0),
+    );
+    set(&mut world, end, "CanCollide", Value::Bool(false));
+    let mover = world.create(ClassName::MovingPlatform).unwrap();
+    world.set_parent(mover, Some(platform)).unwrap();
+    set(&mut world, mover, "End", Value::Instance(Some(end)));
+    set(&mut world, mover, "Speed", Value::Number(8.0));
+    set(&mut world, mover, "Wait", Value::Number(1.0));
+    let body = rider(&mut world, Vector3::new(-19.0, 9.5, 1.0));
+    let mut platforms = axcenity_gameplay::moving_platform::Platforms::default();
+    let mut characters = Controllers::default();
+    let mut physics = Physics::with_assets(assets.clone());
+    let mut frame = |world: &mut World, late: f64| {
+        characters.step(world, &assets, MoveInput::default(), FRAME);
+        platforms.step(world, f64::from(FRAME) + late);
+        characters.keep_kinematic(world);
+        physics.add_riders(characters.riders(world));
+        physics.step(world, f64::from(FRAME));
+    };
+    // Settled on it.
+    for _ in 0..60 {
+        frame(&mut world, 0.0);
+    }
+    let on = |world: &World| {
+        let (p, b) = (position(world, platform), position(world, body));
+        (b.x - p.x, b.z - p.z, b.y - p.y)
+    };
+    let place = on(&world);
+    assert!(
+        place.0.abs() < 4.0 && place.1.abs() < 4.0 && place.2 > 0.0 && place.2 < 4.0,
+        "the rider didn't land on the platform: {place:?}"
+    );
+    // There and back twice (about 12 s a round), with a late frame every
+    // 3 s, one of them as it waits at an end; then a round of even frames,
+    // to see it reach both ends (a late frame can carry it to an end,
+    // through its wait and partway back between two looks).
+    let (mut furthest, mut nearest) = (f32::MIN, f32::MAX);
+    let mut clock = 0.0;
+    let mut late_at = 0.5;
+    while clock < 37.0 {
+        let late = if clock >= late_at && clock < 24.0 {
+            late_at += 3.0;
+            LATE
+        } else {
+            0.0
+        };
+        clock += f64::from(FRAME) + late;
+        frame(&mut world, late);
+        let x = position(&world, platform).x;
+        furthest = furthest.max(x);
+        nearest = nearest.min(x);
+        let now = on(&world);
+        let off = (now.0 - place.0).hypot(now.1 - place.1);
+        assert!(
+            late > 0.0 || (off < 2.0 && (now.2 - place.2).abs() < 1.0),
+            "{clock:.1} s in, the rider is at {now:?} on the platform, not {place:?} \
+             (platform at x {x})"
+        );
+    }
+    assert!(furthest > 19.0, "it only got to x {furthest}");
+    assert!(nearest < -19.0, "it only came back to x {nearest}");
+    // The End is a marker: hidden in the game.
+    let hidden = world.get(end).unwrap().property("Transparency");
+    assert_eq!(hidden, Some(&Value::Number(1.0)));
+}

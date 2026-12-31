@@ -127,6 +127,7 @@ Instance classes: everything that can be in the tree.
 | [Clickable](classes/Clickable.md) | Makes the part it's in clickable. |
 | [Mechanism](classes/Mechanism.md) | Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. |
 | [Pickup](classes/Pickup.md) | Inside a part: makes it something players collect by walking into it, such as a coin. |
+| [MovingPlatform](classes/MovingPlatform.md) | Inside a part: moves the part (and the parts welded to it) from where it stands to its End and back during Play, at Speed, waiting Wait seconds at each end. |
 | [TitleScreen](classes/TitleScreen.md) | Inside a Screen: makes it the game's title screen. |
 | [GameResult](classes/GameResult.md) | Inside a Screen: makes it the game's Win or Lose screen. |
 | [Fighter](classes/Fighter.md) | Inside a character's Model: makes it fight hand to hand. |

@@ -51,6 +51,7 @@ mod character_studio;
 mod character_workspace;
 mod chrome;
 mod coins;
+mod moving_platform;
 mod title_screen;
 mod game_result;
 mod clearances;
@@ -3804,6 +3805,8 @@ mod template_tests;
 mod landing_tests;
 #[cfg(test)]
 mod coin_tests;
+#[cfg(test)]
+mod moving_platform_tests;
 #[cfg(test)]
 mod title_screen_tests;
 #[cfg(test)]

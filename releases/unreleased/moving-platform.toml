@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Moving Platform: one thing to insert, with an End you drag"
+details = "Insert > Moving Platform (Characters > Interact, or search for moving platform, platform or lift) makes an orange platform where you're looking and a see-through End beside it. During Play it goes to the End and back, waiting at each end, and carries whoever stands on it, even through a slow frame. Drag the platform or its End in the Scene to change where it goes; how fast it goes and how long it waits are right on the platform's Properties. The End is hidden in the game. A Spline Follower still makes a platform follow a curve."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

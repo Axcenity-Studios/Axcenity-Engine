@@ -461,6 +461,12 @@ pub enum ClassName {
     /// `Collected(player)`. With `RespawnTime` it comes back after that
     /// many seconds (`docs/scripting/api-gameplay.md`, Pickups).
     Pickup,
+    /// Moves the part it's in (and the parts welded to it) to the part
+    /// `End` stands at and back during Play, at `Speed`, waiting `Wait`
+    /// seconds at each end; characters standing on it ride along. The
+    /// server moves it. `End` is a marker: hidden in the game
+    /// (`docs/scripting/api-gameplay.md`, Moving platforms).
+    MovingPlatform,
     /// Makes the Screen it's in the game's title screen: it shows `Title`,
     /// `Subtitle` and a Start button (`ButtonText`) as the game starts,
     /// and with `HoldPlayer` the player can't move or be hurt until they
@@ -1000,6 +1006,7 @@ impl ClassName {
         ClassName::ClickDetector,
         ClassName::Mechanism,
         ClassName::Pickup,
+        ClassName::MovingPlatform,
         ClassName::TitleScreen,
         ClassName::GameResult,
         ClassName::Fighter,
@@ -1223,6 +1230,7 @@ impl ClassName {
             ClassName::ClickDetector => "Clickable",
             ClassName::Mechanism => "Mechanism",
             ClassName::Pickup => "Pickup",
+            ClassName::MovingPlatform => "MovingPlatform",
             ClassName::TitleScreen => "TitleScreen",
             ClassName::GameResult => "GameResult",
             ClassName::Fighter => "Fighter",
@@ -6327,6 +6335,17 @@ impl ClassName {
                 // hasn't come back yet).
                 ("IsCollected", Value::Bool(false)),
             ],
+            ClassName::MovingPlatform => vec![
+                // Off, it stays where it is.
+                ("Enabled", Value::Bool(true)),
+                // The part marking the other end: where the platform's
+                // middle goes. Hidden during Play.
+                ("End", Value::Instance(None)),
+                // Units a second.
+                ("Speed", Value::Number(6.0)),
+                // Seconds it waits at each end before going back.
+                ("Wait", Value::Number(1.0)),
+            ],
             ClassName::TitleScreen => vec![
                 // The game's name, big in the middle.
                 ("Title", Value::String("My Game".to_owned())),
@@ -7107,6 +7126,7 @@ impl ClassName {
             }
             // With the Player who walked into it.
             ClassName::Pickup => &["Collected"],
+            ClassName::MovingPlatform => &[],
             // With the Player who pressed Start.
             ClassName::TitleScreen => &["Started"],
             // With the Player who won, or lost.

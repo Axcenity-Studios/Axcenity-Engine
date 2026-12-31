@@ -474,6 +474,10 @@ impl EditorApp {
             self.insert_coin(near);
             return;
         }
+        if what == Insertable::MovingPlatform {
+            self.insert_moving_platform(near);
+            return;
+        }
         if what == Insertable::TitleScreen {
             self.insert_title_screen();
             return;

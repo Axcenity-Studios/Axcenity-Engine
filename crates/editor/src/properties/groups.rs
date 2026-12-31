@@ -1122,6 +1122,11 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "IsPowered",
         ],
     ),
+    // A moving platform: where it goes, how fast, and how long it waits.
+    (
+        tr_key("Moving Platform"),
+        &["Enabled", "End", "Speed", "Wait"],
+    ),
     // A Pickup: what collecting it adds, and when it comes back.
     (
         tr_key("Collect"),
@@ -2123,6 +2128,8 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::Mechanism, "AutoCloseDelay") => tr_key("Auto Close"),
         // A coin's and a Counter's settings in plain words.
         (ClassName::Pickup, "RespawnTime") => tr_key("Comes Back After"),
+        (ClassName::MovingPlatform, "End") => tr_key("Goes To"),
+        (ClassName::MovingPlatform, "Wait") => tr_key("Wait at Each End"),
         (ClassName::Pickup, "IsCollected") => tr_key("Collected"),
         (ClassName::Counter, "Stat") => tr_key("Counts"),
         (ClassName::Counter, "GoalNumber") => tr_key("Number"),

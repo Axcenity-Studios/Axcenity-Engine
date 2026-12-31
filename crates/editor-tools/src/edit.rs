@@ -120,6 +120,9 @@ pub enum Edit {
     /// Selects this Instance instead, such as a Mechanism named in the
     /// assembly inspector.
     Select(InstanceId),
+    /// Sets a property of another Instance shown with the selection, such
+    /// as a moving platform's Speed on its part's Properties.
+    PropertyOf(InstanceId, &'static str, Value),
     /// Cuts the selected Fracture's part into its pieces and saves them.
     GenerateFracture,
     /// Turns what the selected SplineMesh or SplineScatter made into

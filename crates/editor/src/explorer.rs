@@ -2315,6 +2315,11 @@ pub fn insert_hint(what: Insertable) -> String {
             "Insert a Billboard into the selected part. It floats in the world and is drawn \
              with the screen UI."
         }
+        Insertable::MovingPlatform => {
+            "Insert a Moving Platform where you're looking: it goes to its see-through End and \
+             back during Play, carrying whoever stands on it. Drag either one in the Scene to \
+             change where it goes; its Properties set how fast and how long it waits."
+        }
         Insertable::Coin => {
             "Insert a Coin: a gold coin players collect by walking into it during Play. Each \
              one adds 1 to the player's Coins, shown on the leaderboard and on a Counter at \

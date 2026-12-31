@@ -32,6 +32,7 @@ pub fn insert_icon(what: Insertable) -> &'static str {
         Insertable::Tree => icons::TREE,
         Insertable::HealthBar => icons::HEARTBEAT,
         Insertable::Coin => icons::COIN,
+        Insertable::MovingPlatform => icons::ARROWS_LEFT_RIGHT,
         Insertable::TitleScreen => icons::FLAG_BANNER,
         Insertable::GameResult => icons::TROPHY,
         _ => class_icon(what.class()),

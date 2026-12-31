@@ -9444,6 +9444,26 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Read-only: how far open it is now, from 0 (closed) to 1 (OpenAmount). The server moves it over OpenTime. Its parts are placed at this much open: 0, closed, unless the editor left it open.",
     ),
     (
+        ClassName::MovingPlatform,
+        "Enabled",
+        "Off: its part stays where it is.",
+    ),
+    (
+        ClassName::MovingPlatform,
+        "End",
+        "The part marking the other end: the platform's middle goes to where this part's middle is when the game starts, and back. The End is hidden during Play.",
+    ),
+    (
+        ClassName::MovingPlatform,
+        "Speed",
+        "How fast it moves, in units a second.",
+    ),
+    (
+        ClassName::MovingPlatform,
+        "Wait",
+        "Seconds it waits at each end before going back.",
+    ),
+    (
         ClassName::Pickup,
         "Enabled",
         "Off: walking into its part does nothing.",
@@ -12732,6 +12752,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Mechanism => {
             "Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. It turns around (Motion Hinge) or slides along (Slide) its Pivot Attachment's X axis by OpenAmount while IsOpen, over OpenTime seconds, from where its parts were placed (closed, unless the editor left it open). IsLocked keeps it as it is (a player holding its KeyItem unlocks it), and one that NeedsPower only moves while IsPowered. With Interactive, players open and close it with its Prompt. The server moves the parts, so every player sees the same; scripts call Open, Close, Toggle, Lock and Unlock and hear Opened, Closed, StateChanged and Denied. Its parts should be Anchored."
+        }
+        ClassName::MovingPlatform => {
+            "Inside a part: moves the part (and the parts welded to it) from where it stands to its End and back during Play, at Speed, waiting Wait seconds at each end. The server moves it, so every player sees the same, and characters standing on it ride along, even through a slow frame. The End part is hidden during Play. Insert > Moving Platform makes a platform and a see-through End to drag where it should go."
         }
         ClassName::Pickup => {
             "Inside a part: makes it something players collect by walking into it, such as a coin. The server decides who gets it, so two players can't take one: the first player whose character touches the part gets Amount added to their Stat (a number in their leaderstats, which the leaderboard shows), the part hides, its ParticleEmitters give off a sparkle and Collected fires. With a RespawnTime it comes back after that many seconds. A Counter on a Screen shows the count."

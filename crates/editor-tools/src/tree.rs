@@ -201,6 +201,10 @@ pub enum Insertable {
     /// A gold coin players collect by walking into it: a part with a
     /// `Pickup` and a sparkle (the game jobs walk, 2026-12-30).
     Coin,
+    /// A platform that goes back and forth between where it stands and a
+    /// see-through End part: a part with a `MovingPlatform` (the obstacle
+    /// course walk, 2026-12-31).
+    MovingPlatform,
     /// The game's title screen: a Screen with the game's name and a Start
     /// button, and a `TitleScreen` that shows it until the player presses
     /// Start (the game jobs walk, 2026-12-30).
@@ -304,6 +308,8 @@ impl Insertable {
     ];
     /// Things players collect, and the count of them on the screen.
     pub const COLLECTING: [Insertable; 2] = [Insertable::Coin, Insertable::Counter];
+    /// Parts that move by themselves during Play.
+    pub const MOVING: [Insertable; 1] = [Insertable::MovingPlatform];
     /// Sounds, the groups they play through, and zones that change how
     /// they sound.
     pub const AUDIO: [Insertable; 3] = [
@@ -610,6 +616,7 @@ impl Insertable {
             Insertable::Health => "Health",
             Insertable::DamageZone => "Damage Zone",
             Insertable::Coin => "Coin",
+            Insertable::MovingPlatform => "Moving Platform",
             Insertable::TitleScreen => "Title Screen",
             Insertable::GameResult => "Win or Lose",
             Insertable::Ability => "Ability",
@@ -737,6 +744,7 @@ impl Insertable {
             Insertable::Health => ClassName::Health,
             Insertable::DamageZone => ClassName::DamageZone,
             Insertable::Coin => ClassName::Part,
+            Insertable::MovingPlatform => ClassName::Part,
             Insertable::TitleScreen => ClassName::TitleScreen,
             Insertable::GameResult => ClassName::GameResult,
             Insertable::Ability => ClassName::Ability,
@@ -1131,6 +1139,55 @@ pub fn tool(world: &mut World, position: Vector3) -> InstanceId {
 
 /// Gold, for a coin.
 pub const COIN_COLOR: Color3 = Color3::new(1.0, 0.78, 0.2);
+
+/// A moving platform's color, and its End marker's.
+pub const MOVING_PLATFORM_COLOR: Color3 = Color3::new(0.95, 0.65, 0.25);
+
+/// How see-through a moving platform's End marker is in the editor.
+pub const END_TRANSPARENCY: f64 = 0.6;
+
+/// A moving platform at `position` and its End at `end`: an anchored
+/// 8×1×8 orange Part named "Moving Platform" with a `MovingPlatform`
+/// inside, and a see-through copy named "Moving Platform End" that
+/// doesn't collide, which the game hides. Not in the world yet.
+pub fn moving_platform(
+    world: &mut World,
+    position: Vector3,
+    end: Vector3,
+) -> (InstanceId, InstanceId) {
+    let mut part = |name: &str, at: Vector3, marker: bool| {
+        let id = world.create(ClassName::Part).expect("not a service");
+        world.set_name(id, name).expect("just made");
+        for (property, value) in [
+            ("Size", Value::Vector3(Vector3::new(8.0, 1.0, 8.0))),
+            ("Position", Value::Vector3(at)),
+            ("Anchored", Value::Bool(true)),
+            ("Color", Value::Color3(MOVING_PLATFORM_COLOR)),
+            ("Material", Value::Material(Material::SmoothPlastic)),
+            ("CanCollide", Value::Bool(!marker)),
+            (
+                "Transparency",
+                Value::Number(if marker { END_TRANSPARENCY } else { 0.0 }),
+            ),
+            ("CastShadow", Value::Bool(!marker)),
+        ] {
+            world
+                .set_property(id, property, value)
+                .expect("a Part has it");
+        }
+        id
+    };
+    let platform = part("Moving Platform", position, false);
+    let marker = part("Moving Platform End", end, true);
+    let mover = world
+        .create(ClassName::MovingPlatform)
+        .expect("not a service");
+    world
+        .set_property(mover, "End", Value::Instance(Some(marker)))
+        .expect("a MovingPlatform has it");
+    world.set_parent(mover, Some(platform)).expect("a new part");
+    (platform, marker)
+}
 
 /// The coin Insert > Coin makes, with no parent yet: an anchored gold
 /// disc named Coin standing on its edge, centred on `position`, that

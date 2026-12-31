@@ -540,6 +540,8 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
         // Counts: coins a pickup gives, a Counter's goal, enemies to beat.
         (ClassName::Pickup, "Amount") => rule([1.0, 100.0], "", Whole),
         (ClassName::Pickup, "RespawnTime") => rule([0.0, 120.0], "s", Log),
+        (ClassName::MovingPlatform, "Speed") => rule([0.5, 40.0], "units/s", Log),
+        (ClassName::MovingPlatform, "Wait") => rule([0.0, 30.0], "s", Log),
         (ClassName::Counter, "GoalNumber") => rule([1.0, 100.0], "", Whole),
         (ClassName::GameResult, "KnockOuts") => rule([0.0, 50.0], "", Whole),
         (ClassName::GameResult, "Round") => rule([1.0, 100.0], "", Whole),

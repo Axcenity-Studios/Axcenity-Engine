@@ -274,10 +274,8 @@ fn synonyms_and_descriptions_find_commands_and_tools() {
     // 2026-12-30).
     assert_eq!(best(&app, "> music").0, "Insert Sound");
     assert!(best(&app, "> share").0.starts_with("Build Game"));
-    assert!(
-        ["Insert Spline Follower", "Insert Mechanism"]
-            .contains(&best(&app, "> moving platform").0.as_str())
-    );
+    assert_eq!(best(&app, "> moving platform").0, "Insert Moving Platform");
+    assert_eq!(best(&app, "> platform").0, "Insert Moving Platform");
     assert_eq!(best(&app, "> lava").0, "Insert Damage Zone");
     assert_eq!(best(&app, "> title").0, "Insert Label");
     assert_eq!(best(&app, "> coin").0, "Insert Coin");

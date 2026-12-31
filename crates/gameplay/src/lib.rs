@@ -54,6 +54,7 @@ pub mod item_requests;
 mod item_service;
 pub mod items;
 pub mod mechanism;
+pub mod moving_platform;
 mod path_service;
 pub mod pickups;
 pub mod title_screen;
@@ -68,6 +69,8 @@ pub mod world_items;
 
 #[cfg(test)]
 mod ability_tests;
+#[cfg(test)]
+mod moving_platform_tests;
 #[cfg(test)]
 mod bus_door_tests;
 #[cfg(test)]
@@ -156,6 +159,7 @@ pub fn install(runtime: &mut ScriptRuntime) {
     runtime.add_system(title_screen::TitleScreenSystem::default());
     runtime.add_system(game_result::GameResultSystem::default());
     runtime.add_system(MechanismSystem::default());
+    runtime.add_system(moving_platform::MovingPlatformSystem::default());
     runtime.add_system(CombatSystem::default());
 }
 

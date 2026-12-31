@@ -7970,6 +7970,19 @@ declare extern type Pickup extends Instance with
 	[string]: any
 end
 
+--- Inside a part: moves the part (and the parts welded to it) from where it stands to its End and back during Play, at Speed, waiting Wait seconds at each end. The server moves it, so every player sees the same, and characters standing on it ride along, even through a slow frame. The End part is hidden during Play. Insert > Moving Platform makes a platform and a see-through End to drag where it should go.
+declare extern type MovingPlatform extends Instance with
+	--- Off: its part stays where it is.
+	Enabled: boolean
+	--- The part marking the other end: the platform's middle goes to where this part's middle is when the game starts, and back. The End is hidden during Play.
+	End: Instance?
+	--- How fast it moves, in units a second.
+	Speed: number
+	--- Seconds it waits at each end before going back.
+	Wait: number
+	[string]: any
+end
+
 --- Inside a Screen: makes it the game's title screen. As the game starts each player sees it, with Title, Subtitle and a Start button (ButtonText), and with HoldPlayer they can't move and nothing hurts them until they press Start: a click or a tap on the button, Enter, or a controller's A or Start. Then it hides on their device and Started fires on the server with that Player. Scripts call Show and Hide on the player's device.
 declare extern type TitleScreen extends Instance with
 	--- The game's name, shown big in the middle (the Screen's Label named Title).
@@ -11059,6 +11072,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Clickable") -> Clickable)
 		& ((className: "Mechanism") -> Mechanism)
 		& ((className: "Pickup") -> Pickup)
+		& ((className: "MovingPlatform") -> MovingPlatform)
 		& ((className: "TitleScreen") -> TitleScreen)
 		& ((className: "GameResult") -> GameResult)
 		& ((className: "Fighter") -> Fighter)

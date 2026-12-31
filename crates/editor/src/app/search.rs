@@ -414,8 +414,10 @@ fn synonyms(title: &str, detail: &str) -> &'static [&'static str] {
         ]
     } else if title == "Insert Sound" {
         &["Music", "Background music", "Song", "Audio"]
+    } else if title == "Insert Moving Platform" {
+        &["Platform", "Elevator", "Lift", "Back and forth", "Moving part"]
     } else if title == "Insert Spline Follower" || title == "Insert Mechanism" {
-        &["Moving platform", "Platform", "Elevator", "Lift"]
+        &["Curved route", "Elevator", "Lift"]
     } else if title == "Insert Damage Zone" {
         &["Lava", "Hurt", "Kill brick", "Health", "Trap"]
     } else if title == "Insert Coin" {

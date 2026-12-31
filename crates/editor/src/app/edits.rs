@@ -118,6 +118,10 @@ impl EditorApp {
     /// Applies a change from the Properties panel, as an undo step such as
     /// "Change Color of Pad". During Play it changes the game instead.
     pub(super) fn apply(&mut self, id: InstanceId, edit: Edit) {
+        if let Edit::PropertyOf(other, name, value) = edit {
+            self.apply(other, Edit::Property(name, value));
+            return;
+        }
         if !self.bring_in_named_asset(&edit) {
             return;
         }
@@ -228,6 +232,8 @@ impl EditorApp {
             }
             // Done above, before the instance is looked up.
             Edit::WeatherPreset(_) => return,
+            // Done above, as a property edit of the other Instance.
+            Edit::PropertyOf(..) => return,
             Edit::OpenSourceFile => {
                 self.open_script_instance(id);
                 return;
@@ -2195,6 +2201,7 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::MechanismLocked(..)
         | Edit::MechanismsAll(_)
         | Edit::Select(_)
+        | Edit::PropertyOf(..)
         | Edit::RevertOverride(_)
         | Edit::ApplyOverride(_)
         | Edit::GenerateFracture
