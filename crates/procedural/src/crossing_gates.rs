@@ -53,6 +53,10 @@ const PIVOT: &str = "GatePivot";
 const AXIS: &str = "GateAxis";
 const RAISED: &str = "GateRaised";
 const FLASHES: &str = "Flashes";
+/// On every moving part, whether the crossing is closed: true from when
+/// its lamps light till its gates are up and dark again, for a script
+/// (a car that stops for it) to read with `GetAttribute`.
+const CLOSED: &str = "CrossingClosed";
 /// The Sound on each signal's first lamp lit that rings its bell.
 const BELL: &str = "CrossingBell";
 
@@ -76,6 +80,7 @@ pub(crate) fn stand(
         let guards = [
             (CROSSING, Value::Vector3(vector3(signal.crossing.as_vec3()))),
             (CLEAR, Value::Number(signal.clear)),
+            (CLOSED, Value::Bool(false)),
         ];
         let turns = [
             (
@@ -250,6 +255,9 @@ struct Crossing {
     /// Its signals' bells, and whether they're ringing.
     bells: Vec<InstanceId>,
     ringing: bool,
+    /// All its moving parts, and whether they say it's closed.
+    parts: Vec<InstanceId>,
+    closed: bool,
     /// Since when trains have been coming or on it.
     warned: Option<f64>,
     /// How far its gates are down: 0 raised to 1 down.
@@ -369,6 +377,12 @@ impl Crossing {
         }
         let lit = warned || self.down > 0.0;
         let lamps = [lit && flash, lit && !flash, lit];
+        if lit != self.closed {
+            self.closed = lit;
+            for &part in &self.parts {
+                let _ = world.set_attribute(part, CLOSED, Some(Value::Bool(lit)));
+            }
+        }
         // The bells ring from when the lamps light till the gates are
         // down, then fall quiet (as the MUTCD lets them, 8C.08), and
         // again while they go up.
@@ -445,6 +459,8 @@ fn crossings(world: &World, parts: &[InstanceId]) -> Vec<Crossing> {
                     lamps: Default::default(),
                     bells: Vec::new(),
                     ringing: false,
+                    parts: Vec::new(),
+                    closed: false,
                     warned: None,
                     down: 0.0,
                     shown: (0.0, [false; 3]),
@@ -454,6 +470,7 @@ fn crossings(world: &World, parts: &[InstanceId]) -> Vec<Crossing> {
             }
         };
         let crossing = &mut out[k];
+        crossing.parts.push(part);
         if let (Some(pivot), Some(axis), Some(raised)) = (
             vector(part, PIVOT),
             vector(part, AXIS),

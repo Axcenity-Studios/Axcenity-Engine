@@ -804,8 +804,10 @@ fn a_level_crossing_s_sidewalks_ramp_down_clear_of_trains_at_any_angle() {
                 "{case}: panels reach {reach}, {edge}"
             );
             assert!(!corners(&world, &assets, street, "CrossingRubber").is_empty());
-            // Paint stops at a stop line 4.6 m from the nearest rail, each
-            // side, and the center line comes up to it.
+            // Paint stops at a stop line, each side, at least 4.6 m from
+            // the nearest rail (8 ft before the gate:
+            // `a_level_crossing_s_lamps_flash...`), and the center line
+            // comes up to it.
             let stop_at = nearest_rail + u(4.6);
             for name in ["WhiteLines", "CenterLine"] {
                 let near: Vec<Vec3> = corners(&world, &assets, street, name)
@@ -819,25 +821,29 @@ fn a_level_crossing_s_sidewalks_ramp_down_clear_of_trains_at_any_angle() {
                 );
             }
             let lines = corners(&world, &assets, street, "WhiteLines");
-            for z_side in [1.0, -1.0] {
+            let mut stop_lines = [0.0_f32; 2];
+            for (k, z_side) in [1.0_f32, -1.0].into_iter().enumerate() {
+                stop_lines[k] = lines
+                    .iter()
+                    .filter(|p| p.z * z_side > 0.0)
+                    .fold(f32::MAX, |least, p| least.min(p.z.abs()));
                 assert!(
-                    lines
-                        .iter()
-                        .any(|p| p.z * z_side > 0.0 && p.z.abs() < stop_at + 0.05),
+                    stop_lines[k] < nearest_rail + u(9.0),
                     "{case}: no stop line {z_side}"
                 );
             }
             let lane = settings(&world, street).width / 2.0;
             let cos = degrees.to_radians().cos();
             let center = corners(&world, &assets, street, "CenterLine");
-            for z_side in [1.0, -1.0] {
+            for (k, z_side) in [1.0_f32, -1.0].into_iter().enumerate() {
                 let nearest = center
                     .iter()
                     .filter(|p| p.z * z_side > 0.0)
                     .fold(f32::MAX, |least, p| least.min(p.z.abs()));
+                let line = stop_lines[k];
                 assert!(
-                    nearest < stop_at + lane * cos + u(0.4),
-                    "{case}: center line stops {nearest} from the track, stop line {stop_at}"
+                    nearest < line + lane * cos + u(0.4),
+                    "{case}: center line stops {nearest} from the track, stop line {line}"
                 );
             }
             // Nothing stands on the crossing: no storm drain, manhole or
@@ -1141,8 +1147,9 @@ fn on_a_plain_part_a_level_crossing_stands_on_its_own_bank() {
             "{case}: it stops short: {nearest_bank} {bed}"
         );
         assert!(bank.iter().any(|p| p.z > 0.0) && bank.iter().any(|p| p.z < 0.0));
-        // Its sides slope out from the street's edge, 1 in 2.
-        let span = settings(&world, street).span();
+        // Its sides slope out, 1 in 2, from past the street's edge far
+        // enough to carry the signals' foundations.
+        let span = settings(&world, street).span() + rail_crossings::SIGNAL_SHOULDER as f32;
         let across = |p: &Vec3| (p.x * sin - p.z * cos).abs();
         let widest = bank.iter().map(across).fold(0.0_f32, f32::max);
         assert!(
@@ -1396,6 +1403,23 @@ fn a_level_crossing_s_lamps_flash_and_its_gates_come_down_as_a_train_comes_and_g
         };
         assert!(ringing(&world).iter().all(|r| !r), "{case}");
         let mut rang = false;
+        // What a script reads: whether the crossing is closed, on each
+        // of its moving parts.
+        let closed = |world: &World| {
+            let says: Vec<bool> = world
+                .get(street)
+                .unwrap()
+                .children()
+                .iter()
+                .filter_map(|&id| world.get(id)?.attribute("CrossingClosed")?.as_bool())
+                .collect();
+            assert!(
+                says.len() >= 4 && says.iter().all(|&c| c == says[0]),
+                "{case}: {says:?}"
+            );
+            says[0]
+        };
+        assert!(!closed(&world), "{case}: closed while editing");
         assert!(gates(&world).iter().all(|(turn, _)| *turn < 0.01), "{case}");
         assert!(
             lamps_lit(&world, street).iter().all(|(_, lit)| !lit),
@@ -1427,6 +1451,7 @@ fn a_level_crossing_s_lamps_flash_and_its_gates_come_down_as_a_train_comes_and_g
             let lit = lamps.iter().any(|(_, lit)| *lit);
             let arms = gates(&world);
             let lowest = arms.iter().fold(0.0_f32, |m, (turn, _)| m.max(*turn));
+            assert_eq!(closed(&world), lit, "{case}: closed at {t} s");
             if lit && first_lit.is_none() {
                 first_lit = Some(t);
                 assert!(
@@ -1491,6 +1516,27 @@ fn a_level_crossing_s_lamps_flash_and_its_gates_come_down_as_a_train_comes_and_g
                         .iter()
                         .fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p.y), h.max(p.y)));
                     assert!(high - low < 0.6 / 0.35, "{case}: a gate down not level");
+                }
+                // The stop line about 8 ft (2.4 m) before the lowered gate
+                // (the MUTCD, 8B.28), so a car waiting at it isn't under
+                // the arm.
+                // Along the street from where it meets the track.
+                let along = |p: &Vec3| p.x * cos + p.z * sin;
+                for side in [1.0_f32, -1.0] {
+                    let gate = arms
+                        .iter()
+                        .flat_map(|(_, points)| points.iter())
+                        .filter(|p| along(p) * side > 0.0)
+                        .fold(0.0_f32, |m, p| m.max(along(p).abs()));
+                    let line = corners(&world, &assets, street, "WhiteLines")
+                        .into_iter()
+                        .filter(|p| along(p) * side > 0.0 && across(*p).abs() < half)
+                        .fold(f32::MAX, |m, p| m.min(along(&p).abs()));
+                    let before = (line - gate) * 0.35;
+                    assert!(
+                        (before - 2.44).abs() < 0.3,
+                        "{case}: the stop line {before:.2} m before the gate"
+                    );
                 }
             } else if on_road && left_at.is_none() {
                 left_at = Some(t);

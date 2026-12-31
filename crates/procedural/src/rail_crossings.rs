@@ -1137,16 +1137,50 @@ pub(crate) fn level_crossings(
                     }
                 }
             }
+            // A signal for the lanes coming in each way, on their right.
+            let half = f64::from(settings.width) / 2.0;
+            // Behind the sidewalk, out of its walking line; without
+            // one, just behind the curb.
+            let mast = if band.is_some() && settings.walk_width() > 0.0 {
+                f64::from(settings.span()) + SIGNAL_PAST_WALK
+            } else if band.is_some() {
+                half + f64::from(crate::paths::CURB_WIDTH) + SIGNAL_PAST_CURB
+            } else {
+                half + SIGNAL_PAST_EDGE
+            };
+            let rise = if band.is_some() {
+                f64::from(settings.curb_height)
+            } else {
+                0.0
+            };
+            let back = nearest_rail + SIGNAL_FROM_RAIL;
+            // Where each way's gate comes down across its lanes: along the
+            // road from `at` at its mast, which stands `back` from the
+            // track beside the road.
+            let gate_at = |way_sign: f64| {
+                let x = way_sign * mast;
+                let (lo, hi) = across.within(x, x, back);
+                if way_sign > 0.0 { lo } else { hi }
+            };
+            let before_gate = (ARM_FACE + STOP_BEFORE_GATE) / 0.35;
             // A stop line across the lanes coming in, each side.
             let stop_at = nearest_rail + STOP_FROM_RAIL;
             let lane = edge - STOP_IN_FROM_EDGE;
             let one_way = settings.lanes_each_way == 0;
+            // At least 4.6 m from the nearest rail, and 8 ft before the
+            // gate.
             let coming = across
                 .within(if one_way { -lane } else { 0.0 }, lane, stop_at)
-                .0;
+                .0
+                .min(gate_at(1.0) - before_gate);
             let going = across
                 .within(-lane, if one_way { lane } else { 0.0 }, stop_at)
                 .1;
+            let going = if one_way {
+                going
+            } else {
+                going.max(gate_at(-1.0) + before_gate)
+            };
             let road = RoadAt {
                 line,
                 plan: &plan,
@@ -1167,23 +1201,6 @@ pub(crate) fn level_crossings(
                 );
             }
             out.paint.push((at + coming, at + going));
-            // A signal for the lanes coming in each way, on their right.
-            let half = f64::from(settings.width) / 2.0;
-            // Behind the sidewalk, out of its walking line; without
-            // one, just behind the curb.
-            let mast = if band.is_some() && settings.walk_width() > 0.0 {
-                f64::from(settings.span()) + SIGNAL_PAST_WALK
-            } else if band.is_some() {
-                half + f64::from(crate::paths::CURB_WIDTH) + SIGNAL_PAST_CURB
-            } else {
-                half + SIGNAL_PAST_EDGE
-            };
-            let rise = if band.is_some() {
-                f64::from(settings.curb_height)
-            } else {
-                0.0
-            };
-            let back = nearest_rail + SIGNAL_FROM_RAIL;
             let crossing = {
                 let (middle, _) = road_frame(&plan, &along, at);
                 let y = f64::from(height_along(line, &along, at) + road_top());
@@ -1192,8 +1209,7 @@ pub(crate) fn level_crossings(
             let ways: &[f64] = if one_way { &[1.0] } else { &[1.0, -1.0] };
             for &way_sign in ways {
                 let x = way_sign * mast;
-                let (lo, hi) = across.within(x, x, back);
-                let s = at + if way_sign > 0.0 { lo } else { hi };
+                let s = at + gate_at(way_sign);
                 let (plan_at, right) = road_frame(&plan, &along, s);
                 let y = f64::from(height_along(line, &along, s) + road_top()) + rise;
                 let foot = DVec3::new(plan_at.x + right.x * x, y, plan_at.y + right.y * x);
@@ -1233,9 +1249,15 @@ pub(crate) fn level_crossings(
 }
 
 /// Units a road's stop line before a level crossing stands back from the
-/// track's nearest rail (4.6 m, as the MUTCD has it), how wide it's painted
-/// (300 mm), and how far in from the surface's edge it stops.
+/// track's nearest rail at the least (4.6 m, the MUTCD's 15 ft), and in
+/// metres how far its gate's arm's face toward the road is from the mast
+/// and how far before that face it stands (8 ft, 8B.28; at 4.6 m from the
+/// rail it lay all but under the arm, so a car waiting at it was under the
+/// gate); how wide it's painted (300 mm), and how far in from the
+/// surface's edge it stops.
 const STOP_FROM_RAIL: f64 = 4.6 / 0.35;
+const ARM_FACE: f64 = 0.33;
+const STOP_BEFORE_GATE: f64 = 2.44;
 const STOP_WIDE: f64 = 0.3 / 0.35;
 const STOP_IN_FROM_EDGE: f64 = 0.15 / 0.35;
 /// A sidewalk's tactile strip at a level crossing: flat, at the panels'
@@ -1663,6 +1685,10 @@ const BANK_UNDER: f64 = 0.02;
 const BANK_CLEAR: f64 = 0.05;
 /// The widest column a crossing's own bank is laid in, units.
 const BANK_COLUMN: f64 = 1.5;
+/// Units a crossing's own bank's flat top reaches past the road's span
+/// where it has signals: past the farthest a mast stands out
+/// ([`SIGNAL_PAST_EDGE`]), its foundation's half (0.35 m) and 0.3 m more.
+pub(crate) const SIGNAL_SHOULDER: f64 = SIGNAL_PAST_EDGE + (0.35 + 0.3) / 0.35;
 
 /// Where a level crossing brings a road (`settings`, laid along `line`,
 /// held up by `held`) up off ground that Apply doesn't bank up under it
@@ -1687,7 +1713,10 @@ pub(crate) fn banks(
     }
     let plan = plan_of(line);
     let along = alongs(&plan);
-    let span = f64::from(settings.span());
+    // Its flat top reaches past the road's span far enough to carry its
+    // signals' foundations (before, a block hung over the slope).
+    let shoulder = if laid.signals.is_empty() { 0.0 } else { SIGNAL_SHOULDER };
+    let span = f64::from(settings.span()) + shoulder;
     let run = f64::from(crate::elevation::SKIRT_RUN);
     let down = |i: usize| {
         let at = Vec2::new(line[i].x, line[i].z);
