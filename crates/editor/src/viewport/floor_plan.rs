@@ -593,6 +593,9 @@ pub struct PlanInput {
     pub stair_turn_left: bool,
     /// The stairs the Stairs tool makes have railings on both sides.
     pub stair_railings: bool,
+    /// Dragging an outside wall moves it on every floor of the house it
+    /// lines up with (`app/house_resize.rs`); off, on the edited floor only.
+    pub every_floor: bool,
     // Drawn roofs:
     /// The type of roof the Roof tool draws.
     pub roof_shape: RoofShape,
@@ -733,6 +736,7 @@ impl Default for PlanInput {
             stair_shape: StairShape::Straight,
             stair_turn_left: true,
             stair_railings: true,
+            every_floor: true,
             roof_shape: RoofShape::Gable,
             roof_points: Vec::new(),
             roof_drag: None,

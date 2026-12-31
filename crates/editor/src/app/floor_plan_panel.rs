@@ -271,6 +271,8 @@ struct Asks {
     storey: Option<f64>,
     level_above: bool,
     roof_click: bool,
+    /// A floor of the house picked in the floor switch, to edit instead.
+    go_floor: Option<InstanceId>,
     style: Option<usize>,
     /// Your own presets' rows (`plan_presets.rs`).
     saved: Option<SavedAsk>,
@@ -359,12 +361,38 @@ impl EditorApp {
         // The roof the Roof step changes: the selected one, else the plan's
         // first.
         let roofs: Vec<Roof> = read.as_ref().map(|r| r.roofs.clone()).unwrap_or_default();
+        // With none on this floor, the house's roof on the top floor, which
+        // Add Roof makes from any floor.
         let roof = roofs
             .iter()
             .find(|r| selected(&r.id))
             .or(roofs.first())
-            .cloned();
+            .cloned()
+            .or_else(|| {
+                let top = self.top_floor_of(plan);
+                (top != plan)
+                    .then(|| Plan::of(&self.world, top))
+                    .flatten()
+                    .and_then(|r| r.roofs.first().cloned())
+            });
         (chosen, rooms, roof)
+    }
+
+    /// The Roof step's card, with `plan` edited and `roof` the one the step
+    /// shows: selects that roof, or with none adds one on the house's top
+    /// floor, whichever floor is edited.
+    pub(super) fn click_roof_card(&mut self, plan: InstanceId, roof: Option<&Roof>) {
+        self.viewport.plan.tool = PlanTool::Select;
+        match roof {
+            Some(roof) => self.select_from_viewport(Some(roof.id)),
+            None => self.add_plan_roof(self.top_floor_of(plan)),
+        }
+    }
+
+    /// The roof the Roof step shows while `plan` is edited.
+    #[cfg(test)]
+    pub(super) fn shown_roof(&self, plan: InstanceId) -> Option<Roof> {
+        self.plan_picks(plan).2
     }
 
     /// The step shown; a step shown with another step's tool still picked
@@ -394,8 +422,12 @@ impl EditorApp {
             .map(|r| Step::ALL.into_iter().filter(|s| s.has_any(&r)).collect())
             .unwrap_or_default();
         let mut asks = Asks::default();
+        let floors = self.floor_switch(plan);
         let named = super::scene_pill::names_fit(ctx, scene, "floor plan", step.label());
         super::scene_pill::scene_pill(ctx, scene, "floor plan", |ui| {
+            if let Some(pick) = floor_chip(ui, plan, &floors) {
+                asks.go_floor = Some(pick);
+            }
             step_chips(ui, step, &done, named);
             super::scene_pill::divider(ui);
             self.step_tools(ui, plan, step, roof.as_ref(), &mut asks);
@@ -506,6 +538,7 @@ impl EditorApp {
             picked = Some(tool);
         }
         if let Some(tool) = picked {
+            self.go_to_floor_for(tool);
             self.show_pieces_for(tool);
         }
     }
@@ -969,6 +1002,27 @@ impl EditorApp {
             .get(plan)
             .map(|i| i.name().to_owned())
             .unwrap_or_default();
+        let floors = self.floor_switch(plan);
+        if floors.len() > 1 {
+            // The floor being edited, and the others a click away
+            // (coordinator 2026-12-31: a beginner didn't see that Add
+            // Level had left them on the upper floor).
+            ui.horizontal_wrapped(|ui| {
+                ui.label(theme::with_icon(icons::STACK, "Editing"))
+                    .tip("The floor of the house being edited. Pick another to draw on it.");
+                for (floor, name) in &floors {
+                    if ui
+                        .selectable_label(*floor == plan, name.as_str())
+                        .tip("Edit this floor.")
+                        .clicked()
+                    {
+                        asks.go_floor = Some(*floor);
+                    }
+                }
+                ui.checkbox(&mut self.viewport.plan.every_floor, "Walls on every floor")
+                    .tip("Dragging an outside wall moves it on every floor it lines up with, so the house stays one shape. Off: only the floor being edited changes.");
+            });
+        }
         let to_review = self.clearances.as_ref().map(|cache| cache.to_review());
         let code_checks = &mut self.overlays.clearances;
         let input = &mut self.viewport.plan;
@@ -976,7 +1030,7 @@ impl EditorApp {
             let colors = theme::palette(ui.ctx());
             // The menu's name, Dock and close are in the shared header
             // (`app/tool_panel.rs`).
-            if level != "Floor Plan" {
+            if level != "Floor Plan" && floors.len() < 2 {
                 ui.label(egui::RichText::new(level).color(colors.text_weak))
                     .tip("The level being edited. Select something on another level, or pick its tab over the drawing, to edit that one.");
             }
@@ -1070,17 +1124,16 @@ impl EditorApp {
             self.do_saved_ask(ask);
         }
         if asks.level_above {
-            self.add_level_above(plan);
+            self.add_level_above(self.top_floor_of(plan));
+        }
+        if let Some(floor) = asks.go_floor {
+            self.go_to_floor(floor);
         }
         if let Some(index) = asks.style {
             self.apply_plan_style(plan, &STYLES[index]);
         }
         if asks.roof_click {
-            self.viewport.plan.tool = PlanTool::Select;
-            match roof {
-                Some(roof) => self.select_from_viewport(Some(roof.id)),
-                None => self.add_plan_roof(plan),
-            }
+            self.click_roof_card(plan, roof);
         }
         if let Some((key, on)) = asks.finish {
             self.switch_rooms(rooms, key, on);
@@ -1368,6 +1421,36 @@ fn step_chips(ui: &mut egui::Ui, shown: Step, done: &[Step], named: bool) {
             }
         }
     });
+}
+
+/// The pill's floor chip, for a house of more than one floor: the floor
+/// being edited, a click opening the others. Answers the one picked.
+fn floor_chip(
+    ui: &mut egui::Ui,
+    plan: InstanceId,
+    floors: &[(InstanceId, String)],
+) -> Option<InstanceId> {
+    if floors.len() < 2 {
+        return None;
+    }
+    let shown = floors
+        .iter()
+        .find(|(floor, _)| *floor == plan)
+        .map_or("", |(_, name)| name.as_str());
+    let chip = ui
+        .button(theme::with_icon(icons::STACK, shown))
+        .tip("The floor being edited. Click to edit another.");
+    let mut picked = None;
+    egui::Popup::menu(&chip).show(|ui| {
+        for (floor, name) in floors.iter().rev() {
+            if ui.selectable_label(*floor == plan, name.as_str()).clicked() {
+                picked = Some(*floor);
+                ui.close();
+            }
+        }
+    });
+    super::scene_pill::divider(ui);
+    picked
 }
 
 /// One line on what to do next, with a bulb.

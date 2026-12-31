@@ -203,6 +203,9 @@ impl EditorApp {
             Some(toast::OfferAction::CeilingLamp { light, plan }) if click.accepted => {
                 self.take_ceiling_lamp_offer(light, plan);
             }
+            Some(toast::OfferAction::Doorway { plan, wall, offset }) if click.accepted => {
+                self.take_doorway_offer(plan, wall, offset);
+            }
             Some(toast::OfferAction::PlayersFight) if click.accepted => {
                 self.let_players_fight();
             }

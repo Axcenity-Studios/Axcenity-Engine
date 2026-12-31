@@ -202,7 +202,10 @@ mod floor_plan_underlay;
 #[cfg(test)]
 mod floor_plan_underlay_tests;
 mod floor_plans;
+mod house_floors;
 mod house_porch;
+mod house_resize;
+mod house_rooms;
 mod group_mesh;
 mod inventory;
 pub(crate) mod edge_weeds;
@@ -3603,6 +3606,12 @@ mod fit_to_face_tests;
 mod floor_plan_panel_tests;
 #[cfg(test)]
 mod floor_plan_tests;
+#[cfg(test)]
+mod house_floors_tests;
+#[cfg(test)]
+mod house_resize_tests;
+#[cfg(test)]
+mod house_rooms_tests;
 #[cfg(test)]
 mod plan_pick_tests;
 #[cfg(test)]

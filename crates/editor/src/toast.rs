@@ -80,7 +80,7 @@ pub struct Offer {
 }
 
 /// Which offer it is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum OfferAction {
     /// Start the rebuilt editor.
     Relaunch,
@@ -96,6 +96,13 @@ pub enum OfferAction {
     /// Turn on StarterPlayer's `CharacterFighting`, offered as the first
     /// Enemy Fighter goes in (`app/enemy_fighter.rs`).
     PlayersFight,
+    /// Cut an opening `offset` units along `wall` of `plan`: a room drawn
+    /// onto the house shares that wall (`app/house_rooms.rs`).
+    Doorway {
+        plan: axcenity_core::InstanceId,
+        wall: axcenity_core::InstanceId,
+        offset: f32,
+    },
     /// Take away the health bar the first Damage Zone or Enemy Fighter
     /// brought (`app/player_health_bar.rs`).
     UndoHealthBar { hud: axcenity_core::InstanceId },
