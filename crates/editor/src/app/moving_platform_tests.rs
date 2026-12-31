@@ -87,3 +87,45 @@ fn speed_and_wait_show_on_the_platform_and_change_its_settings() {
         Some(&Value::Number(6.0))
     );
 }
+
+#[test]
+fn the_end_goes_the_first_way_with_nothing_in_the_platforms_way() {
+    let mut world = World::new();
+    let block = |world: &mut World, at: Vector3, size: Vector3| {
+        let id = world.create(ClassName::Part).unwrap();
+        world.set_parent(id, Some(world.workspace())).unwrap();
+        for (name, value) in [
+            ("Anchored", Value::Bool(true)),
+            ("Size", Value::Vector3(size)),
+            ("Position", Value::Vector3(at)),
+        ] {
+            world.set_property(id, name, value).unwrap();
+        }
+        id
+    };
+    block(
+        &mut world,
+        Vector3::new(0.0, -0.5, 0.0),
+        Vector3::new(60.0, 1.0, 60.0),
+    );
+    let (at, size) = (Vector3::new(0.0, 0.5, 0.0), Vector3::new(8.0, 1.0, 8.0));
+    let eye = Vector3::new(0.0, 10.0, 30.0);
+    let end = |world: &World| super::moving_platform::end_spot(world, at, size, 0.0, eye);
+    assert_eq!(end(&world), Vector3::new(16.0, 0.5, 0.0), "to the right");
+    // A block on the way to the right: it goes left.
+    let wall = block(
+        &mut world,
+        Vector3::new(9.0, 1.0, 0.0),
+        Vector3::new(2.0, 2.0, 2.0),
+    );
+    assert_eq!(end(&world), Vector3::new(-16.0, 0.5, 0.0), "to the left");
+    // Something that only sticks up to the platform's bottom isn't in the
+    // way (a plate on the ground).
+    world.destroy(wall).unwrap();
+    block(
+        &mut world,
+        Vector3::new(9.0, 0.0, 0.0),
+        Vector3::new(4.0, 0.05, 4.0),
+    );
+    assert_eq!(end(&world), Vector3::new(16.0, 0.5, 0.0));
+}
