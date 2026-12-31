@@ -77,7 +77,16 @@ impl EditorApp {
         match action {
             SplineAction::Edit(spline) => {
                 self.spline_segments.clear();
-                self.select_from_viewport(Some(spline));
+                // A road's line picks the road: its settings first, the
+                // line's below them (`chrome/panes.rs`).
+                let road = self.world.get(spline).and_then(|line| {
+                    line.children().iter().copied().find(|&child| {
+                        self.world
+                            .get(child)
+                            .is_some_and(|c| c.class() == ClassName::TerrainPath)
+                    })
+                });
+                self.select_from_viewport(Some(road.unwrap_or(spline)));
             }
             SplineAction::Pick(point) => {
                 self.spline_segments.clear();
