@@ -230,9 +230,8 @@ impl EditorApp {
         self.terrain.river.earth = None;
         self.river_view.key.clear();
         self.river_view.ghost = None;
-        if !planned.any() {
-            self.output
-                .warning("The river runs off the terrain, so nothing was dug.");
+        if let Some(why) = digs_nothing(&planned, &made, data, &placement) {
+            self.output.warning(format!("{why}, so nothing was dug."));
             return;
         }
         let mut recorder = EditRecorder::new();
@@ -531,6 +530,32 @@ impl EditorApp {
     }
 }
 
+/// Why `planned` (of `made`) would dig no river to see, if it wouldn't:
+/// off the terrain, or no earth moved and no new water (2026-12-30
+/// beginner's walk: one drawn inside a lake added a "Dig River" step that
+/// changed nothing).
+fn digs_nothing(
+    planned: &RiverPlan,
+    made: &River,
+    data: &TerrainData,
+    placement: &Placement,
+) -> Option<&'static str> {
+    let on = |p: Vec2| placement.ground_y(data, p.x, p.y).is_some();
+    let ends_on =
+        made.line.first().is_some_and(|&p| on(p)) && made.line.last().is_some_and(|&p| on(p));
+    if !planned.any() && !ends_on {
+        return Some("Off the terrain: click on the ground");
+    }
+    if planned.ground.cut + planned.ground.fill >= 1.0 || !planned.water.is_empty() {
+        return None;
+    }
+    Some(if planned.head.is_some() || planned.mouth.is_some() {
+        "It's all in water already: start at the water's edge and click out over the land"
+    } else {
+        "Too short to dig: click further along"
+    })
+}
+
 /// The preview of `made` (the River tool's points and the mouse) on `data`.
 pub(super) fn river_ghost(
     tool: &RiverTool,
@@ -548,10 +573,10 @@ pub(super) fn river_ghost(
         };
     }
     let planned = river::plan(data, placement, made);
-    if !planned.any() {
+    if let Some(why) = digs_nothing(&planned, made, data, placement) {
         return TerrainGhost {
             points,
-            label: "Off the terrain: click on the ground".to_owned(),
+            label: why.to_owned(),
             fits: false,
             ..TerrainGhost::default()
         };

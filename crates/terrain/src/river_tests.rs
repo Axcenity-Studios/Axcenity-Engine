@@ -76,18 +76,36 @@ fn assert_waterline_on_the_ground(data: &TerrainData, placement: &Placement, flo
     }
 }
 
+/// The width these tests' rivers are (the default until 2026-12-30): the
+/// shapes they check are measured at it.
+const WIDE: f32 = 14.0;
+
 fn straight(from: f32, to: f32) -> River {
     River {
         wander: 0.0,
+        width: WIDE,
         ..River::new(vec![Vec2::new(from, 0.0), Vec2::new(to, 0.0)])
+    }
+}
+
+/// A straight river at the default width.
+fn stream(from: f32, to: f32) -> River {
+    River {
+        width: RIVER_WIDTH,
+        ..straight(from, to)
     }
 }
 
 #[test]
 fn a_river_down_a_slope_is_dug_in_with_water_that_falls_smoothly() {
+    for river in [straight(-150.0, 150.0), stream(-150.0, 150.0)] {
+        down_a_slope(river);
+    }
+}
+
+fn down_a_slope(river: River) {
     let (mut data, placement) = valley(0.05, 0.0);
     let before = data.clone();
-    let river = straight(-150.0, 150.0);
     let planned = plan(&data, &placement, &river);
     let applied = apply(&mut data, &placement, &river);
     assert_eq!(planned, applied, "the preview is what's made");
@@ -107,8 +125,25 @@ fn a_river_down_a_slope_is_dug_in_with_water_that_falls_smoothly() {
         // The bed is under it, deepest in the middle, once past where it
         // fades in at its source.
         let bed = ground(&data, &placement, x, 0.0);
-        if x > -150.0 + SOURCE_WIDTHS * river.width {
-            assert!((level - bed - river.depth).abs() < 0.3, "bed at {x}: {bed}");
+        // (Past where it fades in and short of where it runs out, and the
+        // couple of cells its banks are blended over.)
+        let blend = 4.0;
+        if x > -150.0 + SOURCE_WIDTHS * river.width + blend
+            && x < 150.0 - END_WIDTHS * river.width - blend
+        {
+            // At the default width the channel's sides and their blend
+            // leave its middle 1.7 deep of the 2.5 asked for (0.6 m in a
+            // stream 3 m across): a bed, if not the full depth.
+            let least = if river.width < WIDE {
+                1.5
+            } else {
+                river.depth - 0.3
+            };
+            assert!(
+                level - bed > least && level - bed < river.depth + 0.3,
+                "bed at {x}: {bed}, water {level}, width {}",
+                river.width
+            );
         }
         // It never rises downstream, and falls a cell's worth at most from
         // cell to cell (no steps).
@@ -172,6 +207,7 @@ fn round_a_bend_the_outside_is_deep_and_steep_the_inside_shelves() {
         .collect();
     let river = River {
         wander: 0.0,
+        width: WIDE,
         ..River::new(line)
     };
     apply(&mut data, &placement, &river);
@@ -224,7 +260,7 @@ fn it_fades_in_at_its_source_and_its_width_wanders() {
     );
     // A rounded start, not a long spike: one width on, it's most of the
     // way open (2026-12-29 review).
-    let one_width = ((RIVER_WIDTH / 300.0) * (n - 1) as f32).round() as usize;
+    let one_width = ((WIDE / 300.0) * (n - 1) as f32).round() as usize;
     assert!(
         even.halves[one_width] > middle * 0.7,
         "{} at one width, middle {middle}",
@@ -483,6 +519,13 @@ fn out_of_a_lake_it_starts_at_full_width_and_at_the_lakes_level() {
         "full width at the lake: {} against {middle}",
         planned.halves[0]
     );
+    // A mouth in the lake's shore, not the lake spreading out along it
+    // (2026-12-30 beginner's walk).
+    assert!(
+        planned.halves[0] <= middle * HEAD_SPREAD * 1.05,
+        "{} against {middle}",
+        planned.halves[0]
+    );
     assert!(
         (planned.surface[0].y - 55.0).abs() < 1e-3,
         "{:?}",
@@ -539,4 +582,30 @@ fn a_river_drawn_into_another_meets_it_at_its_level() {
     );
     let end = planned.surface[n - 1];
     assert!((end.y - mouth).abs() < 1e-3, "{end:?} against {mouth}");
+}
+
+/// A short river on flat ground still has a bed and water: its spring and
+/// its end take shares of its length (2026-12-30 beginner's walk: one 12
+/// long dug nothing).
+#[test]
+fn a_short_river_on_flat_ground_still_has_a_bed_and_water() {
+    let (data, placement) = valley(0.0, 0.0);
+    let planned = plan(&data, &placement, &straight(-6.0, 6.0));
+    assert!(planned.ground.cut > 20.0, "{}", planned.ground.cut);
+    assert!(!planned.water.is_empty());
+}
+
+/// Ending on dry land it runs out, narrower and shallower, not in a round
+/// pool as wide as the river.
+#[test]
+fn ending_on_dry_land_it_narrows_and_runs_out() {
+    let (data, placement) = valley(0.05, 0.0);
+    let planned = plan(&data, &placement, &straight(-150.0, 150.0));
+    let n = planned.halves.len();
+    let middle = planned.halves[n / 2];
+    let last = planned.halves[n - 1];
+    assert!(
+        last < middle * (END_NARROW + 0.1),
+        "{last} against {middle}"
+    );
 }

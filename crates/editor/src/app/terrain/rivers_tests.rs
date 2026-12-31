@@ -98,7 +98,9 @@ fn clicks_then_a_double_click_dig_a_river_shown_first_and_undone_as_one_step() {
     assert_eq!(app.terrain.tool, Some(TerrainTool::River), "still armed");
     assert!(water_cells(&app, terrain) > 100);
     let dug = ground_point(&app, terrain, 30.0, -5.0).y;
-    assert!(dug < before - 2.0, "the bed is dug in: {before} -> {dug}");
+    // (A stream 8 units across: its middle about 1.7 under the water,
+    // which is half a unit under the banks.)
+    assert!(dug < before - 1.2, "the bed is dug in: {before} -> {dug}");
     assert_eq!(app.history.undo_label(), Some("Dig River"));
     // Its water took a pond's look, as the look was the default.
     assert_eq!(water_look(&app, terrain), pond_look());
@@ -184,6 +186,40 @@ fn a_river_off_the_terrain_shows_red_and_digs_nothing() {
     app.finish_river(terrain);
     assert_eq!(water_cells(&app, terrain), 0);
     assert_ne!(app.history.undo_label(), Some("Dig River"));
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+/// A river drawn all inside a lake shows red with why, and adds no step
+/// (2026-12-30 beginner's walk: it added a "Dig River" step that changed
+/// nothing).
+#[test]
+fn a_river_inside_a_lake_shows_red_and_adds_no_step() {
+    let (mut app, terrain, folder) = app_with_slope("in-lake");
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    // A lake 3 units deep over the middle, 60 units each way.
+    let level = placement.height_of(placement.position.y + 33.0);
+    let data = app.world.terrain_mut(terrain).unwrap();
+    let (size_x, size_z) = data.size();
+    let grounds = data.heights().to_vec();
+    let water = data.water_mut_in(axcenity_core::SampleRect::new(0, 0, size_x, size_z));
+    for z in 49..80 {
+        for x in 49..80 {
+            if grounds[z * size_x + x] < level {
+                water[z * size_x + x] = level;
+            }
+        }
+    }
+    let before = app.history.undo_label().map(str::to_owned);
+    for x in [-10.0, 10.0] {
+        let point = ground_point(&app, terrain, x, 0.0);
+        app.terrain_pointer(pointer(point, true));
+        app.terrain_pointer(pointer(point, false));
+    }
+    let ghost = app.river_view.shown(&app.terrain).unwrap().clone();
+    assert!(!ghost.fits, "{}", ghost.label);
+    assert!(ghost.label.contains("in water already"), "{}", ghost.label);
+    app.finish_river(terrain);
+    assert_eq!(app.history.undo_label().map(str::to_owned), before);
     std::fs::remove_dir_all(folder).unwrap();
 }
 
