@@ -2749,6 +2749,8 @@ mod bus_tests;
 #[cfg(test)]
 mod train_tests;
 #[cfg(test)]
+mod train_ride_tests;
+#[cfg(test)]
 mod template_tests;
 #[cfg(test)]
 mod tool_tests;

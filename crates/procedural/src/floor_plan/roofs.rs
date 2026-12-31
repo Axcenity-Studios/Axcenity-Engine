@@ -976,7 +976,7 @@ fn shed_edges(
         top: edge_top,
         base,
         pitch: rise.atan(),
-        porch: false,
+        porch: None,
         beside: &[],
         keep_out: &super::roof_keep_out::keep_outs(plan),
     };

@@ -46,10 +46,47 @@ const GRASS_THIN_HEIGHT: f32 = 0.35;
 const GRASS_EDGE_FOOT_OUT: f32 = 0.03;
 const GRASS_EDGE_THIN: f32 = 0.7;
 const GRASS_EDGE_LOW: f32 = 0.45;
-// The share of what the clumps leave out that grows between them anyway,
-// and how tall it stands there against the clumps' own.
-const GRASS_BETWEEN: f32 = 0.5;
+// The share of what the clumps leave out that grows between them anyway:
+// x near the camera, out to `GRASS_BETWEEN_FROM.x` times the distance
+// every tuft is drawn to, y from `GRASS_BETWEEN_FROM.y` times it on; how
+// tall it stands there against the clumps' own; and over how much of
+// the share a tuft at its edge shrinks into the ground, so none pops in
+// or out as the camera moves.
+const GRASS_BETWEEN: vec2<f32> = vec2<f32>(0.8, 0.15);
+// From what share of the distance in `GrassField.flower_color.w` (0.9 of
+// the distance every tuft is drawn to) a tuft may take the far shape, and
+// over what share past that: each its own (`place_tuft`).
+const GRASS_FAR_SHAPE_FROM: vec2<f32> = vec2<f32>(0.55, 0.9);
+// From what share of its level's reach a tuft starts shrinking into the
+// ground (`place_tuft`).
+const GRASS_FADE_FROM: f32 = 0.5;
+const GRASS_BETWEEN_FROM: vec2<f32> = vec2<f32>(0.4, 2.0);
 const GRASS_BETWEEN_HEIGHT: f32 = 0.45;
+const GRASS_BETWEEN_SHRINK: f32 = 0.06;
+// Twice as many tufts out to the first of these distances (units, level
+// over the ground) from the camera, thinning to the usual one a cell by
+// the second: from eye height a meadow hides its ground for the first few
+// metres, where one tuft a cell left the floor showing between them
+// (2026-12-29). Paid for by fewer between the clumps farther off
+// (`GRASS_BETWEEN`), where the ground under the grass takes its look.
+// Out to about 4 m (to 5 m until 2026-12-30, which cost more than the
+// grass it replaced).
+const GRASS_NEAR: vec2<f32> = vec2<f32>(6.0, 11.4);
+// The second near tuft for a camera up to x over the ground (units), none
+// from y: a standing person's eyes are 4.9, the editor opens 8 up, where it
+// cost 0.44 ms and hardly showed (2026-12-30).
+const GRASS_NEAR_UP_TO: vec2<f32> = vec2<f32>(5.6, 7.6);
+// The most of a layer's tufts that are flowers anywhere, so grass always
+// stands among them.
+const GRASS_MOST_FLOWERS: f32 = 0.65;
+// Past about 20 m (x, units from the camera) and over the next 5 m (w),
+// only y of the grass, weeds and brush are drawn and z of the flowers and
+// seed heads, each wider for it so the ground stays as covered (by
+// `GRASS_THIN_WIDEN` of the square root of what's left out). From eye
+// height the grass that far off is a few pixels a tuft, and the near grass
+// costs more since 2026-12-29 (`GRASS_NEAR`, finer flowers).
+const GRASS_THIN_FAR: vec4<f32> = vec4<f32>(57.0, 0.5, 0.4, 15.0);
+const GRASS_THIN_WIDEN: f32 = 1.0;
 
 fn bucket_base(bucket: u32) -> u32 {
     return grass_field.bases[bucket / 4u][bucket % 4u];
@@ -136,7 +173,17 @@ fn kind_at(place: vec2<f32>, pick: f32, dryness: f32) -> u32 {
     // Weeds come up in loose patches, flowers in drifts, dead brush where
     // it's dry and in its own patches, seed heads anywhere.
     let weeds = shares.x * (0.25 + 1.5 * smoothstep(0.35, 0.75, grass_noise2(place / 7.0, seed + 3u)));
-    let flowers = shares.y * (0.1 + 2.4 * smoothstep(0.55, 0.85, grass_noise2(place / 5.0, seed + 5u)));
+    // A layer with many flowers (a flowering meadow) has them all over,
+    // thicker in its drifts, which cover more of it, and never more than
+    // `GRASS_MOST_FLOWERS` of the tufts; one with a few, only in its
+    // drifts (by the share's square, so a few are as they were until later
+    // on 2026-12-29, when every layer's were mostly in drifts and a meadow
+    // showed few).
+    let many = shares.y * shares.y;
+    let drift = smoothstep(0.55 - 0.3 * many, 0.85 - 0.2 * many,
+        grass_noise2(place / 5.0, seed + 5u));
+    let flowers = min(shares.y * (0.1 + 0.5 * many + (2.4 - 1.6 * many) * drift),
+        GRASS_MOST_FLOWERS);
     let heads = shares.z * (0.5 + grass_noise(place / 9.0, seed + 6u));
     let dead = shares.w * (0.2 + 1.8 * smoothstep(0.45, 0.8, grass_noise2(place / 11.0, seed + 7u)))
         * (0.5 + dryness);
@@ -169,19 +216,40 @@ fn place_tuft(cell: vec2<i32>, step: f32) {
     if level == 0u {
         lawn = grass_lawn(max(mown_at(corner), mown_at(corner + step)));
     }
-    place_one(cell, step, word, level, 0.0, select(-1, 0, lawn > 0.0));
+    place_one(cell, step, word, level, 0.0, select(-1, 0, lawn > 0.0), 1.0);
     if lawn <= 0.0 {
+        // Close to the camera, a second tuft in the cell (`GRASS_NEAR`).
+        let middle = (vec2<f32>(cell) + 0.5) * step;
+        var near = 1.0 - smoothstep(GRASS_NEAR.x, GRASS_NEAR.y,
+            distance(middle, grass_field.eye.xz));
+        // Only for a camera standing in the grass: from over it the second
+        // tuft hardly shows (`GRASS_NEAR_UP_TO`).
+        if near > 0.0 {
+            let under = ground_at(middle);
+            if under.y > 0.0 {
+                near *= 1.0 - smoothstep(GRASS_NEAR_UP_TO.x, GRASS_NEAR_UP_TO.y,
+                    grass_field.eye.y - under.x);
+            }
+        }
+        // Each grows from the ground as the camera nears, none pops in.
+        let pick = grass_unit(grass_pcg(word + 31u));
+        if pick < near {
+            place_one(cell, step, grass_pcg(word + 104729u), 0u, 0.0, -1,
+                smoothstep(0.0, 1.0, (near - pick) / GRASS_BETWEEN_SHRINK));
+        }
         return;
     }
     for (var extra = 1u; extra < GRASS_LAWN_TUFTS; extra += 1u) {
-        place_one(cell, step, grass_pcg(word + 7919u * extra), 0u, lawn, i32(extra));
+        place_one(cell, step, grass_pcg(word + 7919u * extra), 0u, lawn, i32(extra), 1.0);
     }
 }
 
 // One of a cell's tufts, from its own `word`, in its `quarter` of the cell
 // (0 to 3), or anywhere at -1. An extra lawn tuft (`lawn` above 0,
-// `place_tuft`) grows only where it's as much of a lawn.
-fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quarter: i32) {
+// `place_tuft`) grows only where it's as much of a lawn. `keep` (0 to 1)
+// is how much of its height it has.
+fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quarter: i32,
+    keep: f32) {
     let seed = grass_seed();
     let h = grass_hash4(word);
     // Anywhere in the block of cells its level stands for, so the tufts
@@ -232,10 +300,18 @@ fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quart
     // the clumps leave out, at `GRASS_BETWEEN_HEIGHT` of their height),
     // except in beds (a marsh's reeds stand in clumps on bare mud). Until
     // 2026-12-29 nothing grew there: a new project's Lowland Forest was
-    // tufts standing on bare dirt (Paul's picture).
+    // tufts standing on bare dirt (Paul's picture). More of it near the
+    // camera, where bare ground between clumps shows most, and less far
+    // off, where the ground under the grass takes on its colour and litter
+    // (terrain.wgsl's `under_grass`) and each tuft left is wider: about as
+    // many tufts in all as with half everywhere.
     let beds = smoothstep(0.7, 0.87, clumping);
-    let kept = mix(patchy, 1.0, GRASS_BETWEEN * (1.0 - beds));
-    if h.z >= groundy.y * kept {
+    let full = grass_field.tip_color.w;
+    let between = mix(GRASS_BETWEEN.x, GRASS_BETWEEN.y,
+        smoothstep(GRASS_BETWEEN_FROM.x * full, GRASS_BETWEEN_FROM.y * full, distance));
+    let kept = mix(patchy, 1.0, between * (1.0 - beds));
+    let grows = groundy.y * kept;
+    if h.z >= grows {
         return;
     }
     let dryness = grass_dryness_at(place);
@@ -245,6 +321,13 @@ fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quart
         kind = KIND_GRASS;
     }
     let tuft_seed = grass_pcg(word + 41u) & TUFT_SEED_MASK;
+    // Fewer far off (`GRASS_THIN_FAR`), each its own way.
+    let thin_t = smoothstep(GRASS_THIN_FAR.x, GRASS_THIN_FAR.x + GRASS_THIN_FAR.w, distance);
+    let keep_far = mix(1.0, select(GRASS_THIN_FAR.y, GRASS_THIN_FAR.z, kind == KIND_STALK),
+        thin_t);
+    if grass_unit(grass_pcg(word + 61u)) >= keep_far {
+        return;
+    }
     // Lower where the ground grows less of it (thin at a layer's edge, on
     // a slope near its steepest): from GRASS_THIN_HEIGHT of its height
     // where hardly any grows to all of it where it grows fully. And as
@@ -252,16 +335,21 @@ fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quart
     // cut to nothing.
     let low = mix(GRASS_THIN_HEIGHT, 1.0, smoothstep(0.0, 1.0, groundy.y))
         * mix(GRASS_BETWEEN_HEIGHT, 1.0, smoothstep(0.0, 1.0, patchy))
+        * smoothstep(0.0, 1.0, (grows - h.z) / GRASS_BETWEEN_SHRINK)
         * mix(GRASS_EDGE_LOW, 1.0, by_edge)
-        * (1.0 - cut);
+        * (1.0 - cut) * keep;
     if low <= 0.01 {
         return;
     }
     let tall = grass_tall(place, tuft_seed) * low;
     let height = grass_field.shape.x * tall;
-    // Shrinks into the ground over the last fifth of its reach (and is
-    // kept as a share of its height, so lower where the ground is thin).
-    let fade = (1.0 - smoothstep(0.8 * reach, reach, distance)) * low;
+    // Shrinks into the ground over the last half of its reach
+    // (`GRASS_FADE_FROM`; kept as a share of its height, so lower where the
+    // ground is thin). Over the last fifth (until later on 2026-12-29) three
+    // of four tufts went within 2 or 3 m where the first level ends, and at
+    // eye height the tall grass round the camera ended in a curved edge
+    // about 12 m out, past which sparse tufts stood on lighter ground.
+    let fade = (1.0 - smoothstep(GRASS_FADE_FROM * reach, reach, distance)) * low;
     // Wider the more tufts round it have thinned out: each level leaves a
     // quarter of the tufts, and each is spread by 2^(`reach.x`) to cover
     // some of what the four did (0.9 at Ultra keeps about 87% of the cover
@@ -269,19 +357,26 @@ fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quart
     // 2026-12-04).
     let thinned = clamp(log2(max(distance, grass_field.tip_color.w) / grass_field.tip_color.w),
         0.0, f32(TOP_LEVEL));
-    let widen = exp2(grass_field.reach.x * thinned);
-    let up = select(1.6, 1.0, kind == KIND_GRASS || kind == KIND_DEAD);
+    let widen = exp2(grass_field.reach.x * thinned)
+        * mix(1.0, inverseSqrt(max(keep_far, 0.05)), GRASS_THIN_WIDEN);
+    // A flower's stem stands up to 2.1 times the tuft's height.
+    let up = select(2.2, 1.0, kind == KIND_GRASS || kind == KIND_DEAD);
     let center = root + vec3<f32>(0.0, 0.5 * height * up, 0.0);
     let radius = height * (0.75 + grass_field.form.z) * widen + 0.3 * height;
     if !in_view(center, radius) {
         return;
     }
-    let far = distance > grass_field.flower_color.w * (0.85 + 0.3 * grass_unit(grass_pcg(word + 29u)));
+    // Each tuft takes the far shape at its own distance, over a wide band
+    // (`GRASS_FAR_SHAPE_FROM`): over a narrow one (±15%, until later on
+    // 2026-12-29) there was a curved edge at eye height about 11 m out,
+    // past which the grass was lighter.
+    let far = distance > grass_field.flower_color.w * (GRASS_FAR_SHAPE_FROM.x
+        + GRASS_FAR_SHAPE_FROM.y * grass_unit(grass_pcg(word + 29u)));
     let bucket = kind * 2u + select(0u, 1u, far);
     let slot = atomicAdd(&draws[bucket].instance_count, 1u);
     if slot < bucket_capacity(bucket) {
         tufts[bucket_base(bucket) + slot] = Tuft(root,
-            pack_tuft(kind, far, fade, widen, groundy.y * kept, tuft_seed));
+            pack_tuft(kind, far, fade, widen, grows, tuft_seed));
     }
 }
 

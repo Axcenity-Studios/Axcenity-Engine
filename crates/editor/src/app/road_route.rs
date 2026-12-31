@@ -23,9 +23,17 @@ use axcenity_locale::tr;
 use super::*;
 use crate::viewport::road::{Blocked, Reshaping};
 
-/// How far apart (units, from above) two ends may lie for the offer:
-/// about 500 m.
+/// How far apart (units, from above) two track ends may lie for the
+/// offer: about 500 m, as a track's curves are wide.
 const ROUTE_REACH: f32 = 1500.0;
+/// How far apart two road ends may lie for the offer: about 100 m. In
+/// the town block walk (2026-12-30) every street had another's end
+/// within 500 m, so the button stood over the whole town.
+const ROAD_ROUTE_REACH: f32 = 300.0;
+/// How nearly each end must point at the other for the offer (the
+/// cosine: about 66° off at most), so it carries both roads on rather
+/// than turning back beside one.
+const FACING: f32 = 0.4;
 /// How many times wider than the road's least its bends are first made,
 /// so the curve through the points stays clear of it.
 const ROOM: f32 = 1.2;
@@ -294,6 +302,12 @@ pub(super) struct RoutePreview {
     pub(super) slower: Option<f32>,
     pub(super) points: Vec<(Vec3, bool, f32)>,
     pub(super) outline: Reshaping,
+    /// Too steep: the ground shaped to fit, or why it can't be
+    /// (`road_route_ground.rs`).
+    pub(super) shaping:
+        Option<Result<super::road_route_ground::RouteShaping, super::road_route_ground::ShapeWhy>>,
+    /// The route is shown on the ground shaped (`shaping`).
+    pub(super) shaped: bool,
 }
 
 /// Each open end of `path` with the way the road goes out there (flat).
@@ -316,10 +330,63 @@ fn ends_out(world: &World, path: InstanceId) -> Vec<(InstanceId, Vec3, Vec3)> {
         .collect()
 }
 
+/// Whether `end` lies on a road other than `path` (inside its edges,
+/// from above, at about its height): a junction there, no loose end.
+fn end_meets_a_road(world: &World, path: InstanceId, end: Vec3) -> bool {
+    let flat = |p: Vec3| Vec2::new(p.x, p.z);
+    world
+        .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
+        .into_iter()
+        .filter(|&other| other != path && roads::road_of_a_spline(world, other))
+        .any(|other| {
+            let Some(half) = world
+                .get(other)
+                .and_then(PathSettings::of)
+                .map(|settings| settings.width * 0.5 + 1.0)
+            else {
+                return false;
+            };
+            let Some(spline) = world.get(other).and_then(|o| o.parent()) else {
+                return false;
+            };
+            let line: Vec<Vec3> = crate::splines::points(world, spline)
+                .into_iter()
+                .filter_map(|point| {
+                    let p = world.get(point)?.property("Position")?.as_vector3()?;
+                    Some(Vec3::new(p.x, p.y, p.z))
+                })
+                .collect();
+            line.windows(2).any(|pair| {
+                let (a, b, e) = (flat(pair[0]), flat(pair[1]), flat(end));
+                let along = (b - a).length_squared().max(1e-6);
+                let t = ((e - a).dot(b - a) / along).clamp(0.0, 1.0);
+                let y = pair[0].y + (pair[1].y - pair[0].y) * t;
+                (a + (b - a) * t).distance(e) <= half
+                    && (y - end.y).abs() <= axcenity_procedural::elevation::MEET_HEIGHT
+            })
+        })
+}
+
 /// The nearest end of another road `path` can be made one with
-/// ([`roads::joinable`]) within [`ROUTE_REACH`] of one of its own ends.
+/// ([`roads::joinable`]) near one of its own loose ends: within
+/// [`ROAD_ROUTE_REACH`] ([`ROUTE_REACH`] for a track), each pointing at
+/// the other ([`FACING`]), and neither on a road already.
 pub(super) fn route_ends_for(world: &World, path: InstanceId) -> Option<RouteEnds> {
-    let mine = ends_out(world, path);
+    let track = world
+        .get(path)
+        .and_then(PathSettings::of)
+        .is_some_and(|settings| settings.surface == Surface::Track);
+    let reach = if track { ROUTE_REACH } else { ROAD_ROUTE_REACH };
+    let facing = |from: Vec3, out: Vec3, to: Vec3| {
+        Vec2::new(to.x - from.x, to.z - from.z)
+            .normalize_or_zero()
+            .dot(Vec2::new(out.x, out.z))
+            >= FACING
+    };
+    let mine: Vec<_> = ends_out(world, path)
+        .into_iter()
+        .filter(|&(_, at, _)| !end_meets_a_road(world, path, at))
+        .collect();
     let mut best: Option<(f32, RouteEnds)> = None;
     for other in world.all_below(world.workspace(), |class| class == ClassName::TerrainPath) {
         if other == path
@@ -331,7 +398,13 @@ pub(super) fn route_ends_for(world: &World, path: InstanceId) -> Option<RouteEnd
         for &(point, at, out) in &mine {
             for (_, theirs, their_out) in ends_out(world, other) {
                 let long = Vec2::new(theirs.x - at.x, theirs.z - at.z).length();
-                if long > 1.0 && long <= ROUTE_REACH && best.is_none_or(|(d, _)| long < d) {
+                if long > 1.0
+                    && long <= reach
+                    && best.is_none_or(|(d, _)| long < d)
+                    && facing(at, out, theirs)
+                    && facing(theirs, their_out, at)
+                    && !end_meets_a_road(world, other, theirs)
+                {
                     best = Some((
                         long,
                         RouteEnds {
@@ -450,6 +523,48 @@ fn route_radius(settings: &PathSettings, ends: &RouteEnds) -> (f32, Option<f32>)
         radius,
         Some(axcenity_procedural::rail::fastest_for(f64::from(radius) / UNITS_PER_METRE) as f32),
     )
+}
+
+/// The ground ghost of `preview`, a route shown on shaped ground. (Takes
+/// the field, so the Scene view can borrow it beside the rest.)
+pub(super) fn ground_ghost_of(
+    preview: &Option<RoutePreview>,
+) -> Option<&crate::viewport::TerrainGhost> {
+    let preview = preview.as_ref().filter(|p| p.shaped)?;
+    match &preview.shaping {
+        Some(Ok(shaping)) => Some(&shaping.ghost),
+        _ => None,
+    }
+}
+
+/// The route `points` from `ends` laid in a copy of `world`: its strip and
+/// why it can't be built, if not.
+fn route_in(
+    world: &World,
+    ends: RouteEnds,
+    points: Vec<(Vec3, bool, f32)>,
+    slower: Option<f32>,
+    settings: &PathSettings,
+) -> Option<RoutePreview> {
+    let mut world = world.clone();
+    lay_points(&mut world, &ends, &points)?;
+    let check = super::road_reshape::ReshapeCheck::of(&world, ends.path)?;
+    let blocked = check.problem_with_climb(&world);
+    let line = axcenity_procedural::paths::road_line(&world, ends.path, 1.0)?;
+    let middle = points[points.len() / 2].0;
+    Some(RoutePreview {
+        ends,
+        slower,
+        points,
+        outline: Reshaping {
+            line,
+            half: settings.span(),
+            point: middle,
+            blocked,
+        },
+        shaping: None,
+        shaped: false,
+    })
 }
 
 /// The highest ground of the terrains in `world` at world `x`, `z`.
@@ -594,6 +709,66 @@ impl EditorApp {
     /// The shortest route the road's kind allows from `ends.at` to
     /// `ends.theirs`, its bends widened till its shape can be built.
     fn plan_route(&self, ends: RouteEnds) -> Option<RoutePreview> {
+        let mut preview = self.plan_route_way(ends)?;
+        if matches!(preview.outline.blocked, Some(Blocked::Steep { .. })) {
+            let instance = self.world.get(ends.path)?;
+            let settings = PathSettings::of(instance)?;
+            let steepest = axcenity_procedural::PathPreset::of(instance)
+                .map_or(f32::INFINITY, super::road_panel::steepest);
+            preview.shaping = Some(super::road_route_ground::shaping_for(
+                &self.world,
+                &ends,
+                &preview.points,
+                &preview.outline.line,
+                &settings,
+                steepest,
+            ));
+        }
+        Some(preview)
+    }
+
+    /// The route on the ground shaped to fit it: shown, its strip checked
+    /// again on the new ground, to build or cancel.
+    pub(super) fn shape_route_ground(&mut self) {
+        let Some(preview) = self.route_preview.take() else {
+            return;
+        };
+        let Some(Ok(shaping)) = &preview.shaping else {
+            self.route_preview = Some(preview);
+            return;
+        };
+        let mut world = self.world.clone();
+        super::road_route_ground::write_shaping(&mut world, shaping);
+        let points: Vec<(Vec3, bool, f32)> = preview
+            .points
+            .iter()
+            .zip(&shaping.heights)
+            .enumerate()
+            .map(|(i, (&(at, straight, smoothing), &y))| {
+                // The ends stay where the roads are.
+                let y = if i == 0 || i + 1 == preview.points.len() {
+                    at.y
+                } else {
+                    y
+                };
+                (Vec3::new(at.x, y, at.z), straight, smoothing)
+            })
+            .collect();
+        let shown = world
+            .get(preview.ends.path)
+            .and_then(PathSettings::of)
+            .and_then(|settings| route_in(&world, preview.ends, points, preview.slower, &settings));
+        match shown {
+            Some(mut shown) => {
+                shown.shaping = preview.shaping;
+                shown.shaped = true;
+                self.route_preview = Some(shown);
+            }
+            None => self.route_preview = Some(preview),
+        }
+    }
+
+    fn plan_route_way(&self, ends: RouteEnds) -> Option<RoutePreview> {
         let settings = PathSettings::of(self.world.get(ends.path)?)?;
         let (least, slower) = route_radius(&settings, &ends);
         let flat = |v: Vec3| Vec2::new(v.x, v.z);
@@ -628,23 +803,7 @@ impl EditorApp {
                     (Vec3::new(p.x, y, p.y), point.straight, point.smoothing)
                 })
                 .collect();
-            let mut world = self.world.clone();
-            lay_points(&mut world, &ends, &points)?;
-            let check = super::road_reshape::ReshapeCheck::of(&world, ends.path)?;
-            let blocked = check.problem_with_climb(&world);
-            let line = axcenity_procedural::paths::road_line(&world, ends.path, 1.0)?;
-            let middle = points[points.len() / 2].0;
-            let preview = RoutePreview {
-                ends,
-                slower,
-                points,
-                outline: Reshaping {
-                    line,
-                    half: settings.span(),
-                    point: middle,
-                    blocked,
-                },
-            };
+            let preview = route_in(&self.world, ends, points, slower, &settings)?;
             // The curve through the points comes out a little tighter than
             // the bend where a bend meets a straight: wider till it keeps
             // to the least too.
@@ -678,6 +837,11 @@ impl EditorApp {
         }
         let before = self.world.clone();
         let ends = preview.ends;
+        if preview.shaped
+            && let Some(Ok(shaping)) = &preview.shaping
+        {
+            super::road_route_ground::write_shaping(&mut self.world, shaping);
+        }
         if lay_points(&mut self.world, &ends, &preview.points).is_none() {
             self.world = before;
             return;
@@ -739,6 +903,14 @@ impl EditorApp {
                 name: String::new(),
                 outline: Some(preview.outline.clone()),
                 slower: preview.slower,
+                shape: preview.shaping.as_ref().map(|shaping| match shaping {
+                    Ok(shaping) => Ok(crate::viewport::RouteShape {
+                        shaped: preview.shaped,
+                        cut: super::road_route_ground::length_text(shaping.deepest_cut),
+                        bank: super::road_route_ground::length_text(shaping.highest_fill),
+                    }),
+                    Err(why) => Err(why.text()),
+                }),
             });
         }
         let ends = self.route_offer()?;
@@ -755,6 +927,7 @@ impl EditorApp {
             name,
             outline: None,
             slower: None,
+            shape: None,
         })
     }
 }

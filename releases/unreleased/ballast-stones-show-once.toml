@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A railway's ballast no longer shows a smeared band of doubled stones along its sides"
+details = "The photographed ballast's copies were cross-faded to hide repeats, so where two copies met each stone showed twice and the bed's sides looked smeared. They now only vary lighter and darker in patches, so every stone is sharp. Projects whose ballast material was never changed are updated when they open."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

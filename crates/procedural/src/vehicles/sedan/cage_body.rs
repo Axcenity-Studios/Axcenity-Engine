@@ -17,6 +17,8 @@ use std::sync::OnceLock;
 use super::super::cage::{Cage, Surface};
 use super::super::shell::{self, Grid, Region, curve, skin};
 use super::super::{Look, Mesh};
+
+mod hatch;
 use super::{
     ARCH, ARCH_MIDDLE, B_PILLAR, DOOR_BACK, DOOR_FRAME, FLOOR, FRONT_AXLE, GLASS_BACK, GRILLE_HALF,
     HALF_WIDTH, NOSE, REAR_AXLE, ROOF_BACK, SILL, TAIL, Zone, panel, side_half_width, smoothstep,
@@ -65,6 +67,41 @@ pub struct Shape {
     /// A side station (one of `rear_stations`) where the roof ends in a
     /// crisp edge over the back glass, as a hatchback's spoiler does.
     roof_edge: Option<f64>,
+    /// How far the side glass leans in from its foot to the roof rail
+    /// (over a full height of glass).
+    tumblehome: f64,
+    /// A hatchback's nose and back, each its own patch of the cage (see
+    /// [`hatch`]), or none for the nose and tail round the side's ends.
+    ends: Option<&'static hatch::Ends>,
+    /// The shoulder line's ends, (Z, height).
+    shoulder: (DVec2, DVec2),
+    /// The wheel arches round the wheels.
+    arch: Arch,
+}
+
+/// A wheel arch: its radius, the height of its middle (the wheel's), how
+/// far its lip flares out over the wheel, and the radius of the round
+/// corner where its edge meets the sill (`None`: round all the way down
+/// from its middle; a smaller one drops straight from the middle first).
+#[derive(Clone, Copy, Debug)]
+pub struct Arch {
+    pub radius: f64,
+    pub middle: f64,
+    pub flare: f64,
+    pub corner: Option<f64>,
+}
+
+impl Arch {
+    /// The round corner's radius down to `foot`.
+    fn corner_to(&self, foot: f64) -> f64 {
+        let most = self.middle - foot;
+        self.corner.map_or(most, |c| c.min(most))
+    }
+
+    /// How far from its axle the arch reaches along the sill.
+    pub fn reach(&self) -> f64 {
+        self.radius + self.corner_to(SILL)
+    }
 }
 
 /// The four-door sedan.
@@ -141,7 +178,128 @@ pub const SEDAN: Shape = Shape {
     rear_lip: [0.004, 0.008, 0.012],
     deck_rise: (1.35, 0.05),
     roof_edge: None,
+    tumblehome: 0.16,
+    ends: None,
+    shoulder: SHOULDER,
+    arch: Arch {
+        radius: ARCH,
+        middle: ARCH_MIDDLE,
+        flare: FLARE,
+        corner: None,
+    },
 };
+
+/// The five-door hatchback on the same nose, doors and wheelbase: the
+/// roof runs on nearly level past the rear doors to a short spoiler, the
+/// hatch's glass falls steeply from it to a short tail that stands nearly
+/// upright, 19 cm shorter than the sedan's (4.44 m long). The beltline
+/// stays lower than the sedan's at the back, so the side glass is taller
+/// and runs back past the rear wheel's middle.
+pub const HATCHBACK: Shape = Shape {
+    belt: &[
+        (-1.84, 0.84),
+        (-1.60, 0.87),
+        (-1.41, 0.89),
+        (-1.0, 0.915),
+        (-0.84, 0.92),
+        (0.0, 0.93),
+        (0.5, 0.945),
+        (1.0, 0.97),
+        (1.4, 0.99),
+        (1.66, 1.0),
+        (1.86, 0.985),
+        (2.2, 0.96),
+    ],
+    // A bonnet nearly level back to the windscreen's foot, the glass
+    // rising from there at about 30°; the roof highest over the front
+    // seats, falling gently to the back.
+    top: &[
+        (-1.84, 0.905),
+        (-1.40, 0.952),
+        (-1.05, 0.99),
+        (-0.85, 1.105),
+        (-0.65, 1.22),
+        (-0.44, 1.335),
+        (-0.26, 1.40),
+        (-0.05, 1.452),
+        (0.15, 1.465),
+        (0.45, 1.462),
+        (0.80, 1.452),
+        (1.10, 1.44),
+        (1.35, 1.428),
+        (1.55, 1.418),
+        (1.69, 1.412),
+        (1.76, 1.409),
+    ],
+    glass_top: &[
+        (-1.01, 0.93),
+        (-0.76, 1.085),
+        (-0.52, 1.215),
+        (-0.30, 1.315),
+        (-0.08, 1.375),
+        (0.20, 1.405),
+        (0.60, 1.402),
+        (1.00, 1.39),
+        (1.35, 1.372),
+        (1.55, 1.362),
+        (1.69, 1.355),
+        (1.80, 1.347),
+    ],
+    // The glass's foot draws in over the tail, so in plan the
+    // greenhouse narrows to the hatch over broad shoulders.
+    glass_foot: &[
+        (-1.05, 0.73),
+        (-0.95, 0.79),
+        (-0.30, 0.802),
+        (0.60, 0.80),
+        (1.30, 0.788),
+        (1.55, 0.775),
+        (1.72, 0.75),
+        (1.86, 0.73),
+    ],
+    rear_end: hatch::ENDS.back.side_end,
+    tail: 2.085,
+    rear_stations: &[0.95, 1.15, 1.30, 1.45],
+    rear_face: [
+        DVec2::new(-0.07, 0.30),
+        DVec2::new(-0.02, 0.37),
+        DVec2::new(0.0, 0.55),
+        DVec2::new(-0.012, 0.60),
+        DVec2::new(-0.03, 0.65),
+        DVec2::new(-0.05, 0.84),
+        DVec2::new(-0.075, 0.95),
+        DVec2::new(-0.12, 1.0),
+    ],
+    rear_kick: 0.08,
+    rear_squareness: 1.5,
+    rear_round: 1.0,
+    rear_lip: [0.03, 0.07, 0.12],
+    deck_rise: (1.75, 0.0),
+    roof_edge: None,
+    // From behind the side glass stands nearly upright, so the roof is
+    // most of the body's width.
+    tumblehome: 0.07,
+    ends: Some(&hatch::ENDS),
+    // A little higher at the front than the sedan's, clear over the
+    // larger front wheel's arch.
+    shoulder: (DVec2::new(-1.75, 0.845), DVec2::new(1.85, 0.90)),
+    // Round the larger wheels, close round the tyre.
+    arch: Arch {
+        radius: HATCH_TYRE_RADIUS + 0.01,
+        middle: HATCH_TYRE_RADIUS,
+        // Barely: flared as the sedan's, the lip stood out past the nose's
+        // corner seen from straight ahead.
+        flare: 0.003,
+        // Its edge drops nearly straight to the sill behind the wheel, as
+        // the photographs' do: the sedan's broad round corner there read
+        // as a hook.
+        corner: Some(0.04),
+    },
+};
+
+/// The hatchback's tyres' radius: larger than the sedan's for its size,
+/// as the photographs' are.
+pub const HATCH_TYRE_RADIUS: f64 = 0.385;
 
 impl Shape {
     /// The beltline's height at `z`.
@@ -307,7 +465,7 @@ const LIP_DEPTH: f64 = 0.035;
 /// The shoulder's crease along the side: one straight line rising from
 /// behind the headlamp to the tail lamp, clear over both arches' lips.
 fn shoulder(shape: &Shape, z: f64) -> f64 {
-    let (front, back) = (SHOULDER.0, SHOULDER.1);
+    let (front, back) = shape.shoulder;
     let line = front.y + (back.y - front.y) * (z - front.x) / (back.x - front.x);
     // Never up to the belt, or the wing's corners stand up over the nose.
     line.min(shape.belt(z) - 0.04)
@@ -340,7 +498,7 @@ fn side_column(shape: &Shape, z: f64) -> [DVec3; ROWS] {
     let gtop = shape.glass_top(z);
     let rise = gtop - b;
     let open = (rise / 0.06).clamp(0.0, 1.0);
-    let rail = foot - 0.16 * (rise / 0.42).clamp(0.0, 1.2);
+    let rail = foot - shape.tumblehome * (rise / 0.42).clamp(0.0, 1.2);
     let side = |d: f64, y: f64| DVec3::new(w + d, y, z);
     let abs = |x: f64, y: f64| DVec3::new(x, y, z);
     // Behind the side glass the belt's edge rises to the deck's, so the
@@ -661,7 +819,8 @@ const REAR_ARCH_FOOT: f64 = 0.30;
 /// wheel, and past each of its ends a round corner down into the sill or
 /// bumper (a quarter circle from the circle's end at the wheel's middle
 /// height down to the sill), instead of a square one.
-fn arch_top(z: f64) -> Option<f64> {
+fn arch_top(arch: Arch, z: f64) -> Option<f64> {
+    let Arch { radius, middle, .. } = arch;
     [FRONT_AXLE, REAR_AXLE].iter().find_map(|axle| {
         let dz = (z - axle).abs();
         // Behind the rear wheel the corner comes down only to the rear
@@ -670,13 +829,13 @@ fn arch_top(z: f64) -> Option<f64> {
         // hung below the bumper as a loose flap, seen from behind.
         let behind = *axle == REAR_AXLE && z > *axle;
         let foot = if behind { REAR_ARCH_FOOT } else { SILL };
-        let corner = ARCH_MIDDLE - foot;
-        if dz < ARCH {
-            Some(ARCH_MIDDLE + (ARCH * ARCH - dz * dz).sqrt())
-        } else if behind && dz >= ARCH + corner {
+        let corner = arch.corner_to(foot);
+        if dz < radius {
+            Some(middle + (radius * radius - dz * dz).sqrt())
+        } else if behind && dz >= radius + corner {
             Some(foot)
-        } else if dz < ARCH + corner {
-            let out = ARCH + corner - dz;
+        } else if dz < radius + corner {
+            let out = radius + corner - dz;
             Some(foot + corner - (corner * corner - out * out).max(0.0).sqrt())
         } else {
             None
@@ -689,7 +848,25 @@ fn arch_top(z: f64) -> Option<f64> {
 /// keeping the side's own profile at their new height, with a slight
 /// flare just above the lip. Cells under the lip are open.
 pub fn surface(shape: &Shape, levels: u32) -> (Surface, Vec<bool>) {
+    if let Some(ends) = shape.ends {
+        return hatch::surfaces(shape, ends, levels).0;
+    }
     let mut surface = cage(shape).subdivide(levels);
+    let open = cut_arches(&mut surface, &stations(shape), levels, shape.arch, |_| 1.0);
+    smooth_bonnet(shape, &mut surface, levels);
+    (surface, open)
+}
+
+/// Cuts the wheel arches up into a surface subdivided `levels` times from
+/// `control`'s columns, each dense column by `cut(z)` of the way (1 the
+/// whole cut). Returns which points are under the lips: open.
+fn cut_arches(
+    surface: &mut Surface,
+    control: &[Station],
+    levels: u32,
+    arch: Arch,
+    cut: impl Fn(f64) -> f64,
+) -> Vec<bool> {
     let shoulder = 7 << levels;
     let sill = 3 << levels;
     let rows = surface.rows;
@@ -697,16 +874,18 @@ pub fn surface(shape: &Shape, levels: u32) -> (Surface, Vec<bool>) {
     // Only the side's columns are cut: round the nose and tail the
     // columns turn across the car, and the arch's round corner reaching
     // onto them tore the bumper's lower corner.
-    let control = stations(shape);
     let side = |i: usize| matches!(control[i], Station::Side(_));
-    let first = (control.iter().position(|_| true).unwrap_or(0)..control.len())
-        .find(|&i| side(i))
-        .unwrap_or(0)
-        << levels;
+    let first = (0..control.len()).find(|&i| side(i)).unwrap_or(0) << levels;
     let last = (0..control.len()).rev().find(|&i| side(i)).unwrap_or(0) << levels;
     for i in first..=last {
         let z = surface.at(i, shoulder).z;
-        let Some(top) = arch_top(z) else { continue };
+        let Some(top) = arch_top(arch, z) else {
+            continue;
+        };
+        let w = cut(z);
+        if w <= 0.0 {
+            continue;
+        }
         let column: Vec<DVec3> = (sill..=shoulder).map(|j| surface.at(i, j)).collect();
         let lift_to = surface.at(i, shoulder).y - 0.03;
         let lip = top + LIP_GAP;
@@ -716,7 +895,7 @@ pub fn surface(shape: &Shape, levels: u32) -> (Surface, Vec<bool>) {
             if p.x < WELL_INSIDE {
                 continue;
             }
-            if j < sill {
+            if j < sill && w > 0.5 {
                 open[i * rows + j] = true;
             }
             if p.y < lift_to {
@@ -724,13 +903,13 @@ pub fn surface(shape: &Shape, levels: u32) -> (Surface, Vec<bool>) {
                 let y = lip + t * (lift_to - lip);
                 // A slim flat lip: level out from the edge, then a quick
                 // step back to the panel.
-                let flare = FLARE * (1.0 - ((y - lip) / FLARE_RISE).powi(4)).max(0.0);
-                surface.points[i * rows + j] = DVec3::new(x_at(&column, y) + flare, y, p.z);
+                let flare = arch.flare * (1.0 - ((y - lip) / FLARE_RISE).powi(4)).max(0.0);
+                let to = DVec3::new(x_at(&column, y) + flare, y, p.z);
+                surface.points[i * rows + j] = p.lerp(to, w);
             }
         }
     }
-    smooth_bonnet(shape, &mut surface, levels);
-    (surface, open)
+    open
 }
 
 /// Lays the bonnet's points (above the nose's edge row, ahead of the
@@ -808,7 +987,7 @@ fn x_at(column: &[DVec3], y: f64) -> f64 {
 
 /// The lips' return: from each arch's edge a strip turning in, so the
 /// opening shows a thickness instead of a paper edge.
-fn lips(surface: &Surface, open: &[bool]) -> Mesh {
+fn lips(surface: &Surface, open: &[bool], arch: Arch) -> Mesh {
     let mut body = axcenity_mesh_edit::profile::Body::default();
     let rows = surface.rows;
     let mut last: Option<u32> = None;
@@ -823,7 +1002,7 @@ fn lips(surface: &Surface, open: &[bool]) -> Mesh {
         }
         let edge = surface.at(i, j);
         let axle = if edge.z < 0.0 { FRONT_AXLE } else { REAR_AXLE };
-        let down = DVec3::new(0.0, ARCH_MIDDLE - edge.y, axle - edge.z).normalize();
+        let down = DVec3::new(0.0, arch.middle - edge.y, axle - edge.z).normalize();
         let base = body.positions.len() as u32;
         shell::push(&mut body, edge, down, [edge.z, 0.0]);
         let inner = edge - DVec3::X * LIP_DEPTH;
@@ -843,6 +1022,9 @@ fn lips(surface: &Surface, open: &[bool]) -> Mesh {
 /// The bare body in plain paint, both halves, with liners in the arches:
 /// the shape alone.
 pub fn bare_body(shape: &Shape) -> Mesh {
+    if let Some(ends) = shape.ends {
+        return hatch::bare_body(shape, ends);
+    }
     let (surface, open) = surface(shape, 4);
     let grid = Grid {
         stations: surface.stations,
@@ -854,9 +1036,20 @@ pub fn bare_body(shape: &Shape) -> Mesh {
         let shut = open[i * rows + j] && open[(i + 1) * rows + j];
         (!shut).then_some(Region::plain(Look::Paint, 1))
     });
-    mesh.extend(lips(&surface, &open));
+    mesh.extend(lips(&surface, &open, shape.arch));
     mesh.extend(wells(shape));
     mesh.mirrored_too()
+}
+
+/// The middle of the hatchback's right headlamp lens, metres, where its
+/// beam starts.
+pub fn hatchback_headlamp() -> DVec3 {
+    hatch::headlamp_at(&HATCHBACK, &hatch::ENDS)
+}
+
+/// The hatchback's finished body shell, both halves, with its fittings.
+pub fn hatchback_body() -> Mesh {
+    hatch::body(&HATCHBACK, &hatch::ENDS)
 }
 
 /// Dark liners up inside the arches: a tub round each wheel just above
@@ -875,7 +1068,8 @@ fn wells(shape: &Shape) -> Mesh {
         };
         (side_half_width(p.x) - tuck - 0.015).min(HALF_WIDTH - 0.02)
     };
-    let reach = ARCH + (ARCH_MIDDLE - SILL);
+    let middle = shape.arch.middle;
+    let reach = shape.arch.reach();
     for axle in [FRONT_AXLE, REAR_AXLE] {
         // Along the arch's opening, round corners and all, just above
         // its lip, then down to the floor at each end.
@@ -887,11 +1081,11 @@ fn wells(shape: &Shape) -> Mesh {
         path.extend((0..=n).map(|k| {
             let dz = -reach + 2.0 * reach * k as f64 / n as f64;
             let z = on_side(axle + dz * 0.999);
-            DVec2::new(z, arch_top(z).unwrap_or(SILL) + LIP_GAP + 0.004)
+            DVec2::new(z, arch_top(shape.arch, z).unwrap_or(SILL) + LIP_GAP + 0.004)
         }));
         path.push(DVec2::new(on_side(axle + reach), FLOOR));
         let toward = |p: DVec2| {
-            let d = DVec2::new(axle, ARCH_MIDDLE) - p;
+            let d = DVec2::new(axle, middle) - p;
             DVec3::new(0.0, d.y, d.x).normalize_or(DVec3::Y)
         };
         let base = body.positions.len() as u32;
@@ -1190,7 +1384,7 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
             v if v >= LID_EDGE || a < LID_SIDE => lid_edge(TRUNK),
             _ => lid_edge(QUARTER),
         },
-        Zone::Side(z) => side_region(z, v, arch_top(z).is_some()),
+        Zone::Side(z) => side_region(z, v, arch_top(SEDAN.arch, z).is_some()),
     })
 }
 
@@ -1368,7 +1562,7 @@ pub fn body() -> Mesh {
     let grid = &built.grid;
     let mut mesh = skin(grid, |i, j| region(built, i, j));
     mesh.extend(skin(grid, |i, j| lamp_back(built, i, j)));
-    mesh.extend(lips(&built.surface, &built.open));
+    mesh.extend(lips(&built.surface, &built.open, SEDAN.arch));
     mesh.extend(wells(&SEDAN));
     mesh = mesh.mirrored_too();
     // What it collides as: the lower body and the greenhouse.
