@@ -22,10 +22,13 @@ pub struct Proportions {
     pub arch_reach: f64,
     /// The wheelbase it's to have (metres).
     pub wheelbase: f64,
-    /// Its height to the roof's top (metres), and the height below which
-    /// nothing moves (under the side windows).
-    pub height: f64,
+    /// Its height to the roof's top (metres; `None` keeps the body's),
+    /// and the height below which nothing moves (under the side windows).
+    pub height: Option<f64>,
     pub height_from: f64,
+    /// How far the whole car but its wheels is lifted (metres): a taller
+    /// ride height on the same wheels' places.
+    pub lift: f64,
 }
 
 /// The stretch along the car (Z) from `p`: what each Z becomes, and how
@@ -92,10 +95,15 @@ struct Up {
     from: f64,
     ease: f64,
     scale: f64,
+    lift: f64,
 }
 
 impl Up {
     fn y(&self, y: f64) -> f64 {
+        self.raised(y) + self.lift
+    }
+
+    fn raised(&self, y: f64) -> f64 {
         if y <= self.from {
             return y;
         }
@@ -183,11 +191,17 @@ pub fn apply(vehicle: &mut Vehicle, p: &Proportions) {
     // roof rises by `ease * (1 + scale) / 2` over the ease and by `scale`
     // a metre past it.
     let ease = 0.15;
-    let (have, want) = (top(&vehicle.body) - from, p.height - from);
+    let have = top(&vehicle.body) - from;
+    let want = p.height.map_or(have, |height| height - from);
     let scale = (want - ease / 2.0) / (have - ease / 2.0);
     let warp = Warp {
         along: Along::new(p),
-        up: Up { from, ease, scale },
+        up: Up {
+            from,
+            ease,
+            scale,
+            lift: p.lift,
+        },
     };
     warp.mesh(&mut vehicle.body);
     for door in &mut vehicle.doors {
@@ -225,7 +239,8 @@ mod tests {
         axles: (-1.41, 1.41),
         arch_reach: 0.55,
         wheelbase: 2.65,
-        height: 1.4,
+        height: Some(1.4),
+        lift: 0.0,
         height_from: 0.9,
     };
 
@@ -256,6 +271,7 @@ mod tests {
             from: 0.9,
             ease: 0.15,
             scale: (0.5 - 0.075) / (0.565 - 0.075),
+            lift: 0.0,
         };
         assert!((up.y(1.465) - 1.4).abs() < 1e-9, "{}", up.y(1.465));
         assert_eq!(up.y(0.5), 0.5);

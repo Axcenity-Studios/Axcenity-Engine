@@ -229,23 +229,42 @@ const BONNET_STATIONS: usize = 8;
 
 /// The side's stations, the nose's outline to the back's (each outline
 /// stands at the side's end beside it).
+///
+/// Those ahead of the windscreen are the hatchback's, moved back with a
+/// shorter nose's outline (by as much as its top corner is behind the
+/// hatchback's, less toward the windscreen): a station left where the
+/// hatchback's stood ahead of a shorter nose's corner and folded the
+/// cage there, a bump on the nose's top corner.
 fn stations(shape: &Shape, back: &Back) -> Vec<Station> {
-    let cowl = FRONT.cowl;
+    let cowl = cowl(shape);
+    let corner = |front: &Front| front.outline[OUTER_FROM + 10].z;
+    let behind = shape
+        .ends
+        .map_or(0.0, |ends| corner(&ends.front) - corner(&FRONT));
+    let nose = |z: f64| z + behind * ((cowl - z) / (cowl - corner(&FRONT))).clamp(0.0, 1.0);
     [
         FRONT_END, -1.98, FRONT_END, -1.70, -1.55, -1.38, -1.21, cowl, -0.85, -0.65, -0.45, -0.24,
         0.0, 0.30, 0.60,
     ]
     .iter()
-    .chain(shape.rear_stations)
-    .chain([back.side_end, back.side_end].iter())
-    .map(|&z| Station::Side(z))
+    .enumerate()
+    .map(|(i, &z)| if i < BONNET_STATIONS { nose(z) } else { z })
+    .chain(shape.rear_stations.iter().copied())
+    .chain([back.side_end, back.side_end])
+    .map(Station::Side)
     .collect()
 }
 
 /// How far ahead of the windscreen's foot the wing's rows between its
 /// top and the bonnet's edge have opened out down the wing (1 fully).
-fn wing_open(z: f64) -> f64 {
-    1.0 - smoothstep(FRONT.cowl - 0.25, FRONT.cowl - 0.02, z)
+fn wing_open(shape: &Shape, z: f64) -> f64 {
+    let cowl = cowl(shape);
+    1.0 - smoothstep(cowl - 0.25, cowl - 0.02, z)
+}
+
+/// Where the shape's windscreen meets its bonnet.
+fn cowl(shape: &Shape) -> f64 {
+    shape.ends.map_or(FRONT.cowl, |ends| ends.front.cowl)
 }
 
 /// The side's column at `z`, its last pillar flowing into the shoulder:
@@ -264,7 +283,7 @@ fn side(shape: &Shape, back: &Back, z: f64) -> [DVec3; ROWS] {
     c[6] += DVec3::new(-0.015, 0.0, 0.0) * nose;
     c[7] += DVec3::new(-0.04, -0.07, 0.0) * nose;
     c[8] += DVec3::new(-0.03, -0.035, 0.0) * nose;
-    let open = wing_open(z);
+    let open = wing_open(shape, z);
     if open > 0.0 {
         let (low, high) = (c[9], c[13]);
         for (k, point) in c.iter_mut().enumerate().take(13).skip(10) {
@@ -480,7 +499,7 @@ fn cage(shape: &Shape, ends: &Ends) -> (QuadCage, [Patch; 3]) {
     let row_crease = |i: usize, j: usize| -> f64 {
         let z = z_of(i);
         let pillar = smoothstep(back.pillar.0, back.pillar.1, z);
-        let ahead = if i == 0 { 1.0 } else { wing_open(z) };
+        let ahead = if i == 0 { 1.0 } else { wing_open(shape, z) };
         match j {
             // The belt's and the glass foot's run on round the pillar to
             // the back's corner, where they meet its edge over the tail

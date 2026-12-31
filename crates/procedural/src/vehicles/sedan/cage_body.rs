@@ -18,6 +18,7 @@ use super::super::cage::{Cage, Surface};
 use super::super::shell::{self, Grid, Region, curve, skin};
 use super::super::{Look, Mesh};
 
+mod crossover;
 mod hatch;
 use super::{
     ARCH, ARCH_MIDDLE, B_PILLAR, DOOR_BACK, DOOR_FRAME, FLOOR, FRONT_AXLE, GLASS_BACK, GRILLE_HALF,
@@ -94,7 +95,7 @@ pub struct Arch {
 impl Arch {
     /// The round corner's radius down to `foot`.
     fn corner_to(&self, foot: f64) -> f64 {
-        let most = self.middle - foot;
+        let most = (self.middle - foot).max(0.0);
         self.corner.map_or(most, |c| c.min(most))
     }
 
@@ -296,6 +297,107 @@ pub const HATCHBACK: Shape = Shape {
         corner: Some(0.04),
     },
 };
+
+/// The crossover: the hatchback's body made taller (its nose, bonnet,
+/// belt and greenhouse raised, the nose 7 cm shorter, the tail 20 cm longer), drawn round the
+/// sedan's axles at the sedan's ground, then lifted to its ride height
+/// and drawn in to its own wheelbase (see `vehicles::crossover`).
+pub const CROSSOVER: Shape = Shape {
+    belt: &[
+        (-1.84, 0.896),
+        (-1.6, 0.928),
+        (-1.41, 0.949),
+        (-1.0, 0.999),
+        (-0.84, 1.02),
+        (0.0, 1.03),
+        (0.5, 1.045),
+        (1.0, 1.07),
+        (1.4, 1.09),
+        (1.768, 1.1),
+        (2.06, 1.085),
+        (2.4, 1.06),
+    ],
+    // A bonnet nearly level back to the windscreen's foot; the roof
+    // highest over the front seats, falling only a little to the back.
+    top: &[
+        (-1.84, 0.965),
+        (-1.4, 1.012),
+        (-1.05, 1.05),
+        (-0.85, 1.181),
+        (-0.65, 1.313),
+        (-0.44, 1.445),
+        (-0.26, 1.52),
+        (-0.05, 1.579),
+        (0.15, 1.594),
+        (0.45, 1.591),
+        (0.8, 1.579),
+        (1.1, 1.566),
+        (1.35, 1.552),
+        (1.601, 1.54),
+        (1.813, 1.533),
+        (1.919, 1.53),
+    ],
+    glass_top: &[
+        (-1.01, 0.99),
+        (-0.76, 1.158),
+        (-0.52, 1.307),
+        (-0.3, 1.422),
+        (-0.08, 1.491),
+        (0.2, 1.525),
+        (0.6, 1.522),
+        (1.0, 1.508),
+        (1.35, 1.487),
+        (1.601, 1.476),
+        (1.813, 1.468),
+        (1.979, 1.459),
+    ],
+    // The glass's foot draws in over the tail.
+    glass_foot: &[
+        (-1.05, 0.73),
+        (-0.95, 0.79),
+        (-0.3, 0.802),
+        (0.6, 0.8),
+        (1.3, 0.788),
+        (1.601, 0.775),
+        (1.858, 0.75),
+        (2.06, 0.73),
+    ],
+    rear_end: crossover::ENDS.back.side_end,
+    tail: 2.285,
+    rear_stations: &[0.95, 1.15, 1.30, 1.45, 1.72],
+    rear_face: [
+        DVec2::new(-0.07, 0.30),
+        DVec2::new(-0.02, 0.37),
+        DVec2::new(0.0, 0.55),
+        DVec2::new(-0.012, 0.60),
+        DVec2::new(-0.03, 0.65),
+        DVec2::new(-0.05, 0.84),
+        DVec2::new(-0.075, 0.95),
+        DVec2::new(-0.12, 1.0),
+    ],
+    rear_kick: 0.08,
+    rear_squareness: 1.5,
+    rear_round: 1.0,
+    rear_lip: [0.03, 0.07, 0.12],
+    deck_rise: (1.95, 0.0),
+    roof_edge: None,
+    tumblehome: 0.07,
+    ends: Some(&crossover::ENDS),
+    shoulder: (DVec2::new(-1.75, 0.901), DVec2::new(2.05, 0.96)),
+    // Round the wheels with a crossover's wider gap, its middle the
+    // wheel's once the body is lifted to its ride height.
+    arch: Arch {
+        radius: CROSSOVER_TYRE_RADIUS + 0.04,
+        middle: CROSSOVER_TYRE_RADIUS - CROSSOVER_LIFT,
+        flare: 0.003,
+        corner: Some(0.04),
+    },
+};
+
+/// The crossover's tyres' radius, and how far its body is lifted over
+/// the sedan's ground (its ride height over the hatchback's).
+pub const CROSSOVER_TYRE_RADIUS: f64 = 0.365;
+pub const CROSSOVER_LIFT: f64 = 0.065;
 
 /// The hatchback's tyres' radius: larger than the sedan's for its size,
 /// as the photographs' are.
@@ -1045,6 +1147,11 @@ pub fn bare_body(shape: &Shape) -> Mesh {
 /// beam starts.
 pub fn hatchback_headlamp() -> DVec3 {
     hatch::headlamp_at(&HATCHBACK, &hatch::ENDS)
+}
+
+/// The crossover's bare body (no panels, lamps or glass yet).
+pub fn crossover_bare_body() -> Mesh {
+    bare_body(&CROSSOVER)
 }
 
 /// The hatchback's finished body shell, both halves, with its fittings.

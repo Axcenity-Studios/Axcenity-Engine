@@ -22,8 +22,9 @@ pub const PROPORTIONS: Proportions = Proportions {
     axles: (sedan::FRONT_AXLE, sedan::REAR_AXLE),
     arch_reach: 0.55,
     wheelbase: 2.65,
-    height: 1.455,
+    height: Some(1.455),
     height_from: 0.9,
+    lift: 0.0,
 };
 
 /// The hatchback, made: the sedan's cabin, seats and steering in its own

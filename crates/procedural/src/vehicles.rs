@@ -28,6 +28,7 @@ use crate::street_kit::{Fixture, KitLight, Part};
 pub mod bus;
 pub mod cabin;
 pub mod cage;
+pub mod crossover;
 pub mod hatchback;
 pub mod panel_line;
 pub mod place;
