@@ -288,12 +288,29 @@ pub(crate) struct Rig {
     /// When it was last put, how far along, its ramps and whether each
     /// was swinging: to hear how fast it goes and what just began.
     pub heard: Option<(f64, f64, [f64; 2], [bool; 2])>,
+    /// The slips it sails between (its -X end's, its +X end's).
+    pub slips: [Option<InstanceId>; 2],
 }
 
-/// Every sailing ferry this device shows.
+/// One of a slip's gates as made: its part, its model's shape, its hinge
+/// in the world, how it's turned closed and how open (raised).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct GateRig {
+    pub part: (InstanceId, Shape),
+    pub hinge: DVec3,
+    pub closed: DQuat,
+    pub open: DQuat,
+}
+
+/// Every sailing ferry this device shows, the slips' gates, and where
+/// each ferry that doesn't sail lies.
 #[derive(Default)]
 pub struct Ferries {
     rigs: BTreeMap<InstanceId, Rig>,
+    /// Each slip's gates, and whether they're open.
+    gates: BTreeMap<InstanceId, (Vec<GateRig>, bool)>,
+    /// The slip each ferry that doesn't sail lies at, its ramp down.
+    moored: BTreeMap<InstanceId, InstanceId>,
 }
 
 impl Ferries {
@@ -308,8 +325,67 @@ impl Ferries {
         }
     }
 
-    pub(crate) fn forget(&mut self, ferry: InstanceId) {
-        self.rigs.remove(&ferry);
+    pub(crate) fn forget(&mut self, id: InstanceId) {
+        self.rigs.remove(&id);
+        self.moored.remove(&id);
+        self.gates.remove(&id);
+    }
+
+    /// The ferry `ferry`, which doesn't sail, lies at `slip` (or none).
+    pub(crate) fn moor(&mut self, world: &mut World, ferry: InstanceId, slip: Option<InstanceId>) {
+        match slip {
+            Some(slip) => {
+                self.moored.insert(ferry, slip);
+            }
+            None => {
+                self.moored.remove(&ferry);
+            }
+        }
+        self.open_moored(world);
+    }
+
+    /// The slip `slip`'s gates, as made (closed), opened straight away if
+    /// a ferry that doesn't sail lies there: nothing else would open them
+    /// before a ferry next runs.
+    pub(crate) fn set_gates(&mut self, world: &mut World, slip: InstanceId, gates: Vec<GateRig>) {
+        self.gates.insert(slip, (gates, false));
+        self.open_moored(world);
+    }
+
+    /// Opens the gates of each slip a ferry that doesn't sail lies at.
+    fn open_moored(&mut self, world: &mut World) {
+        let moored: Vec<InstanceId> = self.moored.values().copied().collect();
+        let open: Vec<InstanceId> = self
+            .gates
+            .iter()
+            .filter(|(_, (_, open))| *open)
+            .map(|(&slip, _)| slip)
+            .chain(moored)
+            .collect();
+        self.swing_gates(world, &open);
+    }
+
+    /// Opens each slip's gates while a ferry's ramp lies on its apron and
+    /// closes them while none does, so nobody walks off its tip into the
+    /// water. `down` holds the slips a ferry's ramp lies at.
+    fn swing_gates(&mut self, world: &mut World, down: &[InstanceId]) {
+        self.gates.retain(|&slip, _| world.get(slip).is_some());
+        for (slip, (gates, open)) in &mut self.gates {
+            let now = down.contains(slip) || self.moored.values().any(|s| s == slip);
+            if now == *open {
+                continue;
+            }
+            *open = now;
+            for gate in gates.iter() {
+                put(
+                    world,
+                    gate.part,
+                    gate.hinge,
+                    if now { gate.open } else { gate.closed },
+                );
+                let _ = world.set_property(gate.part.0, "CanCollide", Value::Bool(!now));
+            }
+        }
     }
 
     /// Puts each sailing ferry where it is `now` (seconds of the shared
@@ -318,7 +394,17 @@ impl Ferries {
     /// yet set off sets off now.
     pub(crate) fn run(&mut self, world: &mut World, now: f64, playing: bool, leads: bool) {
         self.rigs.retain(|&id, _| world.get(id).is_some());
+        self.moored.retain(|&id, _| world.get(id).is_some());
+        // While editing each ferry stands at its first slip, its ramp down.
+        let mut down: Vec<InstanceId> = Vec::new();
         if !playing {
+            down.extend(
+                self.rigs
+                    .values()
+                    .filter(|r| r.docks[0])
+                    .filter_map(|r| r.slips[0]),
+            );
+            self.swing_gates(world, &down);
             return;
         }
         for (&id, rig) in &mut self.rigs {
@@ -339,6 +425,8 @@ impl Ferries {
             let mut departed = number("Departed", 0.0);
             if departed <= 0.0 {
                 if !leads {
+                    // Not yet set off: at its first slip, its ramp down.
+                    down.extend(rig.slips[0].filter(|_| rig.docks[0]));
                     continue;
                 }
                 let _ = world.set_property(id, "Departed", Value::Number(now));
@@ -351,7 +439,14 @@ impl Ferries {
             }
             rig.show(world, &place);
             rig.sound(world, &place, timing.speed, now);
+            for k in 0..2 {
+                // Its ramp lying on that slip's apron.
+                if rig.docks[k] && place.ramps[k] <= -RAMP_DOWN + 1.0 {
+                    down.extend(rig.slips[k]);
+                }
+            }
         }
+        self.swing_gates(world, &down);
     }
 }
 
