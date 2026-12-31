@@ -106,14 +106,7 @@ pub const WATER_PRESETS: [WaterPreset; 7] = [
         name: "Coastal Sea",
         about: "Green-blue water near a shore: a long swell rolling in under short wind chop",
         color: [0.02, 0.1, 0.12],
-        // Clear: what's in it barely dims the light over 40 units (14 m),
-        // so the water itself soaks red up first (the renderer's
-        // `WATER_PURE`): its shallows over sand go turquoise with depth, and
-        // the light the little it holds sends back is blue-green, the red
-        // soaked out of it. Clarity 5 with a depth tint of 0.8 painted the
-        // colour on and the first metres over a beach read grey-brown
-        // (2026-12-31).
-        clarity: 40.0,
+        clarity: 5.0,
         wave_height: 0.3,
         wave_length: 18.0,
         wave_speed: 1.0,
@@ -122,21 +115,19 @@ pub const WATER_PRESETS: [WaterPreset; 7] = [
         swell_height: 0.9,
         swell_length: 150.0,
         swell_turn: -25.0,
-        // A little pale silt, so the water's own blue-green shows in the
-        // deep: brown silt, 0.05 of it, scattered a fifth of the light a
-        // unit, and the first metres over a beach were grey-brown haze
-        // rather than clear water over the sand (2026-12-30).
-        turbidity: 0.03,
-        turbidity_color: [0.55, 0.6, 0.6],
-        depth_tint: 0.0,
+        // A trace of silt: 0.05 scattered a fifth of the light a unit, so
+        // the first metres over a beach were grey-brown haze rather than
+        // clear water over the sand (2026-12-30, beside beach photos).
+        turbidity: 0.015,
+        turbidity_color: [0.62, 0.6, 0.5],
+        depth_tint: 0.8,
         disturbance: 0.0,
     },
     WaterPreset {
         name: "Open Ocean",
         about: "Deep blue sea: long swell with wind chop crossing it",
         color: [0.01, 0.07, 0.13],
-        // Clearer still, its colour the water's own (as the Coastal Sea).
-        clarity: 60.0,
+        clarity: 8.0,
         wave_height: 0.6,
         wave_length: 22.0,
         wave_speed: 1.0,
@@ -147,7 +138,7 @@ pub const WATER_PRESETS: [WaterPreset; 7] = [
         swell_turn: 20.0,
         turbidity: 0.0,
         turbidity_color: [0.42, 0.36, 0.26],
-        depth_tint: 0.0,
+        depth_tint: 0.8,
         disturbance: 0.0,
     },
     WaterPreset {

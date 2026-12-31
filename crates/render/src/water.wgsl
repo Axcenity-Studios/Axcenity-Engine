@@ -127,19 +127,9 @@ fn water_look() -> WaterLook {
 // much less, out of `WATER_TINT_SPREAD`), keeping the average, so it
 // doesn't get darker on the whole. Turbidity 1 scatters `WATER_HELD`
 // per unit: about a third of what's under shows through a quarter of a
-// unit (some 9 cm). Never less than pure water soaks (`WATER_PURE`).
+// unit (some 9 cm).
 const WATER_TINT_SPREAD: f32 = 0.25;
 const WATER_HELD: f32 = 4.0;
-// The least water itself soaks up per unit seen through, red, green and
-// blue, whatever's in it: pure water's absorption (about 0.35, 0.06 and
-// 0.015 per metre at 650, 550 and 450 nm), a unit 0.35 m, and counted
-// half again for the sunlight's way down to what's seen. Red goes first,
-// so clear water over pale sand turns from nearly unseen at the edge
-// through light turquoise to blue-green with depth, by physics rather
-// than a tint. Murkier water (the lakes', rivers', ponds' and harbours'
-// looks, and any water less clear than about 5 units) soaks more than
-// this in every channel and is unchanged by it.
-const WATER_PURE: vec3<f32> = vec3<f32>(0.18, 0.032, 0.008);
 // Water's index of refraction, for how steeply a view bends going in.
 const WATER_IOR: f32 = 1.33;
 struct Crossing {
@@ -151,7 +141,7 @@ fn water_crossing(look: WaterLook) -> Crossing {
     let hue = look.deep / max(lum, 1e-4);
     let rate = 1.0 / (hue + WATER_TINT_SPREAD);
     let tinted = rate / max(dot(rate, vec3<f32>(0.2126, 0.7152, 0.0722)), 1e-4);
-    let soaked = max(mix(vec3<f32>(1.0), tinted, look.depth_tint) / look.clarity, WATER_PURE);
+    let soaked = mix(vec3<f32>(1.0), tinted, look.depth_tint) / look.clarity;
     return Crossing(soaked, look.turbidity * WATER_HELD);
 }
 

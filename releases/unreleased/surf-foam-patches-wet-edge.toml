@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Torn surf foam and a smooth wet edge on beaches"
+details = "The foam left behind a breaking wave now lies in broad patches with holes in them that tear apart and thin out further from the wave, instead of a thin web of cracks, and the edge of the wet sand along a beach is smooth from any height instead of running in steps."
+features = ["renderer.water", "terrain.studio"]

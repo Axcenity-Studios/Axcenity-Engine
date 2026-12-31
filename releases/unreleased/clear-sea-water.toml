@@ -1,5 +1,0 @@
-category = "improvement"
-subsystem = "renderer"
-title = "Clear sea water that turns turquoise with depth"
-details = "Water now absorbs red light first, as real water does, so a clear sea over pale sand is nearly invisible at the edge, light turquoise a metre or two down and blue-green deeper. The Coastal Sea and Open Ocean looks are clear and get their colour this way instead of from a tint; lakes, rivers, ponds and harbors look as before, and dark lake beds stay dark. The foam left behind a breaking wave now lies in broad patches with holes in them that tear apart and thin out further from the wave, and the wet sand along a beach has a smooth edge from any height."
-features = ["renderer.water", "terrain.studio"]
