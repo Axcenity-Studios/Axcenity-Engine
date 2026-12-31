@@ -2786,3 +2786,5 @@ mod train_ride_tests;
 mod train_tests;
 #[cfg(test)]
 mod vehicle_tests;
+#[cfg(test)]
+mod level_crossing_car_tests;
