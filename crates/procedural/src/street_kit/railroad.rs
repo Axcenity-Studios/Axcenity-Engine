@@ -8,7 +8,7 @@
 
 use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
-use glam::DVec3;
+use glam::{DVec3, Vec3};
 
 use super::shapes::{self, bar, bevel_box, lathe, mbox, surface, tube};
 use super::stencil::{letters, text_length};
@@ -440,13 +440,17 @@ fn lamp(centre: DVec3, toward: f64, black: &mut Body, lenses: &mut Body) {
     }
 }
 
-/// The crossbuck (R15-1): the road signs' own two blades, 48 by 9 inches
-/// (1.22 m by 0.23 m) crossed square at `centre` with RAILROAD and
-/// CROSSING on retroreflective sheeting facing -Z, their aluminium backs
-/// on the mast's front, and the bolt through their middle.
-fn crossbuck(centre: DVec3, metal: &mut Body, parts: &mut Vec<Part>) {
-    use crate::signs::{self, faces};
-    let stack = faces::stack(&faces::Spec {
+/// Whether a level crossing's crossbuck reads RAILROAD CROSSING (the
+/// MUTCD's R15-1); false leaves its blades plain white boards.
+const LETTERED_CROSSBUCK: bool = true;
+
+/// The crossbuck's two printed blades, as pieces: RAILROAD, then
+/// CROSSING (the stack's plates in turn).
+pub const CROSSBUCK_BLADES: [&str; 2] = ["CrossbuckRailroad", "CrossbuckCrossing"];
+
+fn crossbuck_stack() -> crate::signs::faces::Stack {
+    use crate::signs::faces;
+    faces::stack(&faces::Spec {
         kind: faces::Kind::Crossbuck,
         text: String::new(),
         cross_street: String::new(),
@@ -454,15 +458,50 @@ fn crossbuck(centre: DVec3, metal: &mut Body, parts: &mut Vec<Part>) {
         plaque: faces::Plaque::None,
         plaque_text: String::new(),
         fluorescent: false,
-    });
+    })
+}
+
+fn is_sheeting(finish: &axcenity_assets::ModelMaterial) -> bool {
+    finish.base_color_texture.is_some() && finish.name == "RoadSignSheeting"
+}
+
+/// Gives a road's crossbuck blades (pieces [`CROSSBUCK_BLADES`] names)
+/// their printed sheeting: laid along a road, a street kit part draws in
+/// its material and colour only, so without this they were blank white.
+/// Leaves every other piece's look alone, and the blades plain without
+/// [`LETTERED_CROSSBUCK`].
+pub(crate) fn dress(name: &str, look: &mut axcenity_assets::ModelMaterial) {
+    let Some(blade) = CROSSBUCK_BLADES.iter().position(|&b| b == name) else {
+        return;
+    };
+    if !LETTERED_CROSSBUCK {
+        return;
+    }
+    let printed = crate::signs::plates_alone(&crossbuck_stack(), 1.0, Vec3::ZERO)
+        .into_iter()
+        .map(|(finish, _)| finish)
+        .filter(is_sheeting)
+        .nth(blade);
+    if let Some(finish) = printed {
+        *look = finish;
+    }
+}
+
+/// The crossbuck (R15-1): the road signs' own two blades, 48 by 9 inches
+/// (1.22 m by 0.23 m) crossed square at `centre` with RAILROAD and
+/// CROSSING on retroreflective sheeting facing -Z, their aluminium backs
+/// on the mast's front, and the bolt through their middle.
+fn crossbuck(centre: DVec3, metal: &mut Body, parts: &mut Vec<Part>) {
+    use crate::signs;
+    let stack = crossbuck_stack();
     // Both blades cross at the same point below the stack's top.
     let middle = stack.plates.first().map_or(0.0, |plate| plate.at.y);
     let top = centre / 0.35 - DVec3::Y * f64::from(middle * signs::INCH);
+    let mut blades = CROSSBUCK_BLADES.into_iter();
     for (finish, body) in signs::plates_alone(&stack, 1.0, top.as_vec3()) {
-        let name = if finish.base_color_texture.is_some() && finish.name == "RoadSignSheeting" {
-            "CrossbuckFaces"
-        } else {
-            "CrossbuckBacks"
+        let name = match blades.next() {
+            Some(blade) if is_sheeting(&finish) => blade,
+            _ => "CrossbuckBacks",
         };
         parts.push(Part::finished(name, body, finish));
     }
@@ -616,7 +655,8 @@ fn signal_rig(down: bool, reach: f64) -> SignalRig {
     let mut red = Body::default();
     let mut arm_white = Body::default();
     let stripe = 0.4;
-    let count = (reach / stripe).round() as usize;
+    // Its last stripe ends at the tip, `reach` from the pivot.
+    let count = ((reach - 0.1) / stripe).ceil().max(1.0) as usize;
     for k in 0..count {
         let (a, b) = (
             pivot + along * (0.1 + k as f64 * stripe),

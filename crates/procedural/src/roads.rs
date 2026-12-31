@@ -2532,6 +2532,8 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         road_props::dress(piece.name, &mut look);
         // Rust is matte; a wheel-polished rail top isn't.
         rail::dress(piece.name, &path, &mut look);
+        // A level crossing's crossbuck reads RAILROAD CROSSING.
+        crate::street_kit::railroad::dress(piece.name, &mut look);
         let colors = match &marks {
             Some(index) if matches!(piece.name, "Surface" | "Curbs") => {
                 look.lowness_data = true;

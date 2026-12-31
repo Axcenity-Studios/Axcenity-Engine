@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **Level crossing bells, lettered crossbucks, signals behind the sidewalk** (`crates/procedural/src/crossing_bell.rs`, `crossing_gates.rs`, `rail_crossings.rs`, `street_kit/railroad.rs`, `roads.rs`). Each signal carries a looped spatial bell Sound ("CrossingBell", synthesized here: 3 strokes a second, heard within 6 m, silent by 150 m) that rings from when the lamps light until the gates are down. The road's crossbuck blades get the road signs' printed faces (`street_kit::railroad::dress`): laid along a road, street kit parts lost their finish and the crossbuck was blank. The signal stands 0.45 m behind the sidewalk's back edge (`SIGNAL_PAST_WALK`) and its arm reaches 0.15 m short of the middle. No traffic system yet: the samples' scripted cars don't stop at a closed gate. `docs/architecture/splines.md`.

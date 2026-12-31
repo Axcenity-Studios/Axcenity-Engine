@@ -1001,12 +1001,17 @@ pub(crate) struct Signal {
 
 /// Units a level crossing's signal stands back from the track's nearest
 /// rail (4 m: between the sidewalk's ramp and the stop line), out past a
-/// road's curb (on the sidewalk's road side) or its edge, and how near
+/// road's sidewalk (behind it, so people walk past it), its curb (without
+/// a sidewalk) or its edge, and how near
 /// the road's middle its gate's arm reaches (metres).
 const SIGNAL_FROM_RAIL: f64 = 4.0 / 0.35;
 const SIGNAL_PAST_CURB: f64 = 0.45 / 0.35;
+/// Past a sidewalk's back edge: its foundation (0.7 m square) clear of it.
+const SIGNAL_PAST_WALK: f64 = 0.45 / 0.35;
 const SIGNAL_PAST_EDGE: f64 = 0.8 / 0.35;
-const ARM_SHORT_OF_MIDDLE: f64 = 0.3;
+/// Its tip just over the centre line's paint (a double line is 0.3 m
+/// across), so the lanes coming in are closed right across.
+const ARM_SHORT_OF_MIDDLE: f64 = 0.15;
 /// The kit signal's gate pivot, metres out from its mast toward the road.
 const ARM_PIVOT: f64 = 0.3;
 
@@ -1164,7 +1169,11 @@ pub(crate) fn level_crossings(
             out.paint.push((at + coming, at + going));
             // A signal for the lanes coming in each way, on their right.
             let half = f64::from(settings.width) / 2.0;
-            let mast = if band.is_some() {
+            // Behind the sidewalk, out of its walking line; without
+            // one, just behind the curb.
+            let mast = if band.is_some() && settings.walk_width() > 0.0 {
+                f64::from(settings.span()) + SIGNAL_PAST_WALK
+            } else if band.is_some() {
                 half + f64::from(crate::paths::CURB_WIDTH) + SIGNAL_PAST_CURB
             } else {
                 half + SIGNAL_PAST_EDGE
