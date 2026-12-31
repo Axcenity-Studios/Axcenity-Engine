@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Brows and lashes stay smooth as a face moves"
+details = "With TAA on, a character's brows and lashes broke into dots for a frame or two whenever the head started to nod or a brow lifted: TAA took the surface's change of pace for something it had uncovered and threw its smoothing away. It now knows each surface's own change of pace, as it already knew the camera's, so brows, lashes, head hair, beards and leaves stay smooth. A lash line can still speckle briefly during a blink."
+features = ["renderer.temporal"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

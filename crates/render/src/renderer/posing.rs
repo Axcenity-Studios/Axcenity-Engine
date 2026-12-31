@@ -20,6 +20,9 @@
 //! - **Last frame.** While motion vectors are drawn, last frame's posed
 //!   buffer is copied aside before this frame's posing, and the motion
 //!   pass reads each item's old corners there (`History` keeps where).
+//!   Last frame's copy is first copied aside again (`older`), so the motion
+//!   pass can also read where each corner was the frame before last and
+//!   work out how much the surface changed its pace (`docs/rendering/temporal.md`).
 //! - **The arena.** Every posed mesh's corners and joints and weights, and
 //!   the moves of each of its shapes that has been active, are taken up
 //!   into three shared buffers ([`Arena`]), so the whole frame is posed in
@@ -50,7 +53,8 @@ pub struct PosingStats {
     /// Shape moves (one corner moved by one shape) the pass applied.
     pub moves: u64,
     /// Bytes of the posing buffers: this frame's posed corners, last
-    /// frame's copy (while motion vectors are drawn), the shape sums and
+    /// frame's copy and the frame before's (while motion vectors are
+    /// drawn), the shape sums and
     /// the item and shape lists.
     pub bytes: u64,
 }
@@ -406,14 +410,25 @@ pub(super) struct Posing {
     posed: wgpu::Buffer,
     /// Last frame's, copied aside while motion vectors are drawn.
     previous: wgpu::Buffer,
+    /// The frame's before that, copied aside from `previous` first, so the
+    /// motion pass knows how each corner moved last frame as well as this
+    /// one (TAA tells a surface changing pace from one uncovered by it).
+    older: wgpu::Buffer,
     /// The posed buffer last frame was written to, when this frame's had
     /// to grow: last frame's corners are copied from it.
     retired: Option<wgpu::Buffer>,
-    /// Corners last frame posed, and this frame, and this frame's moves.
+    /// Corners the frame before last posed, last frame, and this frame,
+    /// and this frame's moves.
+    older_corners: u64,
     last_corners: u64,
     corners: u64,
     moves: u64,
     copy_previous: bool,
+    /// Whether `previous` holds last frame's copy of the frame before's
+    /// corners, to copy into `older` this frame.
+    copy_older: bool,
+    /// Whether `older` holds the frame before last's corners this frame.
+    pub(super) older_kept: bool,
     /// Where each pair's corners start in `posed`, this frame, by the
     /// skin's address (only compared, never followed, so the pass stays
     /// `Send`) and the mesh.
@@ -421,7 +436,7 @@ pub(super) struct Posing {
     /// The bytes of `sums` (offset, size) to set back to 0 after this
     /// frame's posing: those strands read ([`JobRaw::anchored`]).
     clears: Vec<(u64, u64)>,
-    /// Counts up whenever `posed` or `previous` is made again, so the
+    /// Counts up whenever `posed`, `previous` or `older` is made again, so the
     /// bindings holding them are made again too.
     pub(super) generation: u64,
     stats: PosingStats,
@@ -539,11 +554,20 @@ impl Posing {
                 64,
                 posed_usage(device),
             ),
+            older: buffer(
+                device,
+                "posed corners the frame before last",
+                64,
+                posed_usage(device),
+            ),
             retired: None,
+            older_corners: 0,
             last_corners: 0,
             corners: 0,
             moves: 0,
             copy_previous: false,
+            copy_older: false,
+            older_kept: false,
             offsets: FxHashMap::default(),
             clears: Vec::new(),
             generation: 0,
@@ -559,6 +583,12 @@ impl Posing {
     /// Last frame's posed corners, where `History` says each item's were.
     pub(super) fn previous(&self) -> &wgpu::Buffer {
         &self.previous
+    }
+
+    /// The frame before last's posed corners, where `History` says each
+    /// item's were then (while [`Posing::older_kept`]).
+    pub(super) fn older(&self) -> &wgpu::Buffer {
+        &self.older
     }
 
     pub(super) fn stats(&self) -> PosingStats {
@@ -595,8 +625,13 @@ impl Posing {
         joints: &wgpu::Buffer,
         keep_previous: bool,
     ) -> Vec<Option<u32>> {
+        // Last frame's copy in `previous` is the frame before last's
+        // corners, which go on into `older` (if last frame copied them).
+        self.older_corners = self.last_corners;
+        self.copy_older = keep_previous && self.copy_previous && self.older_corners > 0;
         self.last_corners = self.corners;
         self.copy_previous = keep_previous && self.last_corners > 0;
+        self.older_kept = false;
         self.offsets.clear();
         self.clears.clear();
         // Each pair (the requests name each once: `pose_frame` lists them
@@ -735,7 +770,7 @@ impl Posing {
             }
         }
         let previous_bytes = if keep_previous {
-            self.previous.size()
+            self.previous.size() + self.older.size()
         } else {
             0
         };
@@ -809,8 +844,20 @@ impl Posing {
                 self.last_corners * POSED_STRIDE,
                 posed_usage(device),
             );
+            // What it held is gone: the frame before last's corners with it.
+            self.copy_older = false;
             self.generation += 1;
         }
+        if self.copy_older && self.older_corners * POSED_STRIDE > self.older.size() {
+            self.older = buffer(
+                device,
+                "posed corners the frame before last",
+                self.older_corners * POSED_STRIDE,
+                posed_usage(device),
+            );
+            self.generation += 1;
+        }
+        self.older_kept = self.copy_older;
         let totals = TotalsRaw {
             jobs: jobs.len() as u32,
             corners: self.corners as u32,
@@ -857,6 +904,12 @@ impl Posing {
         encoder: &mut wgpu::CommandEncoder,
         mesh: impl Fn(MeshKey) -> Option<&'a GpuMesh>,
     ) -> bool {
+        if self.copy_older {
+            let bytes = self.older_corners * POSED_STRIDE;
+            if bytes <= self.previous.size() && bytes <= self.older.size() {
+                encoder.copy_buffer_to_buffer(&self.previous, 0, &self.older, 0, bytes);
+            }
+        }
         if self.copy_previous {
             let bytes = self.last_corners * POSED_STRIDE;
             let source = self.retired.as_ref().unwrap_or(&self.posed);

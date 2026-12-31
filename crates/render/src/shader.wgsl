@@ -2561,16 +2561,29 @@ fn prepass_pixel(in: VertexOut, front: bool, standard: bool) -> vec4<f32> {
 
 // Must match the start of `TemporalUniform` in renderer/temporal.rs: this
 // frame's and last frame's views, without TAA's jitter.
+// `Temporal` in temporal.wgsl (`TemporalUniform` in renderer/temporal.rs).
 struct MotionView {
     view_proj: mat4x4<f32>,
     previous_view_proj: mat4x4<f32>,
     // Last frame's time and wind (as `Frame::clock`), for swayed plants.
     previous_clock: vec4<f32>,
+    inv_view_proj: mat4x4<f32>,
+    settings: vec4<f32>,
+    size: vec4<f32>,
+    blur: vec4<f32>,
+    noise: vec4<f32>,
+    output: vec4<f32>,
+    jitter: vec4<f32>,
+    // The view and the clock the frame before last.
+    before_view_proj: mat4x4<f32>,
+    before_clock: vec4<f32>,
 }
 
 @group(3) @binding(0) var<uniform> motion_view: MotionView;
-// Last frame's posed corners (renderer/posing.rs copies them aside).
+// Last frame's posed corners and the frame before's (renderer/posing.rs
+// copies them aside).
 @group(3) @binding(1) var<storage, read> previous_corners: array<u32>;
+@group(3) @binding(2) var<storage, read> older_corners: array<u32>;
 
 // A moved item: where it is now and where it was. Must match
 // `MotionInstance` in renderer/temporal.rs.
@@ -2587,9 +2600,15 @@ struct MotionIn {
     @location(7) previous_1: vec4<f32>,
     @location(8) previous_2: vec4<f32>,
     @location(9) previous_3: vec4<f32>,
-    @location(10) skin: vec2<u32>,
+    // x, y: as an item's `skin`, with last frame's corners (`previous_corner`);
+    // z: 2 more than its first corner in the frame before last's, or 0.
+    @location(10) skin: vec4<u32>,
     @location(11) sway: vec4<f32>,
     @location(12) fade: f32,
+    // How the item was turned and moved the frame before last from where it
+    // was last frame: a quaternion, and a shift (`older_corner`).
+    @location(14) older_turn: vec4<f32>,
+    @location(15) older_shift: vec4<f32>,
 }
 
 struct MotionOut {
@@ -2597,6 +2616,7 @@ struct MotionOut {
     @location(0) now: vec4<f32>,
     @location(1) before: vec4<f32>,
     @location(2) @interpolate(flat) fade: f32,
+    @location(3) older: vec4<f32>,
 }
 
 // Corner `index` where it was last frame: `skin.y` is 0 for an item that
@@ -2615,6 +2635,33 @@ fn previous_corner(index: u32, skin: vec2<u32>, rest: vec3<f32>) -> vec3<f32> {
         previous_corners[word + 2u]));
 }
 
+// Corner `index` where it was the frame before last, in the item's space
+// then: `skin` as `MotionIn`'s, `rest` where it is at rest, `now` where it
+// is this frame and `was` last frame. A posed item with nothing kept from
+// then is taken to have kept its pace (as far again before `was` as `now`
+// is past it).
+fn older_corner(index: u32, skin: vec4<u32>, rest: vec3<f32>, now: vec3<f32>,
+    was: vec3<f32>) -> vec3<f32> {
+    if at_rest(skin.xy) {
+        return rest;
+    }
+    if skin.y == 1u {
+        return now;
+    }
+    if skin.z == 0u {
+        return 2.0 * was - now;
+    }
+    let word = (skin.z - 2u + index) * POSED_WORDS;
+    return bitcast<vec3<f32>>(vec3<u32>(older_corners[word], older_corners[word + 1u],
+        older_corners[word + 2u]));
+}
+
+// `point` turned by the quaternion `turn`.
+fn turned_by(turn: vec4<f32>, point: vec3<f32>) -> vec3<f32> {
+    let t = 2.0 * cross(turn.xyz, point);
+    return point + turn.w * t + cross(turn.xyz, t);
+}
+
 @vertex
 fn vs_motion(@builtin(vertex_index) index: u32, @location(0) position: vec3<f32>,
     @location(1) normal: vec3<f32>, @location(13) tangent: vec4<f32>, instance: MotionIn)
@@ -2624,16 +2671,23 @@ fn vs_motion(@builtin(vertex_index) index: u32, @location(0) position: vec3<f32>
         instance.previous_3);
     // Placed as `item_vertex` places it, so the depth matches the prepass's
     // (the normal narrows a lock seen edge on, `strand_seen_width`).
-    let posed = pose_corner(index, instance.skin, position, normal, tangent.xyz);
-    let foliage = corner_foliage(index, instance.skin);
+    let posed = pose_corner(index, instance.skin.xy, position, normal, tangent.xyz);
+    let foliage = corner_foliage(index, instance.skin.xy);
     let world = vec4<f32>(swayed((model * vec4<f32>(posed.position, 1.0)).xyz, instance.sway,
         foliage), 1.0);
-    let was = previous_corner(index, instance.skin, position);
+    let was = previous_corner(index, instance.skin.xy, position);
     let rest_before = (previous * vec4<f32>(was, 1.0)).xyz;
     // Pushed aside by this frame's touches both times: a plant held aside
     // isn't moving.
     let world_before = vec4<f32>(touched_plant(rest_before, swayed_by(rest_before, instance.sway,
         motion_view.previous_clock, foliage.yz, wind_open(rest_before)), instance.sway,
+        foliage.yz), 1.0);
+    // And the frame before last, for how its motion changed since then.
+    let older = older_corner(index, instance.skin, position, posed.position, was);
+    let rest_older = turned_by(instance.older_turn, (previous * vec4<f32>(older, 1.0)).xyz)
+        + instance.older_shift.xyz;
+    let world_older = vec4<f32>(touched_plant(rest_older, swayed_by(rest_older, instance.sway,
+        motion_view.before_clock, foliage.yz, wind_open(rest_older)), instance.sway,
         foliage.yz), 1.0);
     var out: MotionOut;
     // A deciduous leaf's fade comes `MOTION_SHEDS` up (the pass has no
@@ -2655,12 +2709,15 @@ fn vs_motion(@builtin(vertex_index) index: u32, @location(0) position: vec3<f32>
     }
     out.now = motion_view.view_proj * world;
     out.before = motion_view.previous_view_proj * world_before;
+    out.older = motion_view.before_view_proj * world_older;
     out.fade = instance.fade - select(0.0, MOTION_SHEDS, sheds);
     return out;
 }
 
 // How far the pixel moved since last frame, in texture coordinates (0 to 1
-// across the scene, down the screen).
+// across the scene, down the screen), and how much more than it moved the
+// frame before (its own change of pace, which TAA doesn't take for
+// something uncovered: temporal.wgsl `own_change`).
 @fragment
 fn fs_motion(in: MotionOut) -> @location(0) vec4<f32> {
     if dithered_out(in.fade, in.clip_position.xy) {
@@ -2668,7 +2725,9 @@ fn fs_motion(in: MotionOut) -> @location(0) vec4<f32> {
     }
     let now = in.now.xy / in.now.w;
     let before = in.before.xy / in.before.w;
-    return vec4<f32>((now - before) * vec2<f32>(0.5, -0.5), 0.0, 0.0);
+    let older = in.older.xy / in.older.w;
+    let to_uv = vec2<f32>(0.5, -0.5);
+    return vec4<f32>((now - before) * to_uv, ((now - before) - (before - older)) * to_uv);
 }
 
 // The sky's clouds as the traced clouds' passes left them, a texel for each
