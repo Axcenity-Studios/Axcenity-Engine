@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Small hills on a new terrain stay green instead of turning to grey rock"
+details = "On a new grassy terrain, rock now needs a really steep slope (48 degrees, was 34), and bare earth starts at 38 degrees (was 24). A small hill raised with the brush stays mostly grass, and only tall or cut slopes show stone. Terrains you've already made keep their look."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

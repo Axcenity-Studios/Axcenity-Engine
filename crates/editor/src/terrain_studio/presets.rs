@@ -358,6 +358,11 @@ pub const BANK_MUD: LayerPreset = LayerPreset {
     ripples: None,
 };
 
+/// Degrees of slope the grassy landscapes' earth (Dirt) and rock start
+/// at, each fading in over its `SlopeFade` (6) round it.
+pub const GRASSY_EARTH_SLOPE: f64 = 38.0;
+pub const GRASSY_ROCK_SLOPE: f64 = 48.0;
+
 /// Units the grassy landscapes' dirt and rock keep back from the water.
 pub const BANK_CLEAR: f64 = 5.0;
 
@@ -395,14 +400,21 @@ pub fn layers_for(preset: Preset) -> Vec<LayerPreset> {
             GRASS,
             LayerPreset {
                 rule: Rule::SlopeAway {
-                    slope: 24.0,
+                    slope: GRASSY_EARTH_SLOPE,
                     from_water: BANK_CLEAR,
                 },
                 ..DIRT
             },
+            // Rock only on the really steep: a small grassy hill raised
+            // with the brush (10 units, about 42 degrees at its steepest)
+            // stays grass with earth on its steepest band, and only a
+            // tall one's sides go to stone (2026-12-30 beginner's walk: at
+            // 34 degrees a 3.5 m hill had grey rock sides, and with earth
+            // from 24 the rest of it was bare brown). Terrains made before
+            // keep the slopes their layers were saved with.
             LayerPreset {
                 rule: Rule::SlopeAway {
-                    slope: 34.0,
+                    slope: GRASSY_ROCK_SLOPE,
                     from_water: BANK_CLEAR,
                 },
                 ..ROCK

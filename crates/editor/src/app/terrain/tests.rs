@@ -645,3 +645,75 @@ fn the_plants_step_selects_plants_or_boxes_an_area_of_them() {
     assert_eq!(app.viewport.box_filter, before);
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+/// On a new terrain, a small grassy hill raised with the brush stays
+/// grass and earth, and only a tall one's steep sides go to rock
+/// (2026-12-30 beginner's walk: a 10-unit hill had grey rock sides).
+#[test]
+fn a_new_terrains_rock_needs_a_really_steep_slope() {
+    let (mut app, folder) = app_with_project("rock");
+    let terrain = create(&mut app);
+    let layers = materials::layers(&app.world, terrain);
+    let index = |name: &str| {
+        layers
+            .iter()
+            .position(|&id| app.world.get(id).unwrap().name() == name)
+            .unwrap()
+    };
+    let (rock, grass) = (index("Rock"), index("Grass"));
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let brush = axcenity_terrain::brush::Brush {
+        radius: 28.0,
+        ..Default::default()
+    };
+    let bottom = placement.position.y - placement.size.y / 2.0;
+    // The most rock on the hill, its steepest slope, and the share of the
+    // hill (over half a unit up) mostly grass, once it's `tall`.
+    let raise_to = |app: &mut EditorApp, tall: f32| -> (f32, f32, f32) {
+        let data = app.world.terrain_mut(terrain).unwrap();
+        while placement.ground_y(data, 0.0, 0.0).unwrap() < tall {
+            axcenity_terrain::brush::apply(
+                data,
+                &placement,
+                &brush,
+                &axcenity_terrain::brush::Operation::Raise,
+                Vec3::ZERO,
+            );
+        }
+        let rules = axcenity_terrain::materials::MaterialRules::of(&app.world, terrain);
+        let data = app.world.terrain(terrain).unwrap();
+        let (size_x, size_z) = data.size();
+        let (mut most, mut steepest) = (0.0f32, 0.0f32);
+        let (mut hill, mut green) = (0, 0);
+        for z in 0..size_z {
+            for x in 0..size_x {
+                let slope = placement.slope_degrees(data, x, z);
+                let at = Vec2::new(x as f32, z as f32) * placement.cell_size(data);
+                let height = placement.world_y(data.heights()[z * size_x + x]) - bottom;
+                let weights =
+                    rules.auto_weights(height, slope, axcenity_terrain::shore::FAR_FROM_WATER, at);
+                most = most.max(weights[rock]);
+                steepest = steepest.max(slope);
+                // The plain is at Y 0.
+                if height + bottom > 0.5 {
+                    hill += 1;
+                    green += usize::from(weights[grass] > 0.5);
+                }
+            }
+        }
+        (most, steepest, green as f32 / hill.max(1) as f32)
+    };
+    let (small, slope, green) = raise_to(&mut app, 10.0);
+    assert!(
+        small < 0.02,
+        "{small} rock on a 10-unit hill {slope} degrees steep"
+    );
+    assert!(green > 0.6, "{green} of a 10-unit hill green");
+    // (The terrain's top is 24.)
+    let (tall, slope, _) = raise_to(&mut app, 20.0);
+    assert!(
+        tall > 0.5,
+        "{tall} rock on a 20-unit hill {slope} degrees steep"
+    );
+    std::fs::remove_dir_all(folder).unwrap();
+}
