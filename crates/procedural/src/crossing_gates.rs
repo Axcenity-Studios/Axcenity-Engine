@@ -57,6 +57,9 @@ const FLASHES: &str = "Flashes";
 /// its lamps light till its gates are up and dark again, for a script
 /// (a car that stops for it) to read with `GetAttribute`.
 const CLOSED: &str = "CrossingClosed";
+/// On every moving part, the middle of its signal's lanes' stop line at
+/// its edge toward the traffic coming in: where a car waits.
+const STOP_LINE: &str = "CrossingStopLine";
 /// The Sound on each signal's first lamp lit that rings its bell.
 const BELL: &str = "CrossingBell";
 
@@ -81,6 +84,10 @@ pub(crate) fn stand(
             (CROSSING, Value::Vector3(vector3(signal.crossing.as_vec3()))),
             (CLEAR, Value::Number(signal.clear)),
             (CLOSED, Value::Bool(false)),
+            (
+                STOP_LINE,
+                Value::Vector3(vector3(signal.stop_line.as_vec3())),
+            ),
         ];
         let turns = [
             (

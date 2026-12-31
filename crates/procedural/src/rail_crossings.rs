@@ -989,7 +989,8 @@ pub(crate) struct LevelCrossings {
 /// way to the road it stands beside (its own X), and how long its gate's
 /// arm is (metres), reaching across the lanes coming in; and the crossing
 /// it guards: where the road's middle meets the track's, and how far
-/// (units) from there a train is on the road.
+/// (units) from there a train is on the road; and the middle of its lanes'
+/// stop line's edge toward the traffic coming in, where a car stops.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Signal {
     pub foot: DVec3,
@@ -997,6 +998,7 @@ pub(crate) struct Signal {
     pub arm: f64,
     pub crossing: DVec3,
     pub clear: f64,
+    pub stop_line: DVec3,
 }
 
 /// Units a level crossing's signal stands back from the track's nearest
@@ -1217,12 +1219,23 @@ pub(crate) fn level_crossings(
                 // To just short of the middle, or across a one-way road.
                 let far = if one_way { half } else { 0.0 };
                 let arm = ((mast + far) * 0.35 - ARM_PIVOT - ARM_SHORT_OF_MIDDLE).max(2.0);
+                // Its lanes' stop line, at its edge toward the cars.
+                let (line_at, lanes_middle) = if way_sign > 0.0 {
+                    (
+                        at + coming - STOP_WIDE,
+                        if one_way { 0.0 } else { lane / 2.0 },
+                    )
+                } else {
+                    (at + going + STOP_WIDE, -lane / 2.0)
+                };
+                let stop_line = road.point(line_at, lanes_middle, 0.0);
                 out.signals.push(Signal {
                     foot,
                     toward_road,
                     arm,
                     crossing,
                     clear: (span + reach * cos) / sin,
+                    stop_line,
                 });
             }
             let kerbs = out.kerb.iter().filter_map(|k| k.last());
