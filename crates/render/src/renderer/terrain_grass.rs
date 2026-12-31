@@ -283,6 +283,7 @@ impl GrassCovers {
             let mut hasher = DefaultHasher::new();
             for &index in &layers {
                 fields[index].ground.key.hash(&mut hasher);
+                fields[index].look.lawn.to_bits().hash(&mut hasher);
             }
             let key = hasher.finish();
             let made = self
@@ -293,7 +294,15 @@ impl GrassCovers {
             if !made {
                 let grounds: Vec<&GrassGround> =
                     layers.iter().map(|&i| fields[i].ground.as_ref()).collect();
-                let cover = make_cover(device, queue, &self.bytes, key, &grounds, layers.clone());
+                let lawns: Vec<f32> = layers.iter().map(|&i| fields[i].look.lawn).collect();
+                let cover = make_cover(
+                    device,
+                    queue,
+                    &self.bytes,
+                    key,
+                    (&grounds, &lawns),
+                    layers.clone(),
+                );
                 self.covers.insert(
                     terrain,
                     Cached {
@@ -346,11 +355,12 @@ fn same_grid(a: &GrassGround, b: &GrassGround) -> bool {
         && a.cell == b.cell
 }
 
-/// The texel values for `grounds` (sharing one grid): each sample's share
-/// that grows, a channel a ground (0 over holes and past the fourth), and
-/// with fewer than four, the last channel how much of a lawn it's mown to
+/// The texel values for `grounds` (sharing one grid), whose layers grow
+/// as lawns by `lawns` (`GrassLook::lawn`, one a ground): each sample's
+/// share that grows, a channel a ground (0 over holes and past the fourth),
+/// and with fewer than four, the last channel how much of a lawn it is
 /// ([`lawn_texels`]; the uniform says so, [`LAWN_CHANNEL`]).
-pub(super) fn cover_texels(grounds: &[&GrassGround]) -> Vec<u8> {
+pub(super) fn cover_texels(grounds: &[&GrassGround], lawns: &[f32]) -> Vec<u8> {
     let Some(first) = grounds.first() else {
         return Vec::new();
     };
@@ -364,7 +374,7 @@ pub(super) fn cover_texels(grounds: &[&GrassGround]) -> Vec<u8> {
         }
     }
     if grounds.len() < GRASS_LAYERS
-        && let Some(lawn) = lawn_texels(grounds)
+        && let Some(lawn) = lawn_texels(grounds, lawns)
     {
         for (texel, lawn) in lawn.into_iter().enumerate() {
             texels[texel * 4 + 3] = lawn;
@@ -378,9 +388,10 @@ pub(super) fn cover_texels(grounds: &[&GrassGround]) -> Vec<u8> {
 const LAWN_CHANNEL: f32 = -1.0;
 
 /// The fourth layer's slot when the cover's last channel is the lawn: the
-/// lawn's colour from afar (that of `layers`' first that's mown, a
-/// terrain's layers sharing its mowing) and [`LAWN_CHANNEL`], then its
-/// mowing stripes (x: 1 with them, y: which way, radians).
+/// lawn's colour from afar (that of `layers`' first that grows as a lawn
+/// or, failing that, that's mown, a terrain's layers sharing its mowing)
+/// and [`LAWN_CHANNEL`], then its mowing stripes (x: 1 with them, y: which
+/// way, radians).
 fn lawn_far(fields: &[GrassField], layers: &[usize], season: [f32; 4]) -> GrassFarRaw {
     let count = layers.first().map_or(0, |&first| {
         let ground = &fields[first].ground;
@@ -388,7 +399,12 @@ fn lawn_far(fields: &[GrassField], layers: &[usize], season: [f32; 4]) -> GrassF
     });
     let Some(&index) = layers
         .iter()
-        .find(|&&index| fields[index].ground.mown.len() == count)
+        .find(|&&index| fields[index].look.lawn > 0.0)
+        .or_else(|| {
+            layers
+                .iter()
+                .find(|&&index| fields[index].ground.mown.len() == count)
+        })
         .or(layers.first())
     else {
         return GrassFarRaw {
@@ -397,7 +413,14 @@ fn lawn_far(fields: &[GrassField], layers: &[usize], season: [f32; 4]) -> GrassF
         };
     };
     let look = &fields[index].look;
-    let [r, g, b] = far_color(&as_lawn(look), season).map(|c| c * LAWN_SHADE / FAR_SHADE);
+    // A layer grown as a lawn keeps its own colours; grass mown to one
+    // takes the lawn's (as grass.wgsl's `tuft_blade`).
+    let colours = if look.lawn > 0.0 {
+        *look
+    } else {
+        as_lawn(look)
+    };
+    let [r, g, b] = far_color(&colours, season).map(|c| c * LAWN_SHADE / FAR_SHADE);
     GrassFarRaw {
         color: [r, g, b, LAWN_CHANNEL],
         reach: [
@@ -429,21 +452,32 @@ fn lawn_share(mown: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// How much of a lawn each sample of `grounds` (sharing one grid) is
-/// mown to, from the first that's mown anywhere (a terrain's layers share
-/// its mowing); `None` when none is. Grass is drawn only round the camera
-/// and a lawn's blades are short and fine, so under a lawn the ground
-/// takes the grass's colour near the camera too (`under_grass` in
-/// terrain.wgsl).
-pub(super) fn lawn_texels(grounds: &[&GrassGround]) -> Option<Vec<u8>> {
+/// How much of a lawn each sample of `grounds` (sharing one grid) is:
+/// mown to one, from the first that's mown anywhere (a terrain's layers
+/// share its mowing), or as much of a layer that grows as one (`lawns`,
+/// its `GrassLook::lawn`) as grows there; `None` when none is. Grass is
+/// drawn only round the camera and a lawn's blades are short and fine, so
+/// under a lawn the ground takes the grass's colour near the camera too
+/// (`under_grass` in terrain.wgsl).
+pub(super) fn lawn_texels(grounds: &[&GrassGround], lawns: &[f32]) -> Option<Vec<u8>> {
     let first = grounds.first()?;
     let count = (first.samples_x * first.samples_z) as usize;
-    let mown = grounds.iter().find(|ground| ground.mown.len() == count)?;
-    let texels: Vec<u8> = mown
-        .mown
-        .iter()
-        .map(|&cut| (lawn_share(f32::from(cut) / 255.0) * 255.0).round() as u8)
-        .collect();
+    let mut texels = vec![0u8; count];
+    if let Some(mown) = grounds.iter().find(|ground| ground.mown.len() == count) {
+        for (texel, &cut) in texels.iter_mut().zip(&mown.mown) {
+            *texel = (lawn_share(f32::from(cut) / 255.0) * 255.0).round() as u8;
+        }
+    }
+    for (ground, &lawn) in grounds.iter().zip(lawns) {
+        let lawn = lawn.clamp(0.0, 1.0);
+        if lawn <= 0.0 {
+            continue;
+        }
+        for (texel, sample) in texels.iter_mut().zip(ground.samples.iter().take(count)) {
+            let grows = sample[1].clamp(0.0, 1.0);
+            *texel = (*texel).max((grows * lawn * 255.0).round() as u8);
+        }
+    }
     texels.iter().any(|&lawn| lawn > 0).then_some(texels)
 }
 
@@ -452,12 +486,12 @@ fn make_cover(
     queue: &wgpu::Queue,
     bytes: &GpuBytes,
     key: u64,
-    grounds: &[&GrassGround],
+    (grounds, lawns): (&[&GrassGround], &[f32]),
     fields: Vec<usize>,
 ) -> GrassCover {
     let first = grounds[0];
     let (width, height) = (first.samples_x.max(1), first.samples_z.max(1));
-    let texels = cover_texels(grounds);
+    let texels = cover_texels(grounds, lawns);
     let (texture, view) = cover_texture(device, queue, width, height, &texels);
     let levels: u64 = mip_levels(width, height, &texels)
         .iter()
@@ -649,7 +683,10 @@ mod tests {
         };
         let a = ground(1, vec![[0.0, 1.0], [0.0, -1.5]]);
         let b = ground(2, vec![[0.0, 0.5], [0.0, 0.0]]);
-        assert_eq!(cover_texels(&[&a, &b]), vec![255, 128, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(
+            cover_texels(&[&a, &b], &[0.0; 2]),
+            vec![255, 128, 0, 0, 0, 0, 0, 0]
+        );
     }
 
     #[test]
@@ -669,13 +706,34 @@ mod tests {
         let unmown = ground(1, Vec::new());
         // A farm track's middle strip (0.6) is shorter grass, not a lawn.
         let track = ground(2, vec![0, 153, 0]);
-        assert_eq!(lawn_texels(&[&unmown]), None);
-        assert_eq!(lawn_texels(&[&track]), None);
+        assert_eq!(lawn_texels(&[&unmown], &[0.0]), None);
+        assert_eq!(lawn_texels(&[&track], &[0.0]), None);
         let lawn = ground(3, vec![0, 191, 230]);
-        let texels = lawn_texels(&[&unmown, &lawn]).unwrap();
+        let texels = lawn_texels(&[&unmown, &lawn], &[0.0; 2]).unwrap();
         assert_eq!(texels[0], 0);
         assert!(texels[1] > 0 && texels[1] < 255, "{texels:?}");
         assert_eq!(texels[2], 255);
+    }
+
+    #[test]
+    fn a_layer_grown_as_a_lawn_turns_the_ground_under_it_green_as_far_as_it_grows() {
+        let ground = GrassGround {
+            key: 1,
+            samples_x: 3,
+            samples_z: 1,
+            origin: [0.0, 0.0],
+            cell: [1.0, 1.0],
+            height_range: [0.0, 0.0],
+            samples: vec![[0.0, 0.0], [0.0, 0.5], [0.0, 1.0]],
+            mown: Vec::new(),
+            edge: Vec::new(),
+            edge_split: 1,
+        };
+        // Unmown, grown as a field: no lawn.
+        assert_eq!(lawn_texels(&[&ground], &[0.0]), None);
+        // Grown as a lawn: as much as grows, none where none does.
+        assert_eq!(lawn_texels(&[&ground], &[1.0]), Some(vec![0, 128, 255]));
+        assert_eq!(cover_texels(&[&ground], &[1.0])[8 + 3], 255);
     }
 
     #[test]
@@ -744,12 +802,12 @@ mod tests {
             edge_split: 1,
         };
         let (a, b, c, d) = (ground(1), ground(2), ground(3), ground(4));
-        assert_eq!(cover_texels(&[&a]), vec![255, 0, 0, 255]);
-        assert_eq!(cover_texels(&[&a, &b, &c, &d]), vec![255; 4]);
+        assert_eq!(cover_texels(&[&a], &[0.0]), vec![255, 0, 0, 255]);
+        assert_eq!(cover_texels(&[&a, &b, &c, &d], &[0.0; 4]), vec![255; 4]);
         let unmown = GrassGround {
             mown: Vec::new(),
             ..ground(5)
         };
-        assert_eq!(cover_texels(&[&unmown]), vec![255, 0, 0, 0]);
+        assert_eq!(cover_texels(&[&unmown], &[0.0]), vec![255, 0, 0, 0]);
     }
 }

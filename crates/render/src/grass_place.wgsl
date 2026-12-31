@@ -286,6 +286,14 @@ fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quart
     if distance >= reach {
         return;
     }
+    // A lawn's blades sink into its ground farther off (`GRASS_LAWN_BLADES`),
+    // where they've taken on its colour (grass.wgsl's `GRASS_LAWN_MATCH`)
+    // and its turf's grain carries it: past there each blade left stood as
+    // a dark speck on the smooth lawn, from eye height and from above.
+    let lawn_blades = 1.0 - lawned * smoothstep(GRASS_LAWN_BLADES.x, GRASS_LAWN_BLADES.y, distance);
+    if lawn_blades <= 0.0 {
+        return;
+    }
     // Fewer of the extra ones farther off, so the lawn thins out smoothly
     // to the field's one tuft a cell.
     if lawn > 0.0 && grass_unit(grass_pcg(word + 13u)) >= lawned * grass_lawn_near(distance) {
@@ -337,7 +345,7 @@ fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quart
         * mix(GRASS_BETWEEN_HEIGHT, 1.0, smoothstep(0.0, 1.0, patchy))
         * smoothstep(0.0, 1.0, (grows - h.z) / GRASS_BETWEEN_SHRINK)
         * mix(GRASS_EDGE_LOW, 1.0, by_edge)
-        * (1.0 - cut) * keep;
+        * (1.0 - cut) * keep * lawn_blades;
     if low <= 0.01 {
         return;
     }

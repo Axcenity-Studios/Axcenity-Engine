@@ -4033,6 +4033,9 @@ pub struct GrassLook {
     pub dead_brush: f32,
     /// The color of the flowers that aren't white or yellow.
     pub flower_color: [f32; 3],
+    /// How much of it grows as a mown lawn wherever it grows, 0 to 1, as
+    /// grass mown to one does (`GrassLayer.Lawn`).
+    pub lawn: f32,
     /// Where it's mown to a lawn, whether the mower's passes show as
     /// stripes of lighter and darker green, and which way they run
     /// (degrees from the world's X axis toward Z).
@@ -4069,6 +4072,7 @@ impl Default for GrassLook {
             seed_heads: 0.04,
             dead_brush: 0.04,
             flower_color: [0.55, 0.38, 0.72],
+            lawn: 0.0,
             mowing_stripes: false,
             stripe_angle: 0.0,
             max_distance: 200.0,

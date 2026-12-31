@@ -108,6 +108,7 @@ pub fn grass_look(instance: &Instance) -> GrassLook {
         seed_heads: number(instance, "SeedHeads", d.seed_heads),
         dead_brush: number(instance, "DeadBrush", d.dead_brush),
         flower_color: color(instance, "FlowerColor", d.flower_color),
+        lawn: number(instance, "Lawn", d.lawn).clamp(0.0, 1.0),
         mowing_stripes: instance
             .property("MowingStripes")
             .and_then(Value::as_bool)

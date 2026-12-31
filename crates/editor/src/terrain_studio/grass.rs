@@ -46,7 +46,11 @@ pub const GRASS_PRESETS: [GrassPreset; 8] = [
         name: "Lawn",
         hint: tr_key("Short, even and thick, with a few weeds"),
         numbers: &[
-            ("BladeHeight", 0.35),
+            // Mown: grown as a lawn (`Lawn`), fine blades cut to about
+            // 8 cm. Until 2026-12-31 it was a field's tufts, only short:
+            // from the editor's view leafy rows like a crop, the ground
+            // showing between them.
+            ("BladeHeight", 0.22),
             ("Density", 30.0),
             ("Clumping", 0.1),
             ("Lean", 0.2),
@@ -56,8 +60,14 @@ pub const GRASS_PRESETS: [GrassPreset; 8] = [
             ("Flowers", 0.0),
             ("SeedHeads", 0.0),
             ("DeadBrush", 0.0),
+            ("Lawn", 1.0),
         ],
-        colors: &[],
+        // A watered lawn's green in photos of mown lawns, deeper and less
+        // yellow than a meadow's.
+        colors: &[
+            ("RootColor", [0.14, 0.26, 0.07]),
+            ("TipColor", [0.31, 0.49, 0.15]),
+        ],
     },
     GrassPreset {
         name: "Tall Grass",
@@ -162,6 +172,9 @@ pub const GRASS_PRESETS: [GrassPreset; 8] = [
 
 /// The flowering meadow, for the Meadow biome.
 pub const WILDFLOWERS: GrassPreset = GRASS_PRESETS[5];
+
+/// The mown lawn, grown as a lawn (`Lawn` 1).
+pub const LAWN: GrassPreset = GRASS_PRESETS[1];
 
 /// The grass blades the Paint brush grows where it paints a grass layer
 /// (`app/terrain/grass_blades.rs`), picked by picture beside the brush.

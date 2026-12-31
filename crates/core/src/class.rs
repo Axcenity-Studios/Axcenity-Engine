@@ -4184,6 +4184,11 @@ impl ClassName {
                 ("DeadBrush", Value::Number(0.04)),
                 // The flowers that aren't white or yellow.
                 ("FlowerColor", Value::Color3(Color3::new(0.55, 0.38, 0.72))),
+                // 0 to 1: how much of it grows as a mown lawn wherever it
+                // grows, as grass mown to one does: fine upright blades cut
+                // to one height (BladeHeight), close and even, a lawn's
+                // own green, no weeds, flowers or seed heads.
+                ("Lawn", Value::Number(0.0)),
                 // Where it's mown to a lawn: whether the mower's passes
                 // show as stripes, and which way they run (degrees from X).
                 ("MowingStripes", Value::Bool(false)),

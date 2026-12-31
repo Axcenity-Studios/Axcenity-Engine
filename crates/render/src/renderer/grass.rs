@@ -285,7 +285,7 @@ fn field_uniform(
         flower_color: straw(look.flower_color, full * 0.9),
         eye: [eye.x, eye.y, eye.z, TILE],
         tiles: [first.x, first.y, counts[0] as f32, counts[1] as f32],
-        reach: [reach.widen, dry, fresh, 0.0],
+        reach: [reach.widen, dry, fresh, look.lawn.clamp(0.0, 1.0)],
         lawn_root: linear(LAWN_ROOT_COLOR, f32::from(u8::from(look.mowing_stripes))),
         lawn_tip: linear(LAWN_TIP_COLOR, look.stripe_angle.to_radians()),
         planes: frustum.planes().map(|plane| plane.to_array()),

@@ -195,8 +195,11 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
     blade.twist = (q.w - 0.5) * 1.2;
     blade.roughness = 0.6;
     // A lawn has its own fresher green, dried and seasoned as the field's.
-    let own_root = mix(grass_field.root_color.rgb, grass_field.lawn_root.rgb, lawn);
-    let own_tip = mix(grass_field.tip_color.rgb, grass_field.lawn_tip.rgb, lawn);
+    // A layer grown as a lawn (`GrassLayer.Lawn`, `reach.w`) keeps its own:
+    // only grass mown to one takes the lawn's.
+    let mown_lawn = lawn * (1.0 - grass_field.reach.w);
+    let own_root = mix(grass_field.root_color.rgb, grass_field.lawn_root.rgb, mown_lawn);
+    let own_tip = mix(grass_field.tip_color.rgb, grass_field.lawn_tip.rgb, mown_lawn);
     blade.root_color = own_root * tint;
     // Tips brown first as the grass dries.
     blade.tip_color = mix(own_tip * GRASS_TIP_LIGHT * tint, grass_field.dry_color.rgb,
