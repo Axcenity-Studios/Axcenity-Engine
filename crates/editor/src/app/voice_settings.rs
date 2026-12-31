@@ -196,6 +196,10 @@ impl EditorApp {
 
         section(ui, tr_key("Voice models"));
         let busy = self.voices.job.is_some() || layout.is_none();
+        // With none installed, each Install says what it brings and how
+        // big it is, so the choice is made right there (the 2026-12-31
+        // walk came here from "Add an announcer voice").
+        let none_installed = Model::ALL.iter().all(|&model| !status.has(model));
         let mut asked = None;
         for model in Model::ALL {
             ui.add_space(space::S);
@@ -244,6 +248,15 @@ impl EditorApp {
                     .clicked()
                 {
                     asked = Some((model, false));
+                }
+                if !installed && none_installed {
+                    weak(
+                        ui,
+                        &tr_args(
+                            "Installing it lets characters speak their lines and the announcer read each station out loud: a {size} download.",
+                            &[("size", &voices::size(model.download_size()))],
+                        ),
+                    );
                 }
             });
             if model == Model::Zonos && !installed {
@@ -410,3 +423,7 @@ fn stage_text(stage: Option<&Stage>) -> String {
         Some(Stage::Check) => tr("Trying it out…").to_owned(),
     }
 }
+
+#[cfg(test)]
+#[path = "voice_settings_tests.rs"]
+mod tests;
