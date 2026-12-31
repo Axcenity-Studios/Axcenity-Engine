@@ -1,7 +1,7 @@
 //! One-click looks for water (2026-12-20): a calm lake, a sheltered
 //! harbor, a river, a coastal sea (2026-12-21), the open ocean, a
-//! stormy one and a pond (2026-12-30), each a set of a
-//! Terrain's or WaterVolume's water properties (`docs/rendering/water.md`).
+//! stormy one, a pond (2026-12-30) and a northern sea (2026-12-31), each
+//! a set of a Terrain's or WaterVolume's water properties (`docs/rendering/water.md`).
 //! The editor's Water section and scripts (`ApplyWaterPreset`) apply the
 //! same ones.
 //!
@@ -46,7 +46,7 @@ pub struct WaterPreset {
 }
 
 /// The presets, in the order the editor shows them.
-pub const WATER_PRESETS: [WaterPreset; 7] = [
+pub const WATER_PRESETS: [WaterPreset; 8] = [
     WaterPreset {
         name: "Calm Lake",
         about: "Still, clear water: low ripples, glassy slicks between the wind's cat's paws",
@@ -104,9 +104,16 @@ pub const WATER_PRESETS: [WaterPreset; 7] = [
     },
     WaterPreset {
         name: "Coastal Sea",
-        about: "Green-blue water near a shore: a long swell rolling in under short wind chop",
-        color: [0.02, 0.1, 0.12],
-        clarity: 5.0,
+        about: "Clear green-blue water near a shore: a long swell rolling in under short wind chop",
+        color: [0.01, 0.07, 0.11],
+        // Clear (2026-12-31, beside photos of sunny beaches): what's in it
+        // barely dims the light over 80 units (28 m), so the water itself
+        // soaks the light up, red first (the renderer's `WATER_PURE`): its
+        // shallows over sand are nearly unseen at the edge, turquoise a
+        // metre or two down and blue-green deeper. Until then clarity 5
+        // with a depth tint of 0.8 painted the colour on, and the first
+        // metres over a beach read grey-brown.
+        clarity: 80.0,
         wave_height: 0.3,
         wave_length: 18.0,
         wave_speed: 1.0,
@@ -115,19 +122,42 @@ pub const WATER_PRESETS: [WaterPreset; 7] = [
         swell_height: 0.9,
         swell_length: 150.0,
         swell_turn: -25.0,
-        // A trace of silt: 0.05 scattered a fifth of the light a unit, so
-        // the first metres over a beach were grey-brown haze rather than
-        // clear water over the sand (2026-12-30, beside beach photos).
-        turbidity: 0.015,
-        turbidity_color: [0.62, 0.6, 0.5],
-        depth_tint: 0.8,
+        // A trace of pale silt: 0.05 of brown silt scattered a fifth of the
+        // light a unit, and the first metres over a beach were grey-brown
+        // haze rather than clear water over the sand (2026-12-30); 0.03 of
+        // pale silt hazed the far sea pale (2026-12-31). The cloudier
+        // choice is the Northern Sea.
+        turbidity: 0.004,
+        turbidity_color: [0.55, 0.6, 0.6],
+        depth_tint: 0.0,
+        disturbance: 0.0,
+    },
+    WaterPreset {
+        name: "Northern Sea",
+        about: "Gray-green sea near a cold shore: cloudier water under a steady swell",
+        color: [0.03, 0.08, 0.08],
+        // The Coastal Sea's cloudier choice (2026-12-31): silt and a depth
+        // tint grey it toward green, and the bed fades within a few metres.
+        clarity: 8.0,
+        wave_height: 0.4,
+        wave_length: 18.0,
+        wave_speed: 1.0,
+        wave_variation: 0.8,
+        current: 0.0,
+        swell_height: 1.1,
+        swell_length: 160.0,
+        swell_turn: -25.0,
+        turbidity: 0.04,
+        turbidity_color: [0.45, 0.5, 0.47],
+        depth_tint: 0.5,
         disturbance: 0.0,
     },
     WaterPreset {
         name: "Open Ocean",
         about: "Deep blue sea: long swell with wind chop crossing it",
         color: [0.01, 0.07, 0.13],
-        clarity: 8.0,
+        // Clearer still, its colour the water's own (as the Coastal Sea).
+        clarity: 120.0,
         wave_height: 0.6,
         wave_length: 22.0,
         wave_speed: 1.0,
@@ -138,7 +168,7 @@ pub const WATER_PRESETS: [WaterPreset; 7] = [
         swell_turn: 20.0,
         turbidity: 0.0,
         turbidity_color: [0.42, 0.36, 0.26],
-        depth_tint: 0.8,
+        depth_tint: 0.0,
         disturbance: 0.0,
     },
     WaterPreset {

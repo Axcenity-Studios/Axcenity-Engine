@@ -18,6 +18,10 @@ const WATER_GRAVITY: f32 = 35.0;
 const WATER_ROUGHNESS: f32 = 0.04;
 // How much light water reflects head-on.
 const WATER_F0: f32 = 0.02;
+// How far the sky's reflection's normal leans toward the eye at the most,
+// seen edge-on, and from how steep a view it starts to (`fs_water`).
+const WATER_FACING_TILT: f32 = 0.3;
+const WATER_FACING_FROM: f32 = 0.4;
 // The most a pixel's own turning of the normal (`fs_water`, `turned`) adds
 // to the squared roughness: enough to soften a glint on a crest, not so much
 // that rough water turns matte.
@@ -127,9 +131,18 @@ fn water_look() -> WaterLook {
 // much less, out of `WATER_TINT_SPREAD`), keeping the average, so it
 // doesn't get darker on the whole. Turbidity 1 scatters `WATER_HELD`
 // per unit: about a third of what's under shows through a quarter of a
-// unit (some 9 cm).
+// unit (some 9 cm). Never less than pure water soaks (`WATER_PURE`).
 const WATER_TINT_SPREAD: f32 = 0.25;
 const WATER_HELD: f32 = 4.0;
+// The least water itself soaks up per unit, red, green and blue, whatever's
+// in it: pure water's absorption, about 0.35, 0.06 and 0.015 per metre at
+// 650, 550 and 450 nm, a unit 0.35 m. Red goes first, so clear water over
+// pale sand turns from nearly unseen at the edge through light turquoise to
+// blue with depth, by physics rather than a tint. Murkier water (the
+// lakes', rivers', ponds' and harbours' looks, and any water less clear
+// than about 8 units) soaks more than this in every channel and is
+// unchanged by it.
+const WATER_PURE: vec3<f32> = vec3<f32>(0.12, 0.021, 0.005);
 // Water's index of refraction, for how steeply a view bends going in.
 const WATER_IOR: f32 = 1.33;
 struct Crossing {
@@ -141,7 +154,7 @@ fn water_crossing(look: WaterLook) -> Crossing {
     let hue = look.deep / max(lum, 1e-4);
     let rate = 1.0 / (hue + WATER_TINT_SPREAD);
     let tinted = rate / max(dot(rate, vec3<f32>(0.2126, 0.7152, 0.0722)), 1e-4);
-    let soaked = mix(vec3<f32>(1.0), tinted, look.depth_tint) / look.clarity;
+    let soaked = max(mix(vec3<f32>(1.0), tinted, look.depth_tint) / look.clarity, WATER_PURE);
     return Crossing(soaked, look.turbidity * WATER_HELD);
 }
 
@@ -1556,13 +1569,26 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     let still_shallows = 1.0 - smoothstep(WATER_SHALLOW_WAVES.x, WATER_SHALLOW_WAVES.y, look.height);
     let roughness = max(water_roughness(sea, calm, turned), WATER_SHALLOW_ROUGHNESS
         * (1.0 - smoothstep(0.0, WATER_SHALLOW_DEPTH, bed_depth)) * still_shallows);
-    let reflectance = ambient_specular(f0, roughness, max(dot(n, v), 1e-4));
+    // Seen at a slant, the faces of the waves turned toward the eye are the
+    // ones seen, and the ones turned away hide behind the crests: the sky's
+    // reflection is off those, steeper to the view than the pixel's
+    // average normal, so less of a mirror and reflecting the sky higher
+    // up, bluer than the haze along the horizon. Off the average, the sea a
+    // few hundred units out was a near white mirror of that haze, where
+    // photos show it deep blue (2026-12-31). Tilted toward the eye by up
+    // to `WATER_FACING_TILT` as the view lowers toward edge-on, more where
+    // the waves are high.
+    let toward = v - up * dot(v, up);
+    let edge_on = 1.0 - smoothstep(0.0, WATER_FACING_FROM, dot(n, v));
+    let rough_sea = clamp(look.height / 0.3, 0.25, 1.0);
+    let facing = normalize(n + toward * (WATER_FACING_TILT * edge_on * rough_sea));
+    let reflectance = ambient_specular(f0, roughness, max(dot(facing, v), 1e-4));
     let environment = frame.sky_top.w;
 
     // What the surface reflects: the sun's and lamps' glints, the sky and
     // the reflection probes, and at High what's on the screen, and with
     // ray tracing what rays find where the screen has nothing (LE5).
-    var color = shade_surface(in.world_position, up, n, pixel, vec3<f32>(0.0), 0.0,
+    var color = shade_surface(in.world_position, up, facing, pixel, vec3<f32>(0.0), 0.0,
         roughness, 1.0, f0, false, false);
     // Seen at a slant, a wave's far face turns many reflections down into
     // the water, where they'd find what's under it (or the next wave). Real
@@ -1602,7 +1628,7 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
             // that (until 2026-12-22) drove its blue and green below zero, so
             // the Aquatic sample's wave pool showed red and yellow blotches
             // wherever it reflected its walls. Never below black either way.
-            let shown = reflected(in.world_position, reflect(-v, n), roughness, environment);
+            let shown = reflected(in.world_position, reflect(-v, facing), roughness, environment);
             let found = mix(mix(shown, traced.rgb, traced.w), hit.rgb, hit.w);
             color = max(color + reflectance * (found - shown), vec3<f32>(0.0));
         }
@@ -1668,7 +1694,17 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
         let cos_bent = sqrt(1.0 - (1.0 - cos_in * cos_in) / (WATER_IOR * WATER_IOR));
         let path = mix(depth * max(cos_in, 0.05) / cos_bent, depth, steep);
         let crossed = water_through(look, path, lit);
-        var water = color + through * (under.rgb * in.tint.rgb * crossed.kept + crossed.own);
+        // And the sunlight lighting what's under came down through as much
+        // water first, bent the same way (the copy of the scene has it lit
+        // in air): without it a sandy bed three metres down was as bright
+        // as one a hand's width under, and the sea never deepened in colour
+        // (2026-12-31). Not against a pile or a wall, lit from the side.
+        let sun_cos = max(dot(up, frame.sun_direction.xyz), 0.1);
+        let sun_bent = sqrt(1.0 - (1.0 - sun_cos * sun_cos) / (WATER_IOR * WATER_IOR));
+        let crossing = water_crossing(look);
+        let down = depth * max(cos_in, 0.05) / sun_bent * (1.0 - steep);
+        let lit_under = exp(-down * (crossing.soaked + vec3<f32>(crossing.scattered)));
+        var water = color + through * (under.rgb * in.tint.rgb * crossed.kept * lit_under + crossed.own);
         if look.foam > 0.0 {
             // Depth straight down, from depth along the view (or the
             // distance to a pile).
