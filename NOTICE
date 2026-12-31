@@ -397,14 +397,17 @@ assets/hedges/textures/ (built into the editor and written into projects
 with the hedges it makes from blocks) are drawn by bake.py beside them: the
 privet, box and yew sprigs and the tiles of each hedge's shaded inside, leaf
 by leaf, with no photograph or third-party source (Axcenity Engine's own).
-- hedge_boxwood.png, hedge_boxwood_inside.jpg,
+- hedge_boxwood.png, hedge_boxwood_far.png, hedge_boxwood_far_normal.jpg,
+  hedge_boxwood_far_orm.jpg, hedge_boxwood_inside.jpg,
   hedge_boxwood_inside_normal.jpg, hedge_boxwood_inside_orm.jpg,
   hedge_boxwood_normal.jpg, hedge_boxwood_orm.jpg, hedge_privet.png,
-  hedge_privet_inside.jpg, hedge_privet_inside_normal.jpg,
-  hedge_privet_inside_orm.jpg, hedge_privet_normal.jpg,
-  hedge_privet_orm.jpg, hedge_yew.png, hedge_yew_inside.jpg,
-  hedge_yew_inside_normal.jpg, hedge_yew_inside_orm.jpg,
-  hedge_yew_normal.jpg, hedge_yew_orm.jpg.
+  hedge_privet_far.png, hedge_privet_far_normal.jpg,
+  hedge_privet_far_orm.jpg, hedge_privet_inside.jpg,
+  hedge_privet_inside_normal.jpg, hedge_privet_inside_orm.jpg,
+  hedge_privet_normal.jpg, hedge_privet_orm.jpg, hedge_yew.png,
+  hedge_yew_far.png, hedge_yew_far_normal.jpg, hedge_yew_far_orm.jpg,
+  hedge_yew_inside.jpg, hedge_yew_inside_normal.jpg,
+  hedge_yew_inside_orm.jpg, hedge_yew_normal.jpg, hedge_yew_orm.jpg.
 
 Wall finishes
 -------------
@@ -618,6 +621,31 @@ Licence of every set: CC0 1.0 Universal
   (https://polyhaven.com/a/white_maple_veneer):
   painted_board_and_batten_color.jpg, painted_board_and_batten_normal.jpg,
   painted_board_and_batten_rough_ao.jpg.
+
+Starter furniture
+-----------------
+assets/furniture-library/ (the furniture the editor's Place panel offers
+every project) was modelled for Axcenity Engine from scratch by script; most
+of its textures are drawn by those scripts too. These Poly Haven
+(https://polyhaven.com) photo sets are baked into some of its models, each
+capped at 512 px. Licence of every set: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+- Oak Veneer 01 by Jenelle van Heerden
+  (https://polyhaven.com/a/oak_veneer_01): Armchair, CoffeeTable,
+  DiningChair, DiningTable, Sideboard.
+- White Oak Veneer by Jenelle van Heerden
+  (https://polyhaven.com/a/white_oak_veneer): BathroomVanity,
+  KitchenBaseCabinet90, KitchenSinkBase, KitchenWallCabinet90.
+- Rough Wood by Rob Tuytel (https://polyhaven.com/a/rough_wood):
+  DiningChair, DiningTable.
+- Fine Grained Wood by Rob Tuytel
+  (https://polyhaven.com/a/fine_grained_wood): BathroomVanity,
+  FreestandingBathtub, KitchenBaseCabinet90, KitchenSinkBase,
+  KitchenWallCabinet90.
+- Marble 01 by Rob Tuytel (https://polyhaven.com/a/marble_01):
+  BathroomVanity.
+- Fabric Pattern 05 by Rob Tuytel
+  (https://polyhaven.com/a/fabric_pattern_05): Armchair, DiningChair.
 
 Wear decals
 -----------

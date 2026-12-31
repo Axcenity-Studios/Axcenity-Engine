@@ -1,0 +1,38 @@
+{
+  "format_version": 1,
+  "instances": [
+    {
+      "class": "Model",
+      "name": "DiningChair",
+      "children": [
+        {
+          "class": "MeshPart",
+          "name": "DiningChair",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/dining/DiningChair.glb#Body",
+            "Position": [
+              0.0,
+              1.3729,
+              -0.0
+            ],
+            "Size": [
+              1.2743,
+              2.7458,
+              1.4617
+            ]
+          },
+          "attributes": {
+            "Mat_Paint_tint": {
+              "Color3": [
+                0.9,
+                0.87,
+                0.8
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

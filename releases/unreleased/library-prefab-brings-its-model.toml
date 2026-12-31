@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "A prefab from an asset library brings its model into the project"
+details = "Placing a prefab from an asset library whose parts are objects of one model file (a cabinet with its doors and drawers) copied only the prefab into the project, so nothing showed. Its model file now comes with it."
+features = ["editor.asset-browser"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

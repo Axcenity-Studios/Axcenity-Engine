@@ -7,6 +7,12 @@
 //! wall under the mouse; in the open it faces the camera. `,` and `.` turn
 //! it 15° more. A model that has a prefab of the same name is listed once,
 //! as the prefab.
+//!
+//! The engine's starter furniture (`asset_libraries::starter_furniture`,
+//! an asset library every project lists) is listed with them, in the same
+//! sections. A starter piece is copied into the project when it's armed,
+//! as any library asset is when it's used (`EditorApp::use_global_asset`),
+//! so its ghost and what's placed are the project's own from then on.
 
 use std::collections::BTreeSet;
 use std::sync::Mutex;
@@ -48,19 +54,61 @@ fn kept(text: &str) -> &'static str {
 
 /// The section a project asset is listed under: the folder it's in
 /// (`kitchen` for `assets/prefabs/fixtures/kitchen/Sink.prefab.json`),
-/// its first letter a capital.
+/// its first letter a capital and its dashes spaces (`living-room` is
+/// Living room).
 fn section_of(path: &str) -> String {
     let folder = path
         .rsplit_once('/')
         .map_or("", |(folder, _)| folder)
         .rsplit('/')
         .next()
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .replace(['-', '_'], " ");
     let mut letters = folder.chars();
     match letters.next() {
         Some(first) => first.to_uppercase().chain(letters).collect(),
         None => String::new(),
     }
+}
+
+/// A piece's file name as words, as a tile's label: `KitchenBaseCabinet90`
+/// is "Kitchen base cabinet 90". A word in capitals (`TV`) stays as it is.
+pub(in crate::app) fn label_of(path: &str) -> String {
+    let name = display_name(path);
+    let mut words: Vec<String> = Vec::new();
+    let mut previous: Option<char> = None;
+    for c in name.chars() {
+        let starts = match previous {
+            None => true,
+            Some(p) => {
+                (c.is_uppercase() && p.is_lowercase())
+                    || (c.is_ascii_digit() && p.is_alphabetic())
+                    || (c.is_alphabetic() && p.is_ascii_digit())
+            }
+        };
+        if c == ' ' || c == '_' || c == '-' {
+            previous = None;
+            continue;
+        }
+        match words.last_mut() {
+            Some(word) if !starts => word.push(c),
+            _ => words.push(c.to_string()),
+        }
+        previous = Some(c);
+    }
+    words
+        .iter()
+        .enumerate()
+        .map(|(i, word)| {
+            let capitals = word.chars().filter(|c| c.is_uppercase()).count();
+            if i == 0 || capitals > 1 {
+                word.clone()
+            } else {
+                word.to_lowercase()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The file name without its folder and kind: what a prefab and its
@@ -92,7 +140,7 @@ pub(in crate::app) fn furniture(files: &[AssetEntry]) -> Vec<Item> {
             piece: kept(&format!("{PREFIX}{}", entry.path)),
             category: Category::Furniture,
             section: kept(&section_of(&entry.path)),
-            label: kept(&display_name(&entry.path)),
+            label: kept(&label_of(&entry.path)),
             about: kept(&entry.path),
             plan: None,
             part: None,
@@ -177,7 +225,10 @@ impl EditorApp {
             return;
         }
         self.place.furniture_generation = Some(generation);
-        let (files, ..) = self.asset_browser.project_assets();
+        let (mut files, ..) = self.asset_browser.project_assets();
+        if let Some(starter) = &self.libraries.starter {
+            files.extend(self.asset_browser.shared_in(starter));
+        }
         self.place.furniture = furniture(&files);
     }
 
@@ -187,6 +238,10 @@ impl EditorApp {
         &mut self,
         path: &str,
     ) -> Option<(super::place_browser::Look, Standing)> {
+        // A starter piece is copied in first (told in Output).
+        if !self.asset_browser.is_local(path) && !self.use_global_asset(path) {
+            return None;
+        }
         let folder = self.project_folder()?;
         let mut scratch = Scratch::of(&World::new(), &[]);
         let ids = match make_furniture(

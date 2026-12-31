@@ -1,0 +1,29 @@
+{
+  "format_version": 1,
+  "instances": [
+    {
+      "class": "Model",
+      "name": "CoffeeTable",
+      "children": [
+        {
+          "class": "MeshPart",
+          "name": "CoffeeTable",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/living-room/CoffeeTable.glb#Body",
+            "Position": [
+              -0.0,
+              0.6443,
+              -0.0
+            ],
+            "Size": [
+              3.4286,
+              1.2886,
+              1.7715
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

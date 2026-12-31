@@ -29,6 +29,9 @@ enum Done {
 pub(crate) struct LibrariesUi {
     /// Where the libraries are (`None` with no data folder).
     root: Option<PathBuf>,
+    /// The engine's own starter furniture library, when it has one
+    /// (`asset_libraries::starter_furniture`).
+    pub(in crate::app) starter: Option<PathBuf>,
     /// The address being typed in.
     address: String,
     /// The download or update running, with what it's doing.
@@ -44,16 +47,30 @@ impl EditorApp {
         self.list_asset_libraries();
     }
 
-    /// Tells the Assets panel which libraries are downloaded.
+    /// Tells the Assets panel which libraries there are: the engine's
+    /// starter furniture first, then the downloaded ones.
     fn list_asset_libraries(&mut self) {
-        let downloaded = match &self.libraries.root {
-            Some(root) => asset_libraries::downloaded(root)
-                .into_iter()
-                .map(|(library, folder)| (library.name, folder))
-                .collect(),
-            None => Vec::new(),
-        };
-        self.asset_browser.set_asset_libraries(downloaded);
+        let mut libraries: Vec<(String, PathBuf)> = self
+            .libraries
+            .starter
+            .iter()
+            .map(|folder| (tr("Starter furniture").to_owned(), folder.clone()))
+            .collect();
+        if let Some(root) = &self.libraries.root {
+            libraries.extend(
+                asset_libraries::downloaded(root)
+                    .into_iter()
+                    .map(|(library, folder)| (library.name, folder)),
+            );
+        }
+        self.asset_browser.set_asset_libraries(libraries);
+    }
+
+    /// Uses the engine's starter furniture library from `folder` (`None`
+    /// for none) in every project, beside the downloaded libraries.
+    pub fn set_starter_furniture(&mut self, folder: Option<PathBuf>) {
+        self.libraries.starter = folder;
+        self.list_asset_libraries();
     }
 
     /// Runs `job` (a download or an update of `address`) on a thread.

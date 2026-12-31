@@ -1,0 +1,29 @@
+{
+  "format_version": 1,
+  "instances": [
+    {
+      "class": "Model",
+      "name": "Armchair",
+      "children": [
+        {
+          "class": "MeshPart",
+          "name": "Armchair",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/living-room/Armchair.glb#Body",
+            "Position": [
+              0.0,
+              1.4064,
+              0.0
+            ],
+            "Size": [
+              2.8271,
+              2.8127,
+              2.5758
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

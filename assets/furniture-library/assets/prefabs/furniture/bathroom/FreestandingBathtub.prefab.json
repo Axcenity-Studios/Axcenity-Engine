@@ -1,0 +1,83 @@
+{
+  "format_version": 1,
+  "instances": [
+    {
+      "class": "Model",
+      "name": "FreestandingBathtub",
+      "children": [
+        {
+          "class": "MeshPart",
+          "name": "FreestandingBathtub",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/bathroom/FreestandingBathtub.glb#Body",
+            "Position": [
+              -0.2408,
+              0.8629,
+              0.0
+            ],
+            "Size": [
+              4.8686,
+              1.7257,
+              2.2743
+            ]
+          }
+        },
+        {
+          "class": "MeshPart",
+          "name": "Caddy",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/bathroom/FreestandingBathtub.glb#Caddy",
+            "Position": [
+              -0.6694,
+              1.9803,
+              0.0
+            ],
+            "Size": [
+              0.5771,
+              0.5034,
+              2.1429
+            ]
+          }
+        },
+        {
+          "class": "MeshPart",
+          "name": "Faucet",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/bathroom/FreestandingBathtub.glb#Faucet",
+            "Position": [
+              2.4077,
+              1.508,
+              0.0
+            ],
+            "Size": [
+              0.76,
+              3.0161,
+              0.3429
+            ]
+          }
+        },
+        {
+          "class": "MeshPart",
+          "name": "Towel",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/bathroom/FreestandingBathtub.glb#Towel",
+            "Position": [
+              -2.6696,
+              1.2143,
+              -0.0
+            ],
+            "Size": [
+              0.2362,
+              1.2107,
+              1.2111
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,174 @@
+{
+  "format_version": 1,
+  "instances": [
+    {
+      "class": "Model",
+      "name": "BathroomVanity",
+      "children": [
+        {
+          "class": "MeshPart",
+          "name": "BathroomVanity",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/bathroom/BathroomVanity.glb#Body",
+            "Position": [
+              0.0,
+              1.5901,
+              0.0324
+            ],
+            "Size": [
+              2.2571,
+              3.1801,
+              1.6729
+            ]
+          },
+          "attributes": {
+            "Mat_Paint_tint": {
+              "Color3": [
+                0.95,
+                0.95,
+                0.93
+              ]
+            }
+          }
+        },
+        {
+          "class": "MeshPart",
+          "name": "DoorLeft",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/bathroom/BathroomVanity.glb#DoorLeft",
+            "Position": [
+              0.5071,
+              1.1429,
+              -0.7814
+            ],
+            "Size": [
+              0.9057,
+              1.4629,
+              0.1749
+            ]
+          },
+          "attributes": {
+            "Mat_Paint_tint": {
+              "Color3": [
+                0.95,
+                0.95,
+                0.93
+              ]
+            }
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Hinge",
+              "properties": {
+                "Position": [
+                  0.4529,
+                  0.0,
+                  0.0874
+                ],
+                "Orientation": [
+                  0,
+                  0,
+                  90
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Hinge",
+                "OpenAmount": -105,
+                "OpenTime": 0.7,
+                "Pivot": [
+                  "BathroomVanity",
+                  "DoorLeft",
+                  "Hinge"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "DoorRight",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/bathroom/BathroomVanity.glb#DoorRight",
+            "Position": [
+              -0.5071,
+              1.1429,
+              -0.7814
+            ],
+            "Size": [
+              0.9057,
+              1.4629,
+              0.1749
+            ]
+          },
+          "attributes": {
+            "Mat_Paint_tint": {
+              "Color3": [
+                0.95,
+                0.95,
+                0.93
+              ]
+            }
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Hinge",
+              "properties": {
+                "Position": [
+                  -0.4529,
+                  0.0,
+                  0.0874
+                ],
+                "Orientation": [
+                  0,
+                  0,
+                  90
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Hinge",
+                "OpenAmount": 105,
+                "OpenTime": 0.7,
+                "Pivot": [
+                  "BathroomVanity",
+                  "DoorRight",
+                  "Hinge"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "Handle",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/bathroom/BathroomVanity.glb#Handle",
+            "Position": [
+              0.0,
+              2.883,
+              0.7347
+            ],
+            "Size": [
+              0.08,
+              0.1231,
+              0.2575
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

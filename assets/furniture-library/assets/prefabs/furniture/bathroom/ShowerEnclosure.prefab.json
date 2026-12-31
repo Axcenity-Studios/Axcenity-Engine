@@ -1,0 +1,148 @@
+{
+  "format_version": 1,
+  "instances": [
+    {
+      "class": "Model",
+      "name": "ShowerEnclosure",
+      "children": [
+        {
+          "class": "MeshPart",
+          "name": "ShowerEnclosure",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/bathroom/ShowerEnclosure.glb#Body",
+            "Position": [
+              -0.0029,
+              3.0,
+              -0.0029
+            ],
+            "Size": [
+              2.6429,
+              6,
+              2.8044
+            ]
+          }
+        },
+        {
+          "class": "MeshPart",
+          "name": "DoorFront",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/bathroom/ShowerEnclosure.glb#DoorFront",
+            "Position": [
+              -0.5314,
+              3.04,
+              -1.0892
+            ],
+            "Size": [
+              1.3,
+              5.3943,
+              0.3486
+            ]
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Slide",
+              "properties": {
+                "Position": [
+                  -0.65,
+                  -0.04,
+                  -0.0343
+                ],
+                "Orientation": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Slide",
+                "OpenAmount": 1.071,
+                "OpenTime": 0.7,
+                "Pivot": [
+                  "ShowerEnclosure",
+                  "DoorFront",
+                  "Slide"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "DoorSide",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/bathroom/ShowerEnclosure.glb#DoorSide",
+            "Position": [
+              -1.1586,
+              3.04,
+              -0.4449
+            ],
+            "Size": [
+              0.3486,
+              5.3943,
+              1.3
+            ]
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Slide",
+              "properties": {
+                "Position": [
+                  -0.0514,
+                  -0.04,
+                  -0.65
+                ],
+                "Orientation": [
+                  0,
+                  -90,
+                  0
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Slide",
+                "OpenAmount": 1.071,
+                "OpenTime": 0.7,
+                "Pivot": [
+                  "ShowerEnclosure",
+                  "DoorSide",
+                  "Slide"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "Tiles",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/bathroom/ShowerEnclosure.glb#Tiles",
+            "Position": [
+              0.0186,
+              3.0,
+              0.0979
+            ],
+            "Size": [
+              2.6286,
+              6,
+              2.6143
+            ],
+            "CanCollide": true
+          }
+        }
+      ]
+    }
+  ]
+}

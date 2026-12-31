@@ -1,0 +1,108 @@
+{
+  "format_version": 1,
+  "instances": [
+    {
+      "class": "Model",
+      "name": "KitchenRange",
+      "children": [
+        {
+          "class": "MeshPart",
+          "name": "KitchenRange",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/KitchenRange.glb#Body",
+            "Position": [
+              0.0,
+              1.5286,
+              0.1057
+            ],
+            "Size": [
+              2.1714,
+              3.0571,
+              1.92
+            ]
+          }
+        },
+        {
+          "class": "MeshPart",
+          "name": "Drawer",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/KitchenRange.glb#Drawer",
+            "Position": [
+              0.0,
+              0.2714,
+              -0.1243
+            ],
+            "Size": [
+              2.16,
+              0.3714,
+              1.6943
+            ]
+          },
+          "children": [
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Slide",
+                "OpenAmount": 1.143,
+                "OpenTime": 0.6
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "OvenDoor",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/KitchenRange.glb#OvenDoor",
+            "Position": [
+              0.0,
+              1.1857,
+              -0.91
+            ],
+            "Size": [
+              2.16,
+              1.4,
+              0.3114
+            ]
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Hinge",
+              "properties": {
+                "Position": [
+                  0.0,
+                  -0.7,
+                  0.1471
+                ],
+                "Orientation": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Hinge",
+                "OpenAmount": -88,
+                "OpenTime": 0.9,
+                "Pivot": [
+                  "KitchenRange",
+                  "OvenDoor",
+                  "Hinge"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

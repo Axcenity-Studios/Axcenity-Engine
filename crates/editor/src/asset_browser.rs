@@ -593,6 +593,24 @@ impl AssetBrowser {
             .map(|library| (library.name.as_str(), library.folder.as_path()))
     }
 
+    /// The assets listed from the asset library in `folder` that the
+    /// project hasn't got (nor the global assets): what it would still
+    /// copy in.
+    pub fn shared_in(&self, folder: &Path) -> Vec<AssetEntry> {
+        let Some(index) = self
+            .libraries
+            .iter()
+            .position(|library| library.folder == folder)
+        else {
+            return Vec::new();
+        };
+        self.shared
+            .iter()
+            .filter(|entry| self.shared_from.get(&entry.path.to_lowercase()) == Some(&index))
+            .cloned()
+            .collect()
+    }
+
     /// Where the asset at `path` came from and its licence, for its
     /// tooltip: "From Poly Haven · CC0 · by Rob Tuytel".
     pub fn source_line(&self, path: &str) -> Option<String> {

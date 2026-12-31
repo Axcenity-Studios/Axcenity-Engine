@@ -1,0 +1,129 @@
+{
+  "format_version": 1,
+  "instances": [
+    {
+      "class": "Model",
+      "name": "Toilet",
+      "children": [
+        {
+          "class": "MeshPart",
+          "name": "Toilet",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/bathroom/Toilet.glb#Body",
+            "Position": [
+              0.0,
+              1.1229,
+              0.0
+            ],
+            "Size": [
+              1.4429,
+              2.2457,
+              2.0571
+            ]
+          }
+        },
+        {
+          "class": "MeshPart",
+          "name": "Lid",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/bathroom/Toilet.glb#Lid",
+            "Position": [
+              0.0,
+              1.2243,
+              -0.3571
+            ],
+            "Size": [
+              1.0743,
+              0.0714,
+              1.3314
+            ]
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Hinge",
+              "properties": {
+                "Position": [
+                  0.0,
+                  -0.0529,
+                  0.6286
+                ],
+                "Orientation": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Hinge",
+                "OpenAmount": 95,
+                "OpenTime": 0.6,
+                "Pivot": [
+                  "Toilet",
+                  "Lid",
+                  "Hinge"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "Seat",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/bathroom/Toilet.glb#Seat",
+            "Position": [
+              0.0,
+              1.1486,
+              -0.3571
+            ],
+            "Size": [
+              1.0714,
+              0.0686,
+              1.3286
+            ]
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Hinge",
+              "properties": {
+                "Position": [
+                  0.0,
+                  -0.04,
+                  0.6286
+                ],
+                "Orientation": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Hinge",
+                "OpenAmount": 92,
+                "OpenTime": 0.6,
+                "Pivot": [
+                  "Toilet",
+                  "Seat",
+                  "Hinge"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
