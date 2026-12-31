@@ -9,7 +9,9 @@
 //! goes to the side there ([`BodyCapsules::side_radius`]). Only out of the body, never
 //! in: an arm already clear is left as the clip has it, and the turn is
 //! worked out from each frame's pose alone, so it grows and fades as the
-//! hand nears and leaves the body, with no jump. IKControls and a held
+//! hand nears and leaves the body, with no jump: the nearest approach is
+//! taken over the whole forearm and hand, not one point that can jump
+//! along it ([`worst`]). IKControls and a held
 //! Tool's grip come after, so a hand that reaches still reaches.
 
 use axcenity_assets::{Pose, Rig};
@@ -29,7 +31,7 @@ const MOST: f32 = 0.6;
 /// `eased`).
 pub const EASE: f32 = 1.2;
 /// Times the turn is worked out again from the moved arm.
-const PASSES: usize = 3;
+const PASSES: usize = 5;
 
 /// The least gap on each side (left, right) between the hand and forearm
 /// capsules and the body's sides beside them, past [`CLEAR`]: below 0 the
@@ -40,8 +42,23 @@ pub fn gaps(capsules: &BodyCapsules, placed: &[(BodyPart, usize, Capsule)]) -> [
         .map(|side| worst(capsules, placed, side).map_or(f32::MAX, |(gap, _, _)| gap))
 }
 
+/// Points tried along each of the hand and the forearm ([`worst`]).
+const SAMPLES: usize = 16;
+/// How much nearer (metres) than the rest a point on the arm must be for
+/// the way out to be its alone ([`worst`]).
+const SOFT: f32 = 0.003;
+
 /// The arm on `side`'s nearest approach to the body: its gap, the point
 /// on the arm and the way out from the body there.
+///
+/// The gap is the least of the gaps at points along the hand and forearm
+/// and at their nearest points to each part. The point and the way out
+/// are those points' weighted by how near each comes, within [`SOFT`] of
+/// the least. (2026-12-30, Paul: an arm stuttering back and forth. A
+/// forearm hanging nearly along the thigh has its nearest point jump
+/// along it from one frame to the next, so the turn, its line and the
+/// side's width there jumped with it, up to 0.03 radians, 1 to 2 cm at
+/// the hand, in an idle's breath and once a stride walking.)
 fn worst(
     capsules: &BodyCapsules,
     placed: &[(BodyPart, usize, Capsule)],
@@ -54,25 +71,41 @@ fn worst(
             .map(|(_, _, c)| c)
     };
     let limbs = [find(BodyPart::Hand(side)), find(BodyPart::Forearm(side))];
-    let mut out: Option<(f32, Vec3, Vec3)> = None;
+    // (gap, point on the arm, way out) at each point tried.
+    let mut tried: Vec<(f32, Vec3, Vec3)> = Vec::new();
     for limb in limbs.into_iter().flatten() {
         for part in [BodyPart::Hips, BodyPart::Waist, BodyPart::Thigh(side)] {
             let Some(trunk) = find(part) else {
                 continue;
             };
-            let (on_limb, on_trunk) =
-                crate::strike::closest_points(limb.a, limb.b, trunk.a, trunk.b);
-            // As wide as the skin goes to the side there.
-            let along = crate::body_capsules::along_segment(on_trunk, trunk.a, trunk.b);
-            let radius = capsules.side_radius(part, along).unwrap_or(trunk.radius);
-            let apart = on_limb - on_trunk;
-            let gap = apart.length() - limb.radius - radius - CLEAR;
-            if out.is_none_or(|(least, _, _)| gap < least) {
-                out = Some((gap, on_limb, apart.normalize_or_zero()));
+            let gap_at = |on_limb: Vec3| {
+                let along = crate::body_capsules::along_segment(on_limb, trunk.a, trunk.b);
+                let on_trunk = trunk.a + (trunk.b - trunk.a) * along;
+                // As wide as the skin goes to the side there.
+                let radius = capsules.side_radius(part, along).unwrap_or(trunk.radius);
+                let apart = on_limb - on_trunk;
+                (
+                    apart.length() - limb.radius - radius - CLEAR,
+                    on_limb,
+                    apart.normalize_or_zero(),
+                )
+            };
+            let (nearest, _) = crate::strike::closest_points(limb.a, limb.b, trunk.a, trunk.b);
+            tried.push(gap_at(nearest));
+            for i in 0..=SAMPLES {
+                tried.push(gap_at(limb.a.lerp(limb.b, i as f32 / SAMPLES as f32)));
             }
         }
     }
-    out
+    let least = tried.iter().map(|&(gap, _, _)| gap).reduce(f32::min)?;
+    let (mut weight, mut on_arm, mut out) = (0.0, Vec3::ZERO, Vec3::ZERO);
+    for &(gap, point, way) in &tried {
+        let w = (-(gap - least) / SOFT).exp();
+        weight += w;
+        on_arm += point * w;
+        out += way * w;
+    }
+    Some((least, on_arm / weight, out.normalize_or_zero()))
 }
 
 /// Turns each arm of `pose` out at the shoulder until its hand and

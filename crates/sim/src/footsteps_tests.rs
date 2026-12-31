@@ -439,10 +439,11 @@ fn gaps(times: &[f32]) -> Vec<f32> {
 fn the_default_character_steps_evenly_as_it_walks_and_runs() {
     // Since 2026-12-25 the default character moves at a person's pace (the
     // Natural preset): its walk (5 units a second) lands a foot every
-    // 0.63 s, its run (building to a 17 unit sprint) every 0.43 s. Steps
+    // 0.5 s (the brisk walk, 120 steps a minute, since 2026-12-30; 0.63 s
+    // before), its run (building to a 17 unit sprint) every 0.43 s. Steps
     // made up by stride between the landings came 0.1 s and 0.13 s apart
     // as it ran: a gallop.
-    for (run, every) in [(false, 0.63), (true, 0.43)] {
+    for (run, every) in [(false, 0.5), (true, 0.43)] {
         let gaps = default_character_steps(run, 4.0);
         assert!(gaps.len() >= 4, "run {run}: {gaps:?}");
         for gap in &gaps {

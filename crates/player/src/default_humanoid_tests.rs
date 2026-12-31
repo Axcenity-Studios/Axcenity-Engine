@@ -13,6 +13,7 @@ use super::*;
 
 mod description;
 mod description_lua;
+mod on_the_ground;
 
 const MODEL: &str = "assets/models/Humanoid/Humanoid.glb";
 const ANIMATIONS: &str = "assets/models/Humanoid/HumanoidAnimations.glb";
@@ -70,7 +71,7 @@ fn the_default_humanoid_skeleton_maps_every_role_with_no_problems() {
     // versions, and the ones made from its own (`DEFAULT_HUMANOID_ANIMATIONS`;
     // the last three: `BoxingBlocked` and `BoxingHitBody` from
     // `contact_reactions.py`, `FightStanceEasy` from `stance_breath.py`).
-    assert_eq!(takes.len(), 115);
+    assert_eq!(takes.len(), 116);
     for take in takes.iter() {
         let problems = check_pair(&take.skeleton, bones, &assets.rig_definitions());
         assert!(problems.is_empty(), "{}: {problems:?}", take.name);
@@ -131,6 +132,16 @@ struct Game {
 
 impl Game {
     fn new(name: &str) -> Self {
+        Self::start(name, false)
+    }
+
+    /// As a new project's player is, in the clothes and body its
+    /// `HumanoidDescription` gives it.
+    fn dressed(name: &str) -> Self {
+        Self::start(name, true)
+    }
+
+    fn start(name: &str, dressed: bool) -> Self {
         let parent = std::env::temp_dir().join(format!(
             "axcenity-player-default-humanoid-{name}-{}",
             axcenity_platform::process_id()
@@ -153,7 +164,7 @@ impl Game {
         // underneath.
         let humanoid = world.find_first_child(starter, "Avatar").unwrap();
         let kept: Vec<InstanceId> = world.get(humanoid).unwrap().children().to_vec();
-        for id in kept {
+        for id in kept.into_iter().filter(|_| !dressed) {
             if world.get(id).map(|i| i.class())
                 == Some(axcenity_core::ClassName::HumanoidDescription)
             {
@@ -1101,6 +1112,146 @@ fn turning_round_walks_round_without_stopping_or_backing_away() {
         let live = game.world.animator(animator).unwrap();
         assert_eq!(live.current_state, "Walk", "at {frame}");
         assert!(!live.movement.unwrap().backward, "at {frame}");
+    }
+    game.no_errors();
+}
+
+/// The default walk at the Natural preset's 5 units a second is a walk,
+/// not a slow jog (2026-12-30): setting off from standing, walking on,
+/// stopping and setting off again, one foot is always on the ground (it
+/// had both off for 0.18 s of every step, up to 12 cm, and the first steps
+/// of a start hopped), at about two steps a second. So too on a short
+/// body, whose strides are paced by its legs' length.
+#[test]
+fn walking_and_setting_off_one_foot_is_always_down() {
+    let metre = axcenity_project::STUDS_PER_METRE;
+    for height in [1.0, 0.82] {
+        let mut game = Game::new(&format!("one-foot-down-{height}"));
+        game.animators = Animators::with_ground(axcenity_character::foot_ground);
+        game.frames(30, MoveInput::default());
+        for pad in game.world.all_below(game.world.workspace(), |c| {
+            c == axcenity_core::ClassName::SpawnLocation
+        }) {
+            game.world.destroy(pad).unwrap();
+        }
+        let ground = game
+            .world
+            .find_first_child(game.world.workspace(), "Ground")
+            .unwrap();
+        let floor = game.vector(ground, "Position").y + 0.5 * game.vector(ground, "Size").y;
+        assert!(game.characters.teleport(
+            &mut game.world,
+            axcenity_core::Vector3::new(0.0, floor, 0.0)
+        ));
+        let body = game
+            .world
+            .find_first_child(game.character(), "Body")
+            .unwrap();
+        if height != 1.0 {
+            game.world
+                .set_attribute(body, "BodyHeight", Some(Value::Number(height)))
+                .unwrap();
+        }
+        let Some(Value::String(mesh)) = game.world.get(body).unwrap().property("MeshId").cloned()
+        else {
+            panic!("no mesh");
+        };
+        let points = ["LeftFoot", "LeftToes", "RightFoot", "RightToes"];
+        let at = |game: &Game| points.map(|bone| bone_world(game, body, &mesh, bone).y);
+        game.frames(40, MoveInput::default());
+        let rest = at(&game);
+        // How high each foot is: by its heel or its ball, the lower.
+        let feet = |game: &Game| {
+            let now = at(game);
+            [0, 1].map(|side| {
+                (now[2 * side] - rest[2 * side]).min(now[2 * side + 1] - rest[2 * side + 1])
+            })
+        };
+        let (mut highest, mut when) = (0.0f32, 0);
+        let (mut strikes, mut down) = (0, [true; 2]);
+        let mut frame = 0;
+        for (frames, input) in [(150, walk()), (60, MoveInput::default()), (90, walk())] {
+            for _ in 0..frames {
+                game.frames(1, input);
+                frame += 1;
+                let up = feet(&game);
+                if up[0].min(up[1]) > highest {
+                    (highest, when) = (up[0].min(up[1]), frame);
+                }
+                // The steps of the second second's steady walk.
+                for side in 0..2 {
+                    if up[side] > 0.1 * metre {
+                        down[side] = false;
+                    } else if up[side] < 0.03 * metre && !down[side] {
+                        down[side] = true;
+                        strikes += usize::from((90..150).contains(&frame));
+                    }
+                }
+            }
+        }
+        // 3 cm: a foot rolling off its toes, not one through the air.
+        assert!(
+            highest < 0.03 * metre,
+            "height {height}: both feet {:.1} cm up at frame {when}",
+            highest / metre * 100.0
+        );
+        assert!(strikes >= 2, "height {height}: {strikes} steps in a second");
+        game.no_errors();
+    }
+}
+
+/// Walking on, the hands swing smoothly: their speed against the chest
+/// changes by no more than 15 m/s² from one thirtieth of a second to the
+/// next (the most in 99 of 100; a person's at this pace is about 10, a
+/// 40 cm swing once a second at least 8). The brisk walk's hands swung
+/// through the hips, so keeping them clear shoved each arm out 5 cm in a
+/// few frames and let it drop back, twice a stride (2026-12-30, Paul: "his
+/// arm is stuttering back and forth"): 47.
+#[test]
+fn walking_the_hands_swing_smoothly() {
+    let mut game = Game::new("hands-swing-smoothly");
+    game.animators = Animators::with_ground(axcenity_character::foot_ground);
+    game.frames(30, MoveInput::default());
+    let ground = game
+        .world
+        .find_first_child(game.world.workspace(), "Ground")
+        .unwrap();
+    game.world
+        .set_property(
+            ground,
+            "Size",
+            Value::Vector3(axcenity_core::Vector3::new(600.0, 1.0, 600.0)),
+        )
+        .unwrap();
+    let body = game
+        .world
+        .find_first_child(game.character(), "Body")
+        .unwrap();
+    let Some(Value::String(mesh)) = game.world.get(body).unwrap().property("MeshId").cloned()
+    else {
+        panic!("no mesh");
+    };
+    // A second to get going, then three walking on.
+    game.frames(60, walk());
+    let mut hands: [Vec<axcenity_render::glam::Vec3>; 2] = [Vec::new(), Vec::new()];
+    for _ in 0..90 {
+        game.frames(2, walk());
+        let chest = bone_world(&game, body, &mesh, "Chest");
+        for (side, hand) in ["LeftHand", "RightHand"].into_iter().enumerate() {
+            hands[side].push(
+                (bone_world(&game, body, &mesh, hand) - chest) / axcenity_project::STUDS_PER_METRE,
+            );
+        }
+    }
+    let step: f32 = 2.0 / 60.0;
+    for (side, places) in hands.iter().enumerate() {
+        let mut changes: Vec<f32> = places
+            .windows(3)
+            .map(|w| (w[2] - 2.0 * w[1] + w[0]).length() / (step * step))
+            .collect();
+        changes.sort_by(f32::total_cmp);
+        let most = changes[changes.len() * 99 / 100];
+        assert!(most < 15.0, "hand {side}: {most:.1} m/s²");
     }
     game.no_errors();
 }
