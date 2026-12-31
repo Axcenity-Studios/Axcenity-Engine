@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "gameplay"
 title = "The default walk is a walk, not a slow jog"
-details = "The default character walking at the Natural preset's speed used to bounce along like a slow jog, with both feet off the ground in every step. It now walks at a walker's pace: about two steps a second, one foot always on the ground, and a gentle rise and fall of the hips, easing into a jog only when it goes faster. It stands upright, the trailing foot stays low instead of kicking up behind, and the arms swing smoothly behind the hips as well as in front, passing beside the hips instead of catching on them. Short and tall characters keep their feet under them as well, and setting off from standing no longer hops on the first steps."
+details = "The default character walking at the Natural preset's speed used to bounce along like a slow jog, with both feet off the ground in every step. It now walks at a walker's pace: about two steps a second, one foot always on the ground, and a gentle rise and fall of the hips, easing into a jog only when it goes faster. It stands upright, the trailing foot stays low instead of kicking up behind, and the arms swing smoothly behind the hips as well as in front, passing beside the hips instead of catching on them. Short and tall characters keep their feet under them as well, and setting off from standing no longer hops on the first steps. On a slope it takes quicker, shorter steps instead of long lunges."
 features = ["gameplay.humanoid"]
 fixes = []
 introduces_issues = []
