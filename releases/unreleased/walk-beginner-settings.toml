@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Enemy settings, players in the Play menu and a shorter Build Game list"
+details = "Selecting an enemy shows how hard it hits, how well it fights, how fast it moves and its health at the top of Properties. The Play menu sets how many players play, 1 to 4, as the Test tab does. File > Build Game lists where to build for, with the build profile, loading screen, Game Console, ray traced look and VR one step further in, under Build Settings."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

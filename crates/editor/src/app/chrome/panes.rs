@@ -129,6 +129,11 @@ impl EditorApp {
             self.loose_train_card(ui);
             self.station_card(ui);
         }
+        // An enemy selected: how hard it hits, how well it fights, how
+        // fast it moves and its health (`app/enemy_card.rs`).
+        if editing {
+            self.enemy_card(ui);
+        }
         // A junction clicked in the Scene view: its intersection card
         // (`app/intersections.rs`), in place of "Nothing selected".
         let junction = editing.then(|| self.shown_junction()).flatten();
