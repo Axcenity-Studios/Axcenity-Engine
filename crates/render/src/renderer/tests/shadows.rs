@@ -242,15 +242,14 @@ fn a_spot_light_past_the_settings_limit_lights_without_a_shadow() {
     let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
     let middle = Vec3::new(0.0, 0.0, -9.5);
     let shaded = pixel_at(&mut renderer, &list, middle);
-    // Two shadow-casting spots nearer the camera, pointing away from the
-    // wall, take Medium's two layers.
+    // Two far brighter shadow-casting spots near the camera, pointing away
+    // from the wall and reaching only 3 units, light more of the view
+    // (`lamp_choice::score`) and take Medium's two layers.
     for x in [-1.0, 1.0] {
-        list.lights.push(spot_light(
-            Vec3::new(x, 0.0, -1.0),
-            Vec3::new(x, 0.0, 0.0),
-            3.0,
-            true,
-        ));
+        list.lights.push(Light {
+            brightness: 400.0,
+            ..spot_light(Vec3::new(x, 0.0, -1.0), Vec3::new(x, 0.0, 0.0), 3.0, true)
+        });
     }
     renderer.set_graphics(&with_shadows(ShadowQuality::Medium));
     let unshadowed = pixel_at(&mut renderer, &list, middle);
