@@ -193,13 +193,20 @@ impl EditorApp {
     }
 
     fn painted_water_at(&self, terrain: InstanceId, point: Vec3) -> Option<f32> {
+        self.painted_water_near(terrain, point, 0.0)
+    }
+
+    /// The highest painted water in the cells round `point` and up to
+    /// `reach` units farther.
+    fn painted_water_near(&self, terrain: InstanceId, point: Vec3, reach: f32) -> Option<f32> {
         let placement = self.world.get(terrain).and_then(Placement::of)?;
         let data = self.world.terrain(terrain)?;
         let grid = placement.to_grid(data, point.x, point.z).floor();
         let (size_x, size_z) = data.size();
+        let cells = 1 + (reach / placement.cell_size(data).min_element().max(0.01)).ceil() as isize;
         let mut found: Option<f32> = None;
-        for dz in -1..=1 {
-            for dx in -1..=1 {
+        for dz in -cells..=cells {
+            for dx in -cells..=cells {
                 let (x, z) = (grid.x as isize + dx, grid.y as isize + dz);
                 if x < 0 || z < 0 || x as usize >= size_x || z as usize >= size_z {
                     continue;
@@ -286,14 +293,23 @@ impl EditorApp {
                 Operation::Holes { fill: false },
                 "Cut Terrain Holes".to_owned(),
             ),
-            TerrainTool::Water if shift => (
-                Operation::Water {
-                    level: 0.0,
-                    erase: true,
-                    dig: 0.0,
-                },
-                "Remove Terrain Water".to_owned(),
-            ),
+            TerrainTool::Water if shift => {
+                // Dug, the ground where its water is taken away is filled
+                // back in to a bank, so no dry pit is left under the
+                // water's level.
+                let dug = studio
+                    .water_dig
+                    .then(|| self.painted_water_near(terrain, point, studio.brush.radius))
+                    .flatten();
+                (
+                    Operation::Water {
+                        level: dug.unwrap_or(0.0),
+                        erase: true,
+                        dig: if dug.is_some() { 1.0 } else { 0.0 },
+                    },
+                    "Remove Terrain Water".to_owned(),
+                )
+            }
             TerrainTool::Water if studio.water_dig => {
                 // Dug: the water just under the ground where the stroke
                 // starts, or level with the water it starts in, so a pond

@@ -436,7 +436,9 @@ pub enum Operation {
     /// `level` (world Y), or takes it away when `erase` is set. With `dig`
     /// over 0 it digs a pond that deep under the water first (see
     /// [`dig_pond`]) and fills only the cells whose ground dips under the
-    /// water, so the water's edge is where it meets the bank.
+    /// water, so the water's edge is where it meets the bank. Erasing with
+    /// `dig` over 0, `level` is the water's: it fills the ground back in
+    /// (see [`fill_pond`]) and takes the water from the cells now over it.
     Water {
         level: f32,
         erase: bool,
@@ -634,6 +636,70 @@ fn dig_pond(
     changed
 }
 
+/// Fills a dug pond back in where Shift takes its water at `level` (world
+/// Y) away under the brush at `center`: each sample's ground is raised,
+/// never lowered, to a bank that rises at [`POND_BANK`] from the water on
+/// the brush's circle to the ground a pond is dug from
+/// ([`pond_below`] over the water), and carries on down into the water
+/// outside it as far as the pond's bed. So what's taken away is land, and
+/// the water left meets it in a round waterline, as a dug pond's does
+/// (2026-12-31: taking water away left its dug hollow, a dry pit under the
+/// lake's level that a river drawn later filled). Returns the samples it
+/// changed.
+fn fill_pond(
+    data: &mut TerrainData,
+    placement: &Placement,
+    brush: &Brush,
+    center: Vec3,
+    level: f32,
+) -> SampleRect {
+    let radius = brush.radius.max(0.01);
+    let center_xz = Vec2::new(center.x, center.z);
+    let cell = placement.cell_size(data).max_element();
+    let top = level + pond_below(cell);
+    let (size_x, _) = data.size();
+    // Out past the circle as far as the bank can fall to the lowest
+    // ground under the brush.
+    let under = footprint(data, placement, center_xz, radius);
+    let mut lowest = top;
+    for z in under.z0..under.z1 {
+        for x in under.x0..under.x1 {
+            lowest = lowest.min(placement.world_y(data.heights()[z * size_x + x]));
+        }
+    }
+    let reach = radius + (top - lowest) / POND_BANK + cell;
+    let rect = footprint(data, placement, center_xz, reach);
+    let mut changes = Vec::new();
+    for z in rect.z0..rect.z1 {
+        for x in rect.x0..rect.x1 {
+            let offset = placement.to_world_xz(data, Vec2::new(x as f32, z as f32)) - center_xz;
+            let distance = match brush.shape {
+                Shape::Circle => offset.length(),
+                Shape::Square => offset.x.abs().max(offset.y.abs()),
+            };
+            let bank = (level + POND_BANK * (radius - distance)).min(top);
+            let raised = placement.height_of(bank).clamp(0.0, 1.0);
+            if raised > data.heights()[z * size_x + x] {
+                changes.push((x, z, raised));
+            }
+        }
+    }
+    let Some(changed) = changes
+        .iter()
+        .fold(None, |bounds: Option<SampleRect>, &(x, z, _)| {
+            let one = SampleRect::new(x, z, x + 1, z + 1);
+            Some(bounds.map_or(one, |bounds| bounds.union(one)))
+        })
+    else {
+        return SampleRect::default();
+    };
+    let heights = data.heights_mut_in(changed);
+    for (x, z, raised) in changes {
+        heights[z * size_x + x] = raised;
+    }
+    changed
+}
+
 /// Whether cell (`x`, `z`) has a corner whose ground is under `level` (a
 /// height from 0 to 1).
 fn dips_under(data: &TerrainData, x: usize, z: usize, level: f32) -> bool {
@@ -705,6 +771,9 @@ fn apply_one(
         };
         let dug =
             (!*erase && *dig > 0.0).then(|| dig_pond(data, placement, brush, center, *level, *dig));
+        let filled =
+            (*erase && *dig > 0.0).then(|| fill_pond(data, placement, brush, center, *level));
+        let pond = placement.height_of(*level).clamp(0.0, 1.0);
         // Each cell's new level first, from the levels as they are; only
         // the cells that change are written, so a stamp that changes
         // nothing (the brush held still over water it has filled) marks no
@@ -728,6 +797,13 @@ fn apply_one(
                         continue;
                     }
                     weight.max(f32::MIN_POSITIVE)
+                } else if filled.is_some() {
+                    // Filled in: the cells whose ground is all over the
+                    // water now lose it, and only those.
+                    if dips_under(data, x, z, pond) {
+                        continue;
+                    }
+                    1.0
                 } else {
                     weight
                 };
@@ -755,7 +831,7 @@ fn apply_one(
                 }
             }
         }
-        let dug = dug.unwrap_or_default();
+        let dug = dug.or(filled).unwrap_or_default();
         let Some(changed) = changes
             .iter()
             .fold(None, |bounds: Option<SampleRect>, &(x, z, _)| {

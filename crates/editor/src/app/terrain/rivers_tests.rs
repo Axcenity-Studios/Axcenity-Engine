@@ -396,3 +396,86 @@ fn fill_the_low_grounds_preview_goes_back_when_the_water_step_is_left() {
     assert_eq!(flood_of(&app.world, terrain), None);
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+/// A river drawn inside a lake the Lake brush dug (its water just under
+/// the plain, its bed lower) is all in water already too: red, and no
+/// undo step (2026-12-31: it painted water over the lake's own).
+#[test]
+fn a_river_inside_a_dug_lake_shows_red_and_adds_no_step() {
+    let (mut app, terrain, folder) = app_with_slope("in-dug-lake");
+    // Flat, as a new terrain is.
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let data = app.world.terrain_mut(terrain).unwrap();
+    let (size_x, size_z) = data.size();
+    let flat = placement.height_of(placement.position.y + 30.0);
+    data.heights_mut_in(axcenity_core::SampleRect::new(0, 0, size_x, size_z))
+        .fill(flat);
+    app.terrain.pick(Some(TerrainTool::Water));
+    assert!(app.terrain.water_dig);
+    app.terrain.brush.radius = 8.0;
+    let stroke = |app: &mut EditorApp, from: Vec2, to: Vec2| {
+        let steps = 8;
+        for i in 0..=steps {
+            let at = from.lerp(to, i as f32 / steps as f32);
+            let point = ground_point(app, terrain, at.x, at.y);
+            app.terrain_pointer(TerrainPointer {
+                point: Some(point),
+                pressed: i == 0,
+                down: i < steps,
+                released: i == steps,
+                seconds: 1.0 / 60.0,
+                ..Default::default()
+            });
+        }
+    };
+    // As a person paints one: two strokes, then over it twice more.
+    stroke(&mut app, Vec2::new(-10.0, 0.0), Vec2::new(6.0, 0.0));
+    stroke(&mut app, Vec2::new(-10.0, 8.0), Vec2::new(6.0, 8.0));
+    stroke(&mut app, Vec2::new(-14.0, 4.0), Vec2::new(2.0, 4.0));
+    stroke(&mut app, Vec2::new(-4.0, 12.0), Vec2::new(-18.0, 14.0));
+    // Shift takes a bite out of its far side.
+    for i in 0..=8 {
+        let t = i as f32 / 8.0;
+        let point = ground_point(&app, terrain, -16.0 + 8.0 * t, -6.0 - 2.0 * t);
+        app.terrain_pointer(TerrainPointer {
+            point: Some(point),
+            pressed: i == 0,
+            down: i < 8,
+            released: i == 8,
+            seconds: 1.0 / 60.0,
+            modifiers: egui::Modifiers::SHIFT,
+            ..Default::default()
+        });
+    }
+    assert_eq!(app.history.undo_label(), Some("Remove Terrain Water"));
+    // A river out of it first.
+    app.terrain.pick(Some(TerrainTool::River));
+    for (x, z) in [(13.0, 4.0), (30.0, 10.0), (48.0, 22.0), (68.0, 26.0)] {
+        let point = ground_point(&app, terrain, x, z);
+        app.terrain_pointer(pointer(point, true));
+        app.terrain_pointer(pointer(point, false));
+    }
+    app.finish_river(terrain);
+    assert_eq!(app.history.undo_label(), Some("Dig River"));
+    let water_before = app.world.terrain(terrain).unwrap().water().to_vec();
+    let before = app.history.undo_labels().len();
+    for x in [-6.0, 2.0] {
+        let point = ground_point(&app, terrain, x, 4.0);
+        app.terrain_pointer(pointer(point, true));
+        app.terrain_pointer(pointer(point, false));
+    }
+    let ghost = app.river_view.shown(&app.terrain).unwrap().clone();
+    app.finish_river(terrain);
+    let data = app.world.terrain(terrain).unwrap();
+    let changed: Vec<(usize, f32, f32)> = water_before
+        .iter()
+        .zip(data.water())
+        .enumerate()
+        .filter(|(_, (a, b))| a != b)
+        .map(|(i, (a, b))| (i, *a, *b))
+        .take(12)
+        .collect();
+    assert!(!ghost.fits, "{} {changed:?}", ghost.label);
+    assert_eq!(app.history.undo_labels().len(), before);
+    std::fs::remove_dir_all(folder).unwrap();
+}

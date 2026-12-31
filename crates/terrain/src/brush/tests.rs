@@ -636,6 +636,87 @@ fn a_dug_pond_meets_its_bank_in_a_round_waterline() {
     }
 }
 
+/// Shift over a dug pond fills its ground back in where the water goes:
+/// no dry pit is left under the water's level, and the water left meets
+/// the new bank on the brush's circle.
+#[test]
+fn taking_water_from_a_dug_pond_fills_its_ground_back_in() {
+    let (mut data, placement) = flat(0.2);
+    let level = 20.0 - pond_below(2.0);
+    let brush = Brush {
+        radius: 10.0,
+        ..Brush::default()
+    };
+    let dig = Operation::Water {
+        level,
+        erase: false,
+        dig: 1.5,
+    };
+    apply(
+        &mut data,
+        &placement,
+        &brush,
+        &dig,
+        Vec3::new(0.0, 20.0, 0.0),
+    );
+    let dug = data.heights().to_vec();
+    // A bite out of its side.
+    let bite = Vec2::new(8.0, 0.3);
+    let small = Brush {
+        radius: 5.0,
+        ..Brush::default()
+    };
+    let take = Operation::Water {
+        level,
+        erase: true,
+        dig: 1.0,
+    };
+    apply(
+        &mut data,
+        &placement,
+        &small,
+        &take,
+        Vec3::new(bite.x, 20.0, bite.y),
+    );
+    assert!(
+        data.heights().iter().zip(&dug).all(|(now, was)| now >= was),
+        "never lowered"
+    );
+    let target = placement.height_of(level);
+    let (size_x, size_z) = data.size();
+    let mut dry_pits = 0;
+    for z in 0..size_z - 1 {
+        for x in 0..size_x - 1 {
+            let dips = [(0, 0), (1, 0), (0, 1), (1, 1)]
+                .iter()
+                .any(|&(dx, dz)| data.heights()[(z + dz) * size_x + x + dx] < target);
+            if dips && data.water_at(x, z).is_none() {
+                dry_pits += 1;
+            }
+            if data.water_at(x, z).is_some() {
+                assert!(dips, "water over the ground at cell ({x}, {z})");
+            }
+        }
+    }
+    assert_eq!(dry_pits, 0);
+    // Water still in the middle; the bite is land.
+    assert!(height_at(&data, &placement, 0.0, 0.0) < level - 1.0);
+    assert!(height_at(&data, &placement, bite.x, bite.y) >= level);
+    // Toward the pond's middle, the waterline is on the bite's circle.
+    for i in 0..=12 {
+        let angle = std::f32::consts::PI * (0.75 + 0.5 * i as f32 / 12.0);
+        let way = Vec2::new(angle.cos(), angle.sin());
+        let edge = (0..1000)
+            .map(|step| step as f32 * 0.01)
+            .find(|&r| {
+                let at = bite + way * r;
+                height_at(&data, &placement, at.x, at.y) < level
+            })
+            .unwrap();
+        assert!((edge - 5.0).abs() < 0.2, "{edge} out at {angle} rad");
+    }
+}
+
 #[test]
 fn water_fills_the_cells_under_the_brush_at_its_level_and_undoes() {
     let (mut data, placement) = flat(0.2);
