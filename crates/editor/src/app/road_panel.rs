@@ -185,6 +185,8 @@ pub(crate) struct RoadOptions {
     pub wear: f64,
     /// 0 to 1: how much of that wear is tyres' (wheel paths, skids).
     pub tire_wear: f64,
+    /// 0 to 1: how weedy its cracks are (`procedural::road_weeds`).
+    pub weeds: f64,
     /// A dirt or gravel road worn into two ruts, grass thin between them
     /// (`procedural::paths::wheel_tracks`).
     pub wheel_tracks: bool,
@@ -399,6 +401,7 @@ impl RoadOptions {
                 .and_then(|v| v.as_number())
                 .unwrap_or(0.5)
                 .clamp(0.0, 1.0),
+            weeds: number("Weeds").clamp(0.0, 1.0),
             wheel_tracks: on("WheelTracks"),
         }
     }
@@ -615,6 +618,7 @@ impl RoadOptions {
             ),
             ("Wear", Value::Number(self.wear)),
             ("TireWear", Value::Number(self.tire_wear)),
+            ("Weeds", Value::Number(self.weeds)),
             ("WheelTracks", Value::Bool(self.wheel_tracks)),
         ]
     }
@@ -1829,6 +1833,19 @@ fn more_road_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadO
             0.0,
             start.tire_wear,
         );
+        ui.end_row();
+        setting(
+            ui,
+            tr("Weeds"),
+            "Weeds",
+            tr(
+                "Weeds in its cracks: grass, dandelions and clover where the gutter meets \
+                     the curb, in the sidewalk's joints and along its edges. 0% for none.",
+            ),
+            &mut options.weeds,
+            &start.weeds,
+        );
+        percent_box(ui, "road weeds", &mut options.weeds, 0.0, start.weeds);
         ui.end_row();
     });
 }

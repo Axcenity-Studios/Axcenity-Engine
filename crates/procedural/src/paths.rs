@@ -134,6 +134,10 @@ pub struct PathSettings {
     /// 0 to 1: how much of its wear on asphalt is tyres' (worn wheel
     /// paths, skid marks), so they get `wear` × this.
     pub tire_wear: f32,
+    /// 0 to 1: how weedy its cracks are: weeds where the gutter meets the
+    /// curb, in its slab joints and along its edges
+    /// ([`road_weeds`](crate::road_weeds)).
+    pub weeds: f32,
     /// Units the middle sinks below the edges when Apply flattens it
     /// (with wheel tracks, the ruts below the strip between them).
     pub dip: f32,
@@ -709,6 +713,7 @@ impl PathSettings {
             stop_lines: instance.property("StopLines") != Some(&Value::Bool(false)),
             wear: number("Wear", 0.0).clamp(0.0, 1.0),
             tire_wear: number("TireWear", 0.5).clamp(0.0, 1.0),
+            weeds: number("Weeds", 0.0).clamp(0.0, 1.0),
             dip: number("Dip", 0.0).clamp(0.0, 20.0),
             camber: number("Camber", 2.0).clamp(0.0, 8.0),
             follow_ground: on("FollowGround"),

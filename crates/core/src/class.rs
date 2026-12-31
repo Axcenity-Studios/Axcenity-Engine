@@ -4349,6 +4349,10 @@ impl ClassName {
                 // worn wheel paths down its lanes and skid marks (1 is
                 // a busy road's, 0 none).
                 ("TireWear", Value::Number(0.5)),
+                // 0 to 1: how weedy its cracks are. Above 0 small weeds
+                // come up where the gutter meets the curb, in the sidewalk's
+                // joints and along its edges.
+                ("Weeds", Value::Number(0.0)),
                 // Units the middle of the strip sinks below its edges when
                 // Apply flattens it: a worn trail.
                 ("Dip", Value::Number(0.0)),

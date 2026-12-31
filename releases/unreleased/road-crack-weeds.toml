@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Weeds in a street's cracks"
+details = "A road's new Weeds setting (Roads panel, More options) grows lines of short grass, with dandelions, plantain, clover and the odd sow thistle between, where a real street's weeds come up: in the gutter against the curb, along the asphalt's seam, in the joint between the curb and the sidewalk, along the sidewalk's back edge and in short runs along its slab joints. They come in clumps with bare stretches between, more the higher it's set, and stay out of side-street mouths, ramps and drains. 0% by default, so saved roads don't change."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

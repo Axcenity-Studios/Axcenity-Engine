@@ -219,6 +219,7 @@ mod road_shape_tests;
 #[cfg(test)]
 mod road_poles_tests;
 pub mod road_props;
+pub mod road_weeds;
 #[cfg(test)]
 mod road_props_tests;
 mod roads;

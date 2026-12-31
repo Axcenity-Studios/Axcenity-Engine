@@ -2392,6 +2392,9 @@ WEED_CELLS = {
     "sow_top": (832, 1750, 1082, 2000),
     "sow_side": (1082, 1750, 1332, 2000),
     "sow_puff": (1332, 1750, 1582, 2000),
+    # Joint grass: denser fans of olive blades, one fresher, one drier.
+    "joint0": (1582, 1750, 1815, 2000),
+    "joint1": (1815, 1750, 2048, 2000),
 }
 WEED_SIZE = 2048
 # The stalks' green, a strip along the bottom: tubes take u across it and
@@ -2817,6 +2820,32 @@ def weed_maps(out: Path):
     # The stalks' green strip.
     paint.rectangle([0, int(big * (1 - WEED_STALK_V * 1.6)), big, big], fill=(124, 148, 76))
     cut.rectangle([0, int(big * (1 - WEED_STALK_V * 1.6)), big, big], fill=255)
+    # Joint grass: nine olive blades a fan, duller and browner than the
+    # meadow grass's (the photos of weedy joints), each blade its own tone
+    # so a run isn't one flat green; the second fan drier. Its own random
+    # stream, after the rest, so the other cells are drawn as before.
+    joint_rng = random.Random(131)
+    for k, (fresh, dry) in enumerate([((74, 110, 42), (100, 118, 52)), ((84, 112, 44), (112, 122, 58))]):
+        x0, y0, x1, y1 = box(f"joint{k}")
+        foot = ((x0 + x1) / 2, y1 - 2 * over)
+        for j in range(9):
+            lean = math.radians(-30 + 60 * (j + joint_rng.uniform(0.2, 0.8)) / 9)
+            length = (y1 - y0) * joint_rng.uniform(0.6, 0.96)
+            bend = joint_rng.uniform(-0.3, 0.3)
+            w = (x1 - x0) * 0.032
+            left, right = [], []
+            for i in range(13):
+                f = i / 12
+                ang = lean + bend * f * f
+                x = foot[0] + math.sin(ang) * length * f
+                y = foot[1] - math.cos(ang) * length * f
+                half_w = w * (1 - f) ** 0.7
+                # Kept inside its cell, off the neighbours'.
+                inside = lambda px: min(max(px, x0 + over), x1 - over)
+                left.append((inside(x - math.cos(ang) * half_w), y - math.sin(ang) * half_w))
+                right.append((inside(x + math.cos(ang) * half_w), y + math.sin(ang) * half_w))
+            shape(left + right[::-1], mixed(fresh, dry, joint_rng.uniform(0, 1) ** 1.5))
+
     c = np.asarray(colour.resize((WEED_SIZE, WEED_SIZE), Image.LANCZOS), np.float32) / 255.0
     a = np.asarray(alpha.resize((WEED_SIZE, WEED_SIZE), Image.LANCZOS), np.float32) / 255.0
     # A little darker toward each shape's rim, so the leaves read as
@@ -3183,6 +3212,59 @@ def meadow_grass(name, maps, seed, heads):
                 up = (0.0, 0.0, 1.0)
             length = tall * 0.5
             crossed(builder, top, up, length, length * 192 / 1000 * 1.6, weed_rect(f"panicle{rng.randrange(2)}"), rng.uniform(0, math.pi))
+        suffix = "" if level == 0 else f"_LOD{level}"
+        objects.append(builder.add_object(f"{name}{suffix}", mat))
+    return objects
+
+
+def joint_grass(name, maps, seed, tufts, length, heads):
+    """Annual meadow grass grown along a crack (a pavement joint, the
+    gutter at a kerb): a run of small tufts `length` metres long down the
+    model's x, their blades falling out to both sides over the slabs, a few
+    seed heads above them. One model a stretch, so a weedy joint is a
+    handful of parts rather than a part a tuft."""
+    mat = material("MeadowGrassBlades", maps, "weeds", {**WEED_KEYS, "axcenity_sway": 0.7, "axcenity_flutter": 0.1})
+    metre = UNITS_PER_METRE
+    objects = []
+    for level, (blades, keep, segments) in enumerate([(8, 1.0, 2), (5, 0.6, 2), (3, 0.35, 1)]):
+        rng = random.Random(seed)
+        builder = Builder()
+        for t in range(tufts):
+            # Evenly down the run with a jitter, thinning to its ends.
+            x = ((t + 0.5) / tufts - 0.5 + rng.uniform(-0.3, 0.3) / tufts) * length * metre
+            end = 1.0 - abs(x) / (0.5 * length * metre)
+            y = rng.uniform(-0.004, 0.004) * metre
+            # Each tuft fresher or drier, so a run varies along its length.
+            tone = 0 if rng.random() < 0.6 else 1
+            for i in range(blades + (1 if end > 0.4 else 0)):
+                # Out of the crack, to one side or the other, a few along it.
+                side = math.pi / 2 if rng.random() < 0.5 else -math.pi / 2
+                yaw = side + rng.uniform(-0.9, 0.9) if rng.random() < 0.8 else rng.choice((0.0, math.pi)) + rng.uniform(-0.4, 0.4)
+                size = rng.uniform(0.06, 0.13) * (0.6 + 0.4 * end) * metre
+                # Low, spread over the slabs: a crack's grass is a mat
+                # seen from above (the first engine views: upright blades
+                # read as specks from standing height).
+                # Their tips arch down to the slab, not through it (droop
+                # past rise sank most of them under it).
+                rise = math.radians(rng.uniform(25, 65))
+                droop = rise * rng.uniform(0.55, 1.0)
+                foot = (x + rng.uniform(-0.012, 0.012) * metre, y, -0.003 * metre)
+                frond(builder, weed_rect(f"joint{tone}"), size, yaw, rise, droop, rng.uniform(-0.4, 0.4), segments, rng, base=foot, widen=1.4, curve=1.3)
+        for k in range(heads):
+            if rng.random() > keep:
+                continue
+            yaw = rng.uniform(0, math.tau)
+            tall = rng.uniform(0.08, 0.15) * metre
+            lean = math.radians(rng.uniform(10, 40))
+            foot = (rng.uniform(-0.4, 0.4) * length * metre, rng.uniform(-0.004, 0.004) * metre, 0.0)
+            if level < 2:
+                points = stalk(builder, foot, tall * 0.65, lean, yaw, 0.0008 * metre, rng, 4)
+                top, up = points[-1], direction_of(points)
+            else:
+                top = add(foot, (math.sin(lean) * tall * 0.65 * math.cos(yaw), math.sin(lean) * tall * 0.65 * math.sin(yaw), math.cos(lean) * tall * 0.65))
+                up = (0.0, 0.0, 1.0)
+            size = tall * 0.5
+            crossed(builder, top, up, size, size * 192 / 1000 * 1.6, weed_rect(f"panicle{rng.randrange(2)}"), rng.uniform(0, math.pi))
         suffix = "" if level == 0 else f"_LOD{level}"
         objects.append(builder.add_object(f"{name}{suffix}", mat))
     return objects
@@ -4201,6 +4283,9 @@ def build(src: Path, names: list[str]) -> None:
         ("CloverPatch", lambda: clover("CloverPatch", maps, 90, 0.12 * UNITS_PER_METRE, 107, 3)),
         ("MeadowGrass", lambda: meadow_grass("MeadowGrass", maps, 109, 7)),
         ("SowThistle", lambda: sow_thistle("SowThistle", maps, 113, 4)),
+        # The road's crack weeds: a 45 cm run of meadow grass along a joint,
+        # dense (from standing height a thin run read as specks).
+        ("JointGrass", lambda: joint_grass("JointGrass", maps, 115, 16, 0.45, 4)),
         # The bed perennials of a front garden (drawn, no scans).
         ("Lavender", lambda: lavender("Lavender", maps, 127, 620, 70, 0.55 * UNITS_PER_METRE)),
         ("Hosta", lambda: hosta("Hosta", maps, 137, 52, ["hosta0", "hosta1"], 3)),

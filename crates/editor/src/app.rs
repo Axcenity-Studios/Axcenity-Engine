@@ -245,6 +245,7 @@ mod balconies;
 mod intersections;
 mod road_kinds;
 mod road_panel;
+mod road_weeds;
 mod road_pick;
 mod road_pictures;
 mod road_preview;

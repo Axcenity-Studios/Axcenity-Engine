@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **Weeds in a road's cracks** (`procedural` `road_weeds.rs`, hooked into `roads.rs` `make_road`; `editor` `app/road_weeds.rs`): a TerrainPath's new `Weeds` (0 to 1, 0 by default; the Roads panel's Weeds under More options) puts runs of joint grass (a new drawn model, `assets/plants/JointGrass.glb`, laid down the crack) with the edge weeds (`edge_weeds::WEEDS`) between along the gutter at the curb face, the asphalt's seam with the gutter, a curbless edge, the curb/sidewalk joint and the sidewalk's back, and in runs of grass tufts along its slab joints; thinned into clumps by `edge_weeds::clump`, only on the stretches laid (no side-street mouths, ramps or drains), standing on the road's finished pieces, at most 6,000 a road. The editor writes the weed models into the project when a weedy road needs them. `docs/architecture/splines.md`.

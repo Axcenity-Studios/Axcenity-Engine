@@ -62,7 +62,7 @@ fn glb_box(bytes: &[u8]) -> (Vec3, Vec3) {
 
 #[test]
 fn each_weeds_box_is_its_models_own() {
-    for weed in &WEEDS {
+    for weed in WEEDS.iter().chain([&axcenity_procedural::edge_weeds::JOINT_GRASS]) {
         let (_, bytes) = super::super::terrain::plants::built_in_plant(weed.model)
             .unwrap_or_else(|| panic!("{} isn't a built-in plant", weed.model));
         let (low, high) = glb_box(bytes);

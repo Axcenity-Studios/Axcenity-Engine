@@ -83,7 +83,29 @@ pub const WEEDS: [Weed; 5] = [
     },
 ];
 
+/// A run of meadow grass grown along a crack, 1.4 units long down its x
+/// (a road's joints and gutters, `road_weeds`; never picked along a wall).
+pub const JOINT_GRASS: Weed = Weed {
+    name: "Joint grass",
+    model: "assets/plants/JointGrass.glb",
+    min: Vec3::new(-0.796, -0.053, -0.4),
+    max: Vec3::new(0.789, 0.382, 0.367),
+    share: 0.0,
+    out: (0.0, 0.0),
+};
+
 impl Weed {
+    /// The middle of the box round it standing at `foot`, turned by `yaw`
+    /// about the up axis, at `scale`, in the world, and the box's size: a
+    /// part's Position and Size that draw it there.
+    pub fn part_box(&self, foot: Vec3, yaw: f32, scale: f32) -> (Vec3, Vec3) {
+        let middle = (self.min + self.max) / 2.0 * scale;
+        (
+            foot + Quat::from_rotation_y(yaw) * middle,
+            (self.max - self.min) * scale,
+        )
+    }
+
     /// Half its width across the ground, in units at scale 1.
     fn half_width(&self) -> f32 {
         let size = self.max - self.min;
@@ -131,10 +153,7 @@ impl Placed {
     /// The middle of the box round it, in the world, and the box's size:
     /// a part's Position and Size that draw it there (turned by `yaw`).
     pub fn part_box(&self) -> (Vec3, Vec3) {
-        let weed = &WEEDS[self.weed];
-        let middle = (weed.min + weed.max) / 2.0 * self.scale;
-        let turned = Quat::from_rotation_y(self.yaw) * middle;
-        (self.foot + turned, (weed.max - weed.min) * self.scale)
+        WEEDS[self.weed].part_box(self.foot, self.yaw, self.scale)
     }
 }
 
@@ -232,7 +251,7 @@ pub fn place(
 
 /// A smooth noise from 0 to 1 over the ground, about 4 units across, for
 /// clumping.
-fn clump(p: Vec3, seed: u32) -> f32 {
+pub(crate) fn clump(p: Vec3, seed: u32) -> f32 {
     let at = |x: i32, z: i32| {
         let mut rng = Rng::new(
             u64::from(seed) ^ 0x5eed,
