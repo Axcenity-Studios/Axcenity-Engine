@@ -424,6 +424,11 @@ pub(super) fn join_tracks_button(
     action
 }
 
+/// About how big "Finish the route to …" is (points), and how far from it
+/// the pointer must be for it to come up.
+const OFFER_SIZE: egui::Vec2 = egui::vec2(260.0, 32.0);
+const OFFER_CLEAR: f32 = 16.0;
+
 /// "Finish the route to …" standing at the middle of the gap, or, with
 /// the route worked out, a card there to build it or not (and why not):
 /// what a click does.
@@ -462,9 +467,33 @@ pub(super) fn route_buttons(
         }
         None => (egui::Align2::CENTER_BOTTOM, at - egui::vec2(0.0, 18.0)),
     };
+    let id = egui::Id::new("finish the route");
+    // The offer never comes up under the pointer: in the town block walk
+    // (2026-12-30) it stood where the next click went and took it. It
+    // waits until the pointer is away from where it stands, then stays.
+    if route.outline.is_none() {
+        let offer = id.with((route.at.x.to_bits(), route.at.z.to_bits()));
+        let shown = id.with("shown");
+        let was = ui.ctx().data(|data| data.get_temp::<egui::Id>(shown));
+        if was != Some(offer) {
+            let stands = egui::Rect::from_center_size(
+                place - egui::vec2(0.0, OFFER_SIZE.y * 0.5),
+                OFFER_SIZE,
+            )
+            .expand(OFFER_CLEAR);
+            if ui
+                .ctx()
+                .pointer_latest_pos()
+                .is_some_and(|pointer| stands.contains(pointer))
+            {
+                return None;
+            }
+            ui.ctx().data_mut(|data| data.insert_temp(shown, offer));
+        }
+    }
     let palette = theme::palette(ui.ctx());
     let mut action = None;
-    egui::Area::new(egui::Id::new("finish the route"))
+    egui::Area::new(id)
         .order(ui.layer_id().order)
         .pivot(pivot)
         .fixed_pos(place)

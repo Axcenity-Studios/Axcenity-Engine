@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A lone road point is let go instead of starting the next road"
+details = "Pressing Enter with only one point clicked used to keep that point, so the next click, even far away for another road, drew a road from it. Now the point is let go and the message says a road needs two points. A first leg that can't be laid, or another tool taking over, lets the points go too."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

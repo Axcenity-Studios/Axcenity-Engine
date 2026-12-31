@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A street drawn across other streets carries on through them"
+details = "Clicking on a street while drawing another used to end the new street there, and the next click began a new road, so a street drawn across two others was left as short stubs. Now it carries on through each street it is clicked onto, with a crossing there, and Enter or a double-click ends it. Ending on another road's end still joins the two."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
