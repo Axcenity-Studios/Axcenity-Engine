@@ -2389,6 +2389,14 @@ impl App {
         let looking = self.bench.is_some() || self.dev.show_fps || self.console.showing_stats();
         renderer.set_gpu_timing(looking);
         let render_stats = looking.then(|| renderer.stats());
+        if let (Some(limit), Some(stats)) = (axcenity_anim::slow_steps_ms(), &render_stats) {
+            for (name, time) in axcenity_ui::drawing_times(stats) {
+                let ms = time.as_secs_f64() * 1000.0;
+                if ms > limit {
+                    eprintln!("slow drawing {name}: {ms:.1} ms");
+                }
+            }
+        }
         if let (Some(bench), Some(stats)) = (&mut self.bench, &render_stats) {
             bench.record_drawing(&axcenity_ui::drawing_times(stats));
             bench.record_drawing_parts(&axcenity_ui::drawing_part_times(stats));
