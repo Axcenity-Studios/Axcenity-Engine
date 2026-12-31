@@ -1575,6 +1575,12 @@ pub(super) struct ScenePipeline {
     pub(super) temporal: super::temporal::TemporalPasses,
     /// What those keep from one frame to the next.
     pub(super) history: super::temporal::History,
+    /// The camera cuts this frame ([`crate::TextureRenderer::forget_history`]
+    /// asked for it): levels of detail switch at once.
+    pub(super) cut: bool,
+    /// Where the last frame was seen from and which way: a jump from it
+    /// is a cut too ([`super::scene::camera_cut`]).
+    pub(super) last_seen_from: Option<(glam::Vec3, glam::Vec3)>,
     /// Pipelines for materials' own surface shaders.
     pub(super) surface_shaders: surface_shaders::SurfaceShaders,
     /// Camera-facing pictures, such as particles.

@@ -381,6 +381,8 @@ impl ScenePipeline {
             motion_blur: false,
             temporal,
             history: Default::default(),
+            cut: false,
+            last_seen_from: None,
             surface_shaders: Default::default(),
             sprites,
             decal_pass,
@@ -768,6 +770,7 @@ impl ScenePipeline {
     /// See [`crate::TextureRenderer::forget_history`].
     pub(super) fn forget_history(&mut self) {
         self.history.reset();
+        self.cut = true;
         if let Some(fog) = &mut self.volumetric_fog {
             fog.forget_history();
         }
@@ -1708,6 +1711,19 @@ impl ScenePipeline {
         if self.eye != EyeTurn::Second {
             self.frame += 1;
         }
+        // A camera cut (asked for, or a jump between frames): levels of
+        // detail switch at once rather than fading from the last view's.
+        let seen_from = (
+            list.camera.position,
+            (list.camera.look_at - list.camera.position).normalize_or_zero(),
+        );
+        let jumped = self
+            .last_seen_from
+            .is_some_and(|last| camera_cut(last, seen_from));
+        if std::mem::take(&mut self.cut) || jumped {
+            self.lods.cut();
+        }
+        self.last_seen_from = Some(seen_from);
         // Each item's level of detail, which decides the meshes uploaded.
         // Everything the frame's views can see, or everything while a
         // frozen view is being looked at from outside.
@@ -5612,6 +5628,23 @@ enum ShadowStep<'a> {
 fn cut_out_fill_forced() -> bool {
     static FORCED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *FORCED.get_or_init(|| std::env::var_os("AXCENITY_CUT_OUT_FILL").is_some())
+}
+
+/// How far (units) the camera moves in a frame for it to be a cut to
+/// somewhere else: about 10 m, past a car's frame at motorway speed even
+/// at a slow 15 frames a second.
+const CUT_DISTANCE: f32 = 30.0;
+/// How far it turns in a frame for that to be a cut (its view's
+/// direction's dot with the last frame's under this, past 60 degrees).
+const CUT_TURN: f32 = 0.5;
+
+/// Whether the camera seen from `now` (its position and the way it looks)
+/// has cut from `last` rather than moved: it jumped far, or turned
+/// sharply, in one frame, as at a cutscene's cut or a respawn.
+pub(super) fn camera_cut(last: (glam::Vec3, glam::Vec3), now: (glam::Vec3, glam::Vec3)) -> bool {
+    let turned =
+        last.1 != glam::Vec3::ZERO && now.1 != glam::Vec3::ZERO && last.1.dot(now.1) < CUT_TURN;
+    last.0.distance(now.0) > CUT_DISTANCE || turned
 }
 
 /// Whether motion history is worked out beside the ray traced scene, on

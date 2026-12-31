@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "After a camera cut, models switch detail at once instead of looking dotted for half a second"
+details = "When the camera jumps somewhere else, as at a cutscene's cut or a respawn, or when a movie's shot changes, each model now draws its level of detail for the new view straight away. Before, models near the new view faded over from the old view's simpler copies for about half a second, which looked dotted and half see-through."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
