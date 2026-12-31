@@ -1715,7 +1715,11 @@ pub(crate) fn banks(
     let along = alongs(&plan);
     // Its flat top reaches past the road's span far enough to carry its
     // signals' foundations (before, a block hung over the slope).
-    let shoulder = if laid.signals.is_empty() { 0.0 } else { SIGNAL_SHOULDER };
+    let shoulder = if laid.signals.is_empty() {
+        0.0
+    } else {
+        SIGNAL_SHOULDER
+    };
     let span = f64::from(settings.span()) + shoulder;
     let run = f64::from(crate::elevation::SKIRT_RUN);
     let down = |i: usize| {
