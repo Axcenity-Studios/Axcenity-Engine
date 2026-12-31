@@ -218,3 +218,48 @@ fn new_pieces_of_play_stand_clear_of_each_other() {
     put(&mut app, Insertable::DamageZone, None);
     assert_eq!(placed.len(), 7);
 }
+
+/// The first-game walk (2026-12-30): with two players in Play, both stood
+/// in one spot on a new project's SpawnPoint and the status bar said "The
+/// server moved your character back. (Player2)" dozens of times.
+#[test]
+fn two_players_in_play_start_apart_and_are_never_moved_back() {
+    let mut app = new_project("two-players");
+    app.play_settings.clients = 2;
+    app.play();
+    assert!(app.playing());
+    for _ in 0..240 {
+        app.play_frame(1.0 / 60.0, &[], None, None);
+    }
+    let play = app.play.as_ref().unwrap();
+    let world = play.server().world();
+    let feet: Vec<Vector3> = ["Player", "Player2"]
+        .iter()
+        .map(|name| {
+            let character = world
+                .find_first_child(world.workspace(), name)
+                .unwrap_or_else(|| panic!("{name}'s character"));
+            let root = world
+                .find_first_child(character, "HumanoidRootPart")
+                .unwrap();
+            world
+                .get(root)
+                .unwrap()
+                .property("Position")
+                .and_then(Value::as_vector3)
+                .unwrap()
+        })
+        .collect();
+    let apart = (feet[0].x - feet[1].x).hypot(feet[0].z - feet[1].z);
+    let moved_back = app
+        .output
+        .lines()
+        .iter()
+        .filter(|line| line.text.contains("moved your character back"))
+        .count();
+    assert!(
+        apart >= 2.9 && moved_back == 0,
+        "{feet:?} are {apart} apart; moved back {moved_back} times"
+    );
+    app.stop();
+}
