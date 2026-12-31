@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "A selected door slides along its wall by its dot"
+details = "Dragging a selected door or window by its dot now always slides it along its wall: a press just above the dot used to grab the up arrow, so a door didn't move. An opening that can't go past a corner says so while it's dragged there."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
