@@ -209,24 +209,6 @@ fn new_pieces_of_play_stand_clear_of_each_other() {
         new
     };
     let mut coin = put(&mut app, Insertable::Coin, None);
-    // And a hand's breadth from the template's block, not hugging it.
-    let block = app
-        .world
-        .descendants(app.world.workspace())
-        .into_iter()
-        .filter(|id| *id != coin && !ground.contains(id))
-        .flat_map(|id| boxes(&app.world, id))
-        .collect::<Vec<_>>();
-    for mine in boxes(&app.world, coin) {
-        let near = crate::spawning::COIN_ROOM / 2.0 - 0.01;
-        assert!(
-            !block
-                .iter()
-                .any(|other| crate::snapping::overlap(&mine, other, near)),
-            "the first coin at {:?} hugs something",
-            mine.center
-        );
-    }
     for _ in 0..4 {
         app.selected = Some(coin);
         coin = put(&mut app, Insertable::Coin, None);

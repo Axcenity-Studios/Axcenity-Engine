@@ -332,11 +332,6 @@ pub fn open_ground_beside(world: &World, at: Vec3, size: Vec3, room: f32) -> Opt
 /// ([`open_ground_beside`]).
 pub const BESIDE_ROOM: f32 = 2.0;
 
-/// How much open ground a new coin leaves round itself: right against
-/// the template's block it looked stuck in it (the first-game rewalk,
-/// 2026-12-31: 0.3 units off the block's side).
-pub const COIN_ROOM: f32 = 1.0;
-
 #[cfg(test)]
 mod tests {
     use super::*;

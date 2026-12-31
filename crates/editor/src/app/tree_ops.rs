@@ -846,12 +846,9 @@ impl EditorApp {
         let beside = (!spot.floating
             && (on_its_own || crate::spawning::on_a_spawn_pad(&self.world, at, size)))
         .then(|| {
-            // Room to step off the pad before a Damage Zone hurts, and
-            // a little round a coin so it doesn't hug a block.
+            // Room to step off the pad before a Damage Zone hurts.
             let room = if class == ClassName::DamageZone {
                 crate::spawning::BESIDE_ROOM
-            } else if coin {
-                crate::spawning::COIN_ROOM
             } else {
                 0.0
             };
