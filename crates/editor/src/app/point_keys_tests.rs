@@ -260,7 +260,9 @@ fn page_up_and_down_raise_a_placed_road_point_by_the_road_step_over_the_ground()
         over(&app)
     );
     let name = app.world.get(points[1]).unwrap().name().to_owned();
-    let note = format!("{name}: +2.857 over the ground");
+    // Plain Units read as metres, to a tenth (the second town block walk,
+    // 2026-12-30, read bare numbers like "+2.857").
+    let note = format!("{name}: +1 m over the ground");
     assert!(
         app.toasts.texts().contains(&note.as_str()),
         "{:?}",
