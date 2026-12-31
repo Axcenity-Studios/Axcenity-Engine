@@ -233,6 +233,8 @@ pub(super) struct History {
 pub(super) struct SceneViews<'a> {
     pub(super) hdr: &'a wgpu::TextureView,
     pub(super) depth: &'a wgpu::TextureView,
+    /// The prepass's normals, whose marks say where characters are.
+    pub(super) normal: &'a wgpu::TextureView,
     /// What TAA reads: the scene, or while TAA upscales with depth of field
     /// on, depth of field's blurred copy of it (drawn before TAA then).
     pub(super) taa_source: &'a wgpu::TextureView,
@@ -291,6 +293,7 @@ impl TemporalPasses {
                 texture(3, wgpu::TextureSampleType::Float { filterable: true }),
                 unfiltered(4),
                 unfiltered(5),
+                unfiltered(8),
                 wgpu::BindGroupLayoutEntry {
                     binding: 6,
                     visibility: fragment,
@@ -726,6 +729,7 @@ impl TemporalTargets {
                         (3, &views[1 - parity]),
                         (4, &motion[parity]),
                         (5, &motion[1 - parity]),
+                        (8, scene.normal),
                     ],
                 )
             });
@@ -1166,7 +1170,13 @@ fn in_prepass(item: &DrawItem) -> bool {
 /// (history dropped wherever a pixel's motion differs from last frame's,
 /// the camera's own changes of pace included, as it was until 2026-11-26),
 /// `steady` (only the camera's change of pace left out, not a moving
-/// item's own, as it was until 2026-12-30) and `share=<0 to 1>` (this
+/// item's own, as it was until 2026-12-30), `dropped` (red where history
+/// is dropped, by how much, in place of the picture), `why` (in its place
+/// red by how much the motion changed, green by how much the surface
+/// changed its own pace, blue by what's left), `plain` (history that
+/// starts again takes this frame at TAA's usual share from the next,
+/// and a character's pixels that drop it keep their own color, not
+/// their neighbours', as until 2026-12-31) and `share=<0 to 1>` (this
 /// frame's share of the blend). Nothing set draws as always
 /// (`docs/rendering/temporal.md`).
 #[derive(Clone, Copy, Default)]
@@ -1188,6 +1198,9 @@ fn taa_probe() -> TaaProbe {
                 "own" => probe.flags |= 4,
                 "jumpy" => probe.flags |= 8,
                 "steady" => probe.flags |= 16,
+                "dropped" => probe.flags |= 32,
+                "why" => probe.flags |= 64,
+                "plain" => probe.flags |= 128,
                 _ => {
                     if let Some(share) = part.strip_prefix("share=") {
                         probe.share = share.parse().ok().map(|s: f32| s.clamp(0.01, 1.0));

@@ -167,6 +167,72 @@ fn grain(pixels: &[u8]) -> f32 {
     total / count
 }
 
+/// A character's hair card uncovered (lashes as a blink's lid slides off
+/// the eye) has no history to show it smooth with, and its hashed alpha
+/// alone is dots: where a character's history is dropped, TAA takes this
+/// frame's colors round the pixel in its place for that frame, and history
+/// that starts again averages its frames evenly (it keeps a count in its
+/// alpha) rather than keeping its first frame for many. Before 2026-12-31
+/// (`AXCENITY_TAA_PROBE=plain`) the card was within twice its settled grain
+/// again 17 frames after it was uncovered; now 6.
+#[test]
+fn a_characters_hair_card_uncovered_is_not_bare_dots() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut material = hair([0.7, 0.55, 0.4], 0.4, |_| {});
+    material.base_color_texture = Some(ramp(0x7a_3b));
+    material.alpha_cutoff = 0.5;
+    // A lid over the card until frame 20, then gone up in two frames.
+    let lid_up = |frame: u32| match frame {
+        0..20 => 0.0,
+        20 => 1.5,
+        _ => 4.0,
+    };
+    let at = |frame: u32| {
+        let mut hair_card = card(Vec3::new(0.0, 0.0, -3.0), [3.0, 3.0], material.clone());
+        hair_card.id = 7;
+        hair_card.decal_role = crate::DecalRole::Character;
+        let mut lid = card(
+            Vec3::new(0.0, lid_up(frame), -2.8),
+            [3.4, 3.4],
+            Material {
+                base_color: [0.8, 0.6, 0.5],
+                ..Material::default()
+            },
+        );
+        lid.id = 8;
+        lid.decal_role = crate::DecalRole::Character;
+        let mut list = list_of(vec![hair_card, lid]);
+        list.sun.direction = Vec3::new(0.2, 0.3, 1.0).normalize();
+        list.sun.intensity = 2.0;
+        list.shadows.enabled = false;
+        list
+    };
+    let mut renderer = make_renderer(&device, &queue, &settings(AntiAliasing::Taa));
+    let mut grains = Vec::new();
+    for frame in 0..40 {
+        renderer.render(&at(frame)).unwrap();
+        grains.push(grain(&renderer.read_pixels()));
+    }
+    // How grainy it was before the lid moved, settled.
+    let settled = grains[10..20].iter().copied().fold(0.0, f32::max);
+    // The frames it takes once uncovered (frame 21) to be within twice that.
+    let back = (21..40).find(|&frame| grains[frame] < settled * 2.0);
+    eprintln!(
+        "settled {settled:.2}, back within twice that at frame {back:?}: {:?}",
+        grains
+            .iter()
+            .map(|g| (g * 100.0).round() / 100.0)
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        back.is_some_and(|frame| frame <= 28),
+        "the card stayed dots for long once uncovered: back at frame {back:?}"
+    );
+}
+
 /// A hair card keeps its TAA history when it changes pace, moved (its
 /// transform) or posed (its joint, as brows and lashes move with a face),
 /// and so stays as smooth as while it kept its pace. Before 2026-12-30 TAA
