@@ -737,6 +737,34 @@ fn tree_rules_are_spaced_by_their_trees_crowns() {
     assert!(spacing > 20.0, "{spacing}");
 }
 
+#[test]
+fn a_taiga_has_young_trees_mostly_spruces_between_its_old_ones() {
+    use scatter::{SPRUCE_SAPLINGS, TAIGA_FLOOR_SET, TAIGA_TREES, YOUNG_TAIGA_TREES};
+    // Right after the old trees, so the seedlings and the floor keep clear
+    // of both, and clear of the old ones themselves.
+    assert_eq!(TAIGA_FLOOR_SET[0].name, TAIGA_TREES.name);
+    assert_eq!(TAIGA_FLOOR_SET[1].name, YOUNG_TAIGA_TREES.name);
+    assert_eq!(YOUNG_TAIGA_TREES.avoid_rule, TAIGA_TREES.name);
+    const { assert!(YOUNG_TAIGA_TREES.avoid > 0.0) };
+    assert_eq!(
+        SPRUCE_SAPLINGS.avoid_rule, "",
+        "clear of the young trees too"
+    );
+    // 4 to 8 m: under the old trees' crowns, over a person's head.
+    let (low, high) = YOUNG_TAIGA_TREES.scale;
+    assert!(low >= 0.25 && high <= 0.6, "{low} to {high}");
+    // Mostly spruces, which grow up in a taiga's shade.
+    let models: Vec<&str> = YOUNG_TAIGA_TREES.models.split(';').map(str::trim).collect();
+    let spruces = models
+        .iter()
+        .filter(|m| m.ends_with("TaigaSpruce.glb"))
+        .count();
+    assert!(spruces * 2 > models.len(), "{models:?}");
+    // Spaced by the same crowns as the old trees, closer.
+    assert_eq!(YOUNG_TAIGA_TREES.crown, TAIGA_TREES.crown);
+    const { assert!(YOUNG_TAIGA_TREES.spacing < TAIGA_TREES.spacing) };
+}
+
 /// Clicks the text ending in `label` in the panel (drawn first, twice if
 /// it wasn't yet), returning the actions and what was drawn before.
 fn click_in(
