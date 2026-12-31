@@ -194,6 +194,12 @@ fn placed(mut body: Body) -> Body {
 /// The right mirror's housing, base and arm (the left is their mirror
 /// image): everything but the glass.
 pub fn housing() -> Mesh {
+    housing_on(sedan::surface(Zone::Side(-0.9), 10.45))
+}
+
+/// The housings, their arms from the base on the body at `sail` (a point
+/// and the way out there).
+pub fn housing_on((sail, out): (DVec3, DVec3)) -> Mesh {
     let mut mesh = Mesh::default();
     let inside = DVec3::new(0.0, 0.0, -0.02);
     let round = std::f64::consts::TAU;
@@ -241,7 +247,6 @@ pub fn housing() -> Mesh {
     mesh.add(Look::BlackPlastic, placed(fan(&ring, DVec3::Z)));
     // The base: a black pad on the sail, and the arm from it up into the
     // housing's inner end under the cap.
-    let (sail, out) = sedan::surface(Zone::Side(-0.9), 10.45);
     let along = DVec3::Y.cross(out).normalize();
     let up = out.cross(along).normalize();
     mesh.add(

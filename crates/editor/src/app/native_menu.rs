@@ -530,8 +530,7 @@ impl EditorApp {
         ]
     }
 
-    /// File > Build Game: for this OS or another, the loading screen, and
-    /// the Game Console switch.
+    /// File > Build Game: for this OS or another, then Build Settings.
     fn build_game_items(&self, enabled: bool, screen_guis: Vec<String>) -> Items {
         let mut items = Items::default();
         items
@@ -544,7 +543,17 @@ impl EditorApp {
         ] {
             items.command(label, Command::BuildGame(Some(target)), enabled);
         }
-        items.separator();
+        items.separator().submenu(
+            tr_key("Build Settings"),
+            self.build_settings_items(screen_guis),
+        );
+        items
+    }
+
+    /// File > Build Game > Build Settings: the build profile, the loading
+    /// screen, the Game Console, the ray traced look and VR.
+    fn build_settings_items(&self, screen_guis: Vec<String>) -> Items {
+        let mut items = Items::default();
         let Some(project) = &self.project else {
             items.heading(tr("Loading screen: open a project first."));
             return items;

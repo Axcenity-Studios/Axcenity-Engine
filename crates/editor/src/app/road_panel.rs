@@ -771,6 +771,15 @@ impl RoadDrawSettings {
         self.raise_by((units / step).round() - (self.raise / step).round());
     }
 
+    /// Raises the next point at least `units` over what's under it, on
+    /// the next whole step up (Ctrl+Page Up over a road: high enough to
+    /// bridge over it): only with an Automatic height.
+    pub fn raise_at_least(&mut self, units: f64) {
+        let step = self.raise_step.max(0.01);
+        let now = (self.raise / step).round();
+        self.raise_by((units / step - 1e-6).ceil().max(now) - now);
+    }
+
     /// Units the next road's points are raised (lowered, for a tunnel),
     /// and over how far along it ramps from the ground at each end, for a
     /// road of `kind`: as steep as that kind may climb. `None` on the
@@ -961,6 +970,7 @@ impl RoadDrawSettings {
                 tr("Click to carry this road on")
             },
             track: options.kind.surface() == Surface::Track,
+            shape_leg: None,
         }
     }
 }
@@ -1078,17 +1088,14 @@ impl EditorApp {
             // (2026-12-29).
             ui.add_space(6.0);
             crate::widgets::section_label(ui, tr("Kind"));
-            let mut picked = None;
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                for kind in PathPreset::ALL {
-                    let on = self.road_tool == Some(kind) && self.road_kind.is_none();
-                    let response = kind_tile(ui, kind, on, !playing);
-                    if response.clicked() && !playing {
-                        picked = Some(kind);
-                    }
-                }
-            });
+            let (tool, own) = (self.road_tool, self.road_kind.is_some());
+            let picked = kind_tiles(
+                ui,
+                "road tool",
+                &PathPreset::ALL,
+                |kind| tool == Some(kind) && !own,
+                !playing,
+            );
             let tip = tr(
                 "Picking another kind keeps the options you changed below, such as lanes, \
                  lights or barriers, and takes the rest from the new kind. Off: each kind \
@@ -1688,6 +1695,18 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOption
             );
             length_box(ui, &mut options.sidewalk, 0.0, 40.0);
             ui.end_row();
+            // Here, not under More options: the town block walk looked for
+            // a crosswalk and found none ("Zebra crossings", folded).
+            setting(
+                ui,
+                tr("Crosswalks"),
+                "Crosswalks",
+                tr("Paint a zebra crossing where this road meets a bigger one."),
+                &mut options.crosswalks,
+                &start.crosswalks,
+            );
+            crate::widgets::toggle(ui, &mut options.crosswalks);
+            ui.end_row();
         }
         if options.rail() {
             track_options(ui, options, start);
@@ -1731,16 +1750,6 @@ fn more_road_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadO
             if options.sidewalk > 0.0 {
                 walk_options(ui, options, start);
             }
-            setting(
-                ui,
-                tr("Zebra crossings"),
-                "Crosswalks",
-                tr("Paint a zebra crossing where this road meets a bigger one."),
-                &mut options.crosswalks,
-                &start.crosswalks,
-            );
-            crate::widgets::toggle(ui, &mut options.crosswalks);
-            ui.end_row();
             setting(
                 ui,
                 tr("Stop lines"),
@@ -4099,6 +4108,58 @@ fn length_box(ui: &mut egui::Ui, value: &mut f64, low: f64, high: f64) {
 /// under it, lit while it's being drawn, faded while it can't be picked
 /// (`enabled` off: a click then does nothing). The tip says what it is
 /// for and how wide it is.
+/// The kinds picked most, first, and shown without unfolding: in the
+/// town block walk (2026-12-30) a beginner looked for Footpath, tenth of
+/// fifteen tiles, and never scrolled to it.
+pub(crate) const MOST_USED_KINDS: [PathPreset; 6] = [
+    PathPreset::Street,
+    PathPreset::Road,
+    PathPreset::Footpath,
+    PathPreset::Highway,
+    PathPreset::Alley,
+    PathPreset::CobblestoneStreet,
+];
+
+/// Every kind in `kinds` as picture tiles, the most used first and the
+/// rest folded under More kinds (open while one of them is `lit`): the
+/// one clicked, if any. `salt` keeps two lists' folds apart.
+pub(crate) fn kind_tiles(
+    ui: &mut egui::Ui,
+    salt: &str,
+    kinds: &[PathPreset],
+    lit: impl Fn(PathPreset) -> bool,
+    enabled: bool,
+) -> Option<PathPreset> {
+    let (first, rest): (Vec<PathPreset>, Vec<PathPreset>) = kinds
+        .iter()
+        .partition(|kind| MOST_USED_KINDS.contains(kind));
+    let first: Vec<PathPreset> = MOST_USED_KINDS
+        .into_iter()
+        .filter(|kind| first.contains(kind))
+        .collect();
+    let mut picked = None;
+    let mut tiles = |ui: &mut egui::Ui, kinds: &[PathPreset]| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+            for &kind in kinds {
+                if kind_tile(ui, kind, lit(kind), enabled).clicked() && enabled {
+                    picked = Some(kind);
+                }
+            }
+        });
+    };
+    tiles(ui, &first);
+    if !rest.is_empty() {
+        let open = rest.iter().any(|&kind| lit(kind));
+        egui::CollapsingHeader::new(tr("More kinds"))
+            .id_salt(("more kinds", salt))
+            .default_open(open)
+            .open(open.then_some(true))
+            .show(ui, |ui| tiles(ui, &rest));
+    }
+    picked
+}
+
 pub(crate) fn kind_tile(
     ui: &mut egui::Ui,
     kind: PathPreset,

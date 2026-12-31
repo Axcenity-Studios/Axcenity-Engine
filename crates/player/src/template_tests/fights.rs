@@ -89,9 +89,40 @@ fn health(world: &World, name: &str) -> f64 {
         .unwrap()
 }
 
+/// Where `stand_behind` puts the target: on the Ground template's open
+/// ground, clear of the SpawnPoint and of where players spawn round it.
+const OPEN: Vector3 = Vector3::new(10.0, 0.0, 10.0);
+
 /// The server puts `attacker` `gap` units behind `target`, facing the
 /// way it does, as a teleport would; every device takes it.
 fn stand_behind(devices: &mut [App], attacker: &str, target: &str, gap: f32) {
+    // Both on open ground first: players spawn round the SpawnPoint, so a
+    // target could stand on the pad's edge, a unit over an attacker put
+    // beside it on the ground, and a heavy blow went over its head.
+    let world = &mut devices[0].sim.world;
+    let theirs = character_of(world, player(world, target)).unwrap();
+    let to = character_at(world, theirs);
+    move_character(
+        world,
+        theirs,
+        Vector3::new(OPEN.x - to.x, 0.0, OPEN.z - to.z),
+    );
+    run_until(
+        devices,
+        3.0,
+        "the target's device took the move",
+        &mut |_| Vec::new(),
+        &|d| {
+            d.iter().all(|device| {
+                let world = &device.sim.world;
+                let at = character_at(world, character_of(world, player(world, target)).unwrap());
+                (at.x - OPEN.x).hypot(at.z - OPEN.z) < 0.5
+            })
+        },
+    );
+    for _ in 0..30 {
+        frame_all(devices, &[]);
+    }
     let world = &mut devices[0].sim.world;
     let (mine, theirs) = (
         character_of(world, player(world, attacker)).unwrap(),

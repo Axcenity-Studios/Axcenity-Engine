@@ -12,7 +12,7 @@ use super::grading::{length_label, volume_label};
 use super::water_looks;
 use super::*;
 use crate::terrain_studio::side_text;
-use crate::terrain_studio::{FillPreview, RiverTool, TerrainStudio};
+use crate::terrain_studio::{Drowned, FillPreview, RiverTool, TerrainStudio};
 use crate::viewport::TerrainGhost;
 
 /// A click this near the last point (units, seen from above) finishes the
@@ -230,9 +230,8 @@ impl EditorApp {
         self.terrain.river.earth = None;
         self.river_view.key.clear();
         self.river_view.ghost = None;
-        if !planned.any() {
-            self.output
-                .warning("The river runs off the terrain, so nothing was dug.");
+        if let Some(why) = digs_nothing(&planned, &made, data, &placement) {
+            self.output.warning(format!("{why}, so nothing was dug."));
             return;
         }
         let mut recorder = EditRecorder::new();
@@ -296,11 +295,26 @@ impl EditorApp {
             .and_then(Value::as_number)
             .map(|level| level as f32)
             .filter(|level| level.is_finite());
+        // The dry ground's, away from painted water: a dug pond's bed and
+        // bank are the pond's own, and counted they made the plain's own
+        // level look like one that floods a little (2026-12-31: on a new
+        // terrain with a pond dug in it, Fill flooded the pond's bank and
+        // nothing else).
+        let by_paint = by_painted_water(data, PAINTED_REACH);
         let mut heights: Vec<f32> = data
             .heights()
             .iter()
-            .map(|&height| placement.world_y(height))
+            .zip(&by_paint)
+            .filter(|&(_, &by)| !by)
+            .map(|(&height, _)| placement.world_y(height))
             .collect();
+        if heights.is_empty() {
+            heights = data
+                .heights()
+                .iter()
+                .map(|&height| placement.world_y(height))
+                .collect();
+        }
         heights.sort_by(f32::total_cmp);
         let (&lowest, &highest) = (heights.first()?, heights.last()?);
         // The level it has, if that floods some of the ground but not
@@ -348,13 +362,61 @@ impl EditorApp {
                 .and_then(Value::as_number)
                 .unwrap_or(0.0),
         );
+        let drowns = self.drowned_by(terrain, level);
         self.terrain.fill_preview = Some(FillPreview {
             terrain,
             level,
             share,
             before,
+            drowns,
         });
         self.show_fill(terrain, true, f64::from(level));
+    }
+
+    /// What `terrain`'s flood at `level` (world Y) would put under water
+    /// that was made: painted water lower than it, and pieces in the
+    /// Workspace standing on ground under it.
+    pub(in crate::app) fn drowned_by(&self, terrain: InstanceId, level: f32) -> Drowned {
+        let (Some(placement), Some(data)) = (
+            self.world.get(terrain).and_then(Placement::of),
+            self.world.terrain(terrain),
+        ) else {
+            return Drowned::default();
+        };
+        let water = data
+            .water()
+            .iter()
+            .filter(|&&w| w != axcenity_core::NO_WATER && placement.world_y(w) < level)
+            .count();
+        let workspace = self.world.workspace();
+        let pieces = self
+            .world
+            .all_below(workspace, |class| {
+                matches!(
+                    class,
+                    ClassName::Part | ClassName::MeshPart | ClassName::Model
+                )
+            })
+            .into_iter()
+            .filter(|&id| {
+                // Only whole pieces: a model's own parts count once, as it.
+                let parent = self.world.get(id).and_then(|i| i.parent());
+                parent.is_none_or(|p| {
+                    p == workspace
+                        || self
+                            .world
+                            .get(p)
+                            .is_some_and(|i| i.class() == ClassName::Folder)
+                })
+            })
+            .filter_map(|id| piece_spot(&self.world, id))
+            .filter(|at| {
+                placement
+                    .ground_y(data, at.x, at.z)
+                    .is_some_and(|ground| ground < level)
+            })
+            .count();
+        Drowned { water, pieces }
     }
 
     /// Sets `terrain`'s flood without an undo step (the preview's).
@@ -531,6 +593,32 @@ impl EditorApp {
     }
 }
 
+/// Why `planned` (of `made`) would dig no river to see, if it wouldn't:
+/// off the terrain, or no earth moved and no new water (2026-12-30
+/// beginner's walk: one drawn inside a lake added a "Dig River" step that
+/// changed nothing).
+fn digs_nothing(
+    planned: &RiverPlan,
+    made: &River,
+    data: &TerrainData,
+    placement: &Placement,
+) -> Option<&'static str> {
+    let on = |p: Vec2| placement.ground_y(data, p.x, p.y).is_some();
+    let ends_on =
+        made.line.first().is_some_and(|&p| on(p)) && made.line.last().is_some_and(|&p| on(p));
+    if !planned.any() && !ends_on {
+        return Some("Off the terrain: click on the ground");
+    }
+    if planned.ground.cut + planned.ground.fill >= 1.0 || !planned.water.is_empty() {
+        return None;
+    }
+    Some(if planned.head.is_some() || planned.mouth.is_some() {
+        "It's all in water already: start at the water's edge and click out over the land"
+    } else {
+        "Too short to dig: click further along"
+    })
+}
+
 /// The preview of `made` (the River tool's points and the mouse) on `data`.
 pub(super) fn river_ghost(
     tool: &RiverTool,
@@ -548,10 +636,10 @@ pub(super) fn river_ghost(
         };
     }
     let planned = river::plan(data, placement, made);
-    if !planned.any() {
+    if let Some(why) = digs_nothing(&planned, made, data, placement) {
         return TerrainGhost {
             points,
-            label: "Off the terrain: click on the ground".to_owned(),
+            label: why.to_owned(),
             fits: false,
             ..TerrainGhost::default()
         };
@@ -625,3 +713,44 @@ fn river_label(made: &River, planned: &RiverPlan) -> String {
 #[cfg(test)]
 #[path = "rivers_tests.rs"]
 mod tests;
+
+/// Where a piece stands, seen from above: a part's Position, or a model's
+/// first part's.
+fn piece_spot(world: &World, id: InstanceId) -> Option<Vec3> {
+    let instance = world.get(id)?;
+    if let Some(at) = instance.property("Position").and_then(Value::as_vector3) {
+        return Some(Vec3::new(at.x, at.y, at.z));
+    }
+    instance
+        .children()
+        .iter()
+        .find_map(|&child| piece_spot(world, child))
+}
+
+/// Samples from painted water that Fill the low ground leaves out as the
+/// water's own bank: a dug pond's reaches 1.25 samples out.
+const PAINTED_REACH: usize = 2;
+
+/// Whether each sample of `data` (row by row) is within `reach` samples of
+/// a cell of painted water.
+fn by_painted_water(data: &TerrainData, reach: usize) -> Vec<bool> {
+    let (size_x, size_z) = data.size();
+    let wet = |x: usize, z: usize| data.water_at(x, z).is_some();
+    // Along X, then along Z: a square `reach` samples round each cell.
+    let mut along = vec![false; size_x * size_z];
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let from = x.saturating_sub(reach + 1);
+            along[z * size_x + x] = (from..=(x + reach).min(size_x - 1)).any(|cx| wet(cx, z));
+        }
+    }
+    let mut by = vec![false; size_x * size_z];
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let from = z.saturating_sub(reach + 1);
+            by[z * size_x + x] =
+                (from..=(z + reach).min(size_z - 1)).any(|cz| along[cz * size_x + x]);
+        }
+    }
+    by
+}

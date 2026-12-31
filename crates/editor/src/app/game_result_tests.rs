@@ -60,6 +60,16 @@ fn win_or_lose_comes_in_one_step_and_wins_the_way_the_game_suggests() {
     assert_eq!(win_when(&app.world, result), "CounterGoal");
     insert(&mut app, Insertable::EnemyFighter);
     let result = insert(&mut app, Insertable::GameResult);
+    assert_eq!(
+        win_when(&app.world, result),
+        "CounterGoal",
+        "a coin game, even with an enemy in it"
+    );
+
+    let folder = new_ground_project("insert-result-enemy");
+    let mut app = EditorApp::new(Some(&folder));
+    insert(&mut app, Insertable::EnemyFighter);
+    let result = insert(&mut app, Insertable::GameResult);
     assert_eq!(win_when(&app.world, result), "KnockOutEnemies");
 }
 
@@ -162,5 +172,147 @@ fn the_screens_and_the_coin_counter_share_one_look() {
     assert!(
         !css.exists(),
         "the stylesheet goes with the first coin's undo"
+    );
+}
+
+/// The first-game walk (2026-12-30): with coins and an enemy, Win or Lose
+/// counts the coins, says so, and beating the enemies is one click away.
+#[test]
+fn with_coins_and_an_enemy_win_or_lose_counts_the_coins_and_offers_the_enemies() {
+    let folder = new_ground_project("coins-and-enemy");
+    let mut app = EditorApp::new(Some(&folder));
+    insert(&mut app, Insertable::Coin);
+    insert(&mut app, Insertable::EnemyFighter);
+    app.toasts.offer = None;
+    let result = insert(&mut app, Insertable::GameResult);
+    assert_eq!(win_when(&app.world, result), "CounterGoal");
+    let offer = app.toasts.offer.clone().expect("the choice, in words");
+    assert_eq!(offer.text, "Players win by collecting the coins.");
+    assert_eq!(
+        offer.action,
+        crate::toast::OfferAction::WinByEnemies { result }
+    );
+    app.follow_offer(crate::toast::Clicks {
+        accepted: true,
+        ..Default::default()
+    });
+    assert_eq!(win_when(&app.world, result), "KnockOutEnemies");
+    assert!(app.toasts.offer.is_none());
+    app.undo();
+    assert_eq!(win_when(&app.world, result), "CounterGoal", "one undo step");
+}
+
+/// The first-game walk: both players read "You lose" once Player2 walked
+/// into the lava. They had spawned in one spot, so the lava had them both;
+/// one player's loss alone is theirs alone.
+#[test]
+fn with_two_players_one_loss_leaves_the_other_playing() {
+    let folder = new_ground_project("two-lose");
+    let mut app = EditorApp::new(Some(&folder));
+    insert(&mut app, Insertable::Coin);
+    let zone = insert(&mut app, Insertable::DamageZone);
+    let result = insert(&mut app, Insertable::GameResult);
+    app.play_settings.clients = 2;
+    app.play();
+    let character = |world: &World, name: &str| {
+        let player = world.find_first_child(world.players(), name)?;
+        world.get(player)?.property("Character")?.as_instance()
+    };
+    for _ in 0..600 {
+        let play = app.play.as_ref().unwrap();
+        if character(play.server().world(), "Player").is_some()
+            && character(play.server().world(), "Player2").is_some()
+        {
+            break;
+        }
+        app.play_frame(FRAME, &[], None, None);
+    }
+    // The lava under Player2 only, Player far from it.
+    {
+        let world = app.play.as_mut().unwrap().server_mut().world_mut();
+        let second = character(world, "Player2").expect("Player2 joined");
+        let at = axcenity_character::body_parts(world, second)
+            .into_iter()
+            .find_map(|part| {
+                world
+                    .get(part)?
+                    .property("Position")
+                    .and_then(Value::as_vector3)
+            })
+            .unwrap();
+        world
+            .set_property(
+                zone,
+                "Position",
+                Value::Vector3(axcenity_core::Vector3::new(at.x, at.y - 1.0, at.z)),
+            )
+            .unwrap();
+        world
+            .set_property(
+                zone,
+                "Size",
+                Value::Vector3(axcenity_core::Vector3::new(3.0, 4.0, 3.0)),
+            )
+            .unwrap();
+        let first = character(world, "Player").unwrap();
+        for part in axcenity_character::body_parts(world, first) {
+            if let Some(Value::Vector3(p)) = world
+                .get(part)
+                .and_then(|i| i.property("Position"))
+                .cloned()
+            {
+                let moved = axcenity_core::Vector3::new(p.x + 12.0, p.y, p.z);
+                world
+                    .set_property(part, "Position", Value::Vector3(moved))
+                    .unwrap();
+            }
+        }
+    }
+    let showing = |app: &EditorApp, device: usize| {
+        let world = app.play.as_ref().unwrap().device(device).unwrap().world();
+        flag(world, result, "IsShowing")
+    };
+    for _ in 0..1200 {
+        if showing(&app, 1) {
+            break;
+        }
+        app.play_frame(FRAME, &[], None, None);
+    }
+    assert!(showing(&app, 1), "Player2 lost in the lava");
+    for _ in 0..30 {
+        app.play_frame(FRAME, &[], None, None);
+    }
+    assert!(!showing(&app, 0), "Player plays on");
+    app.stop();
+}
+
+/// A way to win set by hand stays: coins and an enemy added later change
+/// nothing (only Win or Lose's own insert, and the offer's button, choose).
+#[test]
+fn a_way_to_win_set_by_hand_stays_when_coins_and_an_enemy_come_later() {
+    let folder = new_ground_project("result-by-hand");
+    let mut app = EditorApp::new(Some(&folder));
+    let result = insert(&mut app, Insertable::GameResult);
+    app.apply(
+        result,
+        Edit::Property(
+            "WinWhen",
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: "GameWinWhen".to_owned(),
+                item: "Never".to_owned(),
+            }),
+        ),
+    );
+    app.selected = None;
+    insert(&mut app, Insertable::Coin);
+    app.selected = None;
+    insert(&mut app, Insertable::EnemyFighter);
+    assert_eq!(win_when(&app.world, result), "Never");
+    assert!(
+        !matches!(
+            app.toasts.offer.as_ref().map(|offer| offer.action),
+            Some(crate::toast::OfferAction::WinByEnemies { .. })
+        ),
+        "nothing offers to change it"
     );
 }

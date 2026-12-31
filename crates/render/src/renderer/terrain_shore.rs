@@ -6,8 +6,12 @@
 //! heights or water did). Red is the height above the water, squeezed so
 //! the band round the waterline gets most of the steps (`SHORE_SCALE`):
 //! `0.5 + 0.5 * tanh(height / SHORE_SCALE)`, so it blends smoothly between
-//! samples across the waterline. Green is how far off the water is, as a
-//! share of the field's reach.
+//! samples across the waterline, to 16 bits: red its high byte and alpha
+//! its low one (in 8 a step was 3 cm of height, a unit across a gentle
+//! beach, and the swash's front, read from it, stepped from texel to
+//! texel), which terrain.wgsl (`shore_sample`) puts together and blends
+//! between samples itself. Green is how far off the water is, as a share
+//! of the field's reach; blue the surf of that water.
 
 use std::collections::HashMap;
 
@@ -92,18 +96,22 @@ impl ShoreTextures {
     }
 }
 
-/// The texels for `field`: red the squeezed height above its water, green
-/// how far off it is over the reach.
+/// The texels for `field`: red and alpha the squeezed height above its
+/// water (high and low bytes), green how far off it is over the reach,
+/// blue its surf.
 pub(super) fn shore_texels(field: &ShoreField) -> Vec<u8> {
     let count = (field.samples_x * field.samples_z) as usize;
     let reach = field.reach.max(1e-3);
     let mut texels = vec![0u8; count * 4];
     for (texel, sample) in field.samples.iter().take(count).enumerate() {
-        let [above, off] = *sample;
+        let [above, off, surf] = *sample;
         let squeezed = 0.5 + 0.5 * (above / SHORE_SCALE).tanh();
-        texels[texel * 4] = (squeezed.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let fine = (squeezed.clamp(0.0, 1.0) * 65535.0).round() as u16;
+        let [high, low] = fine.to_be_bytes();
+        texels[texel * 4] = high;
         texels[texel * 4 + 1] = ((off / reach).clamp(0.0, 1.0) * 255.0).round() as u8;
-        texels[texel * 4 + 3] = 255;
+        texels[texel * 4 + 2] = (surf.clamp(0.0, 1.0) * 255.0).round() as u8;
+        texels[texel * 4 + 3] = low;
     }
     texels
 }
@@ -212,12 +220,29 @@ mod tests {
             origin: [0.0, 0.0],
             cell: [1.0, 1.0],
             reach: 10.0,
-            samples: vec![[0.0, 0.0], [-2.0, 0.0], [ShoreField::DRY, 10.0]],
+            samples: vec![
+                [0.0, 0.0, 1.0],
+                [-2.0, 0.0, 0.5],
+                [ShoreField::DRY, 10.0, 0.0],
+            ],
         };
         let texels = shore_texels(&field);
-        assert_eq!(&texels[0..4], &[128, 0, 0, 255]);
+        // The middle, 32768 of 65535: 128 and 0.
+        assert_eq!(&texels[0..4], &[128, 0, 255, 0]);
         // 2 under: below the middle, and on the same curve as above.
         assert!(texels[4] < 128 && texels[4] > 30, "{}", texels[4]);
+        assert_eq!(texels[6], 128, "half the surf");
         assert_eq!(&texels[8..12], &[255, 255, 0, 255]);
+        // To 16 bits: a hundredth of a unit over the water is its own step.
+        let fine = |above: f32| {
+            let field = ShoreField {
+                samples_x: 1,
+                samples: vec![[above, 0.0, 0.0]],
+                ..field.clone()
+            };
+            let texels = shore_texels(&field);
+            u16::from_be_bytes([texels[0], texels[3]])
+        };
+        assert!(fine(0.01) > fine(0.0) + 10, "{} {}", fine(0.01), fine(0.0));
     }
 }

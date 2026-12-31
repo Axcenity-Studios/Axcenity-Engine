@@ -201,6 +201,52 @@ fn two_road_ends_apart_get_a_route_shown_first_and_built_as_one_road_in_one_step
     assert_eq!(crate::splines::points(&app.world, spline).len(), 2);
 }
 
+/// The town block walk (2026-12-30): "Finish the route to …" stood over
+/// the whole town, as every street had another's end within 500 m. It's
+/// offered now only for a loose end near another's, each pointing at the
+/// other.
+#[test]
+fn the_route_is_offered_only_between_loose_ends_near_and_facing_each_other() {
+    let offered = |app: &mut EditorApp, spline: InstanceId| {
+        app.finish_roads();
+        let path = super::roads::road_of(&app.world, spline).unwrap();
+        app.select_from_viewport(Some(path));
+        app.route_offer().is_some()
+    };
+    let street = |app: &mut EditorApp, terrain, from: (f32, f32), to: (f32, f32)| {
+        road(
+            app,
+            terrain,
+            PathPreset::Street,
+            Vec2::new(from.0, from.1),
+            Vec2::new(to.0, to.1),
+        )
+    };
+    // Facing, but over 100 m apart.
+    let (mut app, terrain) = flat_ground();
+    let spline = street(&mut app, terrain, (-190.0, 0.0), (-160.0, 0.0));
+    street(&mut app, terrain, (190.0, 0.0), (160.0, 0.0));
+    assert!(!offered(&mut app, spline), "too far");
+    // Near, but side by side: a route would turn back.
+    let (mut app, terrain) = flat_ground();
+    let spline = street(&mut app, terrain, (-150.0, 0.0), (-60.0, 0.0));
+    street(&mut app, terrain, (-150.0, 60.0), (-60.0, 60.0));
+    assert!(!offered(&mut app, spline), "not facing");
+    // Near and facing, but the end is on a street already: a T, not a
+    // loose end.
+    let (mut app, terrain) = flat_ground();
+    street(&mut app, terrain, (-150.0, 0.0), (150.0, 0.0));
+    let spline = street(&mut app, terrain, (0.0, -150.0), (0.0, 0.0));
+    street(&mut app, terrain, (0.0, 150.0), (0.0, 60.0));
+    assert!(!offered(&mut app, spline), "its end meets a street");
+    // Loose, near and facing: offered.
+    let (mut app, terrain) = flat_ground();
+    let spline = street(&mut app, terrain, (0.0, -150.0), (0.0, -20.0));
+    // (Off to the side: straight on, they'd be joined instead.)
+    street(&mut app, terrain, (80.0, 150.0), (80.0, 60.0));
+    assert!(offered(&mut app, spline));
+}
+
 #[test]
 fn cancelling_a_route_shown_builds_nothing() {
     let (mut app, terrain) = flat_ground();
@@ -275,6 +321,9 @@ fn a_route_too_steep_for_its_road_is_shown_red_with_why_and_not_built() {
     let why = outline.blocked.expect("too steep");
     assert!(matches!(why, Blocked::Steep { .. }), "{why:?}");
     assert!(!why.text().is_empty());
+    // 20 up between ends a short way apart: no shaping helps, and it says so.
+    let shape = app.route_view().unwrap().shape.expect("asked");
+    assert!(shape.is_err(), "{shape:?}");
     let steps = app.history.undo_labels().len();
     app.spline_action(SplineAction::BuildRoute);
     assert_eq!(app.history.undo_labels().len(), steps, "nothing built");
@@ -418,4 +467,144 @@ fn a_track_route_too_steep_for_trains_is_red_with_why() {
     let view = shown(&mut app, spline);
     let why = view.outline.unwrap().blocked.expect("too steep");
     assert!(matches!(why, Blocked::Steep { .. }), "{why:?}");
+}
+
+/// Flat ground 400 across with a ridge 15 high across the middle (X -30
+/// to 30), its sides 50% steep.
+fn ridge_ground() -> (EditorApp, InstanceId) {
+    let (mut app, terrain) = flat_ground();
+    raise_ridge(&mut app, terrain);
+    (app, terrain)
+}
+
+/// A ridge 15 high on `terrain` (flat, 400 across, 2 units a sample)
+/// across its middle, X -30 to 30: its sides 50% steep.
+pub(super) fn raise_ridge(app: &mut EditorApp, terrain: InstanceId) {
+    let mut data = (**app.world.terrain(terrain).unwrap()).clone();
+    let all = data.bounds();
+    let heights = data.heights_mut_in(all);
+    for z in 0..201 {
+        for x in 0..201 {
+            let wx = x as f32 * 2.0 - 200.0;
+            let rise = (1.0 - (wx.abs() / 30.0)).max(0.0) * 15.0;
+            heights[z * 201 + x] = 0.05 + rise / 100.0;
+        }
+    }
+    app.world.set_terrain(terrain, std::sync::Arc::new(data));
+}
+
+#[test]
+fn a_route_too_steep_offers_ground_shaped_to_fit_says_how_deep_and_builds_it_in_one_step() {
+    let (mut app, terrain) = ridge_ground();
+    // Two streets end on, the ridge between: straight over it climbs 50%.
+    let spline = road(
+        &mut app,
+        terrain,
+        PathPreset::Street,
+        Vec2::new(-160.0, 0.0),
+        Vec2::new(-70.0, 0.0),
+    );
+    let other = road(
+        &mut app,
+        terrain,
+        PathPreset::Street,
+        Vec2::new(160.0, 0.0),
+        Vec2::new(70.0, 0.0),
+    );
+    let view = shown(&mut app, spline);
+    assert!(matches!(
+        view.outline.as_ref().unwrap().blocked,
+        Some(Blocked::Steep { .. })
+    ));
+    let shape = view.shape.expect("offered").expect("it can be shaped");
+    assert!(!shape.shaped);
+    assert!(!shape.cut.is_empty() && !shape.bank.is_empty(), "{shape:?}");
+
+    let heights = |app: &EditorApp| app.world.terrain(terrain).unwrap().heights().to_vec();
+    let ground_before = heights(&app);
+    app.spline_action(SplineAction::ShapeRouteGround);
+    let view = app.route_view().expect("shown");
+    assert!(view.shape.as_ref().unwrap().as_ref().unwrap().shaped);
+    assert_eq!(
+        view.outline.unwrap().blocked,
+        None,
+        "it fits on the ground shaped"
+    );
+    assert!(heights(&app) == ground_before, "only shown so far");
+
+    let steps = app.history.undo_labels().len();
+    app.spline_action(SplineAction::BuildRoute);
+    app.finish_roads();
+    assert!(app.world.get(other).is_none(), "one road now");
+    assert_eq!(app.history.undo_labels().len(), steps + 1, "one step");
+    assert!(heights(&app) != ground_before, "the ground was shaped");
+    let path = super::roads::road_of(&app.world, spline).unwrap();
+    let line = axcenity_procedural::paths::road_line(&app.world, path, 1.0).unwrap();
+    let steepest = line
+        .windows(9)
+        .map(|w| {
+            let run = Vec2::new(w[8].x - w[0].x, w[8].z - w[0].z).length();
+            (w[8].y - w[0].y).abs() / run.max(1e-3)
+        })
+        .fold(0.0, f32::max);
+    assert!(steepest <= 0.12 + 0.01, "climbs {steepest}");
+
+    app.undo();
+    app.finish_roads();
+    assert!(heights(&app) == ground_before, "undo puts the ground back");
+    assert!(app.world.get(other).is_some());
+}
+
+#[test]
+fn a_leg_drawn_too_steep_offers_ground_shaped_to_fit_and_lays_it_with_the_road() {
+    use crate::viewport::road::{Blocked, RoadAction};
+    let (mut app, terrain) = ridge_ground();
+    let heights = |app: &EditorApp| app.world.terrain(terrain).unwrap().heights().to_vec();
+    let before = heights(&app);
+    app.toggle_road_tool(PathPreset::Street);
+    // From the flat up the ridge's side to its top: 15 up over 80, 19%.
+    let a = Vec3::new(
+        -80.0,
+        super::roads_tests::ground_at(&app, terrain, -80.0, 0.0),
+        0.0,
+    );
+    let b = Vec3::new(
+        0.0,
+        super::roads_tests::ground_at(&app, terrain, 0.0, 0.0),
+        0.0,
+    );
+    app.viewport.road_tool.points = vec![a];
+    app.viewport.road_tool.hover = Some(b);
+    app.viewport.road_tool.blocked = Some(Blocked::Steep {
+        slope: 0.19,
+        most: 0.12,
+    });
+    app.update_leg_shaping();
+    let shape = app
+        .leg_shaping
+        .offered()
+        .cloned()
+        .expect("ground offered for the leg");
+    assert!(shape.words.contains("cuts up to"), "{}", shape.words);
+    // Its far end goes down into the cut: no steeper than a street climbs.
+    assert!(shape.end_y < b.y - 1.0, "{} vs {}", shape.end_y, b.y);
+    assert!((shape.end_y - a.y) / 80.0 <= 0.12 + 1e-3);
+    // Nothing changes till the click lays it.
+    assert_eq!(heights(&app), before);
+    app.viewport.road_tool.shapes = Some(shape.clone());
+    let at = Vec3::new(b.x, shape.end_y, b.z);
+    let steps = app.history.undo_labels().len();
+    app.road_action(RoadAction::Lay(vec![a, at]));
+    app.finish_roads();
+    assert_eq!(app.history.undo_labels().len(), steps + 1, "one step");
+    assert_ne!(heights(&app), before, "the ground is shaped");
+    let path = app.laying_road.expect("a road");
+    let line = axcenity_procedural::paths::road_line(&app.world, path, 2.0).unwrap();
+    let steepest = line
+        .windows(9)
+        .map(|w| ((w[8].y - w[0].y) / Vec2::new(w[8].x - w[0].x, w[8].z - w[0].z).length()).abs())
+        .fold(0.0, f32::max);
+    assert!(steepest <= 0.12 + 0.01, "climbs {steepest}");
+    app.undo();
+    assert_eq!(heights(&app), before, "undo puts the ground back");
 }

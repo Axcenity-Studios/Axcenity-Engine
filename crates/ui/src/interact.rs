@@ -159,6 +159,8 @@ pub struct UiInteraction {
     only: Option<InstanceId>,
     /// The screen's unsafe edges (see [`UiInteraction::set_safe_insets`]).
     safe_insets: SafeInsets,
+    /// The edges the host covers (see [`UiInteraction::set_covered_edges`]).
+    covered: SafeInsets,
     /// This frame's [`UiInteraction::hit_layout`], for [`UiInteraction::layout`].
     hit: Option<HitLayout>,
     /// Seconds of frames laid out so far, for animated widgets.
@@ -205,6 +207,8 @@ struct HitLayoutKey {
     only: Option<InstanceId>,
     /// The safe insets' bits, so the key stays `Eq`.
     insets: [u32; 4],
+    /// The covered edges' bits.
+    covered: [u32; 4],
     camera: Option<([f32; 3], [f32; 3], f32)>,
 }
 
@@ -227,6 +231,7 @@ impl HitLayoutKey {
             selected: ui.selected,
             only: ui.only,
             insets: ui.safe_insets.map(f32::to_bits),
+            covered: ui.covered.map(f32::to_bits),
             camera: camera.map(|camera| {
                 (
                     camera.position.to_array(),
@@ -328,6 +333,21 @@ impl UiInteraction {
         self.safe_insets = insets;
     }
 
+    /// The screen's edges the host's own controls cover from now on, in
+    /// pixels (top, right, bottom, left): the editor's Scene bar over a game
+    /// being built. Every ScreenGui is laid out inside them, whatever its
+    /// `ScreenInsets`, as on a screen that much smaller, so none of it hides
+    /// under them.
+    pub fn set_covered_edges(&mut self, covered: SafeInsets) {
+        self.covered = covered;
+    }
+
+    /// Lays out only the ScreenGui `gui` from now on, or every enabled one
+    /// again with `None` (see [`UiInteraction::only`]).
+    pub fn set_only(&mut self, gui: Option<InstanceId>) {
+        self.only = gui;
+    }
+
     /// Lays the UI out for this frame, `seconds` after the last one: as
     /// [`crate::layout_ui_interactive`] does, but with styles eased by their
     /// transitions, the hovered element's tooltip drawn, and the cursor to
@@ -409,6 +429,7 @@ impl UiInteraction {
                 on_top: input.on_top,
                 only: self.only,
                 insets: self.safe_insets,
+                covered: self.covered,
             },
         );
         layout.hovered = hovered;
@@ -546,6 +567,7 @@ impl UiInteraction {
                 on_top: input.on_top,
                 only: self.only,
                 insets: self.safe_insets,
+                covered: self.covered,
             },
         )
     }

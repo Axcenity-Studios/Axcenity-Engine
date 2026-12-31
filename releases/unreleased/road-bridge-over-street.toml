@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Raising a road over a street makes a bridge, and the card says which before the click"
+details = "Raising the next point over a street while drawing used to keep it snapped to the street, so the click made a crossing anyway. Now a step up lets go of a road on the ground. The leg's card says whether a click makes a crossing on the level or a bridge over the road (and how much room is under it), and Ctrl+Page Up raises the next point just high enough to bridge over, Ctrl+Page Down puts it back on the ground."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
