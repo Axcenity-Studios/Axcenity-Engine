@@ -1025,9 +1025,24 @@ impl EditorApp {
         let rooms_before: Vec<Vec2> = Plan::of(&self.world, plan)
             .map(|p| p.rooms.iter().map(|room| room.point).collect())
             .unwrap_or_default();
-        let mut items = Vec::new();
+        // A side along a wall the plan already has shares it, instead of
+        // a second wall laid over it (`house_rooms.rs`).
+        let drawn = Plan::of(&self.world, plan);
+        let mut sides = Vec::new();
+        let mut shared = Vec::new();
         for i in 0..count {
             let (a, b) = (corners[i], corners[(i + 1) % corners.len()]);
+            match &drawn {
+                Some(drawn) => {
+                    let (pieces, along) = super::house_rooms::unshared(drawn, a, b);
+                    sides.extend(pieces);
+                    shared.extend(along);
+                }
+                None => sides.push((a, b)),
+            }
+        }
+        let mut items = Vec::new();
+        for (a, b) in sides {
             if a.distance(b) < 0.1 {
                 continue;
             }
@@ -1068,16 +1083,27 @@ impl EditorApp {
             let _ = self.world.set_parent(*item, None);
         }
         let walls = items.len();
+        // A room added onto a house beside its floor above has a roof of
+        // its own, against the house's wall: the house's roof is on the
+        // floor above.
+        let joins = !shared.is_empty() && !rooms.is_empty() && !rooms_before.is_empty();
+        let own_roof = (joins && self.has_floor_above(plan)).then(|| {
+            let name = tree::unique_name(&self.world, plan, "Roof");
+            let properties = self.new_roof_properties();
+            let roof = self.new_plan_item(ClassName::PlanRoof, &name, properties);
+            items.push(roof);
+            roof
+        });
         for point in rooms {
             let name = tree::unique_name(&self.world, plan, "Room");
-            let room = self.new_plan_item(
-                ClassName::PlanRoom,
-                &name,
-                vec![(
-                    "Point",
-                    Value::Vector2(Vector2::new(tidy(point.x), tidy(point.y))),
-                )],
-            );
+            let mut properties = vec![(
+                "Point",
+                Value::Vector2(Vector2::new(tidy(point.x), tidy(point.y))),
+            )];
+            if let Some(roof) = own_roof {
+                properties.push(("Roof", Value::Instance(Some(roof))));
+            }
+            let room = self.new_plan_item(ClassName::PlanRoom, &name, properties);
             items.push(room);
         }
         let label = if walls == 1 {
@@ -1086,6 +1112,9 @@ impl EditorApp {
             format!("Add {walls} Walls")
         };
         self.place_in_plan(plan, items, label);
+        if joins {
+            self.offer_doorway(plan, &shared);
+        }
     }
 
     /// A new door, window or opening's properties, cut into `wall`,

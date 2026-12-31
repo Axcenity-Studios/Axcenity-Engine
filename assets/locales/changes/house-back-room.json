@@ -1,0 +1,57 @@
+{
+  "de": {
+    "Add an Opening": "Öffnung hinzufügen",
+    "Keep the wall": "Wand behalten",
+    "The new room shares a wall with the house. Open a way through it?": "Der neue Raum teilt eine Wand mit dem Haus. Einen Durchgang öffnen?"
+  },
+  "es": {
+    "Add an Opening": "Añadir un vano",
+    "Keep the wall": "Mantener la pared",
+    "The new room shares a wall with the house. Open a way through it?": "La nueva habitación comparte una pared con la casa. ¿Abrir un paso?"
+  },
+  "fr": {
+    "Add an Opening": "Ajouter une ouverture",
+    "Keep the wall": "Garder le mur",
+    "The new room shares a wall with the house. Open a way through it?": "La nouvelle pièce partage un mur avec la maison. Ouvrir un passage ?"
+  },
+  "it": {
+    "Add an Opening": "Aggiungi un'apertura",
+    "Keep the wall": "Mantieni il muro",
+    "The new room shares a wall with the house. Open a way through it?": "La nuova stanza condivide un muro con la casa. Aprire un passaggio?"
+  },
+  "ja": {
+    "Add an Opening": "開口部を追加",
+    "Keep the wall": "壁を残す",
+    "The new room shares a wall with the house. Open a way through it?": "新しい部屋は家と壁を共有しています。通り抜けられるようにしますか？"
+  },
+  "ko": {
+    "Add an Opening": "개구부 추가",
+    "Keep the wall": "벽 유지",
+    "The new room shares a wall with the house. Open a way through it?": "새 방이 집과 벽을 함께 씁니다. 지나갈 수 있게 뚫을까요?"
+  },
+  "pl": {
+    "Add an Opening": "Dodaj otwór",
+    "Keep the wall": "Zostaw ścianę",
+    "The new room shares a wall with the house. Open a way through it?": "Nowe pomieszczenie ma wspólną ścianę z domem. Zrobić w niej przejście?"
+  },
+  "pt-BR": {
+    "Add an Opening": "Adicionar uma abertura",
+    "Keep the wall": "Manter a parede",
+    "The new room shares a wall with the house. Open a way through it?": "O novo cômodo divide uma parede com a casa. Abrir uma passagem?"
+  },
+  "ru": {
+    "Add an Opening": "Добавить проём",
+    "Keep the wall": "Оставить стену",
+    "The new room shares a wall with the house. Open a way through it?": "Новая комната делит стену с домом. Сделать в ней проход?"
+  },
+  "tr": {
+    "Add an Opening": "Açıklık ekle",
+    "Keep the wall": "Duvarı koru",
+    "The new room shares a wall with the house. Open a way through it?": "Yeni oda evle bir duvarı paylaşıyor. İçinden bir geçit açılsın mı?"
+  },
+  "zh-Hans": {
+    "Add an Opening": "添加开口",
+    "Keep the wall": "保留墙",
+    "The new room shares a wall with the house. Open a way through it?": "新房间与房子共用一面墙。要在墙上开一个通道吗？"
+  }
+}
