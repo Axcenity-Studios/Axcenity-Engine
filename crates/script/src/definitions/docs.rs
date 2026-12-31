@@ -9511,7 +9511,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::GameResult,
         "LoseWhen",
-        "How a player loses: HealthRunsOut (their character's Health reaches 0, by a Damage Zone, a fall or a fight) or Never (only a Script's Lose).",
+        "How a player loses: HealthRunsOut (their character's Health reaches 0, by a Damage Zone or a fight; a fall off the world puts them back at their checkpoint instead), Falls (their character falls off the world), LivesRunOut (they're out Lives times, by health or a fall; their Lives stat counts down) or Never (only a Script's Lose).",
+    ),
+    (
+        ClassName::GameResult,
+        "Lives",
+        "With LoseWhen LivesRunOut: how many times a player can be out before they lose.",
     ),
     (
         ClassName::GameResult,
@@ -9920,6 +9925,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Player,
         "DisplayName",
         "The name the player joined with. `Name` is the same, but numbered when someone in the game already has it (`Player2`). Read-only.",
+    ),
+    (
+        ClassName::Player,
+        "Checkpoint",
+        "The Checkpoint the player's next character starts at, or nil for a SpawnPoint. The server sets it when their character walks onto a Checkpoint's part (a checkpoint pad), and a character that falls off the world comes back there at once. Play again sets it back to nil.",
     ),
     (
         ClassName::Team,
@@ -10389,7 +10399,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Checkpoint,
         "Position",
-        "Where SaveService:RestoreCheckpoint stands the player character: the middle of its feet goes here.",
+        "Where SaveService:RestoreCheckpoint stands the player character: the middle of its feet goes here. Inside a part, the middle of the part's top is used instead.",
+    ),
+    (
+        ClassName::Checkpoint,
+        "ReachedColor",
+        "Inside a part: the color the part turns on a player's screen once they've reached it (their Player.Checkpoint). Other players still see its own color.",
     ),
     (
         ClassName::Attachment,

@@ -381,9 +381,12 @@ pub enum ClassName {
     /// to `Destination` during Play, or straight at `Velocity`. Not a
     /// physics body.
     NavigationAgent,
-    /// A place in the world a character can be put back at. Scripts make
-    /// one active with `SaveService:SetCheckpoint`, which captures the game
-    /// there, and `SaveService:RestoreCheckpoint` returns to it.
+    /// A place in the world a character can be put back at. Inside a part
+    /// (Insert > Checkpoint makes a pad), a player who walks onto the part
+    /// starts there from then on (their `Checkpoint`), and the part turns
+    /// `ReachedColor` on their screen. Scripts make one active with
+    /// `SaveService:SetCheckpoint`, which captures the game there, and
+    /// `SaveService:RestoreCheckpoint` returns to it.
     Checkpoint,
     /// A named viewpoint in the world: a shot for a Sequence's camera
     /// cuts, and what `workspace.CurrentCamera = viewpoint` looks through
@@ -1738,6 +1741,9 @@ impl ClassName {
                 ("UserId", Value::Number(0.0)),
                 // The name they joined with; `Name` is that, made unique.
                 ("DisplayName", Value::String(String::new())),
+                // The Checkpoint their character starts at when it next
+                // spawns: the last one they walked onto. Nil, a SpawnPoint.
+                ("Checkpoint", Value::Instance(None)),
             ],
             ClassName::DataLayer => vec![
                 // How the editor marks its members.
@@ -5931,7 +5937,11 @@ impl ClassName {
             ],
             ClassName::Checkpoint => vec![
                 // Where a restored character stands: the middle of its feet.
+                // Inside a part, the middle of the part's top instead.
                 ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Inside a part: the color the part turns on a player's
+                // screen once they've reached it.
+                ("ReachedColor", Value::Color3(Color3::new(0.25, 0.8, 0.4))),
             ],
             ClassName::Attachment => vec![
                 // Where it sits and how it's turned, relative to the part
@@ -6348,8 +6358,12 @@ impl ClassName {
                 ("WinWhen", enum_item("GameWinWhen", "Never")),
                 ("KnockOuts", Value::Number(0.0)),
                 ("WinPart", Value::Instance(None)),
-                // How a player loses: "HealthRunsOut" or "Never".
+                // How a player loses: "HealthRunsOut" (a fall doesn't
+                // count: it puts them back at their checkpoint), "Falls"
+                // (they fall off the world), "LivesRunOut" (they're out
+                // `Lives` times, by health or a fall) or "Never".
                 ("LoseWhen", enum_item("GameLoseWhen", "HealthRunsOut")),
+                ("Lives", Value::Number(3.0)),
                 ("WinText", Value::String("You win!".to_owned())),
                 ("LoseText", Value::String("You lose".to_owned())),
                 // On, it has a Play again button (ButtonText) that starts

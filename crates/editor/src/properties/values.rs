@@ -542,6 +542,7 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
         (ClassName::Pickup, "RespawnTime") => rule([0.0, 120.0], "s", Log),
         (ClassName::Counter, "GoalNumber") => rule([1.0, 100.0], "", Whole),
         (ClassName::GameResult, "KnockOuts") => rule([0.0, 50.0], "", Whole),
+        (ClassName::GameResult, "Lives") => rule([1.0, 20.0], "", Whole),
         (ClassName::GameResult, "Round") => rule([1.0, 100.0], "", Whole),
         // A prompt's hold and reach.
         (ClassName::ProximityPrompt, "HoldDuration") => rule([0.0, 10.0], "s", Log),
@@ -1561,6 +1562,8 @@ fn item_words(item: &'static str) -> &'static str {
         "CounterGoal" => tr(tr_key("The Counter reaches its goal")),
         "TouchPart" => tr(tr_key("You touch a part")),
         "HealthRunsOut" => tr(tr_key("Your health runs out")),
+        "Falls" => tr(tr_key("You fall")),
+        "LivesRunOut" => tr(tr_key("You run out of lives")),
         other => other,
     }
 }

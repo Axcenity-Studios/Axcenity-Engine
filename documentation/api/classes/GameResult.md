@@ -44,7 +44,15 @@ With WinWhen TouchPart: the part a player's character touches to win, such as a 
 GameResult.LoseWhen: any
 ```
 
-How a player loses: HealthRunsOut (their character's Health reaches 0, by a Damage Zone, a fall or a fight) or Never (only a Script's Lose).
+How a player loses: HealthRunsOut (their character's Health reaches 0, by a Damage Zone or a fight; a fall off the world puts them back at their checkpoint instead), Falls (their character falls off the world), LivesRunOut (they're out Lives times, by health or a fall; their Lives stat counts down) or Never (only a Script's Lose).
+
+#### Lives
+
+```luau
+GameResult.Lives: number
+```
+
+With LoseWhen LivesRunOut: how many times a player can be out before they lose.
 
 #### WinText
 

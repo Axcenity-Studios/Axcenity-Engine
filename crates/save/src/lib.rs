@@ -419,12 +419,7 @@ impl Saves {
         let (id, capture) = (*id, capture.clone());
         restore(world, &capture.world);
         self.player_data = from_properties(&capture.player_data);
-        let position = world
-            .get(id)
-            .and_then(|checkpoint| checkpoint.property("Position"))
-            .and_then(Value::as_vector3)
-            .ok_or(SaveError::CheckpointGone)?;
-        Ok(position)
+        checkpoint_spot(world, id).ok_or(SaveError::CheckpointGone)
     }
 
     /// Writes slot `slot`: player data, world state, the active checkpoint
@@ -665,6 +660,28 @@ fn from_properties(properties: &Properties) -> BTreeMap<String, Value> {
         .iter()
         .map(|(name, value)| (name.clone(), value.0.clone()))
         .collect()
+}
+
+/// Where a character put back at `checkpoint` stands, the middle of its
+/// feet: inside a part (a checkpoint pad), the middle of the part's top;
+/// otherwise the Checkpoint's `Position`.
+pub fn checkpoint_spot(world: &World, checkpoint: InstanceId) -> Option<Vector3> {
+    let instance = world.get(checkpoint)?;
+    if instance.class() != ClassName::Checkpoint {
+        return None;
+    }
+    let pad = instance
+        .parent()
+        .and_then(|parent| world.get(parent))
+        .filter(|parent| parent.class().is_base_part());
+    if let Some(pad) = pad {
+        let at = pad.property("Position").and_then(Value::as_vector3);
+        let size = pad.property("Size").and_then(Value::as_vector3);
+        if let (Some(at), Some(size)) = (at, size) {
+            return Some(Vector3::new(at.x, at.y + size.y.abs() / 2.0, at.z));
+        }
+    }
+    instance.property("Position").and_then(Value::as_vector3)
 }
 
 /// Moves the character made of `parts` so that the middle of its feet is at

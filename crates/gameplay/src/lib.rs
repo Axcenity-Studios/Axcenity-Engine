@@ -29,6 +29,7 @@ use axcenity_script::ScriptRuntime;
 pub mod ability;
 mod ability_system;
 mod character_system;
+pub mod checkpoints;
 pub mod combat;
 mod combat_feel;
 mod combat_knockout;
@@ -68,6 +69,8 @@ pub mod world_items;
 
 #[cfg(test)]
 mod ability_tests;
+#[cfg(test)]
+mod checkpoint_tests;
 #[cfg(test)]
 mod bus_door_tests;
 #[cfg(test)]
@@ -155,6 +158,7 @@ pub fn install(runtime: &mut ScriptRuntime) {
     runtime.add_system(pickups::PickupSystem::default());
     runtime.add_system(title_screen::TitleScreenSystem::default());
     runtime.add_system(game_result::GameResultSystem::default());
+    runtime.add_system(checkpoints::CheckpointSystem::default());
     runtime.add_system(MechanismSystem::default());
     runtime.add_system(CombatSystem::default());
 }

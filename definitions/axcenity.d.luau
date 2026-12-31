@@ -4188,6 +4188,8 @@ declare extern type Player extends Instance with
 	UserId: number
 	--- The name the player joined with. `Name` is the same, but numbered when someone in the game already has it (`Player2`). Read-only.
 	DisplayName: string
+	--- The Checkpoint the player's next character starts at, or nil for a SpawnPoint. The server sets it when their character walks onto a Checkpoint's part (a checkpoint pad), and a character that falls off the world comes back there at once. Play again sets it back to nil.
+	Checkpoint: Instance?
 	--- Fires with the character Model once it's in the World: when the player first gets one, after each respawn and after `LoadCharacter`.
 	CharacterAdded: Signal
 	--- Fires with the old character Model just before it's destroyed to make way for a new one. It's already out of the World (its Parent is nil).
@@ -7318,8 +7320,10 @@ end
 
 --- A place in the world to come back to. `SaveService:SetCheckpoint(checkpoint)` makes it the active one and captures the player data and world state there; `SaveService:RestoreCheckpoint()` puts them back and stands the player character at its Position. A save slot keeps the active checkpoint.
 declare extern type Checkpoint extends Instance with
-	--- Where SaveService:RestoreCheckpoint stands the player character: the middle of its feet goes here.
+	--- Where SaveService:RestoreCheckpoint stands the player character: the middle of its feet goes here. Inside a part, the middle of the part's top is used instead.
 	Position: Vector3
+	--- Inside a part: the color the part turns on a player's screen once they've reached it (their Player.Checkpoint). Other players still see its own color.
+	ReachedColor: Color
 	[string]: any
 end
 
@@ -7999,8 +8003,10 @@ declare extern type GameResult extends Instance with
 	KnockOuts: number
 	--- With WinWhen TouchPart: the part a player's character touches to win, such as a finish line.
 	WinPart: Instance?
-	--- How a player loses: HealthRunsOut (their character's Health reaches 0, by a Damage Zone, a fall or a fight) or Never (only a Script's Lose).
+	--- How a player loses: HealthRunsOut (their character's Health reaches 0, by a Damage Zone or a fight; a fall off the world puts them back at their checkpoint instead), Falls (their character falls off the world), LivesRunOut (they're out Lives times, by health or a fall; their Lives stat counts down) or Never (only a Script's Lose).
 	LoseWhen: any
+	--- With LoseWhen LivesRunOut: how many times a player can be out before they lose.
+	Lives: number
 	--- What the winner sees (the Screen's Label named Result). Everyone else sees who won.
 	WinText: string
 	--- What a player who lost sees.

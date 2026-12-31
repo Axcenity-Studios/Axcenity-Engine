@@ -389,7 +389,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // How a player loses a GameResult's game.
     PropertyEnum {
         name: "GameLoseWhen",
-        items: &["HealthRunsOut", "Never"],
+        items: &["HealthRunsOut", "Falls", "LivesRunOut", "Never"],
     },
     // A sectional garage door's panels (world building).
     PropertyEnum {

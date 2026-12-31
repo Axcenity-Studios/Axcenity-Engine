@@ -1137,6 +1137,31 @@ pub const COIN_COLOR: Color3 = Color3::new(1.0, 0.78, 0.2);
 /// players walk through (CanCollide off), with a `Pickup` adding 1 to
 /// their Coins and a `Sparkle` emitter that only sparkles when it's
 /// collected (Rate 0).
+/// A checkpoint pad's color before a player reaches it.
+pub const CHECKPOINT_COLOR: Color3 = Color3::new(0.55, 0.6, 0.7);
+
+/// A checkpoint pad at `position`: an anchored flat Part named
+/// "Checkpoint" with a Checkpoint inside, which a player reaches by
+/// walking onto it (`gameplay::checkpoints`). Not in the world yet.
+pub fn checkpoint_pad(world: &mut World, position: Vector3) -> InstanceId {
+    let pad = world.create(ClassName::Part).expect("not a service");
+    world.set_name(pad, "Checkpoint").expect("just made");
+    for (property, value) in [
+        ("Size", Value::Vector3(Vector3::new(6.0, 0.2, 6.0))),
+        ("Position", Value::Vector3(position)),
+        ("Anchored", Value::Bool(true)),
+        ("Color", Value::Color3(CHECKPOINT_COLOR)),
+        ("Material", Value::Material(Material::Neon)),
+    ] {
+        world
+            .set_property(pad, property, value)
+            .expect("a Part has it");
+    }
+    let checkpoint = world.create(ClassName::Checkpoint).expect("not a service");
+    world.set_parent(checkpoint, Some(pad)).expect("a new part");
+    pad
+}
+
 pub fn coin(world: &mut World, position: Vector3) -> InstanceId {
     let coin = world.create(ClassName::Part).expect("not a service");
     world.set_name(coin, "Coin").expect("just made");
@@ -1844,22 +1869,6 @@ pub fn is_graphics_volume(world: &World, id: InstanceId) -> bool {
         .get(id)
         .is_some_and(|instance| instance.class() == ClassName::GraphicsVolume)
         && is_saved(world, id)
-}
-
-/// The middle of the top of the Part or MeshPart `id`, where a new
-/// Checkpoint goes. `None` for anything else.
-pub fn top_of(world: &World, id: Option<InstanceId>) -> Option<Vector3> {
-    let instance = world.get(id?)?;
-    if !instance.class().is_base_part() {
-        return None;
-    }
-    let position = instance.property("Position")?.as_vector3()?;
-    let size = instance.property("Size")?.as_vector3()?;
-    Some(Vector3::new(
-        position.x,
-        position.y + size.y.abs() / 2.0,
-        position.z,
-    ))
 }
 
 /// True when a character controller already moves `id`: one is inside it,

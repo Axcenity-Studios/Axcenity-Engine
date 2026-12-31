@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Checkpoints that work without a script, and falls that don't end the game"
+details = "Insert > Checkpoint (Characters > Spawn, or search for checkpoint) now makes a pad where you're looking. A player who walks onto it starts there from then on, each player has their own, and it turns green on their screen. Falling off the world brings the player straight back to their last checkpoint (or a SpawnPoint) instead of saying \"You lose\". Win or Lose has two new choices for You Lose When: \"You fall\" and \"You run out of lives\" (with a number of lives, counted on the leaderboard). Saved games keep the choice they had, and scripts can still use checkpoints with SaveService."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

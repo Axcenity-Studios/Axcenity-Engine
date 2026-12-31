@@ -509,14 +509,31 @@ impl EditorApp {
             );
             return;
         }
+        // A pad a player walks onto, where the view is aimed, on its own
+        // in the Workspace (or the selected folder or model).
         if what == Insertable::Checkpoint {
-            let at = tree::top_of(&self.world, near.or(self.selected)).unwrap_or_default();
-            self.insert_named(
-                what,
-                near,
-                what.class().as_str(),
-                vec![("Position", Value::Vector3(at))],
-            );
+            let mut parent = tree::insert_parent(&self.world, near, what);
+            let workspace = self.world.workspace();
+            while parent != workspace
+                && self.world.get(parent).is_some_and(|p| {
+                    p.class().is_base_part() || tree::has_controller(&self.world, parent)
+                })
+            {
+                parent = self
+                    .world
+                    .get(parent)
+                    .and_then(|p| p.parent())
+                    .unwrap_or(workspace);
+            }
+            let position = self.insert_position();
+            let pad = tree::checkpoint_pad(&mut self.world, position);
+            self.put_in_front_of_camera(pad);
+            let name = tree::unique_name(&self.world, parent, "Checkpoint");
+            self.world.set_name(pad, &name).expect("just made");
+            let index = self.world.get(parent).map_or(0, |p| p.children().len());
+            if self.place(pad, Some(Place { parent, index }), format!("Insert {name}")) {
+                self.select_from_viewport(Some(pad));
+            }
             return;
         }
         // An exposure, fog or bloom effect only works in a GraphicsVolume:
@@ -836,7 +853,13 @@ impl EditorApp {
         // each steps aside onto the nearest open ground (the game jobs
         // walk, 2026-12-30: all three landed on the new project's pad).
         let class = instance.class();
-        let on_its_own = matches!(class, ClassName::SpawnLocation | ClassName::DamageZone);
+        let is_pad = instance.children().iter().any(|&child| {
+            self.world
+                .get(child)
+                .is_some_and(|c| c.class() == ClassName::Checkpoint)
+        });
+        let on_its_own =
+            is_pad || matches!(class, ClassName::SpawnLocation | ClassName::DamageZone);
         let beside = (!spot.floating
             && (on_its_own || crate::spawning::on_a_spawn_pad(&self.world, at, size)))
         .then(|| {

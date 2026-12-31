@@ -1140,6 +1140,7 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "KnockOuts",
             "WinPart",
             "LoseWhen",
+            "Lives",
             "WinText",
             "LoseText",
             "PlayAgain",
@@ -1657,6 +1658,14 @@ pub fn only_in_play(class: ClassName, name: &str) -> bool {
     )
 }
 
+/// Whether `instance` is inside a part.
+fn in_a_part(world: &World, instance: &Instance) -> bool {
+    instance
+        .parent()
+        .and_then(|parent| world.get(parent))
+        .is_some_and(|parent| parent.class().is_base_part())
+}
+
 pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
     let off = |parent: &str| instance.property(parent) == Some(&Value::Bool(false));
     let item = |choice: &str| match instance.property(choice) {
@@ -1844,6 +1853,11 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         (ClassName::GameResult, "KnockOuts") => item("WinWhen") != "KnockOutEnemies",
         (ClassName::GameResult, "WinPart") => item("WinWhen") != "TouchPart",
         (ClassName::GameResult, "ButtonText") => off("PlayAgain"),
+        (ClassName::GameResult, "Lives") => item("LoseWhen") != "LivesRunOut",
+        // A Checkpoint in a pad stands players on the pad's top: its own
+        // Position counts only out of one, and its reached color only in.
+        (ClassName::Checkpoint, "Position") => in_a_part(world, instance),
+        (ClassName::Checkpoint, "ReachedColor") => !in_a_part(world, instance),
         (ClassName::AlignPosition, "Position") | (ClassName::AlignOrientation, "Transform") => {
             item("Mode") == "TwoAttachment"
         }
@@ -2134,6 +2148,7 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::GameResult, "KnockOuts") => tr_key("Enemies to Beat (0 = all)"),
         (ClassName::GameResult, "WinPart") => tr_key("Part to Touch"),
         (ClassName::GameResult, "LoseWhen") => tr_key("You Lose When"),
+        (ClassName::Checkpoint, "ReachedColor") => tr_key("Color When Reached"),
         (ClassName::GameResult, "PlayAgain") => tr_key("Play Again Button"),
         (ClassName::GameResult, "IsShowing") => tr_key("Showing"),
         // A UI element's colors and transparencies in Look and Text.

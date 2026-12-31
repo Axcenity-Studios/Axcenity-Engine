@@ -1,0 +1,57 @@
+{
+  "de": {
+    "Color When Reached": "Farbe wenn erreicht",
+    "You fall": "Du fällst",
+    "You run out of lives": "Du hast keine Leben mehr"
+  },
+  "es": {
+    "Color When Reached": "Color al alcanzarlo",
+    "You fall": "Te caes",
+    "You run out of lives": "Te quedas sin vidas"
+  },
+  "fr": {
+    "Color When Reached": "Couleur une fois atteint",
+    "You fall": "Vous tombez",
+    "You run out of lives": "Vous n'avez plus de vies"
+  },
+  "it": {
+    "Color When Reached": "Colore quando raggiunto",
+    "You fall": "Cadi",
+    "You run out of lives": "Finisci le vite"
+  },
+  "ja": {
+    "Color When Reached": "到達時の色",
+    "You fall": "落ちたとき",
+    "You run out of lives": "残機がなくなったとき"
+  },
+  "ko": {
+    "Color When Reached": "도달했을 때 색",
+    "You fall": "떨어지면",
+    "You run out of lives": "목숨을 모두 잃으면"
+  },
+  "pl": {
+    "Color When Reached": "Kolor po osiągnięciu",
+    "You fall": "Spadasz",
+    "You run out of lives": "Kończą ci się życia"
+  },
+  "pt-BR": {
+    "Color When Reached": "Cor ao alcançar",
+    "You fall": "Você cai",
+    "You run out of lives": "Suas vidas acabam"
+  },
+  "ru": {
+    "Color When Reached": "Цвет после достижения",
+    "You fall": "Вы падаете",
+    "You run out of lives": "У вас кончаются жизни"
+  },
+  "tr": {
+    "Color When Reached": "Ulaşınca renk",
+    "You fall": "Düşersin",
+    "You run out of lives": "Canların biter"
+  },
+  "zh-Hans": {
+    "Color When Reached": "到达后的颜色",
+    "You fall": "你掉落",
+    "You run out of lives": "你用完了生命"
+  }
+}

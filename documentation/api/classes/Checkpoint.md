@@ -20,5 +20,13 @@ It also has every member of [Instance](Instance.md).
 Checkpoint.Position: Vector3
 ```
 
-Where SaveService:RestoreCheckpoint stands the player character: the middle of its feet goes here.
+Where SaveService:RestoreCheckpoint stands the player character: the middle of its feet goes here. Inside a part, the middle of the part's top is used instead.
+
+#### ReachedColor
+
+```luau
+Checkpoint.ReachedColor: Color
+```
+
+Inside a part: the color the part turns on a player's screen once they've reached it (their Player.Checkpoint). Other players still see its own color.
 

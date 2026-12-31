@@ -423,20 +423,32 @@ fn saving_during_play_writes_the_players_data_not_the_project_and_stop_restores_
 }
 
 #[test]
-fn a_checkpoint_inserted_on_a_part_stands_on_top_of_it_in_the_workspace() {
+fn a_checkpoint_is_a_pad_where_the_view_is_aimed_not_inside_the_selected_part() {
     let mut app = EditorApp::new(Some(&example("saves")));
-    let pad = part(&app, "Pad");
-    let checkpoint = inserted(&mut app, Insertable::Checkpoint, Some(pad));
-    let instance = app.world.get(checkpoint).unwrap();
-    assert_eq!(instance.class(), ClassName::Checkpoint);
-    assert_eq!(instance.parent(), Some(app.world.workspace()));
-    // The pad is 0.1 tall at y = 0.05.
+    let block = part(&app, "Pad");
+    app.selected = Some(block);
+    let pad = inserted(&mut app, Insertable::Checkpoint, Some(block));
+    let instance = app.world.get(pad).unwrap();
+    assert_eq!(instance.class(), ClassName::Part, "a pad to walk onto");
     assert_eq!(
-        property(&app, checkpoint, "Position"),
-        vector(20.0, 0.1, 10.0)
+        instance.parent(),
+        Some(app.world.workspace()),
+        "on its own, not in the part"
     );
+    let inside: Vec<ClassName> = instance
+        .children()
+        .iter()
+        .map(|&child| app.world.get(child).unwrap().class())
+        .collect();
+    assert_eq!(inside, vec![ClassName::Checkpoint]);
+    // Seen from the camera, resting on what it looks at.
+    let at = property(&app, pad, "Position").as_vector3().unwrap();
+    let point = axcenity_render::glam::Vec3::new(at.x, at.y, at.z);
+    assert!(app.viewport.shows(point, 0.2), "in view at {at:?}");
     // saves has a Checkpoint already, so this one is numbered.
     assert_eq!(app.history.undo_label(), Some("Insert Checkpoint2"));
+    app.undo();
+    assert!(!app.world.contains(pad) || app.world.get(pad).unwrap().parent().is_none());
 }
 
 #[test]

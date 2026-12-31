@@ -1,0 +1,4 @@
+---
+date: 2026-12-31
+---
+- **Checkpoints without a script; a fall doesn't lose** (`gameplay` `checkpoints.rs` `CheckpointSystem`, `game_result.rs`, `health.rs` `Healths::take_falls`; `script` `players.rs` `load_character`; `save` `checkpoint_spot`): a part with a `Checkpoint` inside is a pad; walking onto it sets `Player.Checkpoint`, the next character starts there, and each device colors only its own player's pad `ReachedColor`. A fall off the world still runs Health out (`Died` fires) but the player comes back at once at their checkpoint, and `LoseWhen` `HealthRunsOut` no longer counts it; new `Falls` and `LivesRunOut` (with `Lives` and a `Lives` stat) choices. Insert > Checkpoint makes a pad where the view is aimed (`editor_tools::tree::checkpoint_pad`). From the obstacle course walk. `docs/scripting/api-gameplay.md#checkpoints`.

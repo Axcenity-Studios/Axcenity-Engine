@@ -264,9 +264,18 @@ pub struct Healths {
     /// Seconds since each Health last took damage. One never damaged
     /// regenerates at once.
     since_damage: HashMap<InstanceId, f64>,
+    /// The Models whose Health ran out by falling off the world, since
+    /// [`take_falls`](Self::take_falls).
+    falls: Vec<InstanceId>,
 }
 
 impl Healths {
+    /// The Models that fell off the world since this was last called:
+    /// their Health ran out by [`fall_out`], not by damage.
+    pub fn take_falls(&mut self) -> Vec<InstanceId> {
+        std::mem::take(&mut self.falls)
+    }
+
     /// Starts the RegenDelay wait again for each Health in `events` that
     /// took damage.
     pub fn note(&mut self, events: &[HealthEvent]) {
@@ -309,7 +318,10 @@ impl Healths {
             }
         }
         self.note(&events);
-        events.extend(fall_out(world, &healths));
+        for (model, died) in fall_out(world, &healths) {
+            self.falls.push(model);
+            events.extend(died);
+        }
         for health in healths {
             let (now, max) = (
                 number(world, health, "Health"),
@@ -363,9 +375,11 @@ fn lowest_terrain(world: &World) -> f32 {
 /// fall-out height dies: `Players.FallOutHeight`, or further down if a
 /// Terrain reaches lower than that. A character that fell off the world
 /// (through a gap, off an edge, or spawned with no ground under it)
-/// respawns on a SpawnPoint after `Players.RespawnTime`, instead of falling
-/// for ever, so far that its position loses precision.
-fn fall_out(world: &mut World, healths: &[InstanceId]) -> Vec<HealthEvent> {
+/// is back at its checkpoint (`checkpoints`), or respawns on a SpawnPoint
+/// after `Players.RespawnTime`, instead of falling for ever, so far that
+/// its position loses precision. Returns each Model that fell, with its
+/// Health's events.
+fn fall_out(world: &mut World, healths: &[InstanceId]) -> Vec<(InstanceId, Vec<HealthEvent>)> {
     let Some(set) = fall_out_setting(world) else {
         return Vec::new();
     };
@@ -389,14 +403,16 @@ fn fall_out(world: &mut World, healths: &[InstanceId]) -> Vec<HealthEvent> {
     }
     // The Terrains are looked at only once something is that low.
     let limit = set.min(lowest_terrain(world) - FALL_OUT_BELOW_TERRAIN);
-    let mut events = Vec::new();
+    let mut fell = Vec::new();
     for (health, y) in falling {
         // NaN (a position gone bad) counts as out too.
         if y.is_nan() || y < limit {
-            events.extend(set_health(world, health, 0.0));
+            let model = world.get(health).and_then(|h| h.parent());
+            let events = set_health(world, health, 0.0);
+            fell.extend(model.map(|model| (model, events)));
         }
     }
-    events
+    fell
 }
 
 /// Fall damage for the character controller `controller` landing at

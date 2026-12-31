@@ -2574,6 +2574,26 @@ fn win_or_lose_shows_only_what_counts_and_counts_are_whole_numbers() {
         assert!(groups::hidden_by(&world, instance, hidden), "{hidden}");
     }
     assert!(!groups::hidden_by(&world, instance, "ButtonText"));
+    // Lives only count when running out of them loses.
+    assert!(groups::hidden_by(&world, instance, "Lives"));
+    world
+        .set_property(
+            result,
+            "LoseWhen",
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: "GameLoseWhen".to_owned(),
+                item: "LivesRunOut".to_owned(),
+            }),
+        )
+        .unwrap();
+    let instance = world.get(result).unwrap();
+    assert!(!groups::hidden_by(&world, instance, "Lives"));
+    // A Checkpoint's own Position counts only out of a pad.
+    let pad = axcenity_editor_tools::tree::checkpoint_pad(&mut world, Default::default());
+    let checkpoint = world.get(pad).unwrap().children()[0];
+    let instance = world.get(checkpoint).unwrap();
+    assert!(groups::hidden_by(&world, instance, "Position"));
+    assert!(!groups::hidden_by(&world, instance, "ReachedColor"));
     // Knocking out enemies: how many, and no part.
     let mut world = World::new();
     let screen = axcenity_editor_tools::tree::game_result(&mut world, "KnockOutEnemies");
@@ -2599,6 +2619,7 @@ fn win_or_lose_shows_only_what_counts_and_counts_are_whole_numbers() {
     assert!(!groups::only_in_play(ClassName::GameResult, "WinWhen"));
     for (class, name) in [
         (ClassName::GameResult, "KnockOuts"),
+        (ClassName::GameResult, "Lives"),
         (ClassName::Counter, "GoalNumber"),
         (ClassName::Pickup, "Amount"),
     ] {

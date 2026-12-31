@@ -149,6 +149,19 @@ pub fn add_to_stat(world: &mut World, player: InstanceId, name: &str, amount: f6
     let _ = world.set_property(value, "Value", Value::Number(now + amount));
 }
 
+/// Sets `player`'s stat `name` to `value`, making it as
+/// [`add_to_stat`] does; nothing changes when it's that already.
+pub fn set_stat(world: &mut World, player: InstanceId, name: &str, value: f64) {
+    let has = world
+        .find_first_child(player, STATS)
+        .and_then(|stats| world.find_first_child(stats, name))
+        .is_some();
+    let now = stat(world, player, name);
+    if !has || now != value {
+        add_to_stat(world, player, name, value - now);
+    }
+}
+
 /// Each player's character: (character, player).
 pub(crate) fn characters(world: &World, players: &[InstanceId]) -> Vec<(InstanceId, InstanceId)> {
     players

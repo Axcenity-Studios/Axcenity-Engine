@@ -8,8 +8,11 @@
 //! most), a Counter's goal reached ("CounterGoal", by the Counter's
 //! `ReachedBy`), or their character touching `WinPart` ("TouchPart"); a
 //! script can call `Win(player)`. A player loses when their character's
-//! Health runs out (`LoseWhen` "HealthRunsOut"), or a script calls
-//! `Lose(player)`. The server writes `Winner` (and fires `Won`), and tells
+//! Health runs out (`LoseWhen` "HealthRunsOut"; a fall off the world
+//! doesn't count, it puts them back at their checkpoint, see
+//! `checkpoints`), when they fall ("Falls"), when they're out `Lives`
+//! times by either ("LivesRunOut", the lives left in their `Lives` stat),
+//! or a script calls `Lose(player)`. The server writes `Winner` (and fires `Won`), and tells
 //! a player who lost (and fires `Lost`). The round is over once someone
 //! has won or everyone has lost.
 //!
@@ -51,6 +54,10 @@ pub const PLAY_AGAIN_REQUEST: &str = "GameResultPlayAgain";
 /// What the server tells a player's device when they've lost.
 pub const LOST_MESSAGE: &str = "GameResultLost";
 
+/// The player stat that counts the lives left with `LoseWhen`
+/// "LivesRunOut".
+pub const LIVES_STAT: &str = "Lives";
+
 /// Decides wins and losses on the server, shows them on each device and
 /// starts the game over: see the module documentation. One per runtime;
 /// [`crate::install`] adds it.
@@ -84,6 +91,13 @@ struct State {
     knocked_out: HashSet<InstanceId>,
     /// The server: the players who lost this round.
     lost: HashSet<InstanceId>,
+    /// The server: the characters that fell off the world this round.
+    fell: HashSet<InstanceId>,
+    /// The server: the characters whose Health has run out (or that fell)
+    /// and cost their player a life ("LivesRunOut").
+    counted: HashSet<InstanceId>,
+    /// The server: how many lives each player has lost this round.
+    lives_lost: HashMap<InstanceId, u32>,
     /// The server: players who pressed Play again.
     requests: Vec<InstanceId>,
     /// The server: `Win` and `Lose` calls to serve, (player, won).
@@ -404,7 +418,9 @@ impl State {
         assets: &axcenity_assets::Assets,
         result: InstanceId,
         knockouts: Vec<(InstanceId, InstanceId)>,
+        falls: &[InstanceId],
     ) {
+        self.fell.extend(falls.iter().copied());
         let players = players(world);
         let characters = characters(world, &players);
         let player_of = |world: &World, model: InstanceId| {
@@ -443,12 +459,39 @@ impl State {
                 lost.push(player);
             }
         }
-        if item(world, result, "LoseWhen") == "HealthRunsOut" {
-            for &(character, player) in &characters {
-                if out(world, character) {
-                    lost.push(player);
+        let lives = number(world, result, "Lives").round().max(1.0) as u32;
+        match item(world, result, "LoseWhen") {
+            // A fall doesn't lose: it puts them back at their checkpoint.
+            "HealthRunsOut" => {
+                for &(character, player) in &characters {
+                    if out(world, character) && !self.fell.contains(&character) {
+                        lost.push(player);
+                    }
                 }
             }
+            "Falls" => {
+                for &(character, player) in &characters {
+                    if self.fell.contains(&character) {
+                        lost.push(player);
+                    }
+                }
+            }
+            "LivesRunOut" => {
+                for &(character, player) in &characters {
+                    if out(world, character) && self.counted.insert(character) {
+                        *self.lives_lost.entry(player).or_default() += 1;
+                    }
+                    let gone = self.lives_lost.get(&player).copied().unwrap_or(0);
+                    if gone >= lives {
+                        lost.push(player);
+                    }
+                    // The lives left, for the leaderboard and a Counter of
+                    // "Lives".
+                    let left = f64::from(lives.saturating_sub(gone));
+                    crate::pickups::set_stat(world, player, LIVES_STAT, left);
+                }
+            }
+            _ => {}
         }
         for player in lost {
             if self.lost.insert(player) {
@@ -513,9 +556,17 @@ impl State {
     }
 }
 
+/// Whether `player` has lost this round, on the server.
+pub fn has_lost(runtime: &ScriptRuntime, player: InstanceId) -> bool {
+    runtime
+        .system::<GameResultSystem>()
+        .is_some_and(|system| system.state.borrow().lost.contains(&player))
+}
+
 /// One server frame: decides wins and losses and serves Play again. Call
-/// after physics and Health, on the device that runs the server.
-pub fn step_server(runtime: &mut ScriptRuntime, world: &mut World) {
+/// after physics and Health, on the device that runs the server, with the
+/// characters that fell off the world this frame (`falls`).
+pub fn step_server(runtime: &mut ScriptRuntime, world: &mut World, falls: &[InstanceId]) {
     let knockouts = runtime
         .system::<CombatSystem>()
         .map(CombatSystem::take_knockouts)
@@ -544,6 +595,9 @@ pub fn step_server(runtime: &mut ScriptRuntime, world: &mut World) {
                 .filter(|p| state.lost.remove(p))
                 .collect()
         };
+        for player in &alone {
+            state.lives_lost.remove(player);
+        }
         (everyone, alone)
     };
     if everyone {
@@ -552,14 +606,18 @@ pub fn step_server(runtime: &mut ScriptRuntime, world: &mut World) {
     }
     for player in alone {
         crate::pickups::zero_stats(world, player);
+        // From the start again, not their last checkpoint.
+        set(world, player, "Checkpoint", Value::Instance(None));
         load_character(runtime, world, player);
     }
-    state.borrow_mut().judge(world, &assets, result, knockouts);
+    state
+        .borrow_mut()
+        .judge(world, &assets, result, knockouts, falls);
 }
 
 /// Gives `player` a new character on a SpawnPoint, as
 /// `player:LoadCharacter()` does.
-fn load_character(runtime: &mut ScriptRuntime, world: &mut World, player: InstanceId) {
+pub(crate) fn load_character(runtime: &mut ScriptRuntime, world: &mut World, player: InstanceId) {
     runtime.run_on(Side::Server, world, |lua| {
         let load = lua
             .load("local player = ...; player:LoadCharacter()")
@@ -582,6 +640,9 @@ fn start_over(runtime: &mut ScriptRuntime, world: &mut World, state: &Rc<RefCell
         state.knockouts.clear();
         state.knocked_out.clear();
         state.lost.clear();
+        state.fell.clear();
+        state.counted.clear();
+        state.lives_lost.clear();
         state.calls.clear();
     }
     for result in game_results(world) {
@@ -591,6 +652,7 @@ fn start_over(runtime: &mut ScriptRuntime, world: &mut World, state: &Rc<RefCell
     }
     runtime.start_over(world);
     for player in players(world) {
+        set(world, player, "Checkpoint", Value::Instance(None));
         load_character(runtime, world, player);
     }
 }

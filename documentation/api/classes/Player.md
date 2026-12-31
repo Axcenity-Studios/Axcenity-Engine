@@ -50,6 +50,14 @@ Player.DisplayName: string
 
 The name the player joined with. `Name` is the same, but numbered when someone in the game already has it (`Player2`). Read-only.
 
+#### Checkpoint
+
+```luau
+Player.Checkpoint: Instance?
+```
+
+The Checkpoint the player's next character starts at, or nil for a SpawnPoint. The server sets it when their character walks onto a Checkpoint's part (a checkpoint pad), and a character that falls off the world comes back there at once. Play again sets it back to nil.
+
 ### Events
 
 #### CharacterAdded

@@ -16,6 +16,8 @@
 use axcenity_core::{ClassName, Color3, InstanceId, STARTER_CHARACTER, Value, Vector3, World};
 use mlua::{Function, IntoLua, Lua};
 
+use axcenity_save::checkpoint_spot;
+
 use crate::instance::{LuaInstance, destroyed, world, world_mut};
 use crate::random::LuaRandom;
 use crate::tree::ClonedScripts;
@@ -455,7 +457,8 @@ fn copy_of(lua: &Lua, world: &mut World, template: InstanceId) -> Option<Instanc
 /// Workspace (`CharacterRemoving`, then it's destroyed), and a new copy of
 /// the StarterCharacter stands on one of the player's SpawnLocations,
 /// chosen at random, with a ForceField for the SpawnLocation's `Duration`
-/// (`CharacterAdded`). With no SpawnLocation it stands at the origin (on
+/// (`CharacterAdded`), or at the player's `Checkpoint` when they've reached
+/// one (see [`checkpoint_spot`]). With no SpawnLocation it stands at the origin (on
 /// any Terrain there), and Output warns, or (as a copy of a placed
 /// character) where that was.
 pub fn load_character(lua: &Lua, player: InstanceId) -> mlua::Result<InstanceId> {
@@ -493,8 +496,20 @@ pub fn load_character(lua: &Lua, player: InstanceId) -> mlua::Result<InstanceId>
             .unwrap_or_default();
         let _ = world.set_name(character, name.clone());
 
-        let spawn = pick_spawn(lua, &world, player);
+        // The checkpoint they reached last, if any, before a SpawnPoint.
+        let reached = instance_property(&world, player, "Checkpoint")
+            .and_then(|checkpoint| Some((checkpoint, checkpoint_spot(&world, checkpoint)?)));
+        if let Some((checkpoint, at)) = reached {
+            let reach = checkpoint_reach(&world, checkpoint);
+            let spot = on_ground(&world, free_spot_around(&world, at, reach, player));
+            stand_at(&mut world, character, spot);
+        }
+        let spawn = match reached {
+            Some(_) => None,
+            None => pick_spawn(lua, &world, player),
+        };
         match spawn {
+            None if reached.is_some() => {}
             Some(spawn) => {
                 let top = free_spot(&world, spawn, player);
                 stand_at(&mut world, character, top);
@@ -545,6 +560,19 @@ pub fn load_character(lua: &Lua, player: InstanceId) -> mlua::Result<InstanceId>
         spawned.shields.extend(shield);
     }
     Ok(character)
+}
+
+/// How far from a checkpoint's middle characters may stand apart: within
+/// its pad's top, as on a SpawnPoint, or [`ORIGIN_REACH`] with no pad.
+fn checkpoint_reach(world: &World, checkpoint: InstanceId) -> f32 {
+    let pad = world
+        .get(checkpoint)
+        .and_then(|instance| instance.parent())
+        .filter(|&parent| world.get(parent).is_some_and(|p| p.class().is_base_part()));
+    match pad.and_then(|pad| vector(world, pad, "Size")) {
+        Some(size) => (size.x.abs().min(size.z.abs()) * 0.5 - 1.0).max(0.0),
+        None => ORIGIN_REACH,
+    }
 }
 
 /// One of `player`'s SpawnLocations (see [`spawn_locations`]), chosen at

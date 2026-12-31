@@ -306,13 +306,17 @@ pub fn share_nav_mesh(runtime: &ScriptRuntime, nav: SharedNavMesh) {
 /// parts inside them, Healths regenerate, their events fire, Abilities'
 /// cooldowns and Effects count down (Phase 76), Pickups are collected
 /// and Counters settled (`pickups`), wins and losses decided
-/// (`game_result`), and health bars
+/// (`game_result`), checkpoints reached and fallen players put back
+/// (`checkpoints`), and health bars
 /// (ProgressBars bound to a Health) show where they are now.
 pub fn step_health(runtime: &mut ScriptRuntime, world: &mut World, seconds: f64) {
     runtime.fire_changes(world);
     let assets = runtime.assets();
+    let mut falls = Vec::new();
     if let Some(system) = runtime.system::<CharacterSystem>() {
-        let events = system.healths.borrow_mut().step(world, &assets, seconds);
+        let mut healths = system.healths.borrow_mut();
+        let events = healths.step(world, &assets, seconds);
+        falls = healths.take_falls();
         system.events.0.borrow_mut().extend(events);
     }
     runtime.fire_changes(world);
@@ -320,7 +324,9 @@ pub fn step_health(runtime: &mut ScriptRuntime, world: &mut World, seconds: f64)
     runtime.fire_changes(world);
     crate::pickups::step_server(runtime, world, seconds);
     runtime.fire_changes(world);
-    crate::game_result::step_server(runtime, world);
+    crate::game_result::step_server(runtime, world, &falls);
+    runtime.fire_changes(world);
+    crate::checkpoints::step_server(runtime, world, &falls);
     runtime.fire_changes(world);
     health::bind_bars(world);
     runtime.fire_changes(world);
