@@ -302,7 +302,7 @@ pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use debris::debris_model_in_memory;
 pub(crate) use place_plants::{garden_plant_key, garden_plant_parts};
-pub(crate) use road_panel::{KIND_TILES_SHOWN, kind_tile};
+pub(crate) use road_panel::{KIND_TILES_SHOWN, carries_traffic, kind_tile, kind_tiles};
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use roads::{road_of, track_join_for};
 pub(crate) use version_history::local_when;

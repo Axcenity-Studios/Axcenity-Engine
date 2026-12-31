@@ -1472,6 +1472,15 @@ impl EditorApp {
         self.update_layer_sets();
         self.refresh_nav_mesh(&ctx);
         self.refresh_clearances(&ctx);
+        // Another tool took over without putting the road tool away:
+        // its points go too, so none is left to start the next road from.
+        if self.road_tool.is_none()
+            && self.hedge_tool.is_none()
+            && !self.viewport.road_tool.points.is_empty()
+        {
+            self.viewport.road_tool.stop();
+            self.stop_laying();
+        }
         if self.road_tool.is_some() {
             // Nothing drawn (put away with Backspace, or a mode changed):
             // the road laid so far is done, and snaps like any other.

@@ -201,6 +201,52 @@ fn two_road_ends_apart_get_a_route_shown_first_and_built_as_one_road_in_one_step
     assert_eq!(crate::splines::points(&app.world, spline).len(), 2);
 }
 
+/// The town block walk (2026-12-30): "Finish the route to …" stood over
+/// the whole town, as every street had another's end within 500 m. It's
+/// offered now only for a loose end near another's, each pointing at the
+/// other.
+#[test]
+fn the_route_is_offered_only_between_loose_ends_near_and_facing_each_other() {
+    let offered = |app: &mut EditorApp, spline: InstanceId| {
+        app.finish_roads();
+        let path = super::roads::road_of(&app.world, spline).unwrap();
+        app.select_from_viewport(Some(path));
+        app.route_offer().is_some()
+    };
+    let street = |app: &mut EditorApp, terrain, from: (f32, f32), to: (f32, f32)| {
+        road(
+            app,
+            terrain,
+            PathPreset::Street,
+            Vec2::new(from.0, from.1),
+            Vec2::new(to.0, to.1),
+        )
+    };
+    // Facing, but over 100 m apart.
+    let (mut app, terrain) = flat_ground();
+    let spline = street(&mut app, terrain, (-190.0, 0.0), (-160.0, 0.0));
+    street(&mut app, terrain, (190.0, 0.0), (160.0, 0.0));
+    assert!(!offered(&mut app, spline), "too far");
+    // Near, but side by side: a route would turn back.
+    let (mut app, terrain) = flat_ground();
+    let spline = street(&mut app, terrain, (-150.0, 0.0), (-60.0, 0.0));
+    street(&mut app, terrain, (-150.0, 60.0), (-60.0, 60.0));
+    assert!(!offered(&mut app, spline), "not facing");
+    // Near and facing, but the end is on a street already: a T, not a
+    // loose end.
+    let (mut app, terrain) = flat_ground();
+    street(&mut app, terrain, (-150.0, 0.0), (150.0, 0.0));
+    let spline = street(&mut app, terrain, (0.0, -150.0), (0.0, 0.0));
+    street(&mut app, terrain, (0.0, 150.0), (0.0, 60.0));
+    assert!(!offered(&mut app, spline), "its end meets a street");
+    // Loose, near and facing: offered.
+    let (mut app, terrain) = flat_ground();
+    let spline = street(&mut app, terrain, (0.0, -150.0), (0.0, -20.0));
+    // (Off to the side: straight on, they'd be joined instead.)
+    street(&mut app, terrain, (80.0, 150.0), (80.0, 60.0));
+    assert!(offered(&mut app, spline));
+}
+
 #[test]
 fn cancelling_a_route_shown_builds_nothing() {
     let (mut app, terrain) = flat_ground();

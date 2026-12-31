@@ -23,9 +23,17 @@ use axcenity_locale::tr;
 use super::*;
 use crate::viewport::road::{Blocked, Reshaping};
 
-/// How far apart (units, from above) two ends may lie for the offer:
-/// about 500 m.
+/// How far apart (units, from above) two track ends may lie for the
+/// offer: about 500 m, as a track's curves are wide.
 const ROUTE_REACH: f32 = 1500.0;
+/// How far apart two road ends may lie for the offer: about 100 m. In
+/// the town block walk (2026-12-30) every street had another's end
+/// within 500 m, so the button stood over the whole town.
+const ROAD_ROUTE_REACH: f32 = 300.0;
+/// How nearly each end must point at the other for the offer (the
+/// cosine: about 66° off at most), so it carries both roads on rather
+/// than turning back beside one.
+const FACING: f32 = 0.4;
 /// How many times wider than the road's least its bends are first made,
 /// so the curve through the points stays clear of it.
 const ROOM: f32 = 1.2;
@@ -322,10 +330,63 @@ fn ends_out(world: &World, path: InstanceId) -> Vec<(InstanceId, Vec3, Vec3)> {
         .collect()
 }
 
+/// Whether `end` lies on a road other than `path` (inside its edges,
+/// from above, at about its height): a junction there, no loose end.
+fn end_meets_a_road(world: &World, path: InstanceId, end: Vec3) -> bool {
+    let flat = |p: Vec3| Vec2::new(p.x, p.z);
+    world
+        .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
+        .into_iter()
+        .filter(|&other| other != path && roads::road_of_a_spline(world, other))
+        .any(|other| {
+            let Some(half) = world
+                .get(other)
+                .and_then(PathSettings::of)
+                .map(|settings| settings.width * 0.5 + 1.0)
+            else {
+                return false;
+            };
+            let Some(spline) = world.get(other).and_then(|o| o.parent()) else {
+                return false;
+            };
+            let line: Vec<Vec3> = crate::splines::points(world, spline)
+                .into_iter()
+                .filter_map(|point| {
+                    let p = world.get(point)?.property("Position")?.as_vector3()?;
+                    Some(Vec3::new(p.x, p.y, p.z))
+                })
+                .collect();
+            line.windows(2).any(|pair| {
+                let (a, b, e) = (flat(pair[0]), flat(pair[1]), flat(end));
+                let along = (b - a).length_squared().max(1e-6);
+                let t = ((e - a).dot(b - a) / along).clamp(0.0, 1.0);
+                let y = pair[0].y + (pair[1].y - pair[0].y) * t;
+                (a + (b - a) * t).distance(e) <= half
+                    && (y - end.y).abs() <= axcenity_procedural::elevation::MEET_HEIGHT
+            })
+        })
+}
+
 /// The nearest end of another road `path` can be made one with
-/// ([`roads::joinable`]) within [`ROUTE_REACH`] of one of its own ends.
+/// ([`roads::joinable`]) near one of its own loose ends: within
+/// [`ROAD_ROUTE_REACH`] ([`ROUTE_REACH`] for a track), each pointing at
+/// the other ([`FACING`]), and neither on a road already.
 pub(super) fn route_ends_for(world: &World, path: InstanceId) -> Option<RouteEnds> {
-    let mine = ends_out(world, path);
+    let track = world
+        .get(path)
+        .and_then(PathSettings::of)
+        .is_some_and(|settings| settings.surface == Surface::Track);
+    let reach = if track { ROUTE_REACH } else { ROAD_ROUTE_REACH };
+    let facing = |from: Vec3, out: Vec3, to: Vec3| {
+        Vec2::new(to.x - from.x, to.z - from.z)
+            .normalize_or_zero()
+            .dot(Vec2::new(out.x, out.z))
+            >= FACING
+    };
+    let mine: Vec<_> = ends_out(world, path)
+        .into_iter()
+        .filter(|&(_, at, _)| !end_meets_a_road(world, path, at))
+        .collect();
     let mut best: Option<(f32, RouteEnds)> = None;
     for other in world.all_below(world.workspace(), |class| class == ClassName::TerrainPath) {
         if other == path
@@ -337,7 +398,13 @@ pub(super) fn route_ends_for(world: &World, path: InstanceId) -> Option<RouteEnd
         for &(point, at, out) in &mine {
             for (_, theirs, their_out) in ends_out(world, other) {
                 let long = Vec2::new(theirs.x - at.x, theirs.z - at.z).length();
-                if long > 1.0 && long <= ROUTE_REACH && best.is_none_or(|(d, _)| long < d) {
+                if long > 1.0
+                    && long <= reach
+                    && best.is_none_or(|(d, _)| long < d)
+                    && facing(at, out, theirs)
+                    && facing(theirs, their_out, at)
+                    && !end_meets_a_road(world, other, theirs)
+                {
                     best = Some((
                         long,
                         RouteEnds {

@@ -45,6 +45,22 @@ const LANE: f64 = 3.6;
 const APRON_WIDE: f64 = 6.0;
 /// How deep the water is at the berth, so piles reach the bed.
 pub const BERTH_DEPTH: f64 = 5.0;
+/// Where along it the railings run across (metres, +Z the walkway's
+/// side): either side of the deck and along the walkway's outside, and
+/// how high they stand.
+const RAILINGS: [f64; 3] = [
+    -RAMP_WIDTH / 2.0 - 0.2,
+    RAMP_WIDTH / 2.0 + 0.2,
+    RAMP_WIDTH / 2.0 + 0.4 + WALKWAY,
+];
+const RAILING: f64 = 1.1;
+/// The gates across its lanes and its walkway near the tip, closed but
+/// while a ferry's ramp lies on its apron: how far along, how high their
+/// booms are and how thick, and their stripes' length.
+const GATE_X: f64 = RAMP_LENGTH - 0.6;
+const GATE_HIGH: f64 = 1.0;
+const BOOM: f64 = 0.1;
+const STRIPE: f64 = 0.5;
 
 const STEEL: Color3 = Color3::new(0.27, 0.42, 0.42);
 const SURFACING: Color3 = Color3::new(0.36, 0.36, 0.35);
@@ -315,16 +331,16 @@ pub fn ferry_slip(water_below: f64) -> Fixture {
 
     // Railings either side of the deck and along the walkway's outside.
     let mut rails = Body::default();
-    for z in [-half - 0.2, half + 0.2, half + 0.4 + WALKWAY] {
+    for z in RAILINGS {
         let mut x = 0.0;
         while x <= RAMP_LENGTH + 1e-9 {
             shapes::add(
                 &mut rails,
-                shapes::tube(&[at(x, top(x), z), at(x, top(x) + 1.1, z)], m(0.03), 8),
+                shapes::tube(&[at(x, top(x), z), at(x, top(x) + RAILING, z)], m(0.03), 8),
             );
             x += 2.0;
         }
-        for h in [0.55, 1.1] {
+        for h in [0.55, RAILING] {
             shapes::add(
                 &mut rails,
                 shapes::tube(&[at(0.0, h, z), at(RAMP_LENGTH, -drop + h, z)], m(0.025), 8),
@@ -643,6 +659,28 @@ fn solids(drop: f64, water: f64, tower_z: f64, tower_x: f64) -> super::solid::Pi
         RAMP_WIDTH - 0.4,
         0.16,
     );
+    // Its railings, so nobody steps off its sides into the water, and the
+    // posts its gates hang from and rest on.
+    for z in RAILINGS {
+        slab(
+            &mut pieces,
+            (0.0, RAILING),
+            (RAMP_LENGTH, -drop + RAILING),
+            z,
+            0.1,
+            RAILING,
+        );
+    }
+    for gate in gates(drop) {
+        for z in [gate.pivot.z, gate.pivot.z + gate.long * gate.across] {
+            let y = -drop * GATE_X / RAMP_LENGTH;
+            cuboid(
+                &mut pieces,
+                DVec3::new(GATE_X - 0.08, y, z - 0.08),
+                DVec3::new(GATE_X + 0.08, y + GATE_HIGH + 0.1, z + 0.08),
+            );
+        }
+    }
     let leg = TOWER_LEG + 0.2;
     for s in [-1.0, 1.0] {
         cuboid(
@@ -652,6 +690,92 @@ fn solids(drop: f64, water: f64, tower_z: f64, tower_x: f64) -> super::solid::Pi
         );
     }
     pieces
+}
+
+/// One of a slip's gates: a striped boom hinged at a post at one end of
+/// it, lying across its way to a post at its other end.
+pub struct Gate {
+    /// Its boom, its hinge at its own origin, lying along its own +Z or
+    /// -Z (`across`), solid as one box from its top to the deck.
+    pub fixture: Fixture,
+    /// Its hinge (metres, the slip's own space).
+    pub pivot: DVec3,
+    /// How long it is (metres) and which way across it lies (+1 or -1 Z).
+    pub long: f64,
+    pub across: f64,
+}
+
+impl Gate {
+    /// How it's turned open, about its hinge: raised upright.
+    pub fn raised(&self) -> glam::DQuat {
+        glam::DQuat::from_rotation_x(-self.across * std::f64::consts::FRAC_PI_2)
+    }
+}
+
+/// The gates of a slip whose tip lies `drop` metres under its hinge: one
+/// across its two lanes, hinged on the far side from the walkway, and one
+/// across its walkway, hinged at its outside.
+pub fn gates(drop: f64) -> [Gate; 2] {
+    let y = -drop * GATE_X / RAMP_LENGTH + GATE_HIGH;
+    let [lanes, inside, outside] = RAILINGS;
+    let gate = |pivot_z: f64, long: f64, across: f64| {
+        let (mut yellow, mut black) = (Body::default(), Body::default());
+        let count = (long / STRIPE).ceil().max(1.0) as usize;
+        let stripe = long / count as f64;
+        for k in 0..count {
+            let body = if k % 2 == 0 { &mut yellow } else { &mut black };
+            let (a, b) = (k as f64 * stripe * across, (k + 1) as f64 * stripe * across);
+            shapes::add(
+                body,
+                shapes::block(
+                    at(-BOOM / 2.0, -BOOM / 2.0, a.min(b)),
+                    at(BOOM / 2.0, BOOM / 2.0, a.max(b)),
+                    m(0.01),
+                    false,
+                ),
+            );
+        }
+        let mut solid = super::solid::Pieces::new();
+        super::solid::cuboid(
+            &mut solid,
+            DVec3::new(-BOOM / 2.0, -GATE_HIGH, 0.0),
+            DVec3::new(BOOM / 2.0, BOOM / 2.0, long * across),
+        );
+        let mut parts = Vec::new();
+        put(
+            &mut parts,
+            Part::new("SlipGateYellow", yellow, Material::SmoothPlastic, YELLOW),
+        );
+        put(
+            &mut parts,
+            Part::new("SlipGateBlack", black, Material::SmoothPlastic, BLACK),
+        );
+        parts.push(Part {
+            collides: true,
+            ..Part::new(
+                "SlipGateSolid",
+                Body {
+                    pieces: solid,
+                    ..Body::default()
+                },
+                Material::SmoothPlastic,
+                YELLOW,
+            )
+        });
+        Gate {
+            fixture: Fixture {
+                parts,
+                ..Fixture::default()
+            },
+            pivot: DVec3::new(GATE_X, y, pivot_z),
+            long,
+            across,
+        }
+    };
+    [
+        gate(lanes, inside - lanes, 1.0),
+        gate(outside, outside - inside, -1.0),
+    ]
 }
 
 /// A round pile at (`x`, `z`) from `bottom` to `top`, metres.
