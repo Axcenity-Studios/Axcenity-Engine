@@ -1,0 +1,68 @@
+{
+  "de": {
+    "It must start {run} from here": "Sie muss {run} von hier beginnen",
+    "It must start {run} from here, and there's no room for that behind it": "Sie muss {run} von hier beginnen, und dahinter ist dafür kein Platz",
+    "It must start {run} from here: click to start it {more} farther back": "Sie muss {run} von hier beginnen: Klicke, um sie {more} weiter hinten zu beginnen",
+    "This point must be {run} from the last one": "Dieser Punkt muss {run} vom letzten entfernt sein"
+  },
+  "es": {
+    "It must start {run} from here": "Debe empezar a {run} de aquí",
+    "It must start {run} from here, and there's no room for that behind it": "Debe empezar a {run} de aquí, y no hay sitio para eso detrás",
+    "It must start {run} from here: click to start it {more} farther back": "Debe empezar a {run} de aquí: haz clic para empezarla {more} más atrás",
+    "This point must be {run} from the last one": "Este punto debe estar a {run} del anterior"
+  },
+  "fr": {
+    "It must start {run} from here": "Elle doit commencer à {run} d'ici",
+    "It must start {run} from here, and there's no room for that behind it": "Elle doit commencer à {run} d'ici, et il n'y a pas la place derrière",
+    "It must start {run} from here: click to start it {more} farther back": "Elle doit commencer à {run} d'ici : cliquez pour la commencer {more} plus en arrière",
+    "This point must be {run} from the last one": "Ce point doit être à {run} du précédent"
+  },
+  "it": {
+    "It must start {run} from here": "Deve iniziare a {run} da qui",
+    "It must start {run} from here, and there's no room for that behind it": "Deve iniziare a {run} da qui, e dietro non c'è spazio",
+    "It must start {run} from here: click to start it {more} farther back": "Deve iniziare a {run} da qui: fai clic per farla iniziare {more} più indietro",
+    "This point must be {run} from the last one": "Questo punto deve essere a {run} dal precedente"
+  },
+  "ja": {
+    "It must start {run} from here": "ここから{run}離れて始める必要があります",
+    "It must start {run} from here, and there's no room for that behind it": "ここから{run}離れて始める必要がありますが、後ろにその余地がありません",
+    "It must start {run} from here: click to start it {more} farther back": "ここから{run}離れて始める必要があります。クリックすると{more}後ろから始めます",
+    "This point must be {run} from the last one": "この点は前の点から{run}離す必要があります"
+  },
+  "ko": {
+    "It must start {run} from here": "여기서 {run} 떨어진 곳에서 시작해야 합니다",
+    "It must start {run} from here, and there's no room for that behind it": "여기서 {run} 떨어진 곳에서 시작해야 하지만 뒤에 그만한 공간이 없습니다",
+    "It must start {run} from here: click to start it {more} farther back": "여기서 {run} 떨어진 곳에서 시작해야 합니다. 클릭하면 {more} 더 뒤에서 시작합니다",
+    "This point must be {run} from the last one": "이 점은 이전 점에서 {run} 떨어져야 합니다"
+  },
+  "pl": {
+    "It must start {run} from here": "Musi zaczynać się {run} stąd",
+    "It must start {run} from here, and there's no room for that behind it": "Musi zaczynać się {run} stąd, a z tyłu nie ma na to miejsca",
+    "It must start {run} from here: click to start it {more} farther back": "Musi zaczynać się {run} stąd: kliknij, aby zacząć ją {more} dalej z tyłu",
+    "This point must be {run} from the last one": "Ten punkt musi być {run} od poprzedniego"
+  },
+  "pt-BR": {
+    "It must start {run} from here": "Ela precisa começar a {run} daqui",
+    "It must start {run} from here, and there's no room for that behind it": "Ela precisa começar a {run} daqui, e não há espaço para isso atrás",
+    "It must start {run} from here: click to start it {more} farther back": "Ela precisa começar a {run} daqui: clique para começá-la {more} mais atrás",
+    "This point must be {run} from the last one": "Este ponto precisa ficar a {run} do anterior"
+  },
+  "ru": {
+    "It must start {run} from here": "Она должна начинаться в {run} отсюда",
+    "It must start {run} from here, and there's no room for that behind it": "Она должна начинаться в {run} отсюда, но сзади для этого нет места",
+    "It must start {run} from here: click to start it {more} farther back": "Она должна начинаться в {run} отсюда: щёлкните, чтобы начать её на {more} дальше назад",
+    "This point must be {run} from the last one": "Эта точка должна быть в {run} от предыдущей"
+  },
+  "tr": {
+    "It must start {run} from here": "Buradan {run} uzakta başlamalı",
+    "It must start {run} from here, and there's no room for that behind it": "Buradan {run} uzakta başlamalı ve arkasında buna yer yok",
+    "It must start {run} from here: click to start it {more} farther back": "Buradan {run} uzakta başlamalı: {more} daha geriden başlatmak için tıklayın",
+    "This point must be {run} from the last one": "Bu nokta bir öncekinden {run} uzakta olmalı"
+  },
+  "zh-Hans": {
+    "It must start {run} from here": "它必须从离这里 {run} 处开始",
+    "It must start {run} from here, and there's no room for that behind it": "它必须从离这里 {run} 处开始，但后面没有足够的空间",
+    "It must start {run} from here: click to start it {more} farther back": "它必须从离这里 {run} 处开始：点击即可把起点往后移 {more}",
+    "This point must be {run} from the last one": "这个点必须离上一个点 {run}"
+  }
+}

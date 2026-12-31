@@ -971,3 +971,67 @@ fn the_finish_the_route_offer_never_comes_up_under_the_pointer() {
     drive.idle(2);
     assert!(offered(&drive), "it stays to be pressed");
 }
+
+/// The town block walk (2026-12-30): a click on a street picked its
+/// Spline, whose Properties had none of the road's settings. Now it picks
+/// the road: its settings first, its line's below them.
+#[test]
+fn a_click_on_a_street_shows_the_roads_settings_with_its_lines_below() {
+    let Some(mut drive) = Drive::open("a_click_on_a_street_shows_the_road") else {
+        return;
+    };
+    let (path, middle) = {
+        let mut app = drive.app.borrow_mut();
+        let terrain = ground(&mut app);
+        let on = |app: &EditorApp, x: f32| Vec3::new(x, ground_at(app, terrain, x, 0.0), 0.0);
+        let line = [on(&app, -100.0), on(&app, 100.0)];
+        let path = app.draw_road(PathPreset::Street, &line).expect("a street");
+        app.history.seal();
+        app.finish_roads();
+        app.select_from_viewport(None);
+        app.viewport
+            .look_at(Vec3::new(0.0, 160.0, 140.0), Vec3::new(0.0, 0.0, 0.0));
+        (path, on(&app, -30.0))
+    };
+    drive.idle(3);
+    // On the road's own line, where the walk clicked.
+    let at = drive.on_screen(middle);
+    drive.click(at);
+    drive.idle(2);
+    assert_eq!(
+        drive.app.borrow().selected,
+        Some(path),
+        "the road, not its Spline"
+    );
+    let texts = |drive: &Drive| -> Vec<String> {
+        drive
+            .recorder
+            .texts()
+            .iter()
+            .map(|drawn| drawn.text.clone())
+            .collect()
+    };
+    let shown = texts(&drive);
+    for wanted in ["Width", "Crosswalks"] {
+        assert!(shown.iter().any(|t| t == wanted), "{wanted}: {shown:?}");
+    }
+    // The line's own rows after the road's: scrolled down to.
+    let over = drive.recorder.find("Width").expect("Width").center();
+    for _ in 0..12 {
+        drive.frame(vec![
+            egui::Event::PointerMoved(over),
+            egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -400.0),
+                modifiers: Default::default(),
+                phase: egui::TouchPhase::Move,
+            },
+        ]);
+    }
+    drive.idle(2);
+    let shown = texts(&drive);
+    // Section labels are drawn in capitals.
+    for wanted in ["ITS LINE", "Closed"] {
+        assert!(shown.iter().any(|t| t == wanted), "{wanted}: {shown:?}");
+    }
+}

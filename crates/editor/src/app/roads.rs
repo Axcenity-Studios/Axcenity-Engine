@@ -967,6 +967,21 @@ static BRIDGE_LOOKS: [BridgeLook; 6] = [
     ),
 ];
 
+/// Writes the bridge look `file` names into the project at `folder`
+/// when it's one ([`BRIDGE_LOOKS`]) and isn't there: for a ghost's
+/// bridge, drawn in a world of its own before any road lays one (the
+/// second town block walk, 2026-12-30: three "Could not load the
+/// material" errors for a bridge's concrete and panels).
+pub(super) fn write_bridge_look(folder: &Path, file: &str) -> Option<std::io::Result<()>> {
+    let (file, maps, metres, shade) = BRIDGE_LOOKS.iter().find(|(f, ..)| *f == file)?;
+    Some(write_photographed(
+        folder,
+        maps,
+        file,
+        &bridge_material(maps, *metres, *shade),
+    ))
+}
+
 /// A bridge look's material file: its photo covering `metres` on a
 /// structure's texture coordinates
 /// ([`TEXTURE_UNITS`](axcenity_procedural::structures::TEXTURE_UNITS) a
@@ -1344,6 +1359,7 @@ impl EditorApp {
         );
         self.generate_frame();
         self.select_from_viewport(Some(path));
+        self.drawn_selected = Some(path);
         self.output.info(tr_args(
             "Drew {name}, a roundabout. Roads you draw to its ring give way to it; drag its \
              points to change it.",
@@ -1365,6 +1381,7 @@ impl EditorApp {
             .record_world(&mut self.world, format!("Draw {}", preset.name()), before);
         self.generate_frame();
         self.select_from_viewport(Some(path));
+        self.drawn_selected = Some(path);
         let length: f32 = points.windows(2).map(|p| p[0].distance(p[1])).sum();
         let length = road_length_text(f64::from(length));
         let template = if shaped {
@@ -1721,6 +1738,7 @@ impl EditorApp {
         );
         self.generate_frame();
         self.select_from_viewport(paths.first().copied());
+        self.drawn_selected = paths.first().copied();
         self.output.info(tr_args(
             "Drew a grid of {count} roads ({kind}). Each is its own road: drag its points, or pick \
              another kind in its Properties.",

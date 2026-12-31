@@ -157,6 +157,8 @@ pub(super) fn write_named(
             for path in &paths {
                 assets.forget(path);
             }
+        } else if let Some(Ok(())) = super::roads::write_bridge_look(folder, &file) {
+            assets.forget(&file);
         }
     }
 }
@@ -393,6 +395,39 @@ mod tests {
         super::write_named(&folder, &world, root, &assets);
         assert!(folder.join(SIDEWALK_MATERIAL).exists());
         assert!(folder.join(CURB_MATERIAL).exists());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// A bridge's photographed concrete and panels too: a ghost bridge
+    /// over a street asked for them before any road had laid one (the
+    /// second town block walk, 2026-12-30: three Console errors).
+    #[test]
+    fn a_ghost_bridges_materials_go_into_the_project_before_its_drawn() {
+        use axcenity_core::{ClassName, World};
+        use axcenity_procedural::structures::{
+            BRIDGE_CONCRETE_MATERIAL, BRIDGE_PANEL_DARK_MATERIAL, BRIDGE_PANEL_GREY_MATERIAL,
+        };
+        let folder = super::super::tests::copy_of_example("part", "ghost-bridge-materials");
+        let mut world = World::new();
+        let root = world.workspace();
+        let files = [
+            BRIDGE_CONCRETE_MATERIAL,
+            BRIDGE_PANEL_GREY_MATERIAL,
+            BRIDGE_PANEL_DARK_MATERIAL,
+        ];
+        for file in files {
+            let part = world.create(ClassName::MeshPart).unwrap();
+            world.set_parent(part, Some(root)).unwrap();
+            world
+                .set_property(part, "MaterialVariant", Value::String(file.to_owned()))
+                .unwrap();
+            assert!(!folder.join(file).exists(), "{file}");
+        }
+        let assets = axcenity_assets::Assets::new(&folder);
+        super::write_named(&folder, &world, root, &assets);
+        for file in files {
+            assert!(folder.join(file).exists(), "{file}");
+        }
         let _ = std::fs::remove_dir_all(&folder);
     }
 

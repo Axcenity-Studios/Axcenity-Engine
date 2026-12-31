@@ -767,6 +767,10 @@ pub struct EditorApp {
     /// The road the Draw Road tool is laying as it's drawn (its
     /// TerrainPath), while more legs may come.
     laying_road: Option<InstanceId>,
+    /// The road a drawing selected by itself (the one just drawn), until
+    /// something is selected on purpose: the Roads panel's kind tiles then
+    /// set the next road and leave it be (`app/road_panel.rs`).
+    drawn_selected: Option<InstanceId>,
     /// Where the drawing laying it began, and the road it carries on.
     laying_run: Option<roads::LayingRun>,
     /// The road tool's ghost being made on its own thread
@@ -1798,6 +1802,7 @@ impl EditorApp {
             utility_line: None,
             transit: transit_lines::TransitLines::default(),
             laying_road: None,
+            drawn_selected: None,
             laying_run: None,
             road_ghost_job: Default::default(),
             ground_job: None,

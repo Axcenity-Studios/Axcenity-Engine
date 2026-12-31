@@ -15,6 +15,7 @@ impl EditorApp {
     pub(super) fn select_from_viewport(&mut self, id: Option<InstanceId>) {
         self.selection = id.into_iter().collect();
         self.selected = id;
+        self.drawn_selected = None;
         if let Some(id) = id {
             self.explorer.reveal(shown(&self.world, &self.play), id);
         }
@@ -30,6 +31,7 @@ impl EditorApp {
     ) {
         explorer::update_selection(&mut self.selection, id, modifiers, order, keep_group);
         self.selected = self.selection.last().copied();
+        self.drawn_selected = None;
         if let Some(id) = self.selected {
             if order.is_some() {
                 // Clicking inside the Explorer only scrolls minimally if the row
