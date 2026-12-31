@@ -71,6 +71,8 @@ pub use grass::GrassPreset;
 pub use mouth::MouthTool;
 #[cfg(test)]
 pub use presets::DUNE_WIND;
+#[cfg(test)]
+pub use presets::GRASSY_EARTH_SLOPE;
 pub use presets::Rule as LayerRule;
 pub use presets::{
     BARK_MULCH, DIRT, GRAVEL, LayerPreset, PACKED_EARTH, PATH_GRAVEL, ground_texture_files,
