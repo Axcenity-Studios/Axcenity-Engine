@@ -142,6 +142,28 @@ fn generating_with_a_preset_applies_landscape_objects_and_water_together() {
         app.world.get(terrain).unwrap().property("Water"),
         Some(&Value::Bool(true))
     );
+    // Its sea is a clear coastal sea, not the default's murky navy, and
+    // its grass keeps above the water so the sand shows round it.
+    let coastal = axcenity_core::water::presets::water_preset("Coastal Sea").unwrap();
+    assert!(coastal.look_matches(app.world.get(terrain).unwrap()));
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let level = match app.world.get(terrain).unwrap().property("WaterLevel") {
+        Some(Value::Number(level)) => *level as f32,
+        other => panic!("{other:?}"),
+    };
+    let rules = axcenity_terrain::materials::MaterialRules::of(&app.world, terrain);
+    let names: Vec<String> = materials::layers(&app.world, terrain)
+        .iter()
+        .map(|&id| app.world.get(id).unwrap().name().to_owned())
+        .collect();
+    let grass = names.iter().position(|name| name == "Grass").unwrap();
+    let at_water = rules.auto_weights(
+        level - placement.position.y,
+        5.0,
+        axcenity_terrain::shore::FAR_FROM_WATER,
+        axcenity_render::glam::Vec2::new(40.0, 40.0),
+    );
+    assert!(at_water[grass] < 0.1, "{names:?} {at_water:?}");
     assert!(app.terrain.pending_world.is_none());
     assert_eq!(app.history.undo_label(), Some("Generate Tropical Island"));
     let generated = app.world.terrain(terrain).unwrap().heights().to_vec();

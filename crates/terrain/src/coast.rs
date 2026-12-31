@@ -664,6 +664,13 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
         let shaped: std::collections::HashMap<usize, f32> =
             out.ground.changes.iter().copied().collect();
         let (size_x, size_z) = data.size();
+        // A beach's sand runs on out under the sea past its band, and
+        // past its ends (`end_fade`, at most 2.2 times its length).
+        let sea = match coast.shore {
+            Shore::Beach => Vec2::splat(SEA_SAND_REACH.max(2.2 * (END_FADE + SEA_END_FADE))),
+            _ => Vec2::ZERO,
+        };
+        let (min, max) = (min - sea, max + sea);
         let low = placement.to_grid(data, min.x, min.y).floor();
         let high = placement.to_grid(data, max.x, max.y).ceil();
         let clamp = |v: f32, size: usize| (v.max(0.0) as usize).min(size);
@@ -678,12 +685,18 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
                 };
                 let inland = left * to_land;
                 let index = z * size_x + x;
-                let fade = end_fade(past, at);
+                let height = shaped
+                    .get(&index)
+                    .or_else(|| data.heights().get(index))
+                    .map_or(f32::MAX, |&h| placement.world_y(h));
+                // A beach's sand on the sea bed fades out past its ends
+                // as gradually as it does out to sea.
+                let under = match coast.shore {
+                    Shore::Beach => smoothstep((coast.water - height) / 2.0),
+                    _ => 0.0,
+                };
+                let fade = end_fade(past, at, END_FADE + SEA_END_FADE * under);
                 let gravel = if foot.is_some() {
-                    let height = shaped
-                        .get(&index)
-                        .or_else(|| data.heights().get(index))
-                        .map_or(f32::MAX, |&h| placement.world_y(h));
                     let low = coast.water - 0.6;
                     let high = coast.water + FOOT_BEACH_HIGH + 0.3;
                     let on = (height > low && height < high && inland < 0.5) as u8 as f32;
@@ -703,8 +716,7 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
                             + 0.2 * speckle(at + Vec2::new(5.0, 47.0), 1.3);
                         let up = inland / inward + 0.35 * (noise - 0.5);
                         let top = 1.0 - smoothstep((up - DUNE_FROM + 0.1) / 0.35);
-                        let inside = (inland >= -outward) as u8 as f32;
-                        top * inside
+                        top * sea_sand(coast.water - height, -inland - outward, at)
                     }
                     Shore::Cliff => {
                         let cliff = cliff_at(along);
@@ -738,20 +750,59 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
 }
 
 /// How much of a coast's paint reaches `past` units beyond either end of
-/// its line, at `at`: all of it at the end, fading out over `END_FADE`,
-/// where it fades moved back and forth by noise so a beach or a cliff's
-/// rock doesn't end in a straight line across the ground (2026-12-25, the
-/// cove: its beach met the grass and the cliffs in hard straight edges).
-fn end_fade(past: f32, at: Vec2) -> f32 {
+/// its line, at `at`: all of it at the end, fading out over `length`
+/// (`END_FADE` on land), where it fades moved back and forth by noise so a
+/// beach or a cliff's rock doesn't end in a straight line across the
+/// ground (2026-12-25, the cove: its beach met the grass and the cliffs in
+/// hard straight edges).
+fn end_fade(past: f32, at: Vec2, length: f32) -> f32 {
     let noise = 0.6 * speckle(at + Vec2::new(13.0, 29.0), 6.0)
         + 0.4 * speckle(at + Vec2::new(71.0, 3.0), 2.2);
     // Never short of its end.
-    let ragged = past - END_FADE * 0.6 * (2.0 - 2.0 * noise);
-    1.0 - smoothstep(ragged / END_FADE)
+    let ragged = past - length * 0.6 * (2.0 - 2.0 * noise);
+    1.0 - smoothstep(ragged / length)
 }
 
 /// How far past a coast's ends its paint fades out, in units.
 const END_FADE: f32 = 8.0;
+
+/// How much of a beach's sand lies on its sea bed `deep` units under the
+/// water and `beyond` units out past its band (negative inside it), at
+/// `at`: all of it down to about a sixth of [`SEA_SAND_DEEP`], then
+/// thinning out into the floor it lies on by 1.2 times it, in tongues and
+/// patches moved about by noise at a few sizes, and all gone
+/// [`SEA_SAND_REACH`] out. Until 2026-12-31 it stopped at the band's edge,
+/// two units under, in a straight stepped line that the clear water showed
+/// from every sea view (the coordinator's sea colour review).
+fn sea_sand(deep: f32, beyond: f32, at: Vec2) -> f32 {
+    let noise = 0.45 * speckle(at + Vec2::new(17.0, 53.0), 23.0)
+        + 0.35 * speckle(at + Vec2::new(61.0, 7.0), 9.0)
+        + 0.2 * speckle(at + Vec2::new(3.0, 89.0), 3.5);
+    // Gone at from 0.6 to 1.8 times SEA_SAND_DEEP, thinning from a sixth
+    // of where it's gone.
+    let edge = SEA_SAND_DEEP * (0.5 + noise);
+    let by_depth = 1.0 - smoothstep((deep.max(0.0) / edge - 0.2) / 1.0);
+    // Out from a sixth to two thirds of the reach, thinning over a third.
+    // (By the broad noises only: the fine one moved it a unit at a time.)
+    let broad = (0.45 * speckle(at + Vec2::new(17.0, 53.0), 23.0)
+        + 0.35 * speckle(at + Vec2::new(61.0, 7.0), 9.0))
+        / 0.8;
+    let from = SEA_SAND_REACH * (0.15 + 0.5 * broad);
+    let by_reach = 1.0 - smoothstep((beyond - from) / (SEA_SAND_REACH * 0.35));
+    by_depth * by_reach
+}
+
+/// How much further past a beach's ends than [`END_FADE`] its sand on the
+/// sea bed fades out, in units.
+const SEA_END_FADE: f32 = 24.0;
+
+/// How deep, in units, a beach's sand thins out to nothing on the sea bed
+/// (give or take half): about 2.8 m, so a swimmer's chest is over sand.
+const SEA_SAND_DEEP: f32 = 8.0;
+
+/// How far past a beach's band its sand can run out under the sea, in
+/// units: on a flat sea bed it ends here, whatever the depth.
+const SEA_SAND_REACH: f32 = 48.0;
 
 /// Writes `planned`'s ground and paint into `data`.
 pub fn write(data: &mut TerrainData, planned: &CoastPlan) {

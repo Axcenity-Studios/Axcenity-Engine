@@ -3600,6 +3600,11 @@ var<private> weather_crown: f32 = 0.0;
 // rest, so it isn't soaked twice.
 var<private> shore_soaked: f32 = 0.0;
 
+// How much brighter or darker the sun's own light is on the ground being
+// shaded, from the bright ripples the waves gather it into on a sea bed
+// (terrain.wgsl's `terrain_shore`): 0 anywhere else.
+var<private> shore_caustics: f32 = 0.0;
+
 // Where water gathers on the surface being shaded, from its corners
 // (shader.wgsl's `corner_lows`, a road's own marks): how low it lies (x, 0
 // on the crown to 1 at a curb's foot or round a manhole) and how worn by
@@ -5835,6 +5840,7 @@ fn shade_surface(
         sun_light.radiance * sun_light.visible)
         + RETRO_SUN * retroreflected(geometric, v, sun_light.l, base_color,
         sun_light.radiance * sun_light.visible);
+    let sun_rippled = sun * max(1.0 + shore_caustics, 0.0);
 
     // Point and spot lights: only the ones listed for this pixel's tile.
     var lit = vec3<f32>(0.0);
@@ -5901,7 +5907,7 @@ fn shade_surface(
         + specular_occlusion(n_dot_v, occlusion, roughness) * reflectance * (around.ambient
         + traced_reflected(world_position, reflection, roughness, environment, pixel, solid,
         around));
-    return sun + lit + coated_ambient(ambient, world_position, geometric, v, pixel, occlusion,
+    return sun_rippled + lit + coated_ambient(ambient, world_position, geometric, v, pixel, occlusion,
         environment, solid);
 }
 

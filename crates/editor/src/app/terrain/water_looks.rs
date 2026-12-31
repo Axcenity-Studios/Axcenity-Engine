@@ -64,6 +64,11 @@ impl crate::app::EditorApp {
     }
 }
 
+/// The line the Output panel shows when a coast or an island's sea took
+/// [`COASTAL`]'s look.
+pub(super) const COASTAL_NOTE: &str =
+    "Gave the sea the Coastal Sea preset's clear green-blue look (it had the default look).";
+
 /// The line the Output panel shows when painted water or a river took
 /// [`INLAND`]'s look.
 pub(super) const INLAND_NOTE: &str =

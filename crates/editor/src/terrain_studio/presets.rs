@@ -455,6 +455,9 @@ pub fn layers_for(preset: Preset) -> Vec<LayerPreset> {
             },
             ROCK,
         ],
+        // The grass keeps above the Tropical Island's water (0.18): from
+        // 0.17 it ran down under it, a dark band along the shallows with
+        // the sand beyond it and no beach (2026-12-31).
         Preset::Island => vec![
             LayerPreset {
                 rule: Rule::None,
@@ -462,7 +465,7 @@ pub fn layers_for(preset: Preset) -> Vec<LayerPreset> {
             },
             LayerPreset {
                 rule: Rule::HeightAbove {
-                    height: 0.17,
+                    height: 0.205,
                     max_slope: 40.0,
                 },
                 ..GRASS

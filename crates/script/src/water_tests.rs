@@ -91,7 +91,7 @@ fn a_script_gives_water_a_preset_by_name() {
         "#,
     );
     assert_eq!(printed[0], "0.06 3", "{printed:?}");
-    assert_eq!(printed[1], "7 Stormy Ocean");
+    assert_eq!(printed[1], "8 Open Ocean");
     assert_eq!(printed[2], "22 1.4");
     assert!(
         printed[3].starts_with("false") && printed[3].contains("\"Calm Lake\""),

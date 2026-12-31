@@ -911,11 +911,13 @@ const SHORE_FILM: f32 = 0.12;
 // how deep under it it gets there (see `terrain_shore`).
 const SHORE_SUBMERGED_DARKENING: f32 = 0.88;
 const SHORE_SUBMERGED: f32 = 0.25;
-// The caustics' cells (units across), how strong they are and how deep
-// they reach before they've spread out (see `terrain_shore`).
-const SHORE_CAUSTICS_CELL: f32 = 1.1;
-const SHORE_CAUSTICS: f32 = 0.55;
-const SHORE_CAUSTICS_DEEP: f32 = 6.0;
+// The caustics' cells (units across), how strong they are against the
+// sun's light, how deep they reach before they've spread out, and how far
+// off (units) they fade out (see `terrain_shore`).
+const SHORE_CAUSTICS_CELL: f32 = 0.55;
+const SHORE_CAUSTICS: f32 = 0.7;
+const SHORE_CAUSTICS_DEEP: f32 = 4.0;
+const SHORE_CAUSTICS_FAR: vec2<f32> = vec2<f32>(8.0, 32.0);
 const SHORE_RAGGED: f32 = 0.55;
 const SHORE_HOLLOWS: f32 = 0.5;
 // On ground gentler than `SHORE_EVEN_SLOPE` (rise over run) the noise's
@@ -955,7 +957,16 @@ const SWASH_LEVELS: f32 = 0.35;
 const SWASH_UNDER: f32 = 0.12;
 // How much darker the sand is under the sheet than wet: at noon a sheet
 // that only mirrored the sky read as a flat grey film over the sand.
-const SWASH_DARKENING: f32 = 0.75;
+const SWASH_DARKENING: f32 = 0.9;
+// On a shore with surf, how dark its soaked sand is (x, against
+// WET_DARKENING) and where water stands on it or the swash has just left
+// it (y, against WET_GATHERED_DARKENING), and from how far up its band
+// (against SHORE_SOAKED.x) the damp fades out: darkened as a lake's bank
+// is, the strip between the foam and the dry sand was a dark grey band
+// with a hard top edge, where photos show wet sand only a little darker
+// than dry (2026-12-31).
+const SURF_WET: vec2<f32> = vec2<f32>(0.84, 0.86);
+const SURF_SOAKED_FROM: f32 = 0.3;
 
 // The swash's foam (`shore_swash`): a thin, broken line of bubbles rides
 // its front up the sand, `SWASH_FOAM` of the run wide, and is left lying
@@ -1104,7 +1115,11 @@ fn terrain_shore(
     let level = above
         + width * (2.0 * SHORE_RAGGED * even * ragged + SHORE_HOLLOWS * (height - 0.5));
     let reached = 1.0 - smoothstep(SHORE_FAR, 1.0, away);
-    let damp = (1.0 - smoothstep(SHORE_SOAKED.x * width, width, level)) * reached;
+    // A shore with surf (the field's blue): its sand is wet only a little
+    // darker than dry, and fades out up the beach (see `SURF_WET`).
+    let beachy = smoothstep(0.0, 0.3, field.b) * reached;
+    let soaked_from = mix(SHORE_SOAKED.x, SURF_SOAKED_FROM, beachy);
+    let damp = (1.0 - smoothstep(soaked_from * width, width, level)) * reached;
     let wet = (1.0 - smoothstep(0.0, SHORE_SOAKED.y * width, level)) * reached;
     let filmed = (1.0 - smoothstep(0.0, SHORE_FILM * width, level)) * reached;
     if damp <= 0.0 {
@@ -1160,9 +1175,11 @@ fn terrain_shore(
     // eases to `SHORE_SUBMERGED_DARKENING` over its first `SHORE_SUBMERGED`
     // units down.
     let submerged = smoothstep(0.0, SHORE_SUBMERGED, -above) * reached;
-    let soaked_darkening = mix(WET_DARKENING, SHORE_SUBMERGED_DARKENING, submerged);
+    let soaked_darkening = mix(mix(WET_DARKENING, SURF_WET.x, beachy), SHORE_SUBMERGED_DARKENING,
+        submerged);
+    let gathered_darkening = mix(WET_GATHERED_DARKENING, SURF_WET.y, beachy);
     let darker = base_color * mix(1.0, soaked_darkening, soaked)
-        * mix(1.0, WET_GATHERED_DARKENING, max(wet * aired, swash.y) * porous)
+        * mix(1.0, gathered_darkening, max(wet * aired, swash.y) * porous)
         * mix(1.0, SWASH_DARKENING, swash.x * porous);
     let grey = dot(darker, vec3<f32>(0.2126, 0.7152, 0.0722));
     out.base_color = max(mix(vec3<f32>(grey), darker, 1.0 + WET_SATURATION * soaked), vec3<f32>(0.0));
@@ -1170,28 +1187,31 @@ fn terrain_shore(
     let sunk = smoothstep(0.0, SHORE_DEPTH, -above) * reached;
     out.base_color *= mix(vec3<f32>(1.0), under, sunk);
     // Under waves, the sunlight the waves gather into bright ripples on the
-    // bed (caustics): two thin webs drifting apart, brightest a little way
-    // down and fading out deeper as the light they gather spreads, about as
-    // bright on average as without them. Only under water with waves (the
-    // field's blue): a calm lake's or pond's bed is as it was.
+    // bed (caustics): two fine, soft webs drifting apart and wobbling as
+    // the waves pass, brightest a hand's width down and fading out deeper
+    // as the light they gather spreads, and with distance, about as bright
+    // on average as without them. Only in the sun's own light
+    // (`shore_caustics`, lighting.wgsl), so they're gone in shade and
+    // under cloud. Only under water with waves (the field's blue): a calm
+    // lake's or pond's bed is as it was. At 1.1 units and over all the
+    // light they read as cracked tiles at eye height (2026-12-31).
     let wavy = smoothstep(0.0, 0.3, field.b) * reached;
     if wavy > 0.0 && above < 0.0 {
         let deep = -above;
         let off = distance(frame.camera_position.xyz, world);
-        // (Faded out by a few dozen units off: there they read as a pattern
-        // printed on the bed.)
-        let shown = smoothstep(0.02, 0.3, deep) * (1.0 - smoothstep(1.5, SHORE_CAUSTICS_DEEP, deep))
-            * (1.0 - smoothstep(25.0, 80.0, off)) * wavy;
-        let seen = 0.0012 * off;
-        let t = frame.clock.x;
-        let drift = vec2<f32>(0.31, 0.17) * t;
-        let a = foam_lace(p / SHORE_CAUSTICS_CELL + drift, seen / SHORE_CAUSTICS_CELL, 0.06);
-        let b = foam_lace(p / (0.73 * SHORE_CAUSTICS_CELL) - drift.yx * 1.3 + vec2<f32>(4.0, 9.0),
-            seen / (0.73 * SHORE_CAUSTICS_CELL), 0.06);
-        // Bright lines over cells a little darker, never dark cells: as
-        // strong both ways, it read as cobbles.
-        let web = max(a, b);
-        out.base_color *= 1.0 + shown * SHORE_CAUSTICS * (web - 0.12);
+        let shown = smoothstep(0.02, 0.25, deep) * (1.0 - smoothstep(0.3, SHORE_CAUSTICS_DEEP, deep))
+            * (1.0 - smoothstep(SHORE_CAUSTICS_FAR.x, SHORE_CAUSTICS_FAR.y, off)) * wavy;
+        if shown > 0.0 {
+            let t = frame.clock.x;
+            // Softer by a share of a cell as well as by the pixel.
+            let seen = 0.0012 * off / SHORE_CAUSTICS_CELL + 0.06;
+            let wobble = 0.18 * vec2<f32>(sin(1.7 * t + 2.1 * p.y), cos(1.3 * t + 1.9 * p.x));
+            let q = (p + wobble) / SHORE_CAUSTICS_CELL;
+            let a = foam_lace(q + vec2<f32>(0.37, 0.21) * t, seen, 0.07);
+            let b = foam_lace(q / 0.73 - vec2<f32>(0.29, 0.41) * t + vec2<f32>(4.0, 9.0),
+                seen / 0.73, 0.07);
+            shore_caustics = shown * SHORE_CAUSTICS * (0.5 * (a + b) + 0.4 * a * b - 0.2);
+        }
     }
     // A film over the wet grains at the water, a little smoother, and no
     // more: water standing between them, as a smooth, levelled surface,

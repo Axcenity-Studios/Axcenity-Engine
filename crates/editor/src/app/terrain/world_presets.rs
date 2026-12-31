@@ -86,6 +86,7 @@ impl EditorApp {
         if let Some(density) = preset.fog_density {
             self.thin_default_fog(&preset.name, density);
         }
+        self.island_sea(terrain, &preset);
         self.write_built_in_files(terrain);
         self.lay_kept_roads();
         self.history
@@ -106,6 +107,7 @@ impl EditorApp {
                 if let Some(density) = preset.fog_density {
                     self.thin_default_fog(&preset.name, density);
                 }
+                self.island_sea(terrain, &preset);
                 self.write_built_in_files(terrain);
                 self.history.record_world(
                     &mut self.world,
@@ -121,6 +123,23 @@ impl EditorApp {
                     preset.name
                 ));
             }
+        }
+    }
+
+    /// Gives an island world's sea (a preset with water whose landscape
+    /// sinks at its edges) the Coastal Sea's look, as the Coast tool gives
+    /// a coast's, if the terrain's water look is still the default: the
+    /// Tropical Island's sea was the default's murky navy (2026-12-31).
+    fn island_sea(&mut self, terrain: InstanceId, preset: &WorldPreset) {
+        if preset.water.is_none() || preset.generator.island <= 0.0 {
+            return;
+        }
+        if super::water_looks::preset_if_default(
+            &mut self.world,
+            terrain,
+            super::water_looks::COASTAL,
+        ) {
+            self.output.info(super::water_looks::COASTAL_NOTE);
         }
     }
 

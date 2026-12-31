@@ -358,6 +358,21 @@ fn a_beach_paints_sand_down_into_the_water_thinning_out_gradually_up_its_dune() 
         let step = (i32::from(pair[0]) - i32::from(pair[1])).abs();
         assert!(step < 90, "no hard edges: {dune:?}");
     }
+    // Under the sea it runs on past the band (24 out, x = -28) and thins
+    // into the floor gradually, never in a line: unevenly along the
+    // beach, and gone before 48 past it.
+    assert!(sand(-34.0, 0.0) > 100, "{}", sand(-34.0, 0.0));
+    for z in [-40.0, -10.0, 0.0, 25.0] {
+        let out: Vec<u8> = (28..90).map(|x| sand(-(x as f32), z)).collect();
+        for pair in out.windows(2) {
+            let step = (i32::from(pair[0]) - i32::from(pair[1])).abs();
+            assert!(step < 40, "no hard edge out under the sea: {out:?}");
+        }
+        assert_eq!(sand(-80.0, z), 0, "none far out");
+    }
+    let along: Vec<u8> = (-50..50).map(|z| sand(-60.0, z as f32)).collect();
+    let (least, most) = (along.iter().min().unwrap(), along.iter().max().unwrap());
+    assert!(most - least > 60, "its edge wanders: {along:?}");
     // A quay paints nothing.
     let (mut data, placement) = shore_ground();
     let mut quay = Coast::new(line(), Shore::Quay, WATER);

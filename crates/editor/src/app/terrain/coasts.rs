@@ -229,9 +229,7 @@ impl EditorApp {
         // sand to a brown-purple, where a sea's go pale green, then deep
         // green (2026-12-29).
         if water_looks::preset_if_default(&mut self.world, terrain, water_looks::COASTAL) {
-            self.output.info(
-                "Gave the sea the Coastal Sea preset's green-blue colour and depth tint (it had the default look).",
-            );
+            self.output.info(water_looks::COASTAL_NOTE);
         }
         // One step that undoes the shaping and the new layer together.
         let label = self
