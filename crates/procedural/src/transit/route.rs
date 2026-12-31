@@ -402,6 +402,16 @@ fn doors(stop: &StopOn, offset: f64, forward: bool) -> (bool, bool) {
         } else if offset < -1e-6 {
             right = true;
         }
+    } else if left && right {
+        // Side platforms both sides of a double track: a train reaches
+        // only the one beside its own track; the other is across the
+        // other track. The rider walk (2026-12-30) heard "Doors open on
+        // both sides" on side platforms.
+        if offset > 1e-6 {
+            left = false;
+        } else if offset < -1e-6 {
+            right = false;
+        }
     }
     if forward {
         (left, right)
@@ -508,7 +518,12 @@ fn leg(
             track = keep_right(piece, forward);
             let first = r == 0 && k == 0;
             if first {
-                let (left, right) = doors(&stops[order[0]], track, forward);
+                // The doors of the track it stands on there: a train that
+                // turned back stands on the one it came in on, and
+                // crosses over after (2026-12-30 walk: it opened them on
+                // the other track's side, away from its platform).
+                let stood = start_track.unwrap_or(track);
+                let (left, right) = doors(&stops[order[0]], stood, forward);
                 at_stops.push((order[0], 0, left, right));
             }
             let from_track = if first {

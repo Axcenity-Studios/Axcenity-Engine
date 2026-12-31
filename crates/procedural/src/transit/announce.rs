@@ -239,8 +239,13 @@ pub fn round(
                 text,
             );
         } else {
-            // Its name as it slows, unless it only just left the last.
-            let at = (call.arrive - ARRIVING_BEFORE).max(before_leave + 1.0);
+            // Its name as it slows; on a short hop, no sooner than half
+            // way there (the rider walk, 2026-12-30: a second after the
+            // doors closed it said "Station 2. ... This train ends here."
+            // with the train still at Station 1's platform).
+            let at = (call.arrive - ARRIVING_BEFORE)
+                .max((before_leave + call.arrive) / 2.0)
+                .max(before_leave + 1.0);
             let mut text = fill(&wording.arriving, line, name, "");
             if wording.say_doors {
                 text.push_str(doors(call.left, call.right));
@@ -324,9 +329,16 @@ pub const PLATFORM_BEFORE: f64 = 30.0;
 /// What a platform's speaker says as a train comes: the line and where
 /// it goes, as the board shows it ("Loop via ..." for a loop).
 pub fn platform_words(line: &str, destination: &str) -> String {
+    // A board row for the trains across the way reads "Station 2, other
+    // platform"; said, that came out as "a train to Station 2, other
+    // platform is arriving" (the rider walk, 2026-12-30).
+    let (destination, across) = match destination.strip_suffix(", other platform") {
+        Some(to) => (to, "On the other platform, a"),
+        None => (destination, "A"),
+    };
     match destination.strip_prefix("Loop via ") {
-        Some(via) => format!("A {line} train, going round via {via}, is arriving."),
-        None => format!("A {line} train to {destination} is arriving."),
+        Some(via) => format!("{across} {line} train, going round via {via}, is arriving."),
+        None => format!("{across} {line} train to {destination} is arriving."),
     }
 }
 
