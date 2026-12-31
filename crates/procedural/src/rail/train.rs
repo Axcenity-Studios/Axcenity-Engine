@@ -306,14 +306,15 @@ impl Timetable {
 }
 
 /// What there's a model of, of a stock: a car (with a cab or not), a
-/// door's leaf, a cab's lamps lit for leading or trailing, a seat
+/// door's leaf, a cab's lamps lit for leading or trailing (with its
+/// unit's number), a seat
 /// (which of its pair, and whether on the car's +Z side), or a bogie
 /// (with lifeguards or not).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Kind {
     Car(Stock, bool, Layer),
     Leaf(Stock),
-    Lamps(Stock, bool),
+    Lamps(Stock, bool, u8),
     Seat(Stock, SeatWhich, bool),
     Bogie(Stock, bool),
 }
@@ -352,12 +353,13 @@ struct Seat {
     turn: Quat,
 }
 
-/// A cab's lamps: their MeshPart, its model's middle, and the headlights'
-/// beam (a SpotLight in it).
+/// A cab's lamps: their MeshPart, its model's middle, the headlights'
+/// beam (a SpotLight in it) and the unit's number painted with them.
 struct Lamps {
     part: InstanceId,
     center: Vec3,
     beam: Option<InstanceId>,
+    unit: u8,
 }
 
 /// One leaf of a car's doors: its MeshPart, which doorway (its middle
@@ -484,7 +486,7 @@ impl Trains {
         let fixture = match kind {
             Kind::Car(stock, cab, layer) => stock.car_layer(cab, layer),
             Kind::Leaf(stock) => stock.door_leaf(),
-            Kind::Lamps(stock, leads) => stock.cab_lamps(leads),
+            Kind::Lamps(stock, leads, unit) => stock.cab_front(leads, unit),
             Kind::Bogie(stock, guarded) => stock.bogie(guarded),
             Kind::Seat(..) => Default::default(),
         };
@@ -811,7 +813,9 @@ impl Trains {
                     put(world, lamps.part, DVec3::ZERO, turn, lamps.center);
                     if lamps_changed {
                         let leads = state.forward != car.turned;
-                        if let Some(made) = self.models.get(&Kind::Lamps(rig.stock, leads)) {
+                        if let Some(made) =
+                            self.models.get(&Kind::Lamps(rig.stock, leads, lamps.unit))
+                        {
                             let _ = world.set_property(
                                 lamps.part,
                                 "MeshId",
@@ -1180,7 +1184,7 @@ pub(crate) fn inputs(world: &World, train: InstanceId, hasher: &mut impl Hasher)
 fn add_cars(
     world: &mut World,
     id: InstanceId,
-    (stock, cars): (Stock, usize),
+    (stock, cars, unit): (Stock, usize, u8),
     forward: bool,
     can_collide: &Value,
     trains: &mut Trains,
@@ -1190,8 +1194,8 @@ fn add_cars(
     // with its doors' leaves, and each cab its lamps.
     let (Some(leaf), Some(_), Some(_)) = (
         trains.model(Kind::Leaf(stock)),
-        trains.model(Kind::Lamps(stock, true)),
-        trains.model(Kind::Lamps(stock, false)),
+        trains.model(Kind::Lamps(stock, true, unit)),
+        trains.model(Kind::Lamps(stock, false, unit)),
     ) else {
         return None;
     };
@@ -1338,21 +1342,24 @@ fn add_cars(
         }
         let lamps = if cab {
             let leads = forward != turned;
-            trains.model(Kind::Lamps(stock, leads)).and_then(|lit| {
-                let lamps = part(world, format!("Car{}Lamps", k + 1), &lit)?;
-                results.push(lamps);
-                // Its headlights' beam down the track, on when it leads.
-                let (at, toward) = stock.headlight();
-                let mut properties = light_properties(at, lit.center, Some(toward));
-                properties.push(("Enabled", Value::Bool(leads)));
-                let beam =
-                    add_instance(world, lamps, ClassName::SpotLight, "Headlight", properties);
-                Some(Lamps {
-                    part: lamps,
-                    center: lit.center,
-                    beam,
+            trains
+                .model(Kind::Lamps(stock, leads, unit))
+                .and_then(|lit| {
+                    let lamps = part(world, format!("Car{}Lamps", k + 1), &lit)?;
+                    results.push(lamps);
+                    // Its headlights' beam down the track, on when it leads.
+                    let (at, toward) = stock.headlight();
+                    let mut properties = light_properties(at, lit.center, Some(toward));
+                    properties.push(("Enabled", Value::Bool(leads)));
+                    let beam =
+                        add_instance(world, lamps, ClassName::SpotLight, "Headlight", properties);
+                    Some(Lamps {
+                        part: lamps,
+                        center: lit.center,
+                        beam,
+                        unit,
+                    })
                 })
-            })
         } else {
             None
         };
@@ -1460,8 +1467,16 @@ pub(crate) fn make_train(
     }
     stops.push(high);
     sides.push((false, false));
-    let Some((made, results)) = add_cars(world, id, (stock, cars), forward, &can_collide, trains)
-    else {
+    // Its own unit number, the same each time it's made.
+    let unit = stock::unit_for(&name, 0);
+    let Some((made, results)) = add_cars(
+        world,
+        id,
+        (stock, cars, unit),
+        forward,
+        &can_collide,
+        trains,
+    ) else {
         return nothing(None);
     };
     trains.rigs.insert(
@@ -1632,10 +1647,18 @@ pub(crate) fn make_on_route(
     if legs.iter().any(|leg| leg.track.line.len() < 2) {
         return nothing(None);
     }
+    // Each of a line's trains its own unit number: counted on from the
+    // line's first.
+    let line = world
+        .get(holder)
+        .and_then(|holder| holder.parent())
+        .and_then(|parent| world.get(parent))
+        .map_or_else(String::new, |line| line.name().to_owned());
+    let unit = stock::unit_for(&line, run.train);
     let Some((made, results)) = add_cars(
         world,
         holder,
-        (run.stock, cars),
+        (run.stock, cars, unit),
         true,
         &Value::Bool(true),
         trains,

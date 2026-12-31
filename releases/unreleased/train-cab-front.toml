@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "A regional train's cab front has see-through windscreens, real lamps and its own number"
+details = "The windscreens are open glass set back in black rubber, with the cab behind them: its desk, the driver's seat and the sun blinds. Each lamp has a bright reflector, a bulb that lights and a domed lens. The wipers are parked on the glass, the gangway door has its own panel, handle and lock, and seams show where the yellow front meets the body. Each train shows its own unit number on its cab fronts and sides, the same each time it's made."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

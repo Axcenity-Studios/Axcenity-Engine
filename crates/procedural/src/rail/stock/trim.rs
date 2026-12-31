@@ -19,10 +19,6 @@ const DOORS: Color3 = Color3::new(0.84, 0.85, 0.86);
 const DOOR_INSIDES: Color3 = Color3::new(0.76, 0.76, 0.74);
 const LINE: Color3 = Color3::new(0.9, 0.45, 0.08);
 const RUBBER: Color3 = Color3::new(0.06, 0.06, 0.06);
-const HEADLIGHT: Color3 = Color3::new(0.92, 0.92, 0.88);
-const TAIL_LIGHT: Color3 = Color3::new(0.55, 0.04, 0.03);
-const HEADLIGHT_LIT: Color3 = Color3::new(1.0, 0.97, 0.88);
-const TAIL_LIGHT_LIT: Color3 = Color3::new(1.0, 0.06, 0.03);
 const STEP: Color3 = Color3::new(0.45, 0.46, 0.47);
 const NOSING: Color3 = Color3::new(0.95, 0.78, 0.1);
 
@@ -353,23 +349,11 @@ pub fn dress(cab: bool) -> Vec<Part> {
         let mut wipers = Body::default();
         for s in [-1.0, 1.0f64] {
             let z = |a: f64, b: f64| if s > 0.0 { (a, b) } else { (-b, -a) };
-            face_panel(&mut trim, z(0.71, 1.16), (1.7, 2.9), 0.006);
-            face_panel(&mut dark, z(0.74, 1.12), (1.74, 2.86), 0.012);
+            // The lamps' black bezel.
             face_panel(&mut trim, z(0.72, 1.12), (1.38, 1.62), 0.01);
-            let on_face =
-                |z: f64, y: f64| (DVec3::new(face_at(y), y, s * z) + face_normal(y) * 0.03) / 0.35;
-            shapes::add(
-                &mut wipers,
-                shapes::bar(
-                    on_face(0.8, 1.8),
-                    on_face(1.0, 2.55),
-                    m(0.025),
-                    m(0.02),
-                    face_normal(2.0),
-                    m(0.005),
-                ),
-            );
         }
+        super::cab::rubbers(&mut trim);
+        shapes::add(&mut wipers, super::cab::wipers());
         face_panel(&mut trim, (-1.08, -0.76), (2.93, 3.07), 0.014);
         parts.push(Part::new("CarWipers", wipers, Material::Plastic, TRIM));
         // The plow under the cab in its warning yellow: two halves raking
@@ -560,39 +544,6 @@ pub fn door_leaf() -> Vec<Part> {
             DOOR_INSIDES,
         ),
         Part::new("CarDoorLeaf", solid, Material::SmoothPlastic, DOORS).colliding(),
-    ]
-}
-
-/// A cab's lamps, in the car's own space: its two white headlights, lit
-/// when `head` (its end leads), and its two red tail lights, lit when
-/// `tail` (its end is last).
-pub fn lamps(head: bool, tail: bool) -> Vec<Part> {
-    let (mut white, mut red) = (Body::default(), Body::default());
-    for s in [-1.0, 1.0] {
-        for (z, lens) in [(0.83, &mut white), (1.02, &mut red)] {
-            let base = DVec3::new(m(face_at(1.5) + 0.005), m(1.5), m(s * z));
-            shapes::add(
-                lens,
-                shapes::lathe(
-                    base,
-                    DVec3::X,
-                    &[(0.0, m(0.075)), (m(0.025), m(0.075)), (m(0.03), 0.0)],
-                    20,
-                    false,
-                ),
-            );
-        }
-    }
-    let lens = |name, body, lit: bool, dark: Color3, glow: Color3| {
-        if lit {
-            Part::new(name, body, Material::Neon, glow)
-        } else {
-            Part::new(name, body, Material::SmoothPlastic, dark)
-        }
-    };
-    vec![
-        lens("CarHeadlights", white, head, HEADLIGHT, HEADLIGHT_LIT),
-        lens("CarTailLights", red, tail, TAIL_LIGHT, TAIL_LIGHT_LIT),
     ]
 }
 
