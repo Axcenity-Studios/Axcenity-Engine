@@ -26,6 +26,7 @@ use crate::roads::{Piece, cut, flat, kept};
 
 mod buffers;
 pub mod cant;
+pub mod crossovers;
 pub mod platforms;
 mod rust_stain;
 pub mod station;
@@ -753,6 +754,54 @@ pub(crate) fn dress(name: &str, path: &PathSettings, look: &mut axcenity_assets:
     }
 }
 
+/// Sweeps one rail of `shape` along `line` (on its seats, `seat` metres
+/// over the line) into the pieces "Rails" and, `head`, the bright band
+/// wheels run on into "RailHeads".
+fn sweep_rail(
+    pieces: &mut Vec<Piece>,
+    shape: &[DVec2],
+    line: &[DVec3],
+    seat: f64,
+    rust: f32,
+    how: &Sweep,
+    head: bool,
+) -> Result<(), String> {
+    let outline: Vec<DVec2> = shape
+        .iter()
+        .map(|p| DVec2::new(u(p.x), u(seat + p.y)))
+        .collect();
+    let mut steel = profile::sweep(&outline, line, how)?;
+    steel.pieces.clear();
+    put(
+        pieces,
+        "Rails",
+        steel,
+        (Material::Metal, mix(RAIL_SIDE, RUSTY_SIDE, rust)),
+    );
+    if !head {
+        return Ok(());
+    }
+    // The bright band wheels run on, a hair over the head.
+    let band = [
+        DVec2::new(-u(0.019), u(seat + RAIL_TALL - 0.004)),
+        DVec2::new(u(0.019), u(seat + RAIL_TALL - 0.004)),
+        DVec2::new(u(0.017), u(seat + RAIL_TALL + 0.0012)),
+        DVec2::new(-u(0.017), u(seat + RAIL_TALL + 0.0012)),
+    ];
+    let mut band = profile::sweep(&band, line, how)?;
+    band.pieces.clear();
+    put(
+        pieces,
+        "RailHeads",
+        band,
+        (
+            Material::Metal,
+            mix(RAIL_HEAD, RUSTY_HEAD, (rust * 1.2).min(1.0)),
+        ),
+    );
+    Ok(())
+}
+
 /// Adds `part` to the piece `name`, made with `look` the first time.
 fn put(pieces: &mut Vec<Piece>, name: &'static str, part: Body, look: (Material, Color3)) {
     if part.indices.is_empty() {
@@ -858,36 +907,7 @@ pub(crate) fn lay(
                 }
                 // Each rail along its own line, risen where it's canted.
                 let line = rail_line(&run, start, closed, &cant, middle, x);
-                let outline: Vec<DVec2> = rail_shape
-                    .iter()
-                    .map(|p| DVec2::new(u(p.x), u(seat + p.y)))
-                    .collect();
-                let mut steel = profile::sweep(&outline, &line, &how)?;
-                steel.pieces.clear();
-                put(
-                    pieces,
-                    "Rails",
-                    steel,
-                    (Material::Metal, mix(RAIL_SIDE, RUSTY_SIDE, rust)),
-                );
-                // The bright band wheels run on, a hair over the head.
-                let band = [
-                    DVec2::new(-u(0.019), u(seat + RAIL_TALL - 0.004)),
-                    DVec2::new(u(0.019), u(seat + RAIL_TALL - 0.004)),
-                    DVec2::new(u(0.017), u(seat + RAIL_TALL + 0.0012)),
-                    DVec2::new(-u(0.017), u(seat + RAIL_TALL + 0.0012)),
-                ];
-                let mut head = profile::sweep(&band, &line, &how)?;
-                head.pieces.clear();
-                put(
-                    pieces,
-                    "RailHeads",
-                    head,
-                    (
-                        Material::Metal,
-                        mix(RAIL_HEAD, RUSTY_HEAD, (rust * 1.2).min(1.0)),
-                    ),
-                );
+                sweep_rail(pieces, &rail_shape, &line, seat, rust, &how, true)?;
                 // The rust the wheels and brakes shed onto the stones
                 // under it, on the bed's top.
                 let half = u(rust_stain::WIDE / 2.0);
@@ -1089,6 +1109,9 @@ pub(crate) fn lay(
             plates,
             (Material::Metal, mix(PLATE, RUSTY_SIDE, rust)),
         );
+    }
+    if !closed {
+        crossovers::lay(path, open, &cant, crossed, pieces)?;
     }
     if path.buffer_stops && !closed {
         buffers::lay(path, open, length, &stretches, &cant, pieces)?;

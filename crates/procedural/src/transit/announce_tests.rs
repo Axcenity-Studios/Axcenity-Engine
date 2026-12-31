@@ -43,6 +43,7 @@ fn leg(length: f64, stops: &[(f64, usize, bool, bool)]) -> Leg {
             .collect(),
         turns: Vec::new(),
         crossovers: Vec::new(),
+        rail_crossovers: Vec::new(),
     }
 }
 
