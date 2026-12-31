@@ -2638,13 +2638,24 @@ impl PathPreset {
     }
 
     /// The preset `path` is set up as, if every setting a preset sets
-    /// matches one.
+    /// matches one. A road with parking lanes is wider than its preset by
+    /// both lanes (the editor's switch widens it), and still that kind.
     pub fn of(path: &Instance) -> Option<PathPreset> {
+        let parking = path.property("ParkingLanes") == Some(&Value::Bool(true));
+        let widened = |value: &Value| {
+            let (Some(have), Some(set)) = (
+                path.property("Width").and_then(Value::as_number),
+                value.as_number(),
+            ) else {
+                return false;
+            };
+            (have - set - 2.0 * crate::parking_lanes::PARKING_LANE).abs() < 0.06
+        };
         Self::ALL.into_iter().find(|preset| {
-            preset
-                .properties()
-                .iter()
-                .all(|(name, value)| path.property(name) == Some(value))
+            preset.properties().iter().all(|(name, value)| {
+                path.property(name) == Some(value)
+                    || (parking && *name == "Width" && widened(value))
+            })
         })
     }
 }

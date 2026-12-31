@@ -107,3 +107,23 @@ fn a_street_too_narrow_for_parking_has_none_until_widened() {
     assert_eq!(parking_lanes::room(&wide, curb), PARKING_LANE);
     assert!(lane_centres(&wide)[0] * 2.0 >= LEAST_TRAVEL_LANE - 1e-6);
 }
+
+/// A street widened by its parking lanes is still a Street, so its kind
+/// stays lit in the editor and drawing a Street on from its end carries
+/// it on; the same width without parking lanes is no preset.
+#[test]
+fn a_street_widened_by_its_parking_lanes_is_still_a_street() {
+    let mut world = World::new();
+    let set_width = crate::PathPreset::Street
+        .properties()
+        .into_iter()
+        .find(|(name, _)| *name == "Width")
+        .and_then(|(_, value)| value.as_number())
+        .unwrap();
+    let widened = ((set_width + 2.0 * PARKING_LANE) * 10.0).round() / 10.0;
+    let parked = street(&mut world, widened, true, 0.0);
+    let plain = street(&mut world, widened, false, 200.0);
+    let kind = |id| crate::PathPreset::of(world.get(id).unwrap());
+    assert_eq!(kind(parked), Some(crate::PathPreset::Street));
+    assert_eq!(kind(plain), None);
+}
