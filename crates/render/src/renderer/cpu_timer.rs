@@ -132,6 +132,42 @@ impl CpuTimer {
     }
 }
 
+/// `AXCENITY_SLOW_STEPS=<ms>` inside a section: each part of it slower than
+/// that is printed (`slow uploads part meshes: 12.0 ms`), to name what a
+/// stutter is (`docs/benchmarks.md`). The same switch as the frame's steps
+/// (`axcenity_core::slow_steps`, which `render` can't use); costs nothing
+/// unset.
+pub(crate) struct SlowParts {
+    what: &'static str,
+    since: Option<(f64, Instant)>,
+}
+
+impl SlowParts {
+    pub(crate) fn new(what: &'static str) -> Self {
+        static LIMIT: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
+        let limit = *LIMIT.get_or_init(|| {
+            std::env::var("AXCENITY_SLOW_STEPS")
+                .ok()
+                .and_then(|ms| ms.trim().parse::<f64>().ok())
+                .filter(|ms| *ms >= 0.0)
+        });
+        Self {
+            what,
+            since: limit.map(|limit| (limit, Instant::now())),
+        }
+    }
+
+    pub(crate) fn lap(&mut self, name: &str) {
+        if let Some((limit, since)) = &mut self.since {
+            let ms = since.elapsed().as_secs_f64() * 1000.0;
+            if ms > *limit {
+                eprintln!("slow {} part {name}: {ms:.1} ms", self.what);
+            }
+            *since = Instant::now();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

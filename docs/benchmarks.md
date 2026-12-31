@@ -185,7 +185,7 @@ Each host names its steps the same way where they do the same work. A step a hos
 | Present wait | Blocked getting the window's picture and presenting it (vertical sync, or the GPU frames behind); split off Render by `Laps::lap_with_wait` | player |
 | Network send | Replication to clients | editor Play, server |
 
-**Which part of a step is slow.** `AXCENITY_SLOW_STEPS=<ms>` prints each step of the frame's schedule that takes longer than that (`slow step animators: 67.9 ms`), in any host, and inside it the parts of `Animators::update` (each animator, poses across threads, followers and sockets, garment cloth), each garment cloth made on the frame, and in the player each drawing section (`slow drawing Uploads: 13.1 ms`). Unset, it costs nothing. It found the 70 ms frame walking back toward the character in Paul's forest (two garments' cloth made again on the frame, 2026-12-31).
+**Which part of a step is slow.** `AXCENITY_SLOW_STEPS=<ms>` prints each step of the frame's schedule that takes longer than that (`slow step animators: 67.9 ms`), in any host, and inside it the parts of `Animators::update` (each animator, poses across threads, followers and sockets, garment cloth), each garment cloth made on the frame, and in the player each drawing section (`slow drawing Uploads: 13.1 ms`), and parts of a few steps (`slow particles part weather`, `slow weather part far grid`, `slow uploads part meshes`; `axcenity_core::slow_steps::Parts`, a copy in render's `cpu_timer`, which can't use core). Unset, it costs nothing. It found the 70 ms frame walking back toward the character in Paul's forest (two garments' cloth made again on the frame, 2026-12-31).
 
 ### Profiler spans
 

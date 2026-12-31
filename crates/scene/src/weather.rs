@@ -147,13 +147,16 @@ const OPEN_SKY_Y: f32 = -1.0e9;
 const ROOF_RAYS_PER_FRAME: usize = 512;
 
 /// With nothing falling, lying or blowing, the roofs are kept only for the
-/// sky's light (Lighting's `SkyOcclusion`), so the near grid's rays go out
-/// on one update in this many (all of them while it's mostly unknown), its
-/// look under the roofs on another and the far field's on a third (a
-/// couple of blocks, every update while it's filling), with
+/// sky's light (Lighting's `SkyOcclusion`), so their work is spread over
+/// this many updates: the near grid's rays go out on two of them, half on
+/// each (all of them every update while it's mostly unknown), its look
+/// under the roofs on a third and the far field's on the other four, one
+/// block each (a couple, every update while it's filling), with
 /// [`ROOFS_ONLY_REFRESHED`] cells cast again in turn; the field is packed
-/// again only after one of them, without what only snow and rain read
-/// (banks, hollows, crowns). Each `surfaces` call walks every part near its
+/// again only after the near grid's turns, without what only snow and rain
+/// read (banks, hollows, crowns). No update does more than one of them, so
+/// none is much slower than the rest (a walk in a forest of 2,000 parts had
+/// 5-9 ms updates when four far blocks went out together). Each `surfaces` call walks every part near its
 /// rays (`physics::surface_hits`, about 10 µs a ray among 2,000 parts on
 /// top of 0.4 ms a call): all of the weather's work every update cost
 /// about 3 ms there in clear weather (the far field's 512 rays alone 5 ms
@@ -166,16 +169,23 @@ const ROOFS_ONLY_EVERY: usize = 8;
 /// the sky's light.
 const ROOFS_REFRESHED: usize = 128;
 const ROOFS_ONLY_REFRESHED: usize = 32;
+/// The near grid's rays on each of its two turns in [`ROOFS_ONLY_EVERY`],
+/// once it's filled.
+const ROOFS_ONLY_RAYS: usize = ROOF_RAYS_PER_FRAME / 2;
 
-/// Unknown far blocks past which, with only the roofs kept, the far field
-/// is cast every update: at the start, after a jump, or when the camera
-/// moves fast.
-const FAR_FILLING: usize = 48;
+/// Unknown far blocks past which, with only the roofs kept, half a block
+/// is cast every update rather than every other one: a walk brings in a
+/// strip along one side (24 blocks) or two (47) each 16 units.
+const FAR_BEHIND: usize = 24;
 
-/// Far blocks (of 64 cells) cast on the far field's update in
-/// [`ROOFS_ONLY_EVERY`] with only the roofs kept: 30 a second at 60
-/// updates a second, where walking at 16 units a second brings in 24.
-const FAR_ROOFS_ONLY_BLOCKS: usize = 4;
+/// Unknown far blocks past which, with only the roofs kept, a whole block
+/// is cast every update (60 a second, all 576 in about 10 s): at the start,
+/// after a jump, or when a run brings them in faster than half a block an
+/// update (30 a second, where walking at 16 units a second brings in 24
+/// straight ahead, 34 at a slant). Until 2026-12-31 two blocks were cast
+/// and the field packed every update while more than 48 were unknown:
+/// 1 to 4 ms an update for the first 5 seconds in a forest.
+const FAR_FAR_BEHIND: usize = 96;
 /// How high above the camera sky-visibility rays start, in units.
 const SKY_RAY_HEIGHT: f32 = 128.0;
 /// How far below the camera sky-visibility rays reach, in units.
@@ -963,7 +973,7 @@ impl SkyGrid {
         wind: Vec3,
         see_through: SeeThrough,
     ) {
-        self.cast(surfaces, passers, ROOFS_REFRESHED);
+        self.cast(surfaces, passers, ROOFS_REFRESHED, ROOF_RAYS_PER_FRAME);
         self.look_under(surfaces, wind, see_through);
     }
 
@@ -973,20 +983,27 @@ impl SkyGrid {
     }
 
     /// The rays of [`update`](Self::update), without looking under the
-    /// roofs, casting up to `refreshed` known cells again.
-    fn cast(&mut self, surfaces: &mut Surfaces, passers: &[prints::Passer], refreshed: usize) {
+    /// roofs: up to `most` of them, casting up to `refreshed` known cells
+    /// again.
+    fn cast(
+        &mut self,
+        surfaces: &mut Surfaces,
+        passers: &[prints::Passer],
+        refreshed: usize,
+        most: usize,
+    ) {
         let count = FIELD_SIZE * FIELD_SIZE;
-        let mut indices = Vec::with_capacity(ROOF_RAYS_PER_FRAME);
+        let mut indices = Vec::with_capacity(most);
         for (idx, &done) in self.sampled.iter().enumerate() {
             if !done {
                 indices.push(idx);
-                if indices.len() >= ROOF_RAYS_PER_FRAME {
+                if indices.len() >= most {
                     break;
                 }
             }
         }
-        if indices.len() < ROOF_RAYS_PER_FRAME {
-            let extra = (ROOF_RAYS_PER_FRAME - indices.len()).min(refreshed);
+        if indices.len() < most {
+            let extra = (most - indices.len()).min(refreshed);
             for _ in 0..extra {
                 let idx = self.cursor % count;
                 self.cursor = (self.cursor + 1) % count;
@@ -1334,7 +1351,7 @@ impl WeatherState {
 
     /// Fills the sky grid and the far one round `camera` at once, where
     /// they'd otherwise take a share an update (the far one, with only the
-    /// roofs kept, a few blocks one update in [`ROOFS_ONLY_EVERY`]), and
+    /// roofs kept, a block every other update), and
     /// packs the field from them: for a movie, whose first frame from a
     /// camera must show the sky's light under the roofs as the later ones
     /// do. Nothing moves on: the weather is held where it is.
@@ -1356,7 +1373,7 @@ impl WeatherState {
         let mut cast = false;
         if let Some(grid) = self.sky_grid.as_mut() {
             while grid.unknown() > 0 {
-                grid.cast(surfaces, &passers, 0);
+                grid.cast(surfaces, &passers, 0, ROOF_RAYS_PER_FRAME);
                 cast = true;
             }
             if cast {
@@ -1387,6 +1404,7 @@ impl WeatherState {
         random: &mut Random,
         surfaces: &mut Surfaces,
     ) {
+        let mut parts = axcenity_core::slow_steps::Parts::new("weather");
         let target = Target::of(world);
         let now = match self.now {
             None => Eased::settled(&target),
@@ -1495,6 +1513,7 @@ impl WeatherState {
         // anything else does.
         self.volumes = weather_volumes(world);
         self.update_splashes(world, seconds, now.rain, random, surfaces);
+        parts.lap("drops, flakes, volumes and splashes");
 
         // Update sky-visibility grid around the camera when occlusion is enabled.
         let origin = [
@@ -1536,12 +1555,27 @@ impl WeatherState {
             let filling = grid.unknown() > ROOF_RAYS_PER_FRAME;
             match turn {
                 None => grid.update(surfaces, &passers, wind, see_through),
-                Some(0) => grid.cast(surfaces, &passers, ROOFS_ONLY_REFRESHED),
-                Some(_) if filling => grid.cast(surfaces, &passers, ROOFS_ONLY_REFRESHED),
+                Some(_) if filling => grid.cast(
+                    surfaces,
+                    &passers,
+                    ROOFS_ONLY_REFRESHED,
+                    ROOF_RAYS_PER_FRAME,
+                ),
+                Some(0 | 4) => grid.cast(
+                    surfaces,
+                    &passers,
+                    ROOFS_ONLY_REFRESHED / 2,
+                    ROOFS_ONLY_RAYS,
+                ),
                 Some(2) => grid.look_under(surfaces, wind, see_through),
                 Some(_) => {}
             }
-            found |= filling || matches!(turn, Some(0 | 2));
+            found |= filling || matches!(turn, Some(0 | 2 | 4));
+            parts.lap(match turn {
+                None => "sky grid",
+                Some(_) if filling => "sky grid, roofs only, filling",
+                Some(_) => "sky grid, roofs only",
+            });
             // What stands upwind of each cell, from its ground. The sky's
             // light under roofs alone doesn't need it.
             if weathering || windy {
@@ -1556,6 +1590,7 @@ impl WeatherState {
             } else {
                 self.shelter = None;
             }
+            parts.lap("shelter");
             if !edits.is_empty()
                 && let Some(far) = &mut self.far_grid
             {
@@ -1575,20 +1610,29 @@ impl WeatherState {
                 }
                 match turn {
                     None => far.update(surfaces, camera, &passers, easing_in),
-                    // A couple of blocks every update while much of it is
-                    // unknown, else a few on one update in 8: enough to
-                    // keep up with a walk or a run.
-                    Some(_) if far.unknown_blocks() > FAR_FILLING => {
-                        far.update_blocks(surfaces, camera, &passers, 2);
-                        found = true;
+                    // A block every update while many are unknown (at the
+                    // start, after a jump, while running), else half a
+                    // block every update while a walk brings them in, or
+                    // on every other update, between the near grid's
+                    // turns, while some wait (an edit's, the strip a move
+                    // brought in); all packed with the next of the near
+                    // grid's turns. With none waiting, half a block one
+                    // update in 8 is looked at again in turn, for what
+                    // changed without an edit: edits cast what they touch
+                    // again.
+                    Some(_) if far.unknown_blocks() > FAR_FAR_BEHIND => {
+                        far.update_blocks(surfaces, camera, &passers, 1);
                     }
-                    Some(4) => {
-                        far.update_blocks(surfaces, camera, &passers, FAR_ROOFS_ONLY_BLOCKS);
-                        found = true;
+                    Some(_) if far.unknown_blocks() > FAR_BEHIND => {
+                        far.update_half_block(surfaces, camera, &passers);
+                    }
+                    Some(step) if step % 2 == 1 && (step == 1 || far.waiting()) => {
+                        far.update_half_block(surfaces, camera, &passers);
                     }
                     Some(_) => {}
                 }
             }
+            parts.lap("far grid");
         } else {
             self.far_grid = None;
             self.shelter = None;
@@ -1618,6 +1662,7 @@ impl WeatherState {
             grid,
             random,
         );
+        parts.lap("icicles, drips and leaves");
 
         // What touches the snow presses it, and old prints fill in.
         if target.footprints && now.cover > 0.05 {
@@ -1640,6 +1685,7 @@ impl WeatherState {
             self.prints.clear();
         }
         self.update_puffs(seconds);
+        parts.lap("prints and puffs");
 
         // Build GPU WeatherField when occlusion, manual masks, or prints are active.
         let prints = self.prints.prints();
@@ -1652,6 +1698,7 @@ impl WeatherState {
         } else {
             self.field = None;
         }
+        parts.lap("field");
     }
 
     /// Whether rain and snow fall at `position` by the WeatherVolumes'

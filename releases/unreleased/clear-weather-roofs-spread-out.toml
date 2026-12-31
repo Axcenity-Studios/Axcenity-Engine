@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "renderer"
+title = "No more weather hitches walking through a forest in clear weather"
+details = "In clear weather the engine still keeps track of the roofs and tree crowns round the camera, so the sky's light doesn't reach under them. Walking through a forest, that work bunched up on some frames and took 5 to 9 ms, about 20 times every 30 seconds, and 1 to 4 ms on every frame for the first few seconds after spawning. It's now spread out evenly, half as much on each frame that does any, and it looks only at what's near each batch of rays, not everything within a few hundred units."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "unknown"

@@ -903,7 +903,7 @@ impl Animators {
         let mut events = Vec::new();
         let mut posed = HashSet::new();
         let mut jobs = Vec::new();
-        let mut parts_timed = SlowParts::new();
+        let mut parts_timed = axcenity_core::slow_steps::Parts::new("animators");
         for (owner, parts) in owners {
             let fired = events.len();
             let posed_one = self.update_one(
@@ -3151,26 +3151,6 @@ fn held_stride(was: f64, now: f64, held: bool) -> (f64, bool) {
         (next, true)
     } else {
         (now, false)
-    }
-}
-
-/// `AXCENITY_SLOW_STEPS`' timing of an update's parts: each part slower
-/// than the limit is printed.
-struct SlowParts(Option<(f64, std::time::Instant)>);
-
-impl SlowParts {
-    fn new() -> Self {
-        Self(crate::slow_steps_ms().map(|limit| (limit, std::time::Instant::now())))
-    }
-
-    fn lap(&mut self, name: &str) {
-        if let Some((limit, since)) = &mut self.0 {
-            let ms = since.elapsed().as_secs_f64() * 1000.0;
-            if ms > *limit {
-                eprintln!("slow animators part {name}: {ms:.1} ms");
-            }
-            *since = std::time::Instant::now();
-        }
     }
 }
 
