@@ -411,6 +411,7 @@ fn synonyms(title: &str, detail: &str) -> &'static [&'static str] {
             "Release",
             "Share",
             "Send to a friend",
+            "Zip",
         ]
     } else if title == "Insert Sound" {
         &["Music", "Background music", "Song", "Audio"]

@@ -79,6 +79,7 @@ impl EditorApp {
             world: Some(self.world.clone()),
             steam_sdk: None,
             editor,
+            zip: false,
         })));
     }
 

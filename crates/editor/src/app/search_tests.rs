@@ -269,6 +269,10 @@ fn synonyms_and_descriptions_find_commands_and_tools() {
     app.refresh_search(&ctx, true);
     assert_eq!(best(&app, "> remove").0, "Delete");
     assert!(best(&app, "> export").0.starts_with("Build Game"));
+    // Sharing a game with a friend is a build, zipped (Zip for sharing).
+    for words in ["> share", "> send", "> send to a friend"] {
+        assert!(best(&app, words).0.starts_with("Build Game"), "{words}");
+    }
     assert_eq!(best(&app, "> preferences").0, "Settings…");
     // A beginner's words for a game's pieces (the game jobs walk,
     // 2026-12-30).

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "build"
+title = "Zip for sharing: one file to send a friend from Build Game"
+details = "Build Game has a Zip for sharing switch, on by default: each system's game is also zipped into one file holding only the game, and a Linux or Mac zip keeps the program runnable. After the build, Show in folder picks out the zip, and one line says what the friend does: unzip it and open the game, and on Windows click More info, then Run anyway when SmartScreen warns about an unsigned program (on a Mac, Open Anyway in Privacy & Security). Search finds Build Game under share and send. Every build now leaves out work and private files a game never loads, such as Blender scenes, Photoshop files, .env files, keys and backups, and the build report lists them. A player compiled from the engine's source no longer carries the paths of your home folder, which hold your user name. The Build Game window now puts Zip for sharing first and says in one plain line whether each system is ready to build; how a player is compiled shows on hover, and the dedicated server choices are folded away."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

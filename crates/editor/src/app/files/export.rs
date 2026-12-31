@@ -12,6 +12,8 @@ const BUILD_FOLDER_FILE: &str = ".axcenity/build-folder.txt";
 const BUILD_SYSTEMS_FILE: &str = ".axcenity/build-systems.txt";
 /// The systems whose dedicated server was ticked last (P2.1).
 const BUILD_SERVERS_FILE: &str = ".axcenity/build-servers.txt";
+/// "off" when Zip for sharing was turned off last, on this computer.
+const BUILD_ZIP_FILE: &str = ".axcenity/build-zip.txt";
 
 /// Shown under the macOS system in Build Game: Axcenity can only sign a Mac
 /// game ad hoc, so publishing one for Apple devices takes the developer's own
@@ -35,9 +37,22 @@ pub(in crate::app) struct BuildWindow {
     servers: [bool; 3],
     /// Where each system's server would come from.
     server_sources: Vec<(ExportTarget, PlayerSource)>,
-    /// The last build's results: each build's name and folder, or why it
-    /// failed.
-    results: Vec<(String, Result<std::path::PathBuf, String>)>,
+    /// Zip for sharing: each system's game also zipped into one file to
+    /// send. On unless it was turned off last time.
+    zip: bool,
+    /// The last build's results: each build's name and what it made, or
+    /// why it failed.
+    results: Vec<(String, Result<Made, String>)>,
+}
+
+/// What one build made, for the window.
+struct Made {
+    /// The system's folder.
+    folder: std::path::PathBuf,
+    /// The zip to send, when there is one.
+    archive: Option<std::path::PathBuf>,
+    /// What the friend it's sent to does with it, for a game's zip.
+    friend: Option<String>,
 }
 
 /// The folder Build Game suggests for the project at `folder`: where it
@@ -61,6 +76,50 @@ fn remember(folder: &Path, file: &str, value: &str) -> std::io::Result<()> {
         fs::create_dir_all(parent)?;
     }
     fs::write(path, format!("{value}\n"))
+}
+
+/// Shows `file` in its folder in the system's file manager: picked out
+/// where the file manager can do that (Windows, macOS), else its folder.
+fn show_in_folder(file: &Path) -> std::io::Result<()> {
+    if cfg!(windows) {
+        // Explorer wants `/select,` and the path as one argument.
+        let mut select = std::ffi::OsString::from("/select,");
+        select.push(file);
+        std::process::Command::new("explorer").arg(select).spawn()?;
+        Ok(())
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+            .arg("-R")
+            .arg(file)
+            .spawn()?;
+        Ok(())
+    } else {
+        reveal(file.parent().unwrap_or(file))
+    }
+}
+
+/// One line on what a friend does with `zip`, a game built for `target`
+/// whose program is `program`: unzip it and open the program, and get past
+/// the warning their system shows for a game nobody paid to sign.
+fn friend_line(target: ExportTarget, zip: &str, program: &str) -> String {
+    match target {
+        ExportTarget::Windows => format!(
+            "Send {zip}. Your friend unzips it and opens {program}. Windows may say \"Windows \
+             protected your PC\" because the game isn't signed: they click More info, then Run \
+             anyway."
+        ),
+        ExportTarget::MacOS => format!(
+            "Send {zip}. Your friend unzips it and opens {program}. The first time, macOS stops \
+             it because Apple hasn't checked it: they click Done, then Open Anyway in System \
+             Settings › Privacy & Security."
+        ),
+        ExportTarget::Linux => format!(
+            "Send {zip}. Your friend unzips it and opens {program}; the zip keeps it runnable."
+        ),
+        ExportTarget::Web => format!(
+            "Upload {zip} to itch.io as an HTML game, then send your friend the page's link."
+        ),
+    }
 }
 
 /// Shows `folder` in the system's file manager.
@@ -144,6 +203,8 @@ impl EditorApp {
         if window.folder.is_empty() {
             window.folder = suggested_build_folder(&folder).display().to_string();
         }
+        window.zip =
+            !fs::read_to_string(folder.join(BUILD_ZIP_FILE)).is_ok_and(|text| text.trim() == "off");
         let saved = fs::read_to_string(folder.join(BUILD_SYSTEMS_FILE)).unwrap_or_default();
         for (index, target) in ExportTarget::ALL.into_iter().enumerate() {
             window.systems[index] = match only {
@@ -214,6 +275,8 @@ impl EditorApp {
             BUILD_FOLDER_FILE,
             &destination.display().to_string(),
         );
+        let zip = self.build_window.zip;
+        let _ = remember(&folder, BUILD_ZIP_FILE, if zip { "on" } else { "off" });
         let steam_sdk = (!self.steam_sdk.trim().is_empty())
             .then(|| std::path::PathBuf::from(self.steam_sdk.trim()));
         self.build_window.results.clear();
@@ -227,6 +290,7 @@ impl EditorApp {
             world: Some(self.world.clone()),
             steam_sdk,
             editor,
+            zip,
         })));
     }
 
@@ -280,6 +344,7 @@ impl EditorApp {
         let mut build = false;
         let mut choose = false;
         let mut reveal_folder = None;
+        let mut show_file = None;
         let name = self
             .project
             .as_ref()
@@ -340,7 +405,20 @@ impl EditorApp {
                     return;
                 }
                 let window = &mut self.build_window;
-                ui.strong("Systems");
+                // What a first game is built for comes first: the one file
+                // to send a friend (the first-game walk, 2026-12-30).
+                ui.checkbox(&mut window.zip, "Zip for sharing");
+                ui.indent("build zip", |ui| {
+                    ui.label(
+                        egui::RichText::new(
+                            "Makes one .zip of each system's game: the file to send a friend. \
+                             It holds only the game, none of the project's files.",
+                        )
+                        .color(palette.text_weak),
+                    );
+                });
+                ui.add_space(theme::space::S);
+                ui.strong("Which computers it runs on");
                 for (index, (target, source)) in window.sources.iter().enumerate() {
                     let can = !matches!(source, PlayerSource::Unavailable(_));
                     let slot = ExportTarget::ALL
@@ -350,63 +428,86 @@ impl EditorApp {
                     if !can {
                         window.systems[slot] = false;
                     }
-                    ui.add_enabled(
+                    let response = ui.add_enabled(
                         can,
                         egui::Checkbox::new(&mut window.systems[slot], target.label()),
                     );
-                    let note = match source {
-                        PlayerSource::Shipped(_) if *target == ExportTarget::Web => {
-                            "A web page for any web host: the folder, and a zip for itch.io."
-                        }
-                        PlayerSource::Shipped(_) => "Uses the player that came with the editor.",
-                        PlayerSource::Compiled { .. } if *target == ExportTarget::Web => {
-                            "A web page for any web host: compiles the web player from the \
-                             engine's source first (the C++ compiler for it is downloaded once)."
-                        }
-                        PlayerSource::Compiled { .. } if *target == ExportTarget::current() => {
+                    // One plain line each; how it's made is on hover, and
+                    // why one can't be made here on the box.
+                    let (note, how) = match source {
+                        PlayerSource::Shipped(_) if *target == ExportTarget::Web => (
+                            "A web page, and a zip for itch.io.",
+                            "Uses the web player that came with the editor.",
+                        ),
+                        PlayerSource::Shipped(_) => (
+                            "Ready to build.",
+                            "Uses the player that came with the editor.",
+                        ),
+                        PlayerSource::Compiled { .. } if *target == ExportTarget::Web => (
+                            "A web page, and a zip for itch.io. The first build takes a while.",
+                            "Compiles the web player from the engine's source first (the C++ \
+                             compiler for it is downloaded once).",
+                        ),
+                        PlayerSource::Compiled { .. } if *target == ExportTarget::current() => (
+                            "Ready to build. The first build takes a few minutes.",
                             "Compiles the player from the engine's source first (quick when \
-                             it's up to date)."
-                        }
-                        PlayerSource::Compiled { .. } => {
+                             it's up to date).",
+                        ),
+                        PlayerSource::Compiled { .. } => (
+                            "May need extra tools on this computer; the build says which.",
                             "Compiles the player for it from the engine's source; needs that \
-                             system's Rust target and linker (the build says how if missing)."
-                        }
-                        PlayerSource::Unavailable(why) => why.as_str(),
+                             system's Rust target and linker (the build says how if missing).",
+                        ),
+                        PlayerSource::Unavailable(_) => ("Can't be built on this computer.", ""),
                     };
+                    if let PlayerSource::Unavailable(why) = source {
+                        response.on_disabled_hover_text(why.as_str());
+                    } else {
+                        response.on_hover_text(how);
+                    }
                     ui.indent(("build system", index), |ui| {
-                        ui.label(egui::RichText::new(note).color(palette.text_weak));
-                        if *target == ExportTarget::MacOS {
+                        let line = ui.label(egui::RichText::new(note).color(palette.text_weak));
+                        if let PlayerSource::Unavailable(why) = source {
+                            line.on_hover_text(why.as_str());
+                        }
+                        if *target == ExportTarget::MacOS && window.systems[slot] {
                             ui.label(egui::RichText::new(APPLE_NOTE).color(palette.text_weak));
                         }
                     });
                 }
                 ui.add_space(theme::space::S);
-                ui.strong("Dedicated server");
-                ui.label(
+                // Hosting is for later: folded unless one is ticked.
+                let any_server = window.servers.iter().any(|&on| on);
+                egui::CollapsingHeader::new("Dedicated server (for hosting)")
+                    .id_salt("build servers")
+                    .default_open(any_server)
+                    .show(ui, |ui| {
+                        ui.label(
                     egui::RichText::new(
                         "The game with axcenity-server, a start script and hosting samples, \
                          for a computer or game panel that hosts it with no player of its own.",
                     )
                     .color(palette.text_weak),
                 );
-                for (index, (target, source)) in window.server_sources.iter().enumerate() {
-                    let can = !matches!(source, PlayerSource::Unavailable(_));
-                    let slot = ExportTarget::DESKTOP
-                        .iter()
-                        .position(|t| t == target)
-                        .unwrap_or(index);
-                    if !can {
-                        window.servers[slot] = false;
-                    }
-                    let checkbox = egui::Checkbox::new(
-                        &mut window.servers[slot],
-                        format!("{} server", target.label()),
-                    );
-                    let response = ui.add_enabled(can, checkbox);
-                    if let PlayerSource::Unavailable(why) = source {
-                        response.on_disabled_hover_text(why.as_str());
-                    }
-                }
+                        for (index, (target, source)) in window.server_sources.iter().enumerate() {
+                            let can = !matches!(source, PlayerSource::Unavailable(_));
+                            let slot = ExportTarget::DESKTOP
+                                .iter()
+                                .position(|t| t == target)
+                                .unwrap_or(index);
+                            if !can {
+                                window.servers[slot] = false;
+                            }
+                            let checkbox = egui::Checkbox::new(
+                                &mut window.servers[slot],
+                                format!("{} server", target.label()),
+                            );
+                            let response = ui.add_enabled(can, checkbox);
+                            if let PlayerSource::Unavailable(why) = source {
+                                response.on_disabled_hover_text(why.as_str());
+                            }
+                        }
+                    });
                 ui.add_space(theme::space::S);
                 ui.strong("Where builds go");
                 ui.horizontal(|ui| {
@@ -431,13 +532,25 @@ impl EditorApp {
                 for (label, result) in &window.results {
                     ui.add_space(theme::space::XS);
                     match result {
-                        Ok(folder) => {
+                        Ok(made) => {
                             ui.horizontal(|ui| {
                                 ui.label(format!("{} {label} built.", icons::CHECK));
-                                if ui.link("Open folder").clicked() {
-                                    reveal_folder = Some(folder.clone());
+                                let button = widgets::button(
+                                    widgets::Role::Secondary,
+                                    Some(icons::FOLDER_OPEN),
+                                    "Show in folder",
+                                    &palette,
+                                );
+                                if ui.add(button).clicked() {
+                                    match &made.archive {
+                                        Some(zip) => show_file = Some(zip.clone()),
+                                        None => reveal_folder = Some(made.folder.clone()),
+                                    }
                                 }
                             });
+                            if let Some(friend) = &made.friend {
+                                ui.label(egui::RichText::new(friend).color(palette.text_weak));
+                            }
                         }
                         Err(why) => {
                             let first = why.lines().next().unwrap_or_default();
@@ -480,6 +593,12 @@ impl EditorApp {
         {
             self.output
                 .error(format!("Could not open `{}`: {err}", folder.display()));
+        }
+        if let Some(file) = show_file
+            && let Err(err) = show_in_folder(&file)
+        {
+            self.output
+                .error(format!("Could not show `{}`: {err}", file.display()));
         }
     }
 
@@ -529,9 +648,14 @@ impl EditorApp {
                         .unwrap_or_default(),
                     built.archive.as_deref().unwrap_or(&built.folder).display(),
                 ));
-                self.build_window
-                    .results
-                    .push((label, Ok(built.folder.clone())));
+                self.build_window.results.push((
+                    label,
+                    Ok(Made {
+                        folder: built.folder.clone(),
+                        archive: None,
+                        friend: None,
+                    }),
+                ));
                 continue;
             }
             built_count += 1;
@@ -585,17 +709,34 @@ impl EditorApp {
                 built.report.files,
                 built.report_path.display()
             ));
+            let program = built
+                .run
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let friend = built.archive.as_deref().map(|archive| {
+                let zip = archive
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                friend_line(target, &zip, &program)
+            });
             if let Some(archive) = &built.archive {
                 self.output.info(format!(
-                    "Copy `{}` to the {} computer and unzip it there: Windows can't mark the \
-                     player as a program, and the zip keeps that mark.",
+                    "Zipped the game for {} into `{}`. {}",
+                    target.label(),
                     archive.display(),
-                    target.label()
+                    friend.as_deref().unwrap_or_default()
                 ));
             }
-            self.build_window
-                .results
-                .push((label, Ok(built.folder.clone())));
+            self.build_window.results.push((
+                label,
+                Ok(Made {
+                    folder: built.folder.clone(),
+                    archive: built.archive.clone(),
+                    friend,
+                }),
+            ));
         }
         let failed = self
             .build_window
@@ -647,5 +788,128 @@ fn elapsed_text(seconds: u64) -> String {
         format!("{seconds} s")
     } else {
         format!("{} min {} s", seconds / 60, seconds % 60)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The line under a built game names the file to send and the program,
+    /// and gets the friend past their system's warning for an unsigned game.
+    #[test]
+    fn the_friend_line_says_what_to_send_and_how_to_open_it() {
+        for target in ExportTarget::ALL {
+            let line = friend_line(target, "Coins-linux.zip", "Coins");
+            assert!(line.contains("Coins-linux.zip"), "{line}");
+            if target != ExportTarget::Web {
+                assert!(line.contains("unzips it and opens Coins"), "{line}");
+            }
+        }
+        let windows = friend_line(ExportTarget::Windows, "Coins-windows.zip", "Coins.exe");
+        assert!(windows.contains("More info, then Run anyway"), "{windows}");
+        let mac = friend_line(ExportTarget::MacOS, "Coins-macos.zip", "Coins.app");
+        assert!(mac.contains("Open Anyway"), "{mac}");
+    }
+
+    /// The window has Zip for sharing, on for a project that never turned
+    /// it off, and after a build each system's Show in folder and the line
+    /// for the friend.
+    #[test]
+    fn the_window_offers_zip_for_sharing_and_shows_each_zip() {
+        let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/part");
+        let mut app = EditorApp::new(Some(&project));
+        app.export_game_with_dialog();
+        assert!(app.build_window.open);
+        assert!(app.build_window.zip, "on by default");
+        let zip = std::path::PathBuf::from("/builds/Hello Part/Hello Part-linux.zip");
+        app.build_window.results.push((
+            "Linux".to_owned(),
+            Ok(Made {
+                folder: "/builds/Hello Part/Linux".into(),
+                archive: Some(zip),
+                friend: Some(friend_line(
+                    ExportTarget::Linux,
+                    "Hello Part-linux.zip",
+                    "Hello Part",
+                )),
+            }),
+        ));
+        let ctx = crate::theme::test_context();
+        let mut texts = Vec::new();
+        // Two frames: a window's first is a sizing pass, drawn invisibly.
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1400.0, 1000.0),
+                )),
+                ..Default::default()
+            };
+            let out = crate::theme::run(&ctx, input, |ui| app.build_window_ui(ui.ctx()));
+            texts.clear();
+            for clipped in &out.shapes {
+                texts_in(&clipped.shape, &mut texts);
+            }
+        }
+        let has = |words: &str| texts.iter().any(|text| text.contains(words));
+        assert!(has("Zip for sharing"), "{texts:?}");
+        assert!(has("Show in folder"), "{texts:?}");
+        assert!(
+            has("Your friend unzips it and opens Hello Part"),
+            "{texts:?}"
+        );
+    }
+
+    /// A beginner's window (the first-game walk's stumble 9): Zip for
+    /// sharing first, a plain line for each computer, and nothing about
+    /// compilers, linkers or Xcode until a hover asks; servers folded.
+    #[test]
+    fn the_window_speaks_to_a_beginner_with_zip_for_sharing_first() {
+        let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/part");
+        let mut app = EditorApp::new(Some(&project));
+        app.export_game_with_dialog();
+        let ctx = crate::theme::test_context();
+        let mut texts = Vec::new();
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1400.0, 1000.0),
+                )),
+                ..Default::default()
+            };
+            let out = crate::theme::run(&ctx, input, |ui| app.build_window_ui(ui.ctx()));
+            texts.clear();
+            for clipped in &out.shapes {
+                texts_in(&clipped.shape, &mut texts);
+            }
+        }
+        let at = |words: &str| texts.iter().position(|text| text.contains(words));
+        let zip = at("Zip for sharing").expect("Zip for sharing");
+        let computers = at("Which computers it runs on").expect("the systems");
+        assert!(zip < computers, "Zip for sharing comes first: {texts:?}");
+        for jargon in [
+            "linker",
+            "Rust target",
+            "wasm-bindgen",
+            "cargo install",
+            "Xcode",
+            "axcenity-server",
+        ] {
+            assert!(
+                at(jargon).is_none(),
+                "{jargon} waits for a hover: {texts:?}"
+            );
+        }
+        assert!(at("Dedicated server (for hosting)").is_some(), "{texts:?}");
+    }
+
+    fn texts_in(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(t) => out.push(t.galley.text().to_owned()),
+            egui::Shape::Vec(all) => all.iter().for_each(|s| texts_in(s, out)),
+            _ => {}
+        }
     }
 }

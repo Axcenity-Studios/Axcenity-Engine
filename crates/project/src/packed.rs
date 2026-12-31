@@ -153,6 +153,9 @@ pub struct PackReport {
     /// Cooked textures that ship smaller than they were cooked, for the
     /// profile's size cap (P2.3), with the bytes each saves.
     pub smaller_textures: Vec<(String, u64)>,
+    /// Work and private files the game never loads, left out wherever they
+    /// are in the project ([`is_private_file`]), with the bytes of each.
+    pub private_files: Vec<(String, u64)>,
 }
 
 /// [`pack_game`], with `options`.
@@ -179,6 +182,7 @@ pub fn pack_game_with_progress(
     let mut report = PackReport::default();
     let mut files = Vec::new();
     collect_runtime_files(folder, folder, &mut files)?;
+    report.private_files = leave_out_private_files(&mut files);
     if options.used_character_parts_only {
         report.unused_character_parts =
             crate::character_trim::leave_out_unused_character_parts(folder, &mut files);
@@ -678,6 +682,80 @@ fn is_texture_file(name: &str) -> bool {
     })
 }
 
+/// Whether the project file `name` (its path in the project, with `/`) is
+/// one a game never loads but that can hold what isn't meant to go out
+/// with it: an art program's work file (a `.blend`, a `.psd`), keys and
+/// passwords (`.env`, `.pem`, an SSH key), a backup, the system's folder
+/// clutter, or anything in a version control folder. Every build leaves
+/// these out, so the zip a person sends a friend holds only the game.
+pub fn is_private_file(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let mut parts: Vec<&str> = lower.split('/').collect();
+    let file = parts.pop().unwrap_or_default();
+    if parts
+        .iter()
+        .any(|folder| matches!(*folder, ".git" | ".svn" | ".hg"))
+    {
+        return true;
+    }
+    const NAMES: [&str; 12] = [
+        ".env",
+        ".ds_store",
+        "thumbs.db",
+        "desktop.ini",
+        "credentials.json",
+        ".npmrc",
+        ".netrc",
+        ".pypirc",
+        "id_rsa",
+        "id_dsa",
+        "id_ecdsa",
+        "id_ed25519",
+    ];
+    if NAMES.contains(&file)
+        || file.starts_with(".env.")
+        || file.ends_with('~')
+        || NAMES[8..]
+            .iter()
+            .any(|key| file.strip_prefix(key) == Some(".pub"))
+    {
+        return true;
+    }
+    // Keys, certificates and password stores; art programs' work files;
+    // sound programs' projects; backups and scratch.
+    const EXTENSIONS: [&[&str]; 4] = [
+        &["pem", "key", "p12", "pfx", "keystore", "jks", "kdbx"],
+        &[
+            "blend", "psd", "psb", "kra", "xcf", "afphoto", "afdesign", "ai", "sai", "ztl", "zpr",
+            "spp", "sbs", "max", "ma", "mb", "c4d", "hip", "hipnc",
+        ],
+        &["aup3", "als", "flp", "rpp"],
+        &["bak", "tmp", "swp"],
+    ];
+    let Some((_, extension)) = file.rsplit_once('.') else {
+        return false;
+    };
+    // Blender's own backups: `.blend1`, `.blend2`, …
+    EXTENSIONS.iter().any(|kind| kind.contains(&extension))
+        || extension
+            .strip_prefix("blend")
+            .is_some_and(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Takes [`is_private_file`]s out of `files`; returns their names and
+/// sizes.
+fn leave_out_private_files(files: &mut Vec<PackFile>) -> Vec<(String, u64)> {
+    let mut left_out = Vec::new();
+    files.retain(|file| {
+        let private = is_private_file(&file.name);
+        if private {
+            left_out.push((file.name.clone(), file.contents.len() as u64));
+        }
+        !private
+    });
+    left_out
+}
+
 fn include_runtime_file(root: &Path, path: &Path) -> bool {
     let Ok(relative) = path.strip_prefix(root) else {
         return false;
@@ -848,6 +926,78 @@ mod tests {
             root,
             &root.join("assets/models/Head.glb.import.json")
         ));
+    }
+
+    /// What a person keeps beside their game's files (a Blender scene, a
+    /// key, a backup, a version control folder) never goes in a build; the
+    /// game's own files do, and the report names what stayed behind.
+    #[test]
+    fn work_and_private_files_stay_out_of_the_game() {
+        for private in [
+            "assets/models/Rock.blend",
+            "assets/models/Rock.blend1",
+            "assets/textures/Wall.PSD",
+            "assets/textures/Wall.kra",
+            "scripts/.env",
+            "scripts/.env.local",
+            "assets/keys/server.pem",
+            "assets/keys/id_ed25519",
+            "assets/keys/id_rsa.pub",
+            "assets/textures/Thumbs.db",
+            "assets/.DS_Store",
+            "scripts/Main.server.lua~",
+            "assets/audio/Theme.als",
+            "assets/old/Level.bak",
+            "assets/mine/.git/config",
+        ] {
+            assert!(is_private_file(private), "{private}");
+        }
+        for game in [
+            "assets/models/Rock.glb",
+            "assets/textures/Wall.png",
+            "assets/audio/chime.wav",
+            "assets/keyframes/Walk.anim.json",
+            "assets/textures/blender_wood.png",
+            "assets/textures/id_card.png",
+            "scripts/keys.module.lua",
+            "assets/models/blend.glb",
+            "axcenity.json",
+        ] {
+            assert!(!is_private_file(game), "{game}");
+        }
+
+        let source = temp_folder("private");
+        let output = temp_folder("private-out");
+        fs::write(
+            source.join("axcenity.json"),
+            format!(
+                r#"{{"name":"Game","format_version":{}}}"#,
+                crate::FORMAT_VERSION
+            ),
+        )
+        .unwrap();
+        fs::write(source.join("world.json"), r#"{"format_version":1}"#).unwrap();
+        fs::create_dir_all(source.join("assets/models")).unwrap();
+        fs::create_dir_all(source.join("scripts")).unwrap();
+        fs::write(source.join("assets/models/Rock.blend"), [7; 64]).unwrap();
+        fs::write(source.join("assets/models/notes.txt"), "keep").unwrap();
+        fs::write(source.join("scripts/.env"), "KEY=secret").unwrap();
+        fs::write(source.join("scripts/start.server.lua"), "print(1)").unwrap();
+        let (packed, report) = pack_game_reporting(&source, PackOptions::default()).unwrap();
+        unpack_game(&packed, &output).unwrap();
+        assert!(output.join("scripts/start.server.lua").is_file());
+        assert!(output.join("assets/models/notes.txt").is_file());
+        assert!(!output.join("assets/models/Rock.blend").exists());
+        assert!(!output.join("scripts/.env").exists());
+        assert_eq!(
+            report.private_files,
+            [
+                ("assets/models/Rock.blend".to_owned(), 64),
+                ("scripts/.env".to_owned(), 10)
+            ]
+        );
+        fs::remove_dir_all(source).unwrap();
+        fs::remove_dir_all(output).unwrap();
     }
 
     fn temp_folder(name: &str) -> PathBuf {

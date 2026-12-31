@@ -1198,6 +1198,7 @@ pub fn build_from_command_line(mut args: impl Iterator<Item = OsString>) -> bool
         world: None,
         steam_sdk: None,
         editor,
+        zip: false,
     };
     // The steps on stderr, one line each, as they change: a step's text up
     // to its first colon, after the system's name when it starts with one.
@@ -2182,6 +2183,7 @@ mod tests {
                 world: None,
                 steam_sdk: None,
                 editor,
+                zip: false,
             },
             &stop,
             &mut |_| {},
@@ -2191,6 +2193,95 @@ mod tests {
         let err = finished.outcomes[1].result.as_ref().err().unwrap();
         assert!(err.contains("missing"), "{err}");
         assert!(!finished.stopped());
+    }
+
+    /// Zip for sharing: with the switch on, a system that needn't be
+    /// zipped is zipped too, the program still marked to run, the build
+    /// reports left out, and nothing in it names the project's folder or
+    /// the build's; with it off, there's no zip.
+    #[test]
+    fn zip_for_sharing_zips_only_the_game_and_names_no_folder_here() {
+        let scratch = Scratch::new("share");
+        let project = scratch.root.join("project");
+        fs::create_dir_all(project.join("assets")).unwrap();
+        fs::write(project.join("assets/Rock.blend"), b"a Blender scene").unwrap();
+        fs::write(project.join("notes.txt"), b"my plans").unwrap();
+        let editor = scratch.root.join("installed/axcenity-editor");
+        fs::create_dir_all(editor.parent().unwrap()).unwrap();
+        let here = ExportTarget::current();
+        fs::copy(scratch.root.join("player"), here.player_beside(&editor)).unwrap();
+        let build = |zip: bool| {
+            let mut finished = job::run(
+                job::Request {
+                    folder: project.clone(),
+                    destination: scratch.root.join("out"),
+                    targets: vec![here],
+                    servers: Vec::new(),
+                    profile_name: project::RELEASE_PROFILE.to_owned(),
+                    settings: BuildProfile::default(),
+                    world: None,
+                    steam_sdk: None,
+                    editor: editor.clone(),
+                    zip,
+                },
+                &AtomicBool::new(false),
+                &mut |_| {},
+            );
+            finished.outcomes.remove(0).result.unwrap()
+        };
+        if !needs_archive(here) {
+            assert_eq!(build(false).archive, None);
+        }
+        let built = build(true);
+        let archive = built.archive.unwrap();
+        assert_eq!(
+            archive.parent(),
+            Some(scratch.root.join("out/Hello Part").as_path())
+        );
+        let mut zip = zip::ZipArchive::new(fs::File::open(&archive).unwrap()).unwrap();
+        let names: Vec<String> = zip.file_names().map(str::to_owned).collect();
+        assert!(
+            names.iter().all(|name| name.starts_with("Hello Part/")),
+            "{names:?}"
+        );
+        assert!(!names.iter().any(|name| name.contains("Build reports")));
+        let program = names
+            .iter()
+            .find(|name| !name.contains('.') || name.ends_with(".exe"))
+            .cloned()
+            .expect("the program is in the zip");
+        if here != ExportTarget::Windows {
+            let entry = zip.by_name(&program).unwrap();
+            assert_eq!(entry.unix_mode().unwrap() & 0o777, 0o755, "{program}");
+        }
+        // Unpacked, no file in the game names the folders it came from.
+        let game_entry = names
+            .iter()
+            .find(|name| name.ends_with("game.axgame"))
+            .unwrap()
+            .clone();
+        let mut game = Vec::new();
+        zip.by_name(&game_entry)
+            .unwrap()
+            .read_to_end(&mut game)
+            .unwrap();
+        let unpacked = scratch.root.join("unpacked");
+        project::unpack_game(&game, &unpacked).unwrap();
+        let mut files = vec![unpacked.clone()];
+        let mut seen = 0;
+        while let Some(path) = files.pop() {
+            if path.is_dir() {
+                files.extend(fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
+                continue;
+            }
+            seen += 1;
+            let text = String::from_utf8_lossy(&fs::read(&path).unwrap()).into_owned();
+            let root = scratch.root.display().to_string();
+            assert!(!text.contains(&root), "{} names {root}", path.display());
+        }
+        assert!(seen >= 2, "{seen} files");
+        assert!(!unpacked.join("assets/Rock.blend").exists());
+        assert!(!unpacked.join("notes.txt").exists());
     }
 
     /// P2.1: a build can make the game's dedicated server beside its
@@ -2225,6 +2316,7 @@ mod tests {
                 world: None,
                 steam_sdk: None,
                 editor,
+                zip: false,
             },
             &AtomicBool::new(false),
             &mut |_| {},
