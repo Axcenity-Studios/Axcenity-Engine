@@ -169,3 +169,57 @@ fn a_part_carried_inside_the_character_does_not_count_as_walking() {
         "a Massless part that doesn't collide is left out: {without_root}"
     );
 }
+
+/// The Animator's `Speed` after the character's body has gone east at 5
+/// units a second for a second, rising `grade` (rise over run) as it goes.
+fn speed_going_at_a_grade(grade: f32) -> f64 {
+    let (mut world, humanoid) = floor_and_character();
+    let model = world.get(humanoid).unwrap().parent().unwrap();
+    let body = world.get(model).unwrap().children()[0];
+    world.set_name(body, "HumanoidRootPart").unwrap();
+    let animator = child(&mut world, ClassName::Animator, model);
+    world
+        .animator_mut(animator)
+        .unwrap()
+        .parameters
+        .insert("Speed".into(), axcenity_core::Parameter::Number(0.0));
+    let mut humanoids = Humanoids::default();
+    for frame in 0..=60 {
+        let along = frame as f32 / 60.0 * 5.0;
+        set(
+            &mut world,
+            body,
+            "Position",
+            Value::Vector3(Vector3::new(-10.0 + along, 2.5 + along * grade, 0.0)),
+        );
+        humanoids.step(
+            &mut world,
+            &Assets::default(),
+            &Controllers::default(),
+            1.0 / 60.0,
+        );
+    }
+    match world.animator(animator).unwrap().parameters.get("Speed") {
+        Some(axcenity_core::Parameter::Number(speed)) => *speed,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn on_a_slope_the_steps_go_quicker() {
+    // Up or down a 20° slope people step some 5 to 10% shorter, so
+    // quicker at the same pace; the clips' steps came out 9% longer along
+    // it than on the flat (2026-12-31).
+    let flat = speed_going_at_a_grade(0.0);
+    assert!((flat - 5.0).abs() < 0.1, "on the flat: {flat}");
+    let gentle = speed_going_at_a_grade(0.05);
+    assert!(
+        (gentle - flat).abs() < 0.05,
+        "up 3°: {gentle} ({flat} on the flat)"
+    );
+    let grade = 20f32.to_radians().tan();
+    let up = speed_going_at_a_grade(grade);
+    assert!(up > flat * 1.15, "up 20°: {up} ({flat} on the flat)");
+    let down = speed_going_at_a_grade(-grade);
+    assert!(down > flat * 1.12, "down 20°: {down} ({flat} on the flat)");
+}

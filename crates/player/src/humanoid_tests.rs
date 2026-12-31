@@ -686,6 +686,22 @@ fn a_humanoid_keeps_its_animators_speed_and_a_blended_walk_plays_while_it_runs()
     // settles the NPC before it walks).
     let moving = speeds.iter().find(|&&s| s > 0.0).copied().unwrap_or(0.0);
     assert!(moving > 0.0 && moving < 10.0, "{speeds:?}");
+    // On legs made shorter (`BodyHeight` 0.8, `LegLength` 0.9), it's how
+    // fast the clips' build would go to take the same strides
+    // (2026-12-30): 32 / 0.72.
+    for (name, value) in [("BodyHeight", 0.8), ("LegLength", 0.9)] {
+        game.world
+            .set_attribute(body, name, Some(Value::Number(value)))
+            .unwrap();
+    }
+    for _ in 0..10 {
+        game.frame();
+    }
+    assert!(
+        (speed(&game) - 32.0 / 0.72).abs() < 0.7,
+        "short legs: {}",
+        speed(&game)
+    );
     let _ = std::fs::remove_dir_all(&folder);
 }
 
