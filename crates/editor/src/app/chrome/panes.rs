@@ -126,6 +126,7 @@ impl EditorApp {
         // groups (`app/transit_train_card.rs`, `transit_station_card.rs`).
         if editing {
             self.train_card(ui);
+            self.loose_train_card(ui);
             self.station_card(ui);
         }
         // A junction clicked in the Scene view: its intersection card
@@ -1471,6 +1472,15 @@ impl EditorApp {
         self.update_layer_sets();
         self.refresh_nav_mesh(&ctx);
         self.refresh_clearances(&ctx);
+        // Another tool took over without putting the road tool away:
+        // its points go too, so none is left to start the next road from.
+        if self.road_tool.is_none()
+            && self.hedge_tool.is_none()
+            && !self.viewport.road_tool.points.is_empty()
+        {
+            self.viewport.road_tool.stop();
+            self.stop_laying();
+        }
         if self.road_tool.is_some() {
             // Nothing drawn (put away with Backspace, or a mode changed):
             // the road laid so far is done, and snaps like any other.
@@ -1490,7 +1500,9 @@ impl EditorApp {
         self.refresh_transit_view();
         self.follow_ferry_route();
         self.follow_station_ghost();
+        self.follow_station_placing(&ctx);
         self.follow_station_move();
+        self.keep_voice_lines(&ctx);
         self.update_sequence_preview();
         // The junction picked, outlined (`app/intersections.rs`).
         self.viewport.junction_outline = if self.playing() {
@@ -1513,6 +1525,8 @@ impl EditorApp {
         self.update_scatter_ghost();
         // The road the Draw Road tool would lay, or one being reshaped.
         self.viewport.lift_handle = self.road_lift_handle();
+        self.viewport.road_join_ends = self.road_join_ends();
+        self.drop_stale_route();
         if let Some(wait) = self.update_road_ghost() {
             ctx.request_repaint_after(wait);
         }
@@ -1614,9 +1628,18 @@ impl EditorApp {
             }
             _ => None,
         };
-        let spline_editing = self.spline_editing();
-        // Two tracks close end to end: "Join these two tracks" at the gap.
-        let track_join = self.track_join_offer().map(|join| join.middle());
+        // While a station is being placed, the selected track's points
+        // and stretch buttons hide: a click on the track places it.
+        let spline_editing = self
+            .spline_editing()
+            .filter(|_| self.transit.placing_station.is_none());
+        // Two tracks (or roads) close end to end: "Join these two tracks"
+        // at the gap.
+        let track_join = self
+            .track_join_offer()
+            .map(|join| (join.middle(), join.railway(&self.world)));
+        // Or a route on to another road's end, offered or shown.
+        let route = self.route_view();
         self.viewport.spline_segments = self.live_segments(spline_editing);
         // A ceiling light or wall fixture goes in the storey a house is
         // opened to (`app/inside_cutaway.rs`), else the plan selected.
@@ -1633,15 +1656,28 @@ impl EditorApp {
         } else {
             Vec::new()
         };
+        // In Play the viewport bar has a strip of its own (below).
+        let strip = self.play_bar_strip(ui.available_width());
         let mut output = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| match render_state {
                 Some(render_state) => {
+                    // In Play the viewport bar has a strip of its own above
+                    // the game's picture, so it covers none of the game's
+                    // own buttons (the game menu's Menu, top left).
+                    if strip > 0.0 {
+                        let (band, _) = ui.allocate_exact_size(
+                            egui::vec2(ui.available_width(), strip),
+                            egui::Sense::hover(),
+                        );
+                        ui.painter()
+                            .rect_filled(band, 0.0, theme::palette(ui.ctx()).panel);
+                    }
                     self.viewport_rect = Some(ui.available_rect_before_wrap());
                     // The game's own window shows only the game: no view
                     // cube, grid, badge or viewport bar.
                     let game_window = self.drawing_game_window;
-                    let top_inset = if game_window {
+                    let top_inset = if game_window || strip > 0.0 {
                         0.0
                     } else {
                         super::viewport_bar::top_inset(self.viewport_bar, ui.available_width())
@@ -1759,17 +1795,24 @@ impl EditorApp {
                                 .map(|tool| tool.first.map(|first| first.point)),
                             measure: self.measure_tool.as_ref().map(|tool| tool.view()),
                             light_place: (self.tool == Tool::Lighting).then_some(self.build.light),
-                            piece_place: self.placing.as_ref().map(|placing| {
-                                self.place
-                                    .item(placing.piece)
-                                    .map_or(placing.piece, |item| item.name())
-                            }),
+                            piece_place: self
+                                .placing
+                                .as_ref()
+                                .map(|placing| {
+                                    self.place
+                                        .item(placing.piece)
+                                        .map_or(placing.piece, |item| item.name())
+                                })
+                                .or(self.transit.placing_station.as_ref().map(|_| "Station")),
                             pull: self.pull_tool.is_some(),
                             face_tool: self.face_tool.as_ref().map(|tool| tool.kind),
                             guide_tool: self.guide_tool,
-                            road_tool: self.road_tool.map(|_| {
-                                self.road_draw.drawing(&self.road_options, &self.road_lines)
-                            }),
+                            road_tool: match self.hedge_tool {
+                                Some(_) => Some(crate::app::hedge::hedge_drawing()),
+                                None => self.road_tool.map(|_| {
+                                    self.road_draw.drawing(&self.road_options, &self.road_lines)
+                                }),
+                            },
                             utility_line: self
                                 .utility_line
                                 .as_deref()
@@ -1783,6 +1826,7 @@ impl EditorApp {
                             section: self.section,
                             spline_editing,
                             track_join,
+                            route,
                             lane_lines: self.lane_lines.view(),
                             floor_plan,
                             sketch,
@@ -1905,7 +1949,10 @@ impl EditorApp {
                 .and_then(|play| play.cost())
                 .map_or(std::time::Duration::ZERO, |cost| cost.total);
             if !self.drawing_game_window {
-                self.viewport_bar(&ctx, rect, ui.layer_id().order, output.render, play_cpu);
+                // In Play, in its strip above the game's picture.
+                let strip = self.play_bar_strip(rect.width());
+                let bar = rect.with_min_y(rect.top() - strip);
+                self.viewport_bar(&ctx, bar, ui.layer_id().order, output.render, play_cpu);
             }
         }
         if let Some(render) = output.render {

@@ -38,6 +38,9 @@ SETS = {
     "dune_sand": "sand_02",
     "forest_moss": "forrest_ground_01",
     "beach_sand": "sand_02",
+    "path_gravel": "gravel_floor_02",
+    "packed_earth": "dirt_floor",
+    "bark_mulch": "wood_chip_path",
 }
 # Sets whose colour is regraded to a measured albedo (linear-light mean,
 # as sRGB): Sand 02 is a dark, grey beach sand, and dry desert sand is
@@ -63,6 +66,16 @@ GRADES = {
     "needle_litter": (80, 69, 58),
     "forest_moss": (84, 100, 42),
     "swamp_mud": (70, 56, 40),
+    # A park path's gravel, its stones' grey-buff (the garden path photos,
+    # 2026-12-30): Gravel Floor 02 as photographed (about 174, 170, 159)
+    # reads near white in the sun.
+    "path_gravel": (150, 146, 136),
+    # Packed earth and bark mulch for footpaths: Dirt Floor's orange (183,
+    # 140, 101) to a trodden grey-brown, Wood Chip Path's to a mulch's dark
+    # brown (at 128, 110, 88 and 96, 72, 52 they read orange and rust red
+    # in the sun, 2026-12-30).
+    "packed_earth": (118, 107, 94),
+    "bark_mulch": (80, 64, 51),
 }
 # Sets whose colour's fine contrast is kept to this share (in linear
 # light, round each pixel's neighbourhood): Mud Forest's light grit and
@@ -116,7 +129,8 @@ BREAK = {}
 # tiled 8 by 8 under a low sun. Not Snow: evened as well as its tracks
 # filled (MARKS), it read as a plain sheet at midday (round 3 on the PC).
 BREAK_UP = {
-    name: (32.0, 0.35, 0.9) for name in ("rock", "dirt", "mud", "swamp_mud", "gravel", "sand")
+    name: (32.0, 0.35, 0.9)
+    for name in ("rock", "dirt", "mud", "swamp_mud", "gravel", "sand", "packed_earth")
 }
 # Sets whose few striking marks are filled in with the ground from
 # elsewhere in the map, in all its maps alike: how far (in standard
@@ -147,6 +161,10 @@ PATCHES = {
     "gravel": [((940, 250), (85, 90), (440, -40)), ((545, 705), (60, 75), (-120, 480))],
 }
 # Poly Haven's file kinds -> the suffix of the file it names.
+# Sets whose normal map is levelled a second time: Gravel Floor 02's
+# stones are steep, so taking out its lean and renormalising leaves it
+# leaning 0.03 still.
+LEVEL_AGAIN = {"path_gravel"}
 KINDS = {"Diffuse": "diff", "nor_gl": "nor_gl", "Rough": "rough", "AO": "ao", "Displacement": "disp"}
 SIZE = 1024
 AGENT = {"User-Agent": "axcenity-terrain-bake/1.0"}
@@ -472,7 +490,7 @@ def bake(folder: Path, out: Path, names: list[str]) -> None:
             color, normal = grain_drawn_out(color, normal, GRAIN_UP[name])
         if name in PATCHES:
             color, normal, packed = (patched(image, PATCHES[name]) for image in (color, normal, packed))
-        if name in BREAK_UP or name in MARKS or name in GRAIN_UP or name in PATCHES:
+        if name in BREAK_UP or name in MARKS or name in GRAIN_UP or name in PATCHES or name in LEVEL_AGAIN:
             normal = levelled(normal, False)
         color.save(out / f"{name}_color.jpg", quality=90)
         normal.save(out / f"{name}_normal.jpg", quality=92)

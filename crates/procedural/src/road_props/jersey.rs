@@ -16,7 +16,7 @@ use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
 use super::steel::{self, MM, WEATHERED_MATERIAL};
-use super::{BURY, add, piece, point_at, put, right_of};
+use super::{BURY, add, piece, point_at, put, reflective, right_of};
 use crate::roads::Piece;
 
 /// A barrier's shape across and how it's cast (or moulded).
@@ -337,13 +337,13 @@ pub(super) fn lay(run: &Run, out: &mut Vec<Piece>) {
     );
     put(
         out,
-        piece(
+        reflective(piece(
             "BarrierReflectors",
             lenses,
             Material::Plastic,
             run.lens,
             false,
-        ),
+        )),
     );
 }
 
@@ -586,8 +586,12 @@ fn disc(at: DVec3, out: DVec3, radius: f64, sides: usize) -> Body {
 }
 
 /// A barrier-top reflector at a segment's middle: an orange clip over its
-/// top holding a plate up, and on it a round lens facing the road (and the
-/// other way, for `both_ways`). Gives the clip and the lens.
+/// top holding a plate up square to the road, and on it a round lens
+/// facing the traffic coming on in the lane beside it (traffic keeps right,
+/// so on the line's right that's back along the line), and the other way
+/// too for `both_ways`: a lens shines back at the headlights it faces,
+/// and one facing across the road was edge-on to them. Gives the clip and
+/// the lens.
 fn reflector(frame: &Frame, both_ways: bool) -> (Body, Body) {
     let top = frame.shape.top();
     let middle = frame.shape.across / 2.0;
@@ -609,7 +613,7 @@ fn reflector(frame: &Frame, both_ways: bool) -> (Body, Body) {
         steel::bar(
             plate_foot,
             plate_foot + DVec3::Y * (PLATE[1] * MM),
-            forward,
+            right,
             [PLATE[0] / 2.0 * MM, PLATE[2] / 2.0 * MM],
             [PLATE[0] / 2.0 * MM, PLATE[2] / 2.0 * MM],
             2.0 * MM,
@@ -618,9 +622,12 @@ fn reflector(frame: &Frame, both_ways: bool) -> (Body, Body) {
     );
     let mut lens = Body::default();
     let centre = plate_foot + DVec3::Y * (PLATE[1] * 0.55 * MM);
+    // Which side of the line it stands on: the traffic beside it comes on
+    // back along `forward` on the right, along it on the left.
+    let side = right.dot(DVec3::new(-forward.z, 0.0, forward.x)).signum();
     let ways: &[f64] = if both_ways { &[-1.0, 1.0] } else { &[-1.0] };
     for &way in ways {
-        let out = right * way;
+        let out = forward * (way * side);
         add(
             &mut lens,
             disc(

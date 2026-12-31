@@ -88,6 +88,61 @@ pub(super) const CASING_REACH: f32 = CASING - DOOR_JAMB + REVEAL;
 /// house door's deep moulding.
 const GARAGE_CASING: f32 = 0.16;
 const GARAGE_CASING_PROUD: f32 = 0.035;
+/// A flat casing's boards (`Casing` Flat), units wide and proud: about
+/// 5½ by 1 in, as on a Colonial door, wider and plainer than the moulding.
+const FLAT_CASING: f32 = 0.45;
+const FLAT_CASING_PROUD: f32 = 0.08;
+/// Units of a door's `Height` a transom takes at its top (`Transom`
+/// lights): its bar, a row of lights about 22 cm tall and its head.
+pub const TRANSOM: f32 = 0.75;
+/// The shortest a door's leaves may be under a transom: a door shorter
+/// than this and a transom gets none.
+const LOWEST_UNDER_TRANSOM: f32 = 5.0;
+
+/// How a door's casing is shaped (`Casing`, `PlanCasing`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CasingStyle {
+    /// A moulded casing, as every door had before.
+    #[default]
+    Moulded,
+    /// Flat boards with eased edges, wider: a Colonial or farmhouse door's.
+    Flat,
+}
+
+impl CasingStyle {
+    pub const ALL: [CasingStyle; 2] = [CasingStyle::Moulded, CasingStyle::Flat];
+
+    /// Its `PlanCasing` item.
+    pub fn name(self) -> &'static str {
+        match self {
+            CasingStyle::Moulded => "Moulded",
+            CasingStyle::Flat => "Flat",
+        }
+    }
+
+    pub fn of(value: Option<&Value>) -> CasingStyle {
+        match value {
+            Some(Value::EnumItem(item)) => CasingStyle::ALL
+                .into_iter()
+                .find(|style| style.name() == item.item)
+                .unwrap_or_default(),
+            _ => CasingStyle::default(),
+        }
+    }
+}
+
+/// How much of `opening`'s top (in its hole `hole`, flat) is a transom:
+/// a door with hinged or sliding leaves and `Transom` lights, tall enough
+/// for leaves of [`LOWEST_UNDER_TRANSOM`] under it.
+pub(super) fn transom_of(opening: &Opening, hole: &Hole) -> Option<f32> {
+    (opening.kind == OpeningKind::Door
+        && opening.transom > 0
+        && opening.leaves > 0
+        && !opening.operation.rises()
+        && !hole.is_shaped()
+        && hole.top - hole.sill >= LOWEST_UNDER_TRANSOM + TRANSOM)
+        .then_some(TRANSOM)
+}
 
 /// Units a door's casing stands out past an outside finish's relief.
 const CASING_OVER_RELIEF: f32 = 0.03;
@@ -113,6 +168,8 @@ pub(super) fn casing_proud(plan: &Plan, index: usize, (wide, proud): (f32, f32))
 fn casing_size(opening: &Opening) -> (f32, f32) {
     if opening.operation.rises() {
         (GARAGE_CASING, GARAGE_CASING_PROUD)
+    } else if opening.casing == CasingStyle::Flat {
+        (FLAT_CASING, FLAT_CASING_PROUD)
     } else {
         (CASING, CASING_PROUD)
     }
@@ -215,6 +272,9 @@ const DOOR_PAIR: (f32, f32, f32) = (5.6, 6.0, 0.0);
 /// Every preset, a kind's in the order the editor lists them; the first
 /// of a kind is what its tool makes unless another is picked. Doors are
 /// real-world sizes (see [`DOOR`]); saved openings keep their own.
+/// Windows' heads are level with a door's (6, 2.1 m) and openings' 6.75,
+/// for a 2.7 m storey (walls 7.75); in taller walls they're as they were
+/// before 2026-12-30 ([`Preset::for_walls`]).
 pub const PRESETS: &[Preset] = &[
     preset("Panel Door", OpeningKind::Door, DOOR, 1, false, (1, 1)),
     preset("Glazed Door", OpeningKind::Door, DOOR, 1, true, (1, 3)),
@@ -261,8 +321,9 @@ pub const PRESETS: &[Preset] = &[
     preset("Doorway", OpeningKind::Door, DOOR, 0, false, (1, 1)),
     // Six over six: two sashes, the top one outside the bottom one, their
     // meeting rails across its middle, each split three across and two up
-    // by muntins. 1.05 m wide and 1.75 m tall, its head 2.45 m up: panes
-    // about 25 cm wide and 30 cm tall, taller than wide as in a real one.
+    // by muntins. 1.05 m wide and 1.47 m tall, its head 2.1 m up (level
+    // with a door's, as on a real house, under a 2.7 m storey's eaves):
+    // panes about 25 cm wide and 25 cm tall.
     // The window most houses have, so the Window tool's first, and Quick
     // Building's windows.
     Preset {
@@ -270,7 +331,7 @@ pub const PRESETS: &[Preset] = &[
         ..preset(
             "Double Hung",
             OpeningKind::Window,
-            (3.0, 5.0, 2.0),
+            (3.0, 4.2, 1.8),
             1,
             false,
             (3, 2),
@@ -279,7 +340,7 @@ pub const PRESETS: &[Preset] = &[
     preset(
         "Single",
         OpeningKind::Window,
-        (4.0, 4.0, 3.0),
+        (4.0, 3.5, 2.5),
         1,
         false,
         (1, 1),
@@ -289,7 +350,7 @@ pub const PRESETS: &[Preset] = &[
         ..preset(
             "Casement",
             OpeningKind::Window,
-            (4.0, 4.0, 3.0),
+            (4.0, 3.5, 2.5),
             2,
             false,
             (1, 1),
@@ -301,7 +362,7 @@ pub const PRESETS: &[Preset] = &[
         ..preset(
             "Six Panes",
             OpeningKind::Window,
-            (4.5, 5.0, 2.5),
+            (4.5, 4.2, 1.8),
             1,
             false,
             (3, 1),
@@ -312,7 +373,7 @@ pub const PRESETS: &[Preset] = &[
         ..preset(
             "Slider",
             OpeningKind::Window,
-            (6.0, 4.0, 3.0),
+            (6.0, 3.5, 2.5),
             1,
             false,
             (1, 1),
@@ -323,7 +384,7 @@ pub const PRESETS: &[Preset] = &[
         ..preset(
             "Awning",
             OpeningKind::Window,
-            (4.0, 2.0, 5.0),
+            (4.0, 2.0, 4.0),
             1,
             false,
             (1, 1),
@@ -332,7 +393,7 @@ pub const PRESETS: &[Preset] = &[
     preset(
         "Tall",
         OpeningKind::Window,
-        (3.0, 6.0, 1.5),
+        (3.0, 5.0, 1.0),
         1,
         false,
         (2, 3),
@@ -340,7 +401,7 @@ pub const PRESETS: &[Preset] = &[
     preset(
         "Picture",
         OpeningKind::Window,
-        (8.0, 5.0, 2.0),
+        (8.0, 4.2, 1.8),
         1,
         false,
         (1, 1),
@@ -348,7 +409,7 @@ pub const PRESETS: &[Preset] = &[
     preset(
         "Opening",
         OpeningKind::Opening,
-        (5.0, 7.5, 0.0),
+        (5.0, 6.75, 0.0),
         0,
         false,
         (1, 1),
@@ -356,7 +417,7 @@ pub const PRESETS: &[Preset] = &[
     preset(
         "Wide Opening",
         OpeningKind::Opening,
-        (8.0, 8.0, 0.0),
+        (8.0, 6.75, 0.0),
         0,
         false,
         (1, 1),
@@ -364,14 +425,46 @@ pub const PRESETS: &[Preset] = &[
     preset(
         "Pass-Through",
         OpeningKind::Opening,
-        (4.0, 3.0, 3.5),
+        (4.0, 3.0, 3.0),
         0,
         false,
         (1, 1),
     ),
 ];
 
+/// Walls at least this tall (today's class default is 10, 3.5 m) get the
+/// presets' sizes from before 2026-12-30, so a window added to an older,
+/// taller house matches the ones it has ([`Preset::for_walls`]).
+pub const TALL_WALLS: f32 = 9.0;
+
 impl Preset {
+    /// This preset for walls `wall_height` tall: in [`TALL_WALLS`], its
+    /// height and sill from before 2026-12-30, when windows' heads stood
+    /// 7 to 7.5 up and openings 7.5 and 8 tall.
+    pub fn for_walls(&self, wall_height: f32) -> Preset {
+        if wall_height < TALL_WALLS {
+            return *self;
+        }
+        let (height, sill) = match self.name {
+            "Double Hung" => (5.0, 2.0),
+            "Single" | "Casement" => (4.0, 3.0),
+            "Six Panes" => (5.0, 2.5),
+            "Slider" => (4.0, 3.0),
+            "Awning" => (2.0, 5.0),
+            "Tall" => (6.0, 1.5),
+            "Picture" => (5.0, 2.0),
+            "Opening" => (7.5, 0.0),
+            "Wide Opening" => (8.0, 0.0),
+            "Pass-Through" => (3.0, 3.5),
+            _ => (self.height, self.sill),
+        };
+        Preset {
+            height,
+            sill,
+            ..*self
+        }
+    }
+
     /// `kind`'s presets, each with its place in [`PRESETS`].
     pub fn of_kind(kind: OpeningKind) -> impl Iterator<Item = (usize, &'static Preset)> {
         PRESETS
@@ -416,13 +509,24 @@ impl Preset {
         ]
     }
 
-    /// Whether `opening` is built the way this preset builds one.
+    /// Whether `opening` is built the way this preset builds one (at its
+    /// size for any walls; a door with a transom over it as tall again as
+    /// [`TRANSOM`]).
     pub fn matches(&self, opening: &Opening) -> bool {
         let close = |a: f32, b: f32| (a - b).abs() < 0.001;
+        let height = if opening.kind == OpeningKind::Door && opening.transom > 0 {
+            opening.height - TRANSOM
+        } else {
+            opening.height
+        };
+        // Its size, or its size in taller walls (an older house's).
+        let sized = |preset: &Preset| {
+            close(opening.width, preset.width)
+                && close(height, preset.height)
+                && close(opening.sill, preset.sill)
+        };
         opening.kind == self.kind
-            && close(opening.width, self.width)
-            && close(opening.height, self.height)
-            && close(opening.sill, self.sill)
+            && (sized(self) || sized(&self.for_walls(TALL_WALLS)))
             && (self.kind != OpeningKind::Door
                 || (opening.leaves == self.leaves
                     && opening.glazed == self.glazed
@@ -601,10 +705,20 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
         trim: &trim,
         panes: if door { (1, 1) } else { opening.panes },
     };
-    let Some(hole) = whole.below_arch() else {
+    let Some(framed) = whole.below_arch() else {
         let mut out = Vec::new();
         lights(window_frame.min((whole.to - whole.from) / 4.0), (-depth, depth)).whole(&mut out);
         return out;
+    };
+    // A transom over a door: the door is its usual self under it, its
+    // head the transom's bar, the row of lights added at the end.
+    let transom = transom_of(opening, &framed);
+    let hole = match transom {
+        Some(tall) => Hole {
+            top: framed.top - tall,
+            ..framed
+        },
+        None => framed,
     };
     let (from, to) = (hole.from, hole.to);
     // A door's jambs are flush with the wall, its casing over them; a
@@ -657,8 +771,8 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                     Some(path) => path.into_iter().map(|p| at(p.x, p.y)).collect(),
                     None => vec![
                         at(left, hole.sill),
-                        at(left, head + REVEAL),
-                        at(right, head + REVEAL),
+                        at(left, casing_top + REVEAL),
+                        at(right, casing_top + REVEAL),
                         at(right, hole.sill),
                     ],
                 };
@@ -679,14 +793,16 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                 &mut out,
                 &on_wall,
                 (from, to, frame),
-                (hole.sill, head),
+                (hole.sill, casing_top),
                 (thickness, wall.height),
                 (&trim, casing_wide),
             );
         }
     }
     // Its head and sill outside.
-    out.extend(surrounds::surround_blocks(plan, index, opening, &hole, -n));
+    out.extend(surrounds::surround_blocks(
+        plan, index, opening, &framed, -n,
+    ));
     match opening.kind {
         OpeningKind::Window => {
             let bottom = (hole.sill + frame).min(head);
@@ -737,6 +853,24 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                     &across_grain(&trim),
                 ));
             }
+            // Curtains or a blind inside, behind the glass.
+            dressing::dressing_blocks(
+                &mut out,
+                &on_wall,
+                opening.dressing,
+                &dressing::Span {
+                    from,
+                    to,
+                    edge: frame,
+                    sill: hole.sill,
+                    top: hole.top,
+                    face: depth,
+                    seed: wall.start.x * 0.731
+                        + wall.start.y * 1.917
+                        + (from + to) * 0.19
+                        + hole.sill * 2.3,
+                },
+            );
             // A ledge outside, under it, unless it starts at the floor or
             // has a stone or brick sill instead (`surrounds`).
             if hole.sill > LEDGE_THICKNESS * 2.0 && hole.surround.sill == surrounds::Sill::Ledge {
@@ -941,6 +1075,30 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
     out.extend(super::stoops::stoop_blocks(plan, layout, opening));
     if whole.is_shaped() {
         lights(frame, across).arch_head(&mut out);
+    }
+    if transom.is_some() {
+        // Its jambs and head carried on up round a row of fixed lights,
+        // as many across as `Transom` asks (each at least a pane wide).
+        let (bar, top) = (hole.top, framed.top);
+        let head = (top - frame).max(bar);
+        out.extend(on_wall.block("Frame", (from, from + frame), (bar, head), across, &trim));
+        out.extend(on_wall.block("Frame", (to - frame, to), (bar, head), across, &trim));
+        out.extend(on_wall.block(
+            "Frame",
+            (from, to),
+            (head, top),
+            across,
+            &across_grain(&trim),
+        ));
+        glazing(
+            &on_wall,
+            (inner, (bar, head)),
+            0.0,
+            (opening.transom, 1),
+            (grilles::Grille::Grid, grilles::StainedPattern::default()),
+            (&glass, &trim),
+            &mut out,
+        );
     }
     out.extend(super::canopies::canopy_blocks(
         plan, opening, &whole, index, side,

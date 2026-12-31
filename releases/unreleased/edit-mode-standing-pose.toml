@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Characters stand while you build"
+details = "Characters placed in the world now stand in their idle pose while you build, and fighters in their boxing stance, instead of the arms-out rest pose. Nothing moves and nothing is saved; Character Studio and the animation tools still show the rest pose where they need it."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

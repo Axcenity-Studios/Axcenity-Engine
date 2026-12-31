@@ -641,6 +641,16 @@ impl Animators {
         }
     }
 
+    /// The face controls `owner`'s face showed at the last
+    /// [`update`](Self::update), every layer composed (tests).
+    #[cfg(test)]
+    pub(crate) fn shown_face(&self, owner: InstanceId) -> Option<Vec<f32>> {
+        let running = self.running.get(&owner)?;
+        let rig = running.face.as_ref()?.rig.clone()?;
+        let layers = running.face_lod.last.as_ref()?;
+        Some(layers.compose(&rig, None, None))
+    }
+
     /// The posed models, by MeshPart, after the last [`update`](Self::update).
     pub fn poses(&self) -> &Poses {
         &self.poses
@@ -2898,13 +2908,13 @@ fn react_body(world: &World, owner: InstanceId, running: &Running) -> crate::fac
                     .is_some_and(|child| child.class() == ClassName::Animator)
             })
         })
-        .and_then(|animator| world.animator(animator)?.movement)
-        .map(|frame| frame.kind);
+        .and_then(|animator| world.animator(animator)?.movement);
     crate::face_react::Body {
         at: ik_control::frame_of(world, owner).map(|frame| frame.position),
         health,
         pace: crate::pace::Pace::of(world, owner),
-        moving,
+        moving: moving.map(|frame| frame.kind),
+        own_velocity: moving.map(|frame| crate::ragdoll::to_vec3(frame.velocity)),
         ragdoll: running.ragdoll.on,
     }
 }

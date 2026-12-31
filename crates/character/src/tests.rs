@@ -1508,6 +1508,41 @@ fn a_standing_character_rides_a_platform_that_moves_and_rises_under_it() {
     assert!(pos(&world, body).z < start.z - 1.0);
 }
 
+/// Found in play (2026-12-30): standing in a moving metro train, the
+/// movement record said the player ran (it moved at the train's speed), so
+/// its face strained and panted. The record counts only how the character
+/// moved itself.
+#[test]
+fn riding_a_platform_standing_still_is_standing() {
+    let (mut world, controller, body, platform) = on_a_platform();
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    // 30 units a second across (a train) and 3 up, for a second.
+    for frame in 1..=60 {
+        let share = frame as f32 / 60.0;
+        world
+            .set_property(
+                platform,
+                "Position",
+                Value::Vector3(Vector3::new(30.0 * share, -0.5 + 3.0 * share, 0.0)),
+            )
+            .unwrap();
+        run(&mut world, &mut controllers, MoveInput::default(), 1);
+        let moved = controllers.movement(controller).unwrap();
+        assert_eq!(
+            moved.kind,
+            axcenity_core::locomotion::MoveKind::Idle,
+            "{frame}: {moved:?}"
+        );
+        let v = moved.velocity;
+        assert!(
+            (v.x * v.x + v.y * v.y + v.z * v.z).sqrt() < 0.5,
+            "{frame}: {moved:?}"
+        );
+    }
+    assert!(pos(&world, body).x > 25.0, "it rode along");
+}
+
 /// Found filming Lumen Pier (2026-12-20): two players made on a small
 /// SpawnLocation stood a unit apart, each one's feet inside the other's
 /// root part, so each took the other for the ground under it and was
@@ -1588,6 +1623,32 @@ fn a_platform_put_far_away_leaves_the_character_to_fall() {
     run(&mut world, &mut controllers, MoveInput::default(), 10);
     let here = pos(&world, body);
     assert!(here.x.abs() < 1e-3 && here.y < 0.5, "{here:?}");
+}
+
+/// A train's car runs by the clock: after a slow frame it's 100 units on
+/// in one step, and what stands in it goes with it.
+#[test]
+fn a_platform_that_carries_its_riders_takes_the_character_however_far_it_went() {
+    let (mut world, _, body, platform) = on_a_platform();
+    world
+        .set_attribute(platform, crate::CARRIES_RIDERS, Some(Value::Bool(true)))
+        .unwrap();
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    let start = pos(&world, body);
+    world
+        .set_property(
+            platform,
+            "Position",
+            Value::Vector3(Vector3::new(100.0, -0.5, 0.0)),
+        )
+        .unwrap();
+    run(&mut world, &mut controllers, MoveInput::default(), 10);
+    let here = pos(&world, body);
+    assert!(
+        (here.x - (start.x + 100.0)).abs() < 1e-3 && (here.y - start.y).abs() < 1e-3,
+        "{here:?} from {start:?}"
+    );
 }
 
 /// Where the [`standing`] character's body stops, walking at a wall whose

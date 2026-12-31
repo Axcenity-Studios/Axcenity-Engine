@@ -39,6 +39,7 @@ mod cladding;
 mod door_details;
 mod fixture_shapes;
 mod drawn_roofs;
+mod dressing;
 mod fences;
 mod finish;
 mod foundation;
@@ -91,6 +92,10 @@ pub use drawn_roofs::{
     DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, Reach as RoofReach, can_be_end, drawn_outline,
     drawn_preview, gable_points, gable_points_text, outline_text, roof_ends, roof_reach,
 };
+pub(crate) use dressing::flat_sheet;
+pub use dressing::{
+    CURTAIN_CLOTH, DRESSING_COLOR, DRESSING_DRAWN, DRESSING_PARTS, Dressing, WindowDressing,
+};
 pub use fences::{
     Fence, FenceLook, Gate as FenceGate, Opening as FenceOpening, Slope as FenceSlope,
     Style as FenceStyle, fence_along, fence_blocks, gate_between,
@@ -107,10 +112,13 @@ pub use openings::door_styles::DoorStyle;
 pub use openings::garage::GarageStyle;
 pub use openings::grilles::{Grille, LEADED_GLASS, STAINED_GLASS, StainedPattern};
 pub use openings::surrounds::{Band, Head as OpeningHead, Sill as OpeningSill, Surround};
-pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
+pub use openings::{
+    CasingStyle, PRESETS, Preset, Swing, TALL_WALLS, TRANSOM, aperture, inside_side,
+    opening_blocks, swings,
+};
 pub use porches::{
     HEADROOM as PORCH_HEADROOM, Placed as PlacedPorch, Porch, PorchRoof, PorchView,
-    place as place_porch, porch_blocks, porch_view,
+    UPPER_BAND as PORCH_UPPER_BAND, place as place_porch, porch_blocks, porch_view,
 };
 pub use railings::{
     Railing, RailingLook, Sides as RailingSides, Style as RailingStyle, railing_along,
@@ -456,6 +464,9 @@ pub struct Opening {
     pub swing: f32,
     /// Players get a prompt to open and close it.
     pub interactive: bool,
+    /// An interactive one opens by itself as a player walks up
+    /// (`Opens` "WhenNear"), so it has no prompt.
+    pub opens_near: bool,
     pub flip: bool,
     pub leaf_color: Color3,
     /// A material file its leaves are drawn with instead of `leaf_color`'s
@@ -490,6 +501,9 @@ pub struct Opening {
     pub sill_style: openings::surrounds::Sill,
     /// What hangs over it outside: an awning or a canopy (`Canopy`).
     pub canopy: Canopy,
+    /// What hangs inside a window: curtains, a blind, either or neither
+    /// (`Dressing`, `DressingColor`).
+    pub dressing: WindowDressing,
     /// How a door's leaves are made when they aren't glazed
     /// (`DoorStyle`).
     pub door_style: DoorStyle,
@@ -501,6 +515,10 @@ pub struct Opening {
     /// top section is a row of lights (`GarageWindows`).
     pub garage_style: GarageStyle,
     pub garage_windows: bool,
+    /// A door's row of lights over its leaves (`Transom`, how many
+    /// across; 0 for none), and how its casing is shaped (`Casing`).
+    pub transom: u32,
+    pub casing: openings::CasingStyle,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -574,6 +592,9 @@ pub struct Plan {
     /// what its porches' roofs are covered like (before 2026-12-29 a
     /// two-storey house's porch was the built-in Slate's cobbled look).
     pub roof_above: Option<Roof>,
+    /// The level standing on this one's walls (a FloorPlan inside it), if
+    /// any, as its porches tie up to it.
+    pub level_above: Option<LevelAbove>,
     pub railings: Vec<Railing>,
     /// Its PlanFences, round its plot.
     pub fences: Vec<Fence>,
@@ -713,6 +734,74 @@ fn roof_of(id: InstanceId, item: &axcenity_core::Instance) -> Roof {
         // Roof joins: worked out as it's built.
         against: Vec::new(),
     }
+}
+
+/// A level above a plan, as its porches need it (`porches.rs`): a
+/// porch's roof ties into the wall up at that level's floor, under its
+/// windows, as a real porch's does.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LevelAbove {
+    /// Units its floor stands over the plan's floor.
+    pub floor: f32,
+    /// Its walls' middle lines, on the plan below.
+    pub walls: Vec<(Vec2, Vec2)>,
+    /// Its doors and windows on the plan below: each one's ends along
+    /// its wall's middle line, and its sill over that level's floor.
+    pub openings: Vec<(Vec2, Vec2, f32)>,
+}
+
+/// The first FloorPlan inside `plan` (read in `this`'s plan), read from its
+/// own items without making its Plan, which reads this one.
+fn level_above(world: &World, plan: InstanceId, this: &Plan) -> Option<LevelAbove> {
+    let level = world.get(plan)?.children().iter().copied().find(|&c| {
+        world
+            .get(c)
+            .is_some_and(|i| i.class() == ClassName::FloorPlan)
+    })?;
+    let instance = world.get(level)?;
+    let position = match instance.property("Position") {
+        Some(Value::Vector3(v)) => v3(*v),
+        _ => Vec3::ZERO,
+    };
+    let turn = match instance.property("Orientation") {
+        Some(Value::Vector3(o)) => o.y,
+        _ => 0.0,
+    };
+    let rotation = rotation_from_orientation(Vec3::new(0.0, turn, 0.0));
+    let onto = |p: Vec2| this.to_plan(position + rotation * Vec3::new(p.x, 0.0, p.y));
+    let walls: Vec<(InstanceId, Vec2, Vec2)> = instance
+        .children()
+        .iter()
+        .filter_map(|&c| {
+            let item = world.get(c)?;
+            (item.class() == ClassName::PlanWall)
+                .then(|| Some((c, vector2(item, "Start")?, vector2(item, "End")?)))?
+        })
+        .collect();
+    let openings = instance
+        .children()
+        .iter()
+        .filter_map(|&c| {
+            let item = world.get(c)?;
+            if item.class() != ClassName::PlanOpening {
+                return None;
+            }
+            let Some(Value::Instance(Some(wall))) = item.property("Wall") else {
+                return None;
+            };
+            let &(_, start, end) = walls.iter().find(|(id, ..)| id == wall)?;
+            let d = (end - start).normalize_or_zero();
+            let middle = start + d * number(item, "Offset", 0.0);
+            let half = d * number(item, "Width", 4.0).max(0.1) / 2.0;
+            let sill = number(item, "Sill", 0.0).max(0.0);
+            Some((onto(middle - half), onto(middle + half), sill))
+        })
+        .collect();
+    Some(LevelAbove {
+        floor: position.y - this.settings.origin.y,
+        walls: walls.iter().map(|&(_, a, b)| (onto(a), onto(b))).collect(),
+        openings,
+    })
 }
 
 /// The roof over the levels above `plan` (a FloorPlan with none of its
@@ -926,6 +1015,10 @@ impl Plan {
                         .clamp(0.0, 120.0)
                         .to_radians(),
                     interactive: flag(item, "Interactive", true),
+                    opens_near: matches!(
+                        item.property("Opens"),
+                        Some(Value::EnumItem(opens)) if opens.item == "WhenNear"
+                    ),
                     flip: flag(item, "Flip", false),
                     leaf_color: color(item, "LeafColor", Color3::new(0.45, 0.33, 0.22)),
                     leaf_variant: path(item, "LeafMaterialVariant"),
@@ -950,11 +1043,14 @@ impl Plan {
                     head_style: openings::surrounds::Head::of(item.property("HeadStyle")),
                     sill_style: openings::surrounds::Sill::of(item.property("SillStyle")),
                     canopy: Canopy::of(item),
+                    dressing: WindowDressing::of(item),
                     door_style: DoorStyle::of(item.property("DoorStyle")),
                     grille: Grille::of(item.property("Grille")),
                     stained: StainedPattern::of(item.property("StainedPattern")),
                     garage_style: GarageStyle::of(item.property("GarageStyle")),
                     garage_windows: flag(item, "GarageWindows", false),
+                    transom: number(item, "Transom", 0.0).clamp(0.0, 12.0) as u32,
+                    casing: openings::CasingStyle::of(item.property("Casing")),
                 }),
                 ClassName::PlanRoom => rooms.push(Room {
                     id: child,
@@ -1259,6 +1355,7 @@ impl Plan {
             balconies,
             bay_lights: false,
             roof_above: None,
+            level_above: None,
             wells_below: Vec::new(),
             guards_below: Vec::new(),
             openings_below: Vec::new(),
@@ -1277,6 +1374,7 @@ impl Plan {
         if plan.roofs.is_empty() {
             plan.roof_above = roof_above(world, plan_id);
         }
+        plan.level_above = level_above(world, plan_id, &plan);
         // A level above: the level below's stairs come up through it.
         if let Some(below) = instance
             .parent()

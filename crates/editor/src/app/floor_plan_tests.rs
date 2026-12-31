@@ -171,8 +171,9 @@ fn a_door_is_cut_selected_and_the_plan_stays_edited() {
         instance.property("Wall"),
         Some(&Value::Instance(Some(walls[0])))
     );
-    // Its frame (two sides and a head) and the first preset's panelled
-    // leaf: two stiles, three rails and a stile between its panels.
+    // Its frame (two sides and a head, and in an outside wall the same
+    // again round its transom) and the first preset's panelled leaf: two
+    // stiles, three rails and a stile between its panels.
     let named = |name: &str| {
         instance
             .children()
@@ -180,7 +181,7 @@ fn a_door_is_cut_selected_and_the_plan_stays_edited() {
             .filter(|&&id| app.world.get(id).unwrap().name() == name)
             .count()
     };
-    assert_eq!((named("Frame"), named("Leaf")), (3, 7));
+    assert_eq!((named("Frame"), named("Leaf")), (6, 7));
     assert_eq!(app.floor_plan_editing(), Some(plan));
     // A part a wall made edits the plan too.
     let part = app.world.get(walls[1]).unwrap().children()[0];
@@ -301,6 +302,77 @@ fn a_new_house_stands_on_its_foundation_and_its_outside_doors_have_a_stoop_and_a
 }
 
 #[test]
+fn a_new_front_door_has_a_transom_flat_casing_and_a_cap_and_keeps_them_as_a_panel_door() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    square(&mut app, plan);
+    app.plan_action(PlanAction::AddWalls {
+        plan,
+        corners: vec![Vec2::new(10.0, 0.0), Vec2::new(10.0, 20.0)],
+        closed: false,
+    });
+    app.history.seal();
+    let walls = children_of(&app, plan, ClassName::PlanWall);
+    let door_in = |app: &mut EditorApp, wall| {
+        app.plan_action(PlanAction::AddOpening {
+            plan,
+            wall,
+            kind: OpeningKind::Door,
+            offset: 5.0,
+        });
+        app.history.seal();
+        app.selected.unwrap()
+    };
+    let item = |enum_name: &str, item: &str| {
+        Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: enum_name.to_owned(),
+            item: item.to_owned(),
+        })
+    };
+    let number = |app: &EditorApp, id, name| match app.world.get(id).unwrap().property(name) {
+        Some(Value::Number(n)) => *n,
+        other => panic!("{other:?}"),
+    };
+    let outside = door_in(&mut app, walls[0]);
+    let door = app.world.get(outside).unwrap();
+    assert_eq!(door.property("Casing"), Some(&item("PlanCasing", "Flat")));
+    assert_eq!(
+        door.property("HeadStyle"),
+        Some(&item("PlanOpeningHead", "Cap"))
+    );
+    assert_eq!(number(&app, outside, "Transom"), 5.0);
+    // The Panel Door's 6, and the transom's 0.75 over it.
+    assert!((number(&app, outside, "Height") - 6.75).abs() < 1e-6);
+    // A door between rooms is plain.
+    let inside = door_in(&mut app, walls[4]);
+    assert_eq!(number(&app, inside, "Transom"), 0.0);
+    assert!((number(&app, inside, "Height") - 6.0).abs() < 1e-6);
+    // Its preset is still lit, and set again it keeps the transom, as a
+    // pair of doors does; a garage door loses it.
+    let read = |app: &EditorApp| Plan::of(&app.world, plan).unwrap().openings;
+    let front: Vec<_> = read(&app).into_iter().filter(|o| o.id == outside).collect();
+    let panel = &PRESETS[preset_index("Panel Door")];
+    assert!(panel.matches(&front[0]));
+    app.change_openings(&front, OpeningChange::Preset(preset_index("Panel Door")));
+    app.history.seal();
+    assert!((number(&app, outside, "Height") - 6.75).abs() < 1e-6);
+    let front: Vec<_> = read(&app).into_iter().filter(|o| o.id == outside).collect();
+    app.change_openings(&front, OpeningChange::Preset(preset_index("Double Doors")));
+    app.history.seal();
+    assert!((number(&app, outside, "Height") - 6.75).abs() < 1e-6);
+    let front: Vec<_> = read(&app).into_iter().filter(|o| o.id == outside).collect();
+    app.change_openings(&front, OpeningChange::Preset(preset_index("Garage Door")));
+    app.history.seal();
+    assert_eq!(number(&app, outside, "Transom"), 0.0);
+    assert!((number(&app, outside, "Height") - 6.1).abs() < 1e-6);
+    // Under walls too low for a transom and its cap, a door has none.
+    app.set_storey_height(plan, 7.0);
+    app.history.seal();
+    let low = door_in(&mut app, walls[1]);
+    assert_eq!(number(&app, low, "Transom"), 0.0);
+}
+
+#[test]
 fn baking_a_weathered_house_saves_its_wear_stains_pictures_in_the_project() {
     let folder = super::tests::copy_of_example("part", "wear-bake");
     let mut app = EditorApp::new(Some(&folder));
@@ -362,7 +434,10 @@ fn the_door_tool_makes_the_preset_picked_in_the_panel() {
     assert_eq!(instance.property("Leaves"), Some(&Value::Number(2.0)));
     assert_eq!(instance.property("Width"), Some(&Value::Number(5.6)));
     // A window tool keeps its own preset.
-    assert_eq!(app.viewport.plan.preset(OpeningKind::Window).name, "Double Hung");
+    assert_eq!(
+        app.viewport.plan.preset(OpeningKind::Window).name,
+        "Double Hung"
+    );
 }
 
 #[test]
@@ -401,8 +476,9 @@ fn a_preset_or_a_flip_changes_the_selected_openings_in_one_step() {
             .filter(|&&id| app.world.get(id).unwrap().name() == "Glass")
             .count()
     };
-    // Two leaves, four panes up each.
-    assert_eq!(glass(&app), 8);
+    // Two leaves, four panes up each, and (in an outside wall) the five
+    // lights of its transom.
+    assert_eq!(glass(&app), 13);
 
     let first = read(&app)[0].clone();
     app.change_openings(&[first], OpeningChange::Flip);
@@ -417,7 +493,8 @@ fn a_preset_or_a_flip_changes_the_selected_openings_in_one_step() {
             .iter()
             .all(|o| !o.glazed && o.leaves == 1 && !o.flip)
     );
-    assert_eq!(glass(&app), 0);
+    // Only the transom's lights.
+    assert_eq!(glass(&app), 5);
 }
 
 #[test]
@@ -491,8 +568,9 @@ fn a_level_above_copies_the_walls_rooms_and_windows_and_bakes_with_the_house() {
         Some(Value::Vector3(v)) => *v,
         other => panic!("{other:?}"),
     };
-    // On top of 10 of wall and 1 of floor.
-    assert!((origin(level).y - origin(plan).y - 11.0).abs() < 1e-3);
+    // On top of a new plan's walls (7.75) and 1 of floor.
+    let up = super::floor_plans::NEW_WALL_HEIGHT as f32 + 1.0;
+    assert!((origin(level).y - origin(plan).y - up).abs() < 1e-3);
     assert_eq!(children_of(&app, level, ClassName::PlanWall).len(), 4);
     assert_eq!(children_of(&app, level, ClassName::PlanRoom).len(), 1);
     let openings = children_of(&app, level, ClassName::PlanOpening);
@@ -557,21 +635,21 @@ fn a_roof_is_added_over_the_walls_and_its_shape_changed_in_one_step() {
     assert_eq!(shape(&app), RoofShape::Hip);
     app.generate_frame();
     assert_eq!(pieces(&app, "Gable"), 0);
-    // A mansard takes a nearly flat top in the same step, and gives the
-    // default pitch back after.
+    // A mansard takes a nearly flat top in the same step, and gives a new
+    // roof's pitch (9 in 12) back after.
     let pitch = |app: &EditorApp| Plan::of(&app.world, plan).unwrap().roofs[0].pitch;
+    let new = (super::roof_coverings::NEW_ROOF_PITCH as f32).to_radians();
+    assert!((pitch(&app) - new).abs() < 1e-6);
     app.change_roof_shape(roof, RoofShape::Mansard);
     app.history.seal();
     assert_eq!(pitch(&app), 15f32.to_radians());
     app.change_roof_shape(roof, RoofShape::Gambrel);
     app.history.seal();
-    assert_eq!(pitch(&app), 30f32.to_radians());
+    assert!((pitch(&app) - new).abs() < 1e-6);
     app.undo();
     app.undo();
-    assert_eq!(
-        (shape(&app), pitch(&app)),
-        (RoofShape::Hip, 30f32.to_radians())
-    );
+    assert_eq!(shape(&app), RoofShape::Hip);
+    assert!((pitch(&app) - new).abs() < 1e-6);
     app.undo();
     assert_eq!(shape(&app), RoofShape::Gable);
     app.undo();
@@ -679,8 +757,9 @@ fn baking_saves_the_models_trim_sheet_trims_are_drawn_with() {
         })
         .collect();
     // The door's frame, drawn with the sheet, its casing swept on each
-    // face, and (an outside door) its deadbolt's rose on each face.
-    assert_eq!(meshes.len(), 7, "{meshes:?}");
+    // face, and (an outside door) its deadbolt's rose on each face, its
+    // transom's frame and its cap.
+    assert_eq!(meshes.len(), 11, "{meshes:?}");
     for (i, mesh) in meshes.iter().enumerate() {
         assert!(mesh.ends_with(&format!("#Piece{}", i + 1)), "{mesh}");
         let file = mesh.split('#').next().unwrap();
@@ -1139,7 +1218,18 @@ fn a_chimney_click_stands_one_through_the_roof_or_against_a_wall() {
     assert_eq!(app.selected, Some(chimney));
     let inside = names(&app, chimney);
     assert!(inside.iter().any(|n| n == "ChimneyStack"), "{inside:?}");
-    assert!(inside.iter().any(|n| n == "ChimneyPot"), "{inside:?}");
+    // A new one is a plain colonial stack, about 1.0 by 0.8 m: its crown
+    // and flue, no corbels flaring under the crown and no pots.
+    assert!(inside.iter().any(|n| n == "ChimneyFlue"), "{inside:?}");
+    assert!(
+        !inside
+            .iter()
+            .any(|n| n == "ChimneyPot" || n == "ChimneyCorbel"),
+        "{inside:?}"
+    );
+    let size = |name| app.world.get(chimney).unwrap().property(name).cloned();
+    assert_eq!(size("Width"), Some(Value::Number(2.85)));
+    assert_eq!(size("Depth"), Some(Value::Number(2.3)));
     assert!(!inside.iter().any(|n| n == "ChimneyBase"), "{inside:?}");
     // Dragged outside a wall: it stands against it from the ground.
     app.plan_action(PlanAction::SetStairPoints(vec![(

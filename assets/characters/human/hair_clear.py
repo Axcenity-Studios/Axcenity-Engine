@@ -32,8 +32,9 @@ peak at the parting (the avatar maker on axcenity.com, a narrow tall
 head). Along the skin's normal the hair now keeps its own move (MakeHuman's
 shapes keep its volume there) unless the skin comes out further; along
 the skin it still takes the skin's move, so it rises with a longer neck. The long cuts made
-from `long01` are cleared with version 2; the buzz cut, the combed-back cut
-and the bun keep version 1's (close to the skull there anyway).
+from `long01` are cleared with version 2; the buzz cut and the bun keep
+version 1's (close to the skull there anyway). The combed-back cut was
+cleared `--again` with version 2 after the thinner cheeks changed the body.
 
     python -I hair_clear.py <file.glb>... [--no-clear]
 
@@ -47,7 +48,8 @@ each (`round_glasses.evening`), so a thin arm doesn't zigzag. Then
 `hair_strands.py --only <key>` for hair (the strands follow the cards) and
 `shipped_versions.py`. Writes the shapes in 16 bits (`pack_shapes.py`)
 and marks each file (`extras.axcenity_hair_clear`), so a second run
-changes nothing. Plain Python (NumPy).
+changes nothing; `--again` clears a marked file once more after the body's
+shapes have changed under it (its shapes take only the change). Plain Python (NumPy).
 
 Made by the Axcenity Engine contributors, and given away the same way
 (CC0 1.0).
@@ -241,15 +243,18 @@ def layered(points, share):
     return sources, weights
 
 
-def cleared(path, head, clear=True, follow=FOLLOW, reach=REACH, arms_only=False):
+def cleared(path, head, clear=True, follow=FOLLOW, reach=REACH, arms_only=False, again=False):
     """The file's corners kept off the skin; a report, or None if it was
     done already."""
     body, places, normals, triangles, shapes = head
     model = Glb(path)
     materials = model.json.get("materials") or [{}]
     # Any version: a file cleared once has lost its own shapes near the skin, so
-    # it is made again from its file before this (git) rather than cleared twice.
-    if any(MARK in (m.get("extras") or {}) for m in materials):
+    # it is made again from its file before this (git) rather than cleared twice,
+    # unless `again`: its shapes near the skin are then the skin's old move, and
+    # take only what the body's shapes have changed since (and its corners go
+    # out again where the skin now comes nearer).
+    if not again and any(MARK in (m.get("extras") or {}) for m in materials):
         return None
     writer = Writer(model)
     pushed, most, followed = 0, 0.0, 0
@@ -323,11 +328,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("files", nargs="+")
     parser.add_argument("--no-clear", action="store_true", help="leave the rest corners (glasses)")
+    parser.add_argument("--again", action="store_true", help="a file cleared before, after the body's shapes changed")
     args = parser.parse_args()
     head = body_head()
     for path in args.files:
         done = cleared(path, head, clear=False, follow=GLASSES_FOLLOW, reach=GLASSES_REACH, arms_only=True) if args.no_clear \
-            else cleared(path, head)
+            else cleared(path, head, again=args.again)
         print(f"hair_clear: {path}:", "left alone" if done is None
               else f"{done[0]} corners out, most {done[1]} mm; {done[2]} corners follow the skin")
 

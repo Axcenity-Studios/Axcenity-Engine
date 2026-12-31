@@ -108,6 +108,9 @@ pub struct PathSettings {
     pub railing: Railing,
     pub railing_posts: f32,
     pub plank_gap: f32,
+    /// Whether a path people walk lays steps where it's steep
+    /// ([`hill_steps`](crate::hill_steps)).
+    pub hill_steps: bool,
     /// Curb ramps with tactile pads at its curbed corners.
     pub curb_ramps: bool,
     /// Bike lanes along each edge ([`bikeways`](crate::bikeways)), and
@@ -137,6 +140,8 @@ pub struct PathSettings {
     /// Two ruts worn where the wheels run, with the ground's own turf
     /// left between them (`WheelTracks`, [`wheel_tracks`]): only
     /// on a road that lays nothing, only its paint.
+    /// What holds a painted path's edges (`path_edging`).
+    pub edging: Edging,
     pub wheel_tracks: bool,
     /// Percent its surface falls from the crown down to each edge, so rain
     /// runs off ([`roads`](crate::roads) `Crown`). 2 by default.
@@ -234,6 +239,12 @@ pub struct PavedBeside {
     /// to them, so applying either road again changes neither.
     pub smaller: Vec<(Vec<Vec2>, f32)>,
     pub smaller_corners: Vec<PavedCorner>,
+    /// The tracks it crosses at a level crossing, each one's line, half
+    /// its bed's flat top (which its Apply leaves to the track's own) and
+    /// how far either side its sidewalks' ramps down to the panels reach
+    /// (where its Apply keeps the ground under them low)
+    /// ([`rail_crossings::crossing_beside`](crate::rail_crossings::crossing_beside)).
+    pub tracks: Vec<(Vec<Vec2>, f32, f32)>,
 }
 
 /// Units lower Apply lays the ground under a curbed side road's surface,
@@ -353,6 +364,22 @@ impl PavedBeside {
             .iter()
             .any(|(line, half)| on_line(line, *half, at));
         on_road || self.corners.iter().any(|corner| corner.covers(at))
+    }
+
+    /// Whether world `at` (X, Z) is on the bed of a track this road
+    /// crosses at a level crossing, which the track's own Apply lays.
+    pub fn on_tracks(&self, at: Vec2) -> bool {
+        self.tracks
+            .iter()
+            .any(|(line, half, _)| on_line(line, *half, at))
+    }
+
+    /// Whether world `at` (X, Z) is where this road's sidewalks ramp down
+    /// to a level crossing's panels.
+    pub fn by_track_ramps(&self, at: Vec2) -> bool {
+        self.tracks
+            .iter()
+            .any(|(line, _, ramps)| on_line(line, *ramps, at))
     }
 
     /// Whether world `at` (X, Z) is where a smaller road coming out of it
@@ -670,6 +697,8 @@ impl PathSettings {
             railing: Railing::from_name(item("BoardwalkRailing")),
             railing_posts: number("RailingPostSpacing", 5.0).clamp(2.0, 60.0),
             plank_gap: number("PlankGap", 0.05).clamp(0.0, 0.3),
+            hill_steps: instance.property("HillSteps") == Some(&Value::Bool(true)),
+            edging: Edging::from_name(item("PathEdging")),
             curb_ramps: instance.property("CurbRamps") != Some(&Value::Bool(false)),
             bike_lanes: BikeLane::from_name(item("BikeLanes")),
             bike_lane_green: on("BikeLaneGreen"),
@@ -714,6 +743,43 @@ impl PathSettings {
 
 /// What stands along a boardwalk's edges (only on a [`Surface::Planks`]
 /// path): nothing, low posts over an edge board, or a railing.
+/// What holds a painted path's edges crisp against the ground beside it
+/// (`PathEdging`, [`crate::path_edging`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Edging {
+    /// The paint's own ragged edge.
+    #[default]
+    None,
+    /// A thin weathering steel strip.
+    Steel,
+    /// A treated timber board on edge.
+    Timber,
+    /// A row of precast concrete edgings.
+    Concrete,
+}
+
+impl Edging {
+    pub const NAMES: [&'static str; 4] = ["None", "Steel", "Timber", "Concrete"];
+
+    pub fn from_name(name: &str) -> Edging {
+        match name {
+            "Steel" => Edging::Steel,
+            "Timber" => Edging::Timber,
+            "Concrete" => Edging::Concrete,
+            _ => Edging::None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Edging::None => "None",
+            Edging::Steel => "Steel",
+            Edging::Timber => "Timber",
+            Edging::Concrete => "Concrete",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Railing {
     /// Bare edges.
@@ -870,14 +936,24 @@ impl PathSettings {
     /// 1 - `edge_noise` to 1 + `edge_noise`, changing smoothly from place
     /// to place.
     pub fn edge_reach(&self, at: Vec2) -> f32 {
-        if self.edge_noise <= 0.0 {
+        if self.ragged() <= 0.0 {
             return 1.0;
         }
         let scale = self.noise_scale.max(0.5);
         // Fractal noise stays mostly within ±0.6.
         let n = (Noise::new(EDGE_NOISE_SEED).fbm(at.x / scale, at.y / scale, 3, 0.5, 2.0) / 0.6)
             .clamp(-1.0, 1.0);
-        1.0 + n * self.edge_noise
+        1.0 + n * self.ragged()
+    }
+
+    /// How ragged the paint's outer edge is: `edge_noise`, or none where
+    /// edging holds the edge ([`crate::path_edging::edged`]).
+    pub fn ragged(&self) -> f32 {
+        if crate::path_edging::edged(self) {
+            0.0
+        } else {
+            self.edge_noise
+        }
     }
 
     /// How much of each layer Apply paints `away` units from the curve at
@@ -897,6 +973,13 @@ impl PathSettings {
         let half = self.span();
         if away <= half {
             return (1.0, 1.0);
+        }
+        // Edging holds the path's own layer in: it fades out just past
+        // the edging, not over the whole falloff, so the grass comes up
+        // to it (but doesn't lean over it).
+        if crate::path_edging::edged(self) {
+            let fade = smoothstep(half, half + crate::path_edging::PAINT_PAST, away);
+            return (1.0 - fade, 0.0);
         }
         let band = self.falloff * self.edge_reach(at);
         let fade = |band: f32| 1.0 - smoothstep(half, half + band, away);
@@ -1265,6 +1348,10 @@ fn bridged_over_roads(world: &World, path: InstanceId, line: &[Vec3], held: &mut
     }
 }
 
+/// How far a level crossing must bring a road's point up off the ground
+/// for Apply to bank the ground up under it, units.
+const BANKED_OVER: f32 = 0.02;
+
 /// [`road_line`], with what holds each point up.
 pub fn road_line_held(
     world: &World,
@@ -1306,7 +1393,26 @@ pub fn road_line_held(
         }
         let read = settings.level_span() + settings.falloff + GROUND_READ;
         let shelf = crate::road_props::shelf_sides(world.get(path)?);
-        let others = shaped_by_others(world, path);
+        let mut others = shaped_by_others(world, path);
+        if settings.surface != Surface::Track {
+            // A track it crosses at a level crossing levels only its own
+            // bed under the road ([`rail_crossings::crossing_beside`]), so
+            // beside the road the ground is read at its sides as
+            // elsewhere. Read under the road it was the road's own fill,
+            // which held the road up there and steepened its ramps to the
+            // rails each Apply (to 11%).
+            let plan: Vec<glam::DVec2> = line
+                .iter()
+                .map(|p| glam::DVec2::new(f64::from(p.x), f64::from(p.z)))
+                .collect();
+            others.retain(|other| {
+                let theirs: Vec<glam::DVec2> = other.plan.iter().map(|p| p.as_dvec2()).collect();
+                !other.track
+                    || !crate::rail_crossings::crosses(&plan, &theirs)
+                        .iter()
+                        .any(|cross| cross.sin() >= crate::rail_crossings::ROAD_SHALLOWEST)
+            });
+        }
         // Each side's ground, and whether another road's Apply shapes
         // either (so it would move this road when that one is applied).
         let mut shaped = vec![false; line.len()];
@@ -1418,6 +1524,27 @@ pub fn road_line_held(
     crate::junctions::meet_majors(world, path, &mut line, spacing, |major| {
         road_line(world, major, spacing)
     });
+    // Where it crosses a track that runs through at the same level, it
+    // comes to that track's height.
+    if settings.surface == Surface::Track {
+        crate::rail_crossings::meet_through(world, path, &mut line, |through| {
+            road_line(world, through, spacing)
+        });
+    } else {
+        // Where it crosses a track, it comes to the rails' tops, and the
+        // ground's banked up under it there.
+        let before: Vec<f32> = line.iter().map(|p| p.y).collect();
+        crate::rail_crossings::meet_tracks(world, &settings, &mut line, |track| {
+            road_line(world, track, spacing)
+        });
+        for ((p, was), held) in line.iter().zip(before).zip(held.iter_mut()) {
+            held.banked = if held.on_ground() && p.y > was + BANKED_OVER {
+                p.y - was
+            } else {
+                0.0
+            };
+        }
+    }
     Some((line, held))
 }
 
@@ -1425,6 +1552,8 @@ pub fn road_line_held(
 /// it its Apply sets the ground's height.
 struct Shaped {
     plan: Vec<Vec2>,
+    /// Whether it's a track.
+    track: bool,
     reach: f32,
     low: Vec2,
     high: Vec2,
@@ -1464,6 +1593,7 @@ fn shaped_by_others(world: &World, path: InstanceId) -> Vec<Shaped> {
             let high = plan.iter().copied().reduce(Vec2::max)?;
             Some(Shaped {
                 plan,
+                track: settings.surface == Surface::Track,
                 // What it levels and falls off over, and a cell's diagonal.
                 reach: settings.level_span() + settings.falloff + GROUND_READ,
                 low,
@@ -1748,6 +1878,31 @@ pub fn apply_line(
     apply_line_held(data, placement, line, &[], path, layer, shoulder)
 }
 
+/// How far from `line` [`apply_line_held`] changes the ground, with what
+/// holds each point up (`held`) and the ground under each as it was before
+/// the road (`under`): its strip, falloff and paint, and the sloped sides
+/// of raised earth or a cutting out to where they meet the ground (as far
+/// out as the most the road stands off it). For putting back all of it
+/// once the road changes (`ground_back::lay_back_within`).
+pub fn laid_reach(line: &[Vec3], held: &[Held], under: &[Option<f32>], path: &PathSettings) -> f32 {
+    let reach = (path.level_span() + path.falloff).max(path.paint_reach());
+    let shapes = crate::elevation::shapes(line, held, under, crate::elevation::Clearance::of(path));
+    let skirts = line
+        .iter()
+        .zip(&shapes)
+        .zip(under)
+        .filter(|((_, shape), _)| **shape == Shape::Skirted)
+        .filter_map(|((p, _), under)| Some((p.y - (*under)?).abs()))
+        .fold(0.0_f32, f32::max);
+    if skirts <= 0.0 {
+        return reach;
+    }
+    let skirt_reach =
+        (skirts * crate::elevation::SKIRT_RUN + 1.0).min(crate::elevation::LONGEST_SKIRT);
+    let shelf = path.shelf[0].max(path.shelf[1]).max(path.span());
+    reach.max(shelf + skirt_reach)
+}
+
 /// [`apply_line`] with what holds each point of `line` up (as
 /// [`road_line_held`] gives it; empty for all on the ground). On an
 /// embankment, and up the ramps to a bridge or down into a tunnel, the
@@ -1799,6 +1954,24 @@ pub fn apply_line_held(
     let skirt_reach =
         (skirts * crate::elevation::SKIRT_RUN + 1.0).min(crate::elevation::LONGEST_SKIRT);
     let level_reach = half + path.falloff;
+    // Under its sidewalks where they ramp down to a level crossing's
+    // panels, no higher than its gutter's, or it stood through the ramps.
+    let offset_at = |at: Vec2, away: f32| {
+        let offset = path.ground_offset(away);
+        if away > path.width / 2.0 && path.beside.by_track_ramps(at) {
+            offset.min(UNDER_PAN)
+        } else {
+            offset
+        }
+    };
+    // Its own surface, which a smaller road coming out of it leaves to it:
+    // a track's bed's flat top, where a road crosses it at a level
+    // crossing ([`rail_crossings::crossing_beside`]).
+    let own_half = if path.surface == Surface::Track {
+        crate::rail::bed_crest(path) as f32
+    } else {
+        path.width / 2.0
+    };
     // This road's own strip, where it comes out of a bigger road.
     let own_strip = if path.beside.bigger.is_empty() {
         Vec::new()
@@ -1864,7 +2037,8 @@ pub fn apply_line_held(
             } else {
                 (segment + 1).min(line.len() - 1)
             }];
-            if shape == Shape::Left {
+            if shape == Shape::Left || path.beside.on_tracks(at) {
+                // (A track it crosses lays its own bed's ground.)
                 continue;
             }
             let index = z * size_x + x;
@@ -1887,7 +2061,7 @@ pub fn apply_line_held(
                     // the level margin is for the ground's cells.
                     let span = path.span();
                     let shelf = path.shelf[side_of(&line, segment, at)].max(span);
-                    let edge = y + path.ground_offset(away.min(span));
+                    let edge = y + offset_at(at, away.min(span));
                     let ground = placement.world_y(height);
                     height = placement.height_of(skirt(edge, away - shelf, ground));
                 }
@@ -1895,7 +2069,7 @@ pub fn apply_line_held(
                 // Only paint reaches out here.
             } else if path.beside.under_bigger(at, &own_strip, half) {
                 // A bigger road's own Apply lays the ground under it.
-            } else if path.beside.left_to_smaller(at, away, path.width / 2.0) {
+            } else if path.beside.left_to_smaller(at, away, own_half) {
                 // So does a smaller road's, bent to this one's slope.
             } else if path.flatten {
                 let amount = if away <= half {
@@ -1919,7 +2093,7 @@ pub fn apply_line_held(
                     // the verge's height, over them.)
                     UNDER_PAN
                 } else {
-                    path.ground_offset(away.min(half))
+                    offset_at(at, away.min(half))
                 };
                 // Near a bigger road, a little lower under its surface,
                 // curbs and sidewalks (they reach down 0.8 units): its
@@ -1983,7 +2157,7 @@ pub fn apply_line_held(
             }
             // Without edge noise every sample within reach counts, as it
             // always did; with it, only those the ragged edge reaches.
-            let counts = path.edge_noise <= 0.0 && away <= base_reach;
+            let counts = path.ragged() <= 0.0 && away <= base_reach;
             if counts || away <= level_reach || (height, weights) != was {
                 set.push((index, height, weights));
             }
@@ -2240,10 +2414,11 @@ impl PathPreset {
     /// terrain that hasn't got them.
     pub fn layers(self) -> &'static [&'static str] {
         match self {
-            PathPreset::Road
-            | PathPreset::Highway
-            | PathPreset::GravelRoad
-            | PathPreset::Footpath => &["Gravel"],
+            PathPreset::Road | PathPreset::Highway | PathPreset::GravelRoad => &["Gravel"],
+            // A park path's grey gravel, its stones big enough to see
+            // (until 2026-12-30 a footpath painted the Gravel layer, which
+            // reads as warm sand on a path).
+            PathPreset::Footpath => &["Path Gravel"],
             PathPreset::DirtRoad | PathPreset::Trail => &["Dirt"],
             PathPreset::Street
             | PathPreset::CobblestoneStreet
@@ -2316,7 +2491,7 @@ impl PathPreset {
             PathPreset::DirtRoad => (14.0, 3.0, "Dirt", "", 0.6, 6.0),
             PathPreset::ConcretePath => (6.0, 1.5, "", "", 0.0, 10.0),
             PathPreset::Boardwalk => (7.0, 1.5, "", "", 0.0, 10.0),
-            PathPreset::Footpath => (4.0, 2.0, "Gravel", "", 0.4, 6.0),
+            PathPreset::Footpath => (4.0, 2.0, "Path Gravel", "", 0.4, 6.0),
             PathPreset::Trail => (3.0, 2.5, "Dirt", "", 0.8, 5.0),
             // The ballast bed's foot each side (rail::bed), and gravel
             // past it.
@@ -2421,6 +2596,26 @@ impl PathPreset {
             ("RailRust", Value::Number(rust)),
             ("LineSpeed", Value::Number(speed)),
             ("BufferStops", Value::Bool(true)),
+            // A new footpath's gravel is held by timber edging.
+            (
+                "PathEdging",
+                enum_value(
+                    "TerrainPathEdging",
+                    if self == PathPreset::Footpath {
+                        "Timber"
+                    } else {
+                        "None"
+                    },
+                ),
+            ),
+            // New paths people walk lay steps where they're steep.
+            (
+                "HillSteps",
+                Value::Bool(matches!(
+                    self,
+                    PathPreset::Footpath | PathPreset::Trail | PathPreset::ConcretePath
+                )),
+            ),
         ]
     }
 

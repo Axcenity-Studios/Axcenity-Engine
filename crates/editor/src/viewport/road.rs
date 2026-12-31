@@ -104,6 +104,8 @@ pub enum Blocked {
     /// Until 2026-12-30 such a click was dropped without a word, and from
     /// far off two clicks along a road can land that close.
     TooShort { least: f32 },
+    /// A click with nothing under the pointer (the sky).
+    NothingThere,
 }
 
 impl Blocked {
@@ -172,6 +174,10 @@ impl Blocked {
                 "It's too close to the last point: a leg needs at least {least}",
                 &[("least", &whole(f64::from(least)))],
             ),
+            Blocked::NothingThere => {
+                axcenity_locale::tr("There's nothing under the pointer: click on the ground")
+                    .to_owned()
+            }
         }
     }
 }
@@ -238,6 +244,19 @@ pub fn slope_text(slope: f32) -> String {
 /// half the road is wide, across the ground).
 pub fn too_close(last: Vec3, next: Vec3, limits: RoadLimits) -> bool {
     Vec2::new(next.x - last.x, next.z - last.z).length() < (limits.width * 0.5).max(1e-3)
+}
+
+/// Where a click at `at` just past a track's `end` (nearer than a leg may
+/// be) puts the next point: the shortest leg on from the end, towards the
+/// click, or along the way the track went (`way`) when it's on the end.
+fn past_the_end(end: Vec3, way: Vec3, at: Vec3, limits: RoadLimits) -> Vec3 {
+    let to = Vec2::new(at.x - end.x, at.z - end.z);
+    let along = Vec2::new(way.x, way.z);
+    let towards = if to.length() > 0.5 { to } else { along }.normalize_or_zero();
+    let reach = (limits.width * 0.5).max(1e-3) + 0.01;
+    let spot = Vec2::new(end.x, end.z) + towards * reach;
+    // At the click's height: it's beside the end, on what's under it.
+    Vec3::new(spot.x, at.y, spot.y)
 }
 
 /// The climb from `a` to `b`, rise over run (up positive).
@@ -390,6 +409,9 @@ pub enum RoadAction {
     /// The next point's height dragged (press and drag up or down): raise
     /// it to about this many units over what's under it.
     RaiseTo(f64),
+    /// Ctrl+Page Up over a road: raise the next point at least this many
+    /// units over what's under it, so the leg bridges over the road.
+    RaiseAtLeast(f64),
     /// Alt+click with nothing drawn: draw like the road here (shared
     /// rule 17).
     Pick(Vec3),
@@ -455,8 +477,8 @@ const CATCH: f32 = 14.0;
 /// How many times [`CATCH`] the mouse may move from what it caught before
 /// letting go of it.
 const HOLD: f32 = 1.6;
-/// Units between the points a curve stretch is laid through.
-const CURVE_STEP: f32 = 10.0;
+/// Units between the points the line being drawn is shown through.
+const SHOWN_STEP: f32 = 2.5;
 /// Units the mouse moves while drawing freehand before the next point.
 const FREE_STEP: f32 = 6.0;
 /// Units between the points a grid's street is laid through, so each
@@ -480,6 +502,9 @@ pub struct RoadToolInput {
     pub blocked: Option<Blocked>,
     /// What `hover` snapped to, if anything.
     pub snapped: Option<Snapped>,
+    /// How the leg to `hover` meets the road it crosses nearest `hover`
+    /// (or ends on, its middle): on the level or over or under it.
+    pub meeting: Option<RoadMeeting>,
     /// The end, point, middle or junction the mouse caught, held while it
     /// stays near ([`HOLD`]), so it doesn't flick to another beside it.
     caught: Option<(Vec3, Snapped)>,
@@ -493,6 +518,10 @@ pub struct RoadToolInput {
     /// angle, which no track takes) the end is let go, so a click there
     /// starts a new track beside it.
     pub carry_on: Option<(Vec3, Vec3)>,
+    /// The way the last curve stretch left its last point, seen from
+    /// above, so a curve drawn on from it starts that way too. `None`
+    /// after a leg, whose own way is the one to carry on.
+    exit: Option<Vec2>,
     /// Pressed and dragged up or down: the next point's height is being
     /// dragged, where it goes held still.
     lifting: Option<Lifting>,
@@ -532,6 +561,39 @@ impl RoadToolInput {
         self.points = if behind { Vec::new() } else { vec![end] };
     }
 
+    /// The way the road drawn so far leaves its last point, seen from
+    /// above: the last curve stretch's way out, else the last leg's, else
+    /// the way the track being carried on went, else the way out of the
+    /// end of one of `roads` the first point is on. `None` with nothing to
+    /// carry on.
+    fn heading(&self, roads: &[road_draw::NearbyRoad]) -> Option<Vec2> {
+        let flat = |v: Vec3| Vec2::new(v.x, v.z);
+        match self.points.as_slice() {
+            [.., a, b] => self.exit.or_else(|| (flat(*b) - flat(*a)).try_normalize()),
+            &[first] => {
+                if let Some((end, way)) = self.carry_on
+                    && end.distance(first) < 0.5
+                {
+                    return flat(way).try_normalize();
+                }
+                roads.iter().filter(|road| !road.closed).find_map(|road| {
+                    let line = &road.line;
+                    let out = |end: Vec3, before: Vec3| {
+                        (end.distance(first) < 0.5)
+                            .then(|| (flat(end) - flat(before)).try_normalize())
+                            .flatten()
+                    };
+                    match line.as_slice() {
+                        [a, b, ..] if a.distance(first) < 0.5 => out(*a, *b),
+                        [.., a, b] => out(*b, *a),
+                        _ => None,
+                    }
+                })
+            }
+            [] => None,
+        }
+    }
+
     /// Where the mouse puts the next point: on a road's end, point, middle
     /// or junction within `reach` units (what [`CATCH`] is on screen
     /// there), or anywhere on a road, then beside a road, then at a whole
@@ -549,26 +611,46 @@ impl RoadToolInput {
             self.caught = None;
             return (at, None);
         }
+        // A curve's bend lies straight on from the road it carries on, so
+        // the curve leaves it the way it was going, with no kink where
+        // they meet (Paul, 2026-12-30: "as smooth as possible").
+        if drawing.mode == DrawMode::Curve
+            && self.bend.is_none()
+            && let Some(&last) = self.points.last()
+            && let Some(way) = self.heading(drawing.roads)
+        {
+            self.caught = None;
+            let ahead = Vec2::new(at.x - last.x, at.z - last.z)
+                .dot(way)
+                .max(drawing.limits.width);
+            let to = Vec2::new(last.x, last.z) + way * ahead;
+            return (on_ground(world, to, at.y), None);
+        }
         // What it caught, while it stays near.
         let near =
             |spot: Vec3, within: f32| Vec2::new(spot.x - at.x, spot.z - at.z).length() <= within;
+        // Raised or lowered, only a road at about the next point's height
+        // catches it: one well over or under is passed over or under. Any
+        // step off the ground lets go of a road on it (nearer the raised
+        // height than the ground), so Page Up over a street starts a
+        // bridge over it: in the town block walk (2026-12-30) the caught
+        // street held on through the raise and the click joined it.
+        let raise = drawing.raise.unwrap_or(0.0);
+        let at_its_height = |point: Vec3| {
+            raise == 0.0
+                || (point.y - (at.y + raise)).abs()
+                    <= axcenity_procedural::elevation::MEET_HEIGHT.min(raise.abs() * 0.5)
+        };
         if let Some((spot, kind)) = self.caught
             && near(spot, reach * HOLD)
+            && at_its_height(spot)
         {
             return (spot, Some(kind));
         }
         self.caught = None;
-        // Raised or lowered, only a road at about the next point's height
-        // catches it: one well over or under is passed over or under.
-        let raise = drawing.raise.unwrap_or(0.0);
         if let Some((point, kind)) =
-            road_draw::snap_to_roads_within(at, drawing.roads, drawing.snaps, reach).filter(
-                |(point, _)| {
-                    raise == 0.0
-                        || (point.y - (at.y + raise)).abs()
-                            <= axcenity_procedural::elevation::MEET_HEIGHT
-                },
-            )
+            road_draw::snap_to_roads_within(at, drawing.roads, drawing.snaps, reach)
+                .filter(|&(point, _)| at_its_height(point))
         {
             if kind != Snapped::Road {
                 self.caught = Some((point, kind));
@@ -599,6 +681,77 @@ impl RoadToolInput {
         }
     }
 
+    /// A click (or a lifted point let go) at `at` while drawing lines or
+    /// curves: the next point placed, or why it can't be (`Refused`, for
+    /// the status line). A click on the last point again (a double-click's
+    /// second click, `double`) places nothing and says nothing.
+    fn click_line(
+        &mut self,
+        world: &World,
+        mut at: Vec3,
+        double: bool,
+        drawing: &RoadDrawing,
+    ) -> Option<RoadAction> {
+        let again = self
+            .points
+            .last()
+            .is_some_and(|last| last.distance(at) < 0.5);
+        let mut close = self
+            .points
+            .last()
+            .is_some_and(|&last| too_close(last, at, drawing.limits));
+        // Carrying a track on, a click just past its end (nearer than a
+        // leg may be, or caught by the end itself, as a click a few
+        // metres past it is) still extends it: by the shortest leg,
+        // towards the click, or on the way the track went.
+        let mut again = again;
+        if (close || again)
+            && !double
+            && let Some((end, way)) = self.carry_on
+            && self.points == [end]
+        {
+            at = past_the_end(end, way, at, drawing.limits);
+            close = false;
+            again = false;
+        }
+        if let Some(why) = self.blocked.filter(|_| !again) {
+            return Some(RoadAction::Refused(why));
+        }
+        if again || close {
+            // Too near the last point, and not a double-click on it.
+            return (close && !again && !double).then_some(RoadAction::Refused(
+                Blocked::TooShort {
+                    least: drawing.limits.width * 0.5,
+                },
+            ));
+        }
+        // The first point is placed: the end carried on from (or not) is
+        // settled.
+        self.carry_on = None;
+        match (self.mode, self.bend) {
+            (DrawMode::Curve, None) if !self.points.is_empty() => {
+                self.bend = Some(at);
+            }
+            (DrawMode::Curve, Some(bend)) => {
+                // A click on the bend again is a straight stretch to it.
+                if bend.distance(at) < 0.5 {
+                    self.points.push(at);
+                    self.exit = None;
+                } else {
+                    let more = self.curve_to(world, bend, at);
+                    self.points.extend(more);
+                    self.exit = Vec2::new(at.x - bend.x, at.z - bend.z).try_normalize();
+                }
+                self.bend = None;
+            }
+            _ => {
+                self.points.push(at);
+                self.exit = None;
+            }
+        }
+        None
+    }
+
     /// The points a click at `at` adds while drawing curves: the stretch
     /// from the last point bending towards `bend`, on the ground.
     fn curve_to(&self, world: &World, bend: Vec3, at: Vec3) -> Vec<Vec3> {
@@ -609,7 +762,22 @@ impl RoadToolInput {
         // the last point's height over it to the end's.
         let over = |p: Vec3| p.y - on_ground(world, Vec2::new(p.x, p.z), p.y).y;
         let (from, to) = (over(last), over(at));
-        let curve = road_draw::curve_points(last, bend, at, CURVE_STEP);
+        // Over even ground (within half a unit of a straight slope from
+        // end to end) the turn alone says how many points: a long, gentle
+        // curve on flat land is a few, not one every 150 units.
+        let ground = |p: Vec3| on_ground(world, Vec2::new(p.x, p.z), p.y).y;
+        let (low, high) = (ground(last), ground(at));
+        let fine = road_draw::curve_points(last, bend, at, 10.0);
+        let even = fine.iter().enumerate().all(|(i, &p)| {
+            let t = (i + 1) as f32 / fine.len().max(1) as f32;
+            (ground(p) - (low + (high - low) * t)).abs() < 0.5
+        });
+        let longest = if even {
+            f32::INFINITY
+        } else {
+            road_draw::CURVE_LONGEST_STRETCH
+        };
+        let curve = road_draw::curve_stops_over(last, bend, at, longest);
         let count = curve.len().max(1) as f32;
         let mut points: Vec<Vec3> = curve
             .into_iter()
@@ -744,6 +912,17 @@ impl RoadToolInput {
             }
             self.why_not(world, hover, &drawing)
         });
+        // Under the next point: what's there, the ground or a road's deck.
+        let base = match placed {
+            Some((at, Some(kind))) if kind.joins() => at.y,
+            _ => self.hover.map_or(0.0, |hover| hover.y - raise),
+        };
+        self.meeting = match (self.points.last(), self.hover) {
+            (Some(&last), Some(hover)) if self.snapped != Some(Snapped::End) => {
+                meeting(last, hover, base, drawing.roads)
+            }
+            _ => None,
+        };
         // A length (and an angle) typed for the next leg, as the floor
         // plan's walls take one: only once a road is started, and only
         // from a digit, so the camera's keys still fly.
@@ -755,6 +934,20 @@ impl RoadToolInput {
         // Page Up and Page Down raise and lower the next point, five steps
         // with Shift.
         if drawing.raise.is_some() {
+            // Ctrl+Page Up: high enough to bridge over the road the leg
+            // meets; Ctrl+Page Down: back on the ground.
+            let (over, down) = ui.input_mut(|input| {
+                (
+                    input.consume_key(egui::Modifiers::COMMAND, egui::Key::PageUp),
+                    input.consume_key(egui::Modifiers::COMMAND, egui::Key::PageDown),
+                )
+            });
+            if over && let Some(meeting) = self.meeting {
+                return Some(RoadAction::RaiseAtLeast(f64::from(meeting.bridge)));
+            }
+            if down {
+                return Some(RoadAction::RaiseTo(0.0));
+            }
             let steps = ui.input_mut(|input| {
                 let mut steps = 0.0;
                 for (key, way) in [(egui::Key::PageUp, 1.0), (egui::Key::PageDown, -1.0)] {
@@ -840,6 +1033,7 @@ impl RoadToolInput {
         if back && self.bend.take().is_none() {
             self.points.pop();
             self.carry_on = None;
+            self.exit = None;
         }
         if let (Some(line), Some(&last)) = (typed, self.points.last()) {
             let toward = self
@@ -850,6 +1044,7 @@ impl RoadToolInput {
             let next = on_ground(world, at, last.y) + Vec3::Y * raise;
             if self.why_not(world, next, &drawing).is_none() {
                 self.points.push(next);
+                self.exit = None;
             }
         }
         let alt = ui.input(|input| input.modifiers.alt);
@@ -952,60 +1147,30 @@ impl RoadToolInput {
                 finish = false;
             }
             DrawMode::Line | DrawMode::Curve => {
+                // A click on the sky places nothing: say so.
+                if response.clicked() && !alt && self.hover.is_none() && lifted.is_none() {
+                    return Some(RoadAction::Refused(Blocked::NothingThere));
+                }
                 let clicked = (response.clicked() && !alt).then_some(self.hover).flatten();
-                if let Some(at) = lifted.or(clicked) {
-                    // A click on the last point again (a double-click's
-                    // second click) finishes instead of doubling it.
-                    let again = self
-                        .points
-                        .last()
-                        .is_some_and(|last| last.distance(at) < 0.5);
-                    let close = self
-                        .points
-                        .last()
-                        .is_some_and(|&last| too_close(last, at, drawing.limits));
-                    if let Some(why) = self.blocked.filter(|_| !again) {
-                        // Refused, and the status line says why.
-                        return Some(RoadAction::Refused(why));
-                    }
-                    // Too near the last point to be a leg: said, not
-                    // dropped. A double-click's second click a little off
-                    // the point it placed finishes instead.
-                    if close && !again && !response.double_clicked() {
-                        return Some(RoadAction::Refused(Blocked::TooShort {
-                            least: drawing.limits.width * 0.5,
-                        }));
-                    }
-                    if !again && !close {
-                        // The first point is placed: the end carried on
-                        // from (or not) is settled.
-                        self.carry_on = None;
-                        match (self.mode, self.bend) {
-                            (DrawMode::Curve, None) if !self.points.is_empty() => {
-                                self.bend = Some(at);
-                            }
-                            (DrawMode::Curve, Some(bend)) => {
-                                // A click on the bend again is a straight
-                                // stretch to it.
-                                if bend.distance(at) < 0.5 {
-                                    self.points.push(at);
-                                } else {
-                                    let more = self.curve_to(world, bend, at);
-                                    self.points.extend(more);
-                                }
-                                self.bend = None;
-                            }
-                            _ => self.points.push(at),
-                        }
-                    }
+                if let Some(at) = lifted.or(clicked)
+                    && let Some(refused) =
+                        self.click_line(world, at, response.double_clicked(), &drawing)
+                {
+                    return Some(refused);
                 }
                 if response.double_clicked() && !alt {
                     finish = true;
                 }
                 // Laying as it's drawn: each leg goes down when it's
-                // clicked, and one ending on a road joins it and finishes.
+                // clicked. One ending on another road's end carries that
+                // road on, so it finishes there. One clicked on a street
+                // carries on through it, a crossing there (the town block
+                // walk, 2026-12-30: a street drawn across two others was
+                // left as stubs, the stretch between never laid); Enter
+                // or a double-click there ends it at a T instead. A track
+                // clicked onto another still ends there.
                 if drawing.lay_as_you_go && !finish && self.points.len() > had.max(1) {
-                    if self.snapped.is_some_and(Snapped::joins) {
+                    if self.snapped.is_some_and(|kind| ends_drawing(kind, drawing.track)) {
                         finish = true;
                     } else {
                         return Some(RoadAction::Lay(self.points.clone()));
@@ -1023,14 +1188,135 @@ impl RoadToolInput {
             self.points.clear();
         }
         // Enter on one point made nothing and said nothing (2026-12-30).
+        // The point is let go too: in the town block walk it was kept, and
+        // the next stage's first click (a side path, 80 m off) laid a road
+        // from it.
         if finish
             && self.points.len() == 1
             && matches!(self.mode, DrawMode::Line | DrawMode::Curve)
         {
+            self.stop();
+            self.mode = drawing.mode;
             return Some(RoadAction::OnePoint);
         }
         None
     }
+}
+
+/// Whether a leg clicked to a spot that snapped as `kind` ends the drawing
+/// there: another road's end, which the road carries on (or a track's
+/// spot on another track, `track`). On a street's middle, a point or a
+/// junction, a road carries on through, crossing it.
+fn ends_drawing(kind: Snapped, track: bool) -> bool {
+    kind.joins() && (track || kind == Snapped::End)
+}
+
+/// How a leg meets a road it crosses, said on its card before the click
+/// (the town block walk, 2026-12-30: nothing said whether a click over a
+/// street would make a crossing or a bridge, and it made a crossing).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RoadMeeting {
+    pub level: MeetLevel,
+    /// Units the next point must be raised over what's under it for the
+    /// leg to clear the road (`road_shape::PASS_OVER`): Ctrl+Page Up.
+    pub bridge: f32,
+}
+
+/// On the level (a crossing), over or under (by `clear` units between
+/// the two lines), or between (too close: the shape check says so).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MeetLevel {
+    Crossing,
+    Over { clear: f32 },
+    Under { clear: f32 },
+    TooClose,
+}
+
+impl RoadMeeting {
+    /// The card's line: what a click makes, and for a crossing or one
+    /// too close, how to bridge over instead.
+    pub fn text(self) -> String {
+        use axcenity_locale::{tr, tr_args};
+        let raise = tr("Ctrl+Page Up raises it to bridge over");
+        match self.level {
+            MeetLevel::Crossing => format!("{}\n{raise}", tr("A crossing on the level")),
+            MeetLevel::Over { clear } => tr_args(
+                "A bridge over the road, {clear} clear",
+                &[("clear", &tenths(f64::from(clear)))],
+            ),
+            MeetLevel::Under { clear } => tr_args(
+                "Passes under the road, {clear} clear",
+                &[("clear", &tenths(f64::from(clear)))],
+            ),
+            MeetLevel::TooClose => raise.to_owned(),
+        }
+    }
+}
+
+/// Units more than `road_shape::PASS_OVER` Ctrl+Page Up raises to, so
+/// rounding doesn't leave it a hair too close.
+const BRIDGE_MARGIN: f32 = 0.05;
+
+/// How the leg from `last` to `hover` (with `base`, what's under
+/// `hover`) meets the road it crosses nearest `hover`, ends on included.
+fn meeting(last: Vec3, hover: Vec3, base: f32, roads: &[NearbyRoad]) -> Option<RoadMeeting> {
+    use axcenity_procedural::{elevation::MEET_HEIGHT, road_shape::PASS_OVER};
+    let flat = |p: Vec3| Vec2::new(p.x, p.z);
+    let (a, b) = (flat(last), flat(hover));
+    // (t along the leg, the road's height there)
+    let mut nearest: Option<(f32, f32)> = None;
+    let mut keep = |t: f32, y: f32| {
+        if nearest.is_none_or(|(had, _)| t > had) {
+            nearest = Some((t, y));
+        }
+    };
+    for road in roads {
+        let mut line: Vec<Vec3> = road.line.clone();
+        if road.closed && let Some(&first) = road.line.first() {
+            line.push(first);
+        }
+        for pair in line.windows(2) {
+            let (c, d) = (flat(pair[0]), flat(pair[1]));
+            // Ends on it: the next point is on the road.
+            let along = (d - c).length_squared();
+            if along > 1e-6 {
+                let s = ((b - c).dot(d - c) / along).clamp(0.0, 1.0);
+                if (c + (d - c) * s).distance(b) <= road.half {
+                    keep(1.0, pair[0].y + (pair[1].y - pair[0].y) * s);
+                    continue;
+                }
+            }
+            let (r, q) = (b - a, d - c);
+            let cross = r.perp_dot(q);
+            if cross.abs() < 1e-6 {
+                continue;
+            }
+            let t = (c - a).perp_dot(q) / cross;
+            let s = (c - a).perp_dot(r) / cross;
+            if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&s) && t > 1e-3 {
+                keep(t, pair[0].y + (pair[1].y - pair[0].y) * s);
+            }
+        }
+    }
+    let (t, road_y) = nearest?;
+    let leg_y = last.y + (hover.y - last.y) * t;
+    let apart = leg_y - road_y;
+    let level = if apart.abs() <= MEET_HEIGHT {
+        MeetLevel::Crossing
+    } else if apart >= PASS_OVER {
+        MeetLevel::Over { clear: apart }
+    } else if apart <= -PASS_OVER {
+        MeetLevel::Under { clear: -apart }
+    } else {
+        MeetLevel::TooClose
+    };
+    // The next point's height that puts the leg PASS_OVER over the road
+    // at `t`, over what's under it.
+    let to = last.y + (road_y + PASS_OVER + BRIDGE_MARGIN - last.y) / t;
+    Some(RoadMeeting {
+        level,
+        bridge: (to - base).max(0.0),
+    })
 }
 
 /// Where `ray` first meets a part or the ground (`true`), or the plane at
@@ -1053,15 +1339,28 @@ fn has_ground(world: &World) -> bool {
         .is_empty()
 }
 
-/// The surface straight under `at` (X, Z), or `at` at height `y`.
+/// The surface straight under `at` (X, Z), or `at` at height `y`. What a
+/// railway made (its rails, ballast, buffer stops) isn't the ground: a
+/// curve drawn on from a track's end measured its height over the buffer
+/// stop there, so it started a metre or more down and climbed out over
+/// its length, a dip on flat land (Paul, 2026-12-30). A road's deck
+/// still counts, so a path drawn across a bridge stays on it.
 fn on_ground(world: &World, at: Vec2, y: f32) -> Vec3 {
     let from = Vec3::new(at.x, y + 500.0, at.y);
     let ray = axcenity_scene::Ray {
         origin: from,
         direction: Vec3::NEG_Y,
     };
-    axcenity_scene::pick_hit(world, ray, None)
+    axcenity_scene::pick_hit_where(world, ray, |id| laid_by_a_railway(world, id))
         .map_or(Vec3::new(at.x, y, at.y), |hit| ray.at(hit.distance))
+}
+
+/// Whether `id` was made by a railway (a TerrainPath of track).
+fn laid_by_a_railway(world: &World, id: axcenity_core::InstanceId) -> bool {
+    axcenity_core::spline::generator_of(world, id)
+        .and_then(|g| world.get(g))
+        .and_then(axcenity_procedural::PathSettings::of)
+        .is_some_and(|s| s.surface == axcenity_procedural::paths::Surface::Track)
 }
 
 /// `at` moved so the leg from the last of `points` turns by a whole number
@@ -1100,6 +1399,38 @@ fn reference(points: &[Vec3]) -> Vec2 {
     }
 }
 
+/// `points` as the road's Spline curves through them, every few units,
+/// and where the stretch from point `from` starts in that line.
+fn as_laid(points: &[Vec3], from: usize) -> (Vec<Vec3>, usize) {
+    use axcenity_core::{
+        Vector3,
+        spline::{ControlPoint, SplineCurve},
+    };
+    let controls: Vec<ControlPoint> = points
+        .iter()
+        .map(|p| ControlPoint::at(Vector3::new(p.x, p.y, p.z)))
+        .collect();
+    let curve = match SplineCurve::new(&controls, false) {
+        Some(curve) if points.len() >= 3 => curve,
+        _ => return (points.to_vec(), from),
+    };
+    let starts = curve.stretch_starts();
+    let mut line = vec![points[0]];
+    let mut start = 0;
+    for (i, pair) in starts.windows(2).enumerate() {
+        if i == from {
+            start = line.len() - 1;
+        }
+        let (at, long) = (pair[0], pair[1] - pair[0]);
+        let steps = (long / SHOWN_STEP).ceil().max(1.0) as usize;
+        for k in 1..=steps {
+            let p = curve.position_at_distance(at + long * k as f32 / steps as f32);
+            line.push(Vec3::new(p.x, p.y, p.z));
+        }
+    }
+    (line, start)
+}
+
 /// Draws the road being drawn: its points, its line (on to the mouse) and
 /// its strip `width` units wide, and the card with the next leg's length,
 /// slope and turn (red, with the reason, where it can't go).
@@ -1122,7 +1453,7 @@ pub fn paint(
     if let Some(hover) = input.hover {
         match (input.bend, input.points.last()) {
             (Some(bend), Some(&last)) => {
-                line.extend(road_draw::curve_points(last, bend, hover, CURVE_STEP));
+                line.extend(road_draw::curve_stops(last, bend, hover));
             }
             _ if input.mode == DrawMode::Free && input.points.is_empty() => {}
             _ => line.push(hover),
@@ -1146,8 +1477,9 @@ pub fn paint(
         let words = drawing.snap_words(kind, input.hover);
         paint_snap_mark(painter, at, kind, (!plate).then_some(words));
     }
-    // The legs past the points placed are the ones the mouse would add.
-    let placed = input.points.len().saturating_sub(1);
+    // The legs past the points placed are the ones the mouse would add,
+    // drawn as the road's Spline will curve through the points.
+    let (line, placed) = as_laid(&line, input.points.len().saturating_sub(1));
     for (i, pair) in line.windows(2).enumerate() {
         let (a, b) = (pair[0], pair[1]);
         let red = input.blocked.is_some() && i >= placed && input.hover.is_some();
@@ -1337,6 +1669,37 @@ pub struct LiftHandle {
     pub label: String,
 }
 
+/// How near on screen (points) the mouse must come to another road's end
+/// for a dragged road end to snap onto it ([`join_end_near`]).
+const JOIN_SNAP: f32 = 18.0;
+
+/// The end of `ends` (another road's, that a dragged road end can join)
+/// within [`JOIN_SNAP`] of `pointer` on screen, the nearest.
+pub fn join_end_near(screen: &Screen, ends: &[Vec3], pointer: egui::Pos2) -> Option<Vec3> {
+    ends.iter()
+        .filter_map(|&end| Some((screen.point(end)?.distance(pointer), end)))
+        .filter(|&(away, _)| away <= JOIN_SNAP)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, end)| end)
+}
+
+/// A ring round each road end a dragged road end can join (`ends`), the
+/// one it's on (`at`) filled: where to let go to make two roads one.
+pub fn paint_join_ends(painter: &egui::Painter, screen: &Screen, ends: &[Vec3], at: Option<Vec3>) {
+    for &end in ends {
+        let Some(spot) = screen.point(end) else {
+            continue;
+        };
+        let on = at.is_some_and(|at| {
+            axcenity_render::glam::Vec2::new(at.x - end.x, at.z - end.z).length() < 0.05
+        });
+        if on {
+            painter.circle_filled(spot, JOIN_SNAP * 0.6, LINE_COLOR.gamma_multiply(0.5));
+        }
+        painter.circle_stroke(spot, JOIN_SNAP * 0.6, Stroke::new(2.0, LINE_COLOR));
+    }
+}
+
 /// Screen points from a road point up to its height handle's knob.
 const LIFT_REACH: f32 = 56.0;
 /// How near on screen (points) the mouse must be to the knob to take it.
@@ -1417,6 +1780,15 @@ pub struct BeingMade {
 /// colours every ghost of what a tool would make shares (`ghost::FITS`
 /// and `ghost::BLOCKED`), its edges fainter.
 pub fn paint_reshaping(painter: &egui::Painter, screen: &Screen, reshaping: &Reshaping) {
+    paint_reshaping_strip(painter, screen, reshaping);
+    if let (Some(blocked), Some(at)) = (reshaping.blocked, screen.point(reshaping.point)) {
+        paint_card(painter, at, blocked.text(), true);
+    }
+}
+
+/// [`paint_reshaping`]'s strip alone, for a route whose card says why
+/// itself (`segment_bar::route_buttons`).
+pub fn paint_reshaping_strip(painter: &egui::Painter, screen: &Screen, reshaping: &Reshaping) {
     let line_color = if reshaping.blocked.is_some() {
         super::ghost::BLOCKED
     } else {
@@ -1435,9 +1807,6 @@ pub fn paint_reshaping(painter: &egui::Painter, screen: &Screen, reshaping: &Res
         if let (Some(p), Some(q)) = (screen.point(a), screen.point(b)) {
             painter.line_segment([p, q], Stroke::new(2.0, line_color));
         }
-    }
-    if let (Some(blocked), Some(at)) = (reshaping.blocked, screen.point(reshaping.point)) {
-        paint_card(painter, at, blocked.text(), true);
     }
 }
 
@@ -1650,6 +2019,10 @@ pub fn card_text(input: &RoadToolInput, last: Vec3, hover: Vec3) -> String {
         text.push('\n');
         text.push_str(&blocked.text());
     }
+    if let Some(meeting) = input.meeting {
+        text.push('\n');
+        text.push_str(&meeting.text());
+    }
     text
 }
 
@@ -1705,6 +2078,235 @@ mod tests {
         );
     }
 
+    /// Paul 2026-12-29 ("I want to extend the train track"), and the
+    /// metro walk 2026-12-30: a click 3.5 m past a track's end, nearer
+    /// than half a double track is wide, did nothing and said nothing.
+    /// Paul 2026-12-30: a curve laid on from a track's end on flat land
+    /// "make a divot". Its height over the ground was measured from the
+    /// top of the track's buffer stop at the end, so it started that far
+    /// down. What the track made isn't the ground.
+    #[test]
+    fn a_curve_drawn_on_from_a_tracks_end_on_flat_land_stays_on_the_ground() {
+        use axcenity_core::{Value, Vector3};
+        let mut world = World::new();
+        let workspace = world.workspace();
+        let block = |world: &mut World, parent, at: Vector3, size: Vector3| {
+            let part = world.create(ClassName::Part).unwrap();
+            world.set_parent(part, Some(parent)).unwrap();
+            world
+                .set_property(part, "Position", Value::Vector3(at))
+                .unwrap();
+            world
+                .set_property(part, "Size", Value::Vector3(size))
+                .unwrap();
+        };
+        // Flat land, its top at 0.
+        block(
+            &mut world,
+            workspace,
+            Vector3::new(0.0, -1.0, 0.0),
+            Vector3::new(1000.0, 2.0, 1000.0),
+        );
+        // A track ending at the origin, and the buffer stop it made there.
+        let spline = world.create(ClassName::Spline).unwrap();
+        world.set_parent(spline, Some(workspace)).unwrap();
+        let path = world.create(ClassName::TerrainPath).unwrap();
+        world.set_parent(path, Some(spline)).unwrap();
+        for (name, value) in axcenity_procedural::PathPreset::Railway.properties() {
+            world.set_property(path, name, value).unwrap();
+        }
+        block(
+            &mut world,
+            path,
+            Vector3::new(0.0, 1.5, 0.0),
+            Vector3::new(12.0, 3.0, 6.0),
+        );
+        let drawing = RoadDrawing {
+            limits: RoadLimits {
+                width: 12.0,
+                steepest: 0.02,
+                tightest: 0.0,
+            },
+            mode: DrawMode::Curve,
+            snaps: RoadSnaps::default(),
+            block: 100.0,
+            roads: &[],
+            lay_as_you_go: true,
+            carry_on_ends: &[],
+            carry_on_words: "",
+            track: true,
+            raise: None,
+        };
+        let mut input = RoadToolInput {
+            mode: DrawMode::Curve,
+            points: vec![Vec3::new(-100.0, 0.0, 0.0), Vec3::ZERO],
+            ..RoadToolInput::default()
+        };
+        let bend = Vec3::new(80.0, 0.0, 0.0);
+        assert_eq!(input.click_line(&world, bend, false, &drawing), None);
+        let end = Vec3::new(80.0, 0.0, 80.0);
+        assert_eq!(input.click_line(&world, end, false, &drawing), None);
+        assert!(input.points.len() > 3, "{:?}", input.points);
+        for p in &input.points {
+            assert!(p.y.abs() < 1e-3, "{:?}", input.points);
+        }
+        // A long, gentle curve on from it on the flat land: a few points,
+        // not one every 150 units (the 2026-12-30 walk's 830 m track had
+        // 18 to drag).
+        let before = input.points.len();
+        let bend = Vec3::new(80.0, 0.0, 300.0);
+        assert_eq!(input.click_line(&world, bend, false, &drawing), None);
+        let end = Vec3::new(0.0, 0.0, 490.0);
+        assert_eq!(input.click_line(&world, end, false, &drawing), None);
+        assert_eq!(input.points.len() - before, 2, "{:?}", input.points);
+    }
+
+    #[test]
+    fn a_curve_drawn_on_from_a_leg_or_a_curve_starts_the_way_it_went() {
+        let world = World::new();
+        let drawing = RoadDrawing {
+            limits: RoadLimits {
+                width: 12.0,
+                steepest: 0.1,
+                tightest: 0.0,
+            },
+            mode: DrawMode::Curve,
+            snaps: RoadSnaps::default(),
+            block: 100.0,
+            roads: &[],
+            lay_as_you_go: true,
+            carry_on_ends: &[],
+            carry_on_words: "",
+            track: true,
+            raise: None,
+        };
+        // Where the mouse at (x, z) puts the next point; Shift held, `free`.
+        let place = |input: &mut RoadToolInput, x: f32, z: f32, free: bool| {
+            let at = Vec3::new(x, 0.0, z);
+            input.place(&world, at, free, 0.0, 1.0, &drawing).0
+        };
+        let mut input = RoadToolInput {
+            mode: DrawMode::Curve,
+            points: vec![Vec3::new(-100.0, 0.0, 0.0), Vec3::ZERO],
+            ..RoadToolInput::default()
+        };
+        // The bend goes straight on from the leg, however the mouse is
+        // off to one side; Shift puts it anywhere.
+        let bend = place(&mut input, 60.0, 40.0, false);
+        assert!((bend - Vec3::new(60.0, 0.0, 0.0)).length() < 1e-3, "{bend}");
+        let free = place(&mut input, 60.0, 40.0, true);
+        assert_eq!(free, Vec3::new(60.0, 0.0, 40.0));
+        // Behind the last point, it's still ahead of it.
+        let ahead = place(&mut input, -50.0, 5.0, false);
+        assert!(ahead.x >= 12.0 - 1e-3 && ahead.z.abs() < 1e-3, "{ahead}");
+        // A right-angle curve: a few points, and the next curve starts
+        // the way it ended.
+        assert_eq!(input.click_line(&world, bend, false, &drawing), None);
+        let end = Vec3::new(60.0, 0.0, 60.0);
+        assert_eq!(input.click_line(&world, end, false, &drawing), None);
+        assert_eq!(input.points.len(), 2 + 3, "{:?}", input.points);
+        let next = place(&mut input, 30.0, 100.0, false);
+        assert!((next.x - 60.0).abs() < 1e-3 && next.z > 90.0, "{next}");
+        // Carrying a track on, the first curve starts the way it went.
+        let mut carried = RoadToolInput {
+            mode: DrawMode::Curve,
+            carry_on: Some((Vec3::ZERO, Vec3::Z)),
+            ..RoadToolInput::default()
+        };
+        carried.follow_carry_on();
+        let bend = place(&mut carried, 20.0, 50.0, false);
+        assert!(bend.x.abs() < 1e-3 && (bend.z - 50.0).abs() < 1e-3);
+        // Starting on the end of another road, the same.
+        let road = road_draw::NearbyRoad {
+            line: vec![Vec3::new(0.0, 0.0, -80.0), Vec3::ZERO],
+            half: 6.0,
+            closed: false,
+            targets: Vec::new(),
+        };
+        let roads = [road];
+        let on_end = RoadToolInput {
+            mode: DrawMode::Curve,
+            points: vec![Vec3::ZERO],
+            ..RoadToolInput::default()
+        };
+        assert_eq!(on_end.heading(&roads), Some(Vec2::Y));
+        // A new road's first curve bends where it's clicked.
+        let new = RoadToolInput {
+            mode: DrawMode::Curve,
+            points: vec![Vec3::new(500.0, 0.0, 500.0)],
+            ..RoadToolInput::default()
+        };
+        assert_eq!(new.heading(&roads), None);
+    }
+
+    #[test]
+    fn a_click_just_past_a_tracks_end_extends_it_and_a_too_near_click_says_why() {
+        let world = World::new();
+        let drawing = RoadDrawing {
+            limits: RoadLimits {
+                width: 36.0,
+                steepest: 0.1,
+                tightest: 0.0,
+            },
+            mode: DrawMode::Line,
+            snaps: RoadSnaps::default(),
+            block: 100.0,
+            roads: &[],
+            lay_as_you_go: true,
+            carry_on_ends: &[],
+            carry_on_words: "",
+            track: true,
+            raise: None,
+        };
+        let end = Vec3::new(100.0, 2.0, 0.0);
+        let mut input = RoadToolInput {
+            carry_on: Some((end, Vec3::X)),
+            ..RoadToolInput::default()
+        };
+        input.follow_carry_on();
+        assert_eq!(input.points, [end]);
+        // 10 units (3.5 m) on, a little to one side: the shortest leg on.
+        let near = end + Vec3::new(10.0, 0.0, 1.0);
+        assert_eq!(input.click_line(&world, near, false, &drawing), None);
+        assert_eq!(input.points.len(), 2, "{:?}", input.points);
+        let next = input.points[1];
+        let leg = Vec2::new(next.x - end.x, next.z - end.z);
+        assert!(leg.length() >= 18.0 && leg.length() < 18.1, "{leg:?}");
+        assert!(leg.x > 17.5, "on towards the click: {leg:?}");
+        assert!(input.carry_on.is_none(), "the end is settled");
+        // A click caught by the end itself (it snaps there from a few
+        // metres past) extends it too, along the way the track went.
+        let mut caught = RoadToolInput {
+            carry_on: Some((end, Vec3::X)),
+            ..RoadToolInput::default()
+        };
+        caught.follow_carry_on();
+        assert_eq!(caught.click_line(&world, end, false, &drawing), None);
+        assert_eq!(caught.points.len(), 2);
+        assert!(caught.points[1].x > end.x + 17.9, "{:?}", caught.points);
+        // Drawing on, a click as near the last point places nothing and
+        // says why.
+        let refused = input.click_line(&world, next + Vec3::X * 10.0, false, &drawing);
+        assert_eq!(
+            refused,
+            Some(RoadAction::Refused(Blocked::TooShort { least: 18.0 }))
+        );
+        assert_eq!(input.points.len(), 2);
+        let words = Blocked::TooShort { least: 18.0 }.text();
+        assert!(words.contains("too close to the last point"), "{words}");
+        // A double-click's second click a little off isn't refused.
+        assert_eq!(
+            input.click_line(&world, next + Vec3::X * 2.0, true, &drawing),
+            None
+        );
+        // Far enough: placed.
+        assert_eq!(
+            input.click_line(&world, next + Vec3::X * 40.0, false, &drawing),
+            None
+        );
+        assert_eq!(input.points.len(), 3);
+    }
+
     #[test]
     fn a_point_raised_well_over_a_road_passes_over_it_without_snapping() {
         let world = World::new();
@@ -1733,15 +2335,70 @@ mod tests {
             raise: Some(2.0),
         };
         let at = Vec3::new(0.5, 0.0, 0.5);
-        // A little up: it still joins the road.
+        // A step up off a road on the ground: it lets go, to pass over it
+        // (the town block walk, 2026-12-30).
         let (_, kind) = RoadToolInput::default().place(&world, at, false, 15.0, 2.0, &drawing);
+        assert_eq!(kind, None);
+        // Raised to a raised road's height: it joins that.
+        let raised = [NearbyRoad {
+            line: roads[0].line.iter().map(|p| *p + Vec3::Y * 2.0).collect(),
+            targets: vec![(Vec3::new(0.0, 2.0, 0.0), Snapped::Point)],
+            ..roads[0].clone()
+        }];
+        let on_raised = RoadDrawing {
+            roads: &raised,
+            ..drawing
+        };
+        let (_, kind) = RoadToolInput::default().place(&world, at, false, 15.0, 2.0, &on_raised);
         assert_eq!(kind, Some(Snapped::Point));
+        // Caught on the ground first, a step up still lets go.
+        let mut input = RoadToolInput::default();
+        drawing.raise = Some(0.0);
+        assert_eq!(input.place(&world, at, false, 15.0, 2.0, &drawing).1, Some(Snapped::Point));
+        drawing.raise = Some(2.0);
+        assert_eq!(input.place(&world, at, false, 15.0, 2.0, &drawing).1, None);
         // Well over it: it passes over.
         drawing.raise = Some(20.0);
         let (spot, kind) = RoadToolInput::default().place(&world, at, false, 15.0, 2.0, &drawing);
         assert_eq!(kind, None);
         assert_eq!((spot.x, spot.z), (at.x, at.z));
         assert_eq!(raise_text(0.0), "On the ground");
+    }
+
+    /// The town block walk (2026-12-30): nothing said whether a click
+    /// over a street made a crossing or a bridge. The card says which, and
+    /// how high Ctrl+Page Up raises the next point to bridge over.
+    #[test]
+    fn a_leg_says_whether_it_crosses_a_road_on_the_level_or_bridges_over_it() {
+        use axcenity_procedural::road_shape::PASS_OVER;
+        let roads = [NearbyRoad {
+            line: vec![Vec3::new(-50.0, 0.0, 0.0), Vec3::new(50.0, 0.0, 0.0)],
+            half: 4.0,
+            closed: false,
+            targets: Vec::new(),
+        }];
+        let last = Vec3::new(0.0, 0.0, -30.0);
+        let meets = |hover: Vec3, base: f32| meeting(last, hover, base, &roads).unwrap();
+        // Across it on the ground: a crossing, the bridge twice the
+        // clearance up at the far end, as the road is halfway.
+        let across = meets(Vec3::new(0.0, 0.0, 30.0), 0.0);
+        assert_eq!(across.level, MeetLevel::Crossing);
+        assert!((across.bridge - 2.0 * (PASS_OVER + BRIDGE_MARGIN)).abs() < 1e-3);
+        assert!(across.text().contains("Ctrl+Page Up"), "{}", across.text());
+        // Ending on it: the clearance itself.
+        let on = meets(Vec3::new(1.0, 0.0, 0.0), 0.0);
+        assert_eq!(on.level, MeetLevel::Crossing);
+        assert!((on.bridge - (PASS_OVER + BRIDGE_MARGIN)).abs() < 1e-3);
+        // Raised that high: a bridge, already as high as it needs.
+        let over = meets(Vec3::new(1.0, on.bridge, 0.0), 0.0);
+        assert!(matches!(over.level, MeetLevel::Over { clear } if clear > PASS_OVER));
+        assert!((over.bridge - on.bridge).abs() < 1e-3);
+        assert!(over.text().starts_with("A bridge over the road"), "{}", over.text());
+        // Half way up: too close, and how to fix it.
+        let between = meets(Vec3::new(1.0, PASS_OVER / 2.0, 0.0), 0.0);
+        assert_eq!(between.level, MeetLevel::TooClose);
+        // Away from it: nothing to say.
+        assert_eq!(meeting(last, Vec3::new(30.0, 0.0, -20.0), 0.0, &roads), None);
     }
 
     /// The turn at the end of the last leg towards `next`, in degrees (left

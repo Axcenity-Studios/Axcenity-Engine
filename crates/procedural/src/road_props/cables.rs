@@ -11,7 +11,7 @@ use glam::{DVec2, DVec3};
 
 use super::delineators::lathe;
 use super::steel::{self, GALVANIZED_MATERIAL, MM, WEATHERED_MATERIAL};
-use super::{BURY, add, piece, point_at, put, right_of};
+use super::{BURY, add, piece, point_at, put, reflective, right_of};
 use crate::roads::Piece;
 
 /// The ropes: (height, which side of the posts: -1 the road's, +1 the
@@ -192,13 +192,13 @@ pub(super) fn lay(run: &Run, out: &mut Vec<Piece>) -> Result<(), String> {
     put(out, posts);
     put(
         out,
-        piece(
+        reflective(piece(
             "CableBarrierBands",
             bands,
             Material::Plastic,
             BAND_WHITE,
             false,
-        ),
+        )),
     );
     put(
         out,

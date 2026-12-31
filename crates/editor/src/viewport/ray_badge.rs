@@ -239,15 +239,44 @@ pub(super) fn badge(
     })
 }
 
-/// Draws `badge` at the bottom right of `rect`, and says what on it was
-/// clicked.
-pub(crate) fn paint(ui: &egui::Ui, rect: egui::Rect, badge: &Badge) -> Option<Click> {
+/// How far up from `rect`'s bottom the badge's bottom sits: 10 points, or
+/// above a tool pill along the bottom (or its folded button) when one is
+/// drawn, so the two never lie over each other.
+pub(crate) fn bottom(ctx: &egui::Context, rect: egui::Rect) -> f32 {
+    let below = rect.bottom() - 10.0;
+    crate::scene_folds::pill_rect(ctx).map_or(below, |pill| below.min(pill.top() - 6.0))
+}
+
+/// Draws `badge` at the bottom right of `rect`, its bottom at `bottom`,
+/// and says what on it was clicked. Folded (`scene_folds`), it is a round
+/// button there instead.
+pub(crate) fn paint(ui: &egui::Ui, rect: egui::Rect, badge: &Badge, bottom: f32) -> Option<Click> {
+    let at = egui::pos2(rect.right() - 10.0, bottom);
+    if crate::scene_folds::is_folded(ui.ctx(), crate::scene_folds::RAY_BADGE) {
+        crate::scene_folds::tab(
+            ui.ctx(),
+            crate::scene_folds::Tab {
+                name: crate::scene_folds::RAY_BADGE,
+                icon: crate::theme::icons::SPARKLE,
+                tip: if badge.warning {
+                    &badge.text
+                } else {
+                    tr("Show the ray tracing bar")
+                },
+                at,
+                pivot: egui::Align2::RIGHT_BOTTOM,
+                scene: rect,
+                order: ui.layer_id().order,
+            },
+        );
+        return None;
+    }
     let palette = crate::theme::palette(ui.ctx());
     let mut click = None;
     egui::Area::new(egui::Id::new("ray tracing badge"))
         .order(ui.layer_id().order)
         .pivot(egui::Align2::RIGHT_BOTTOM)
-        .fixed_pos(rect.right_bottom() + egui::vec2(-10.0, -10.0))
+        .fixed_pos(at)
         .constrain_to(rect)
         .interactable(true)
         .show(ui.ctx(), |ui| {
@@ -287,6 +316,11 @@ pub(crate) fn paint(ui: &egui::Ui, rect: egui::Rect, badge: &Badge) -> Option<Cl
                         {
                             click = Some(Click::Compare);
                         }
+                        crate::scene_folds::fold_button(
+                            ui,
+                            crate::scene_folds::RAY_BADGE,
+                            tr("Fold this bar away"),
+                        );
                     });
                 });
         });

@@ -328,8 +328,12 @@ impl EditorApp {
                 self.flatten_terrain_along(id);
                 return;
             }
+            Edit::FewerPoints => {
+                self.fewer_points(id);
+                return;
+            }
             Edit::JoinTracks => {
-                if let Some(join) = super::roads::railway_of(&self.world, id)
+                if let Some(join) = super::roads::road_of(&self.world, id)
                     .and_then(|path| super::roads::track_join_for(&self.world, path))
                 {
                     self.join_track_pair(join);
@@ -1743,12 +1747,25 @@ impl EditorApp {
             self.change_in_play(id, edits);
             return;
         }
+        // A road's setting or point: its ground follows once it settles,
+        // in the same step (`app/road_changes.rs`).
+        let road = if matches!(key, Field::Property(_)) {
+            self.road_edit_start(&[id], &label)
+        } else {
+            self.finish_road_edit();
+            None
+        };
         let before = history::snapshot(&self.world, id);
         for edit in edits {
             if let Err(err) = set(&mut self.world, id, edit) {
                 // Can't happen from the panel or the gizmos, which only make valid values.
                 self.output.error(format!("Could not change that: {err:#}"));
             }
+        }
+        if let Some(road) = road
+            && self.road_edit_made(road, &label)
+        {
+            return;
         }
         let after = history::snapshot(&self.world, id);
         self.history
@@ -1786,6 +1803,13 @@ impl EditorApp {
             }
             return;
         }
+        let ids: Vec<InstanceId> = edits.iter().map(|(id, _)| *id).collect();
+        let road = if matches!(key, Field::Property(_)) {
+            self.road_edit_start(&ids, &label)
+        } else {
+            self.finish_road_edit();
+            None
+        };
         let mut changed = Vec::new();
         for (id, edits) in edits {
             let before = history::snapshot(&self.world, id);
@@ -1796,6 +1820,11 @@ impl EditorApp {
             }
             let after = history::snapshot(&self.world, id);
             changed.push(history::Changed { id, before, after });
+        }
+        if let Some(road) = road
+            && self.road_edit_made(road, &label)
+        {
+            return;
         }
         self.history
             .record_many(&mut self.world, key, label, changed);
@@ -1824,6 +1853,8 @@ impl EditorApp {
 
     /// Ctrl+Z (`undo`) or Ctrl+Y. False when nothing changed.
     fn step_history(&mut self, undo: bool) -> bool {
+        // Road changes still settling are a step of their own first.
+        self.finish_road_edit();
         // Undo or redo while a Physics Drop runs ends the drop instead.
         if self.physics_drop.active() {
             self.discard_physics_drop();
@@ -2172,6 +2203,7 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::BakeProbes
         | Edit::FlattenTerrainAlong
         | Edit::JoinTracks
+        | Edit::FewerPoints
         | Edit::ApplyTerrainPath
         | Edit::RouteTerrainPath
         | Edit::TerrainPathPreset(_)

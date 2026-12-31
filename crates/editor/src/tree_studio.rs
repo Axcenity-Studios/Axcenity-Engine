@@ -127,6 +127,16 @@ impl TreeDocument {
     pub fn species(&self) -> Preset {
         species_named(&self.recipe.name).unwrap_or(Preset::Oak)
     }
+
+    /// What Reset puts it back to: its species' recipe, at its street size
+    /// for a street-size tree (`MapleStreet`, [`TreeRecipe::street_size`]).
+    pub fn species_recipe(&self) -> TreeRecipe {
+        let species = self.species();
+        street_species(&self.name())
+            .filter(|street| *street == species)
+            .and_then(TreeRecipe::street_size)
+            .unwrap_or_else(|| TreeRecipe::preset(species))
+    }
 }
 
 /// The model file grown from the recipe at `path`.
@@ -151,6 +161,21 @@ pub fn species_named(name: &str) -> Option<Preset> {
     Preset::ALL
         .into_iter()
         .find(|preset| preset.name().eq_ignore_ascii_case(name.trim()))
+}
+
+/// The file stem of `preset`'s street-size recipe ([`TreeRecipe::street_size`]),
+/// such as `MapleStreet`.
+pub fn street_stem(preset: Preset) -> String {
+    format!("{}Street", preset.file_stem())
+}
+
+/// The species whose street size `stem` (a recipe's file stem) is, if it's
+/// one.
+pub fn street_species(stem: &str) -> Option<Preset> {
+    Preset::ALL.into_iter().find(|preset| {
+        TreeRecipe::street_size(*preset).is_some()
+            && street_stem(*preset).eq_ignore_ascii_case(stem.trim())
+    })
 }
 
 /// What the tab asks the app to do.
@@ -494,8 +519,12 @@ impl TreeStudio {
                     .as_ref()
                     .map(|d| d.recipe.name.clone())
                     .unwrap_or_default();
+                let reset = self
+                    .document
+                    .as_ref()
+                    .map_or_else(|| TreeRecipe::preset(species), TreeDocument::species_recipe);
                 self.edit(|recipe| {
-                    *recipe = TreeRecipe::preset(species);
+                    *recipe = reset;
                     recipe.name = name;
                 });
             }
@@ -649,11 +678,7 @@ impl TreeStudio {
         let _ = action;
         // What each setting's ↺ goes back to: its species' own, as Reset
         // puts the whole recipe back.
-        let Some(start) = self
-            .document
-            .as_ref()
-            .map(|document| TreeRecipe::preset(document.species()))
-        else {
+        let Some(start) = self.document.as_ref().map(TreeDocument::species_recipe) else {
             return;
         };
         let level_count;
@@ -2081,6 +2106,10 @@ pub fn paint_leaves(leaves: &mut axcenity_procedural::tree::Leaves, color: [f32;
             "Needles (any color)"
         } else if leaves.texture.contains("willow_sprays") {
             "Narrow (any color)"
+        } else if leaves.texture.contains("oak_shoots") {
+            "Oak (any color)"
+        } else if leaves.texture.contains("birch_shoots") {
+            "Birch (any color)"
         } else if leaves.texture.contains("maple_sprays") {
             "Maple (any color)"
         } else if leaves.texture.contains("shrub_shoots") {
@@ -2151,7 +2180,8 @@ mod tests {
         let mut oak = TreeRecipe::preset(Preset::Oak);
         paint_leaves(&mut oak.leaves, [0.6, 0.16, 0.02]);
         let look = LeafLook::of(&oak.leaves).unwrap();
-        assert_eq!(LEAF_LOOKS[look].name, "Broad (any color)");
+        // (its own shoots, which take any colour too, since 2026-12-29)
+        assert_eq!(LEAF_LOOKS[look].name, "Oak (any color)");
         assert_eq!(oak.leaves.color, [0.6, 0.16, 0.02]);
         let mut pine = TreeRecipe::preset(Preset::Pine);
         paint_leaves(&mut pine.leaves, [0.1, 0.2, 0.1]);
@@ -2164,7 +2194,7 @@ mod tests {
         let mut birch = TreeRecipe::preset(Preset::Birch);
         paint_leaves(&mut birch.leaves, [0.08, 0.11, 0.06]);
         let look = LeafLook::of(&birch.leaves).unwrap();
-        assert_eq!(LEAF_LOOKS[look].name, "Small (any color)");
+        assert_eq!(LEAF_LOOKS[look].name, "Birch (any color)");
     }
 
     #[test]

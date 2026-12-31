@@ -85,6 +85,13 @@ fn what_a_rows_insert_menu_offers_lands_inside_that_row() {
                 continue;
             };
             assert_eq!(place_of(&app.world, row), fits.place);
+            // A ferry goes only into a slip's berth or onto water
+            // (`transit_ferry_bar.rs`): give it a slip.
+            if what == Insertable::Ferry {
+                let slip = app.world.create(ClassName::FerrySlip).unwrap();
+                let workspace = app.world.workspace();
+                app.world.set_parent(slip, Some(workspace)).unwrap();
+            }
             // A right-click selects the row, then Insert ▸ acts on it.
             app.select_from_viewport(Some(row));
             app.act(Action::Insert {
@@ -99,6 +106,15 @@ fn what_a_rows_insert_menu_offers_lands_inside_that_row() {
                     reach: 8.0,
                     host: None,
                 });
+            }
+            // A Station waits for a click where it goes
+            // (`station_place.rs`): away from any track, with its own.
+            if what == Insertable::Station {
+                let plan = app.station_plan(axcenity_render::glam::Vec3::ZERO);
+                if let Some(placing) = app.transit.placing_station.as_mut() {
+                    placing.plan = plan;
+                }
+                app.place_station();
             }
             let new = app.selected.filter(|&id| id != row);
             if !new.is_some_and(|id| inside(&app.world, id, row)) {

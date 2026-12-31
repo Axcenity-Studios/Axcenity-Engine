@@ -31,6 +31,22 @@ const REVEAL_OUT: f64 = 1.31;
 const SURROUND_WIDTH: f64 = 0.07;
 const CORNER: f64 = 0.1;
 
+/// The middle of each pillar of wall between two of `windows` (along the
+/// car, in order): not where a doorway is between them, whose leaves
+/// slide across it, so nothing on the wall stands in the open doorway
+/// (Paul, 2026-12-30: a sign stayed in the air as the doors opened).
+fn pillars(windows: &[(f64, f64)]) -> Vec<f64> {
+    windows
+        .windows(2)
+        .filter(|w| {
+            [-DOOR_AT, DOOR_AT]
+                .iter()
+                .all(|&c| c + DOOR_HALF <= w[0].1 || c - DOOR_HALF >= w[1].0)
+        })
+        .map(|w| (w[0].1 + w[1].0) / 2.0)
+        .collect()
+}
+
 /// A sign's size, metres.
 const SIGN: f64 = 0.12;
 
@@ -51,10 +67,7 @@ pub(super) fn dress(x0: f64, x1: f64) -> Vec<Part> {
     // the floor.
     let (mut joints, mut kick) = (Body::default(), Body::default());
     let low = WINDOW_BOTTOM - SURROUND_WIDTH - 0.04;
-    let mut at: Vec<f64> = windows
-        .windows(2)
-        .map(|w| (w[0].1 + w[1].0) / 2.0)
-        .collect();
+    let mut at: Vec<f64> = pillars(&windows);
     at.extend(
         [-DOOR_AT, DOOR_AT]
             .iter()
@@ -119,13 +132,8 @@ pub(super) fn dress(x0: f64, x1: f64) -> Vec<Part> {
             Sign::NoSmoking,
         );
     }
-    let pillars: Vec<f64> = windows
-        .windows(2)
-        .map(|w| (w[0].1 + w[1].0) / 2.0)
-        .collect();
-    let near_doors = pillars
-        .iter()
-        .copied()
+    let near_doors = pillars(&windows)
+        .into_iter()
         .filter(|x| (x.abs() - DOOR_AT).abs() < 3.0);
     for x in near_doors {
         for s in [-1.0, 1.0] {

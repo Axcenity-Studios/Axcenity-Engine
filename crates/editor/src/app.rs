@@ -39,6 +39,7 @@ mod assistant;
 mod assistant_settings;
 mod autorecover;
 mod awning_canvas;
+mod curtain_cloth;
 mod behavior_trees;
 mod block_undo;
 mod bookmarks;
@@ -49,6 +50,9 @@ mod character_round_trip;
 mod character_studio;
 mod character_workspace;
 mod chrome;
+mod coins;
+mod title_screen;
+mod game_result;
 mod clearances;
 mod collab_trust;
 mod collision_groups;
@@ -77,6 +81,7 @@ mod engine;
 mod environment;
 mod exact;
 mod face_tools;
+mod fewer_points;
 mod files;
 mod find_in_scripts;
 mod fit_to_face;
@@ -111,6 +116,7 @@ mod movie;
 mod native_menu;
 mod nav_overlay;
 mod next_step;
+mod nothing_under;
 mod open;
 mod openers;
 mod opening_canopies;
@@ -132,6 +138,9 @@ mod photo_match;
 mod plan_pick;
 mod plan_tool_icons;
 mod plant_selection;
+mod play_warm_up;
+#[cfg(test)]
+mod play_warm_up_tests;
 mod plugins;
 mod prefabs;
 mod probe_bake;
@@ -140,7 +149,10 @@ mod probes;
 mod project_materials;
 mod project_upgrade;
 mod point_keys;
+mod road_changes;
 mod road_ground;
+mod road_join_drag;
+mod road_route;
 mod road_ghost;
 mod road_laying;
 mod road_reshape;
@@ -192,6 +204,7 @@ mod floor_plans;
 mod group_mesh;
 mod inventory;
 pub(crate) mod edge_weeds;
+pub(crate) mod hedge;
 pub(crate) mod ivy;
 mod physics_drop;
 mod plan_drawing;
@@ -221,6 +234,8 @@ mod plan_sheet;
 mod porch_options;
 mod wall_fixtures;
 mod building_lamps;
+mod enemy_fighter;
+mod player_health_bar;
 mod ceiling_lights;
 mod bay_windows;
 mod balconies;
@@ -237,6 +252,7 @@ mod sky;
 mod solid;
 mod spline_content;
 mod splines;
+mod station_place;
 mod street_kit;
 mod surface_brush;
 mod tags;
@@ -258,6 +274,8 @@ mod tree_ops;
 mod trees;
 mod utility_line;
 mod transit_ferry;
+mod transit_ferry_bar;
+mod transit_loose_train;
 mod transit_land;
 mod transit_lines;
 mod transit_pill;
@@ -269,6 +287,7 @@ mod vehicles;
 mod wall_finishes;
 pub(crate) use organize::{PUT_BACK_FLAG, put_back_from_command_line};
 pub(crate) use trees::{GROW_FLAG as GROW_TREES_FLAG, grow_trees_from_command_line};
+pub(crate) use terrain::built_in_crown;
 mod ui_graphs;
 mod ui_links;
 mod ui_selection;
@@ -281,9 +300,10 @@ mod voice_settings;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use debris::debris_model_in_memory;
-pub(crate) use road_panel::{KIND_TILES_SHOWN, kind_tile};
+pub(crate) use place_plants::{garden_plant_key, garden_plant_parts};
+pub(crate) use road_panel::{KIND_TILES_SHOWN, carries_traffic, kind_tile, kind_tiles};
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
-pub(crate) use roads::{railway_of, track_join_for};
+pub(crate) use roads::{road_of, track_join_for};
 pub(crate) use version_history::local_when;
 mod scene_pill;
 mod viewport_bar;
@@ -526,6 +546,9 @@ pub struct EditorApp {
     last_drag: Option<crate::viewport::DragEdit>,
     /// The game, while Play is on. `world` stays as it was before Play.
     play: Option<Play>,
+    /// The thread reading Play's character as the project opened
+    /// (`play_warm_up.rs`): its models' `MeshId`s once done.
+    play_warm_up: Option<std::thread::JoinHandle<Vec<String>>>,
     /// Play's clients and emulated network (Phase 64 and 67), kept until
     /// the editor closes.
     play_settings: PlaySettings,
@@ -683,9 +706,14 @@ pub struct EditorApp {
     measure_tool: Option<measure::MeasureTool>,
     /// A road point being dragged, held as one step with its ground.
     road_drag: Option<road_ground::RoadDrag>,
+    /// A route to another road's end worked out and shown, not yet built
+    /// (`app/road_route.rs`).
+    route_preview: Option<road_route::RoutePreview>,
     /// Selected Spline points being moved by the arrow keys, until the
     /// keys stop (`app/point_keys.rs`).
     point_nudge: Option<point_keys::PointNudge>,
+    /// Properties changes to roads, waiting to settle (`app/road_changes.rs`).
+    road_edit: Option<road_changes::RoadEdit>,
     /// The selected stretches of the Spline being edited, by their start
     /// points (`road_segments.rs`).
     spline_segments: Vec<InstanceId>,
@@ -718,6 +746,9 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The Draw Hedge tool, while it's on, and the hedge it draws
+    /// (`app/hedge.rs`): drawn with the Draw Road tool's drawing.
+    hedge_tool: Option<axcenity_procedural::hedge::HedgeLook>,
     /// The last road kind and the last railway kind drawn, which the
     /// Transport tabs' Road and Railway buttons start with (the kinds are
     /// picked in the tool's options since 2026-12-29).
@@ -1023,6 +1054,9 @@ pub struct EditorApp {
     viewport_bar: bool,
     /// What the viewport bar measures between frames.
     viewport_bar_state: viewport_bar::ViewportBar,
+    /// Which of the Scene View's bars are folded into edge buttons, as
+    /// saved (`scene_folds`; the live set is in egui's memory).
+    scene_folds: String,
     /// Whether the viewport shows the ray tracing badge (Viewport > Ray
     /// Tracing Badge). On unless turned off; saved between runs.
     ray_badge: bool,
@@ -1137,6 +1171,8 @@ struct RibbonClicks {
     transit_line: Option<axcenity_procedural::transit::Mode>,
     /// Transport ▸ Metro ▸ Metro train.
     metro_train: bool,
+    /// Transport ▸ Metro ▸ Station: placed with a click, on double track.
+    metro_station: bool,
     /// Transport ▸ Ferries ▸ Ferry route.
     ferry_route: bool,
     /// Shape ▸ Combine: Union, Negate, Intersect or Separate.
@@ -1675,6 +1711,7 @@ impl EditorApp {
             dragged_parts: Vec::new(),
             last_drag: None,
             play: None,
+            play_warm_up: None,
             play_settings: PlaySettings::default(),
             play_window: PlayWindow::default(),
             play_game_graphics: true,
@@ -1737,7 +1774,9 @@ impl EditorApp {
             constraint_tool: None,
             measure_tool: None,
             road_drag: None,
+            route_preview: None,
             point_nudge: None,
+            road_edit: None,
             spline_segments: Vec::new(),
             pull_tool: None,
             shaping: None,
@@ -1749,6 +1788,7 @@ impl EditorApp {
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            hedge_tool: None,
             last_path_kinds: [
                 axcenity_procedural::PathPreset::Street,
                 axcenity_procedural::PathPreset::Railway,
@@ -1876,6 +1916,7 @@ impl EditorApp {
             view_cube: true,
             wind_dial: true,
             viewport_bar: true,
+            scene_folds: String::new(),
             viewport_bar_state: Default::default(),
             ray_badge: true,
             ai: Default::default(),
@@ -2019,6 +2060,10 @@ impl EditorApp {
             self.play_game_graphics =
                 storage.get_string(PLAY_GRAPHICS_KEY).as_deref() != Some("editor");
             self.viewport_bar = storage.get_string(VIEWPORT_BAR_KEY).as_deref() != Some("off");
+            self.scene_folds = storage
+                .get_string(crate::scene_folds::STORAGE_KEY)
+                .unwrap_or_default();
+            crate::scene_folds::read_text(ctx, &self.scene_folds);
             self.ray_badge = storage.get_string(RAY_BADGE_KEY).as_deref() != Some("off");
             self.ai.allowed = storage.get_string(AI_CONNECTIONS_KEY).as_deref() == Some("on");
             if let Some(mode) = storage
@@ -2176,6 +2221,11 @@ impl eframe::App for EditorApp {
         let frame_started = Instant::now();
         self.run_native_menu_clicks(&ctx);
         self.frame(ui, frame.wgpu_render_state());
+        // Kept for `save`, which has no Context.
+        let folds = crate::scene_folds::to_text(&ctx);
+        if folds != self.scene_folds {
+            self.scene_folds = folds;
+        }
         // After the frame, so the menu bar shows what it changed.
         self.sync_native_menu(&ctx);
         let cpu = frame_started.elapsed();
@@ -2242,6 +2292,7 @@ impl eframe::App for EditorApp {
         storage.set_string(PLAY_GRAPHICS_KEY, play_graphics.to_owned());
         let bar = if self.viewport_bar { "on" } else { "off" };
         storage.set_string(VIEWPORT_BAR_KEY, bar.to_owned());
+        storage.set_string(crate::scene_folds::STORAGE_KEY, self.scene_folds.clone());
         let badge = if self.ray_badge { "on" } else { "off" };
         storage.set_string(RAY_BADGE_KEY, badge.to_owned());
         let ai = if self.ai.allowed { "on" } else { "off" };
@@ -3225,7 +3276,11 @@ impl EditorApp {
             ctx.request_repaint();
         }
         if std::mem::take(&mut output.piece_drop) {
-            self.place_armed_piece(ctx);
+            if self.transit.placing_station.is_some() {
+                self.place_station();
+            } else {
+                self.place_armed_piece(ctx);
+            }
             ctx.request_repaint();
         }
         if let Some(aim) = output.light_aim.take() {
@@ -3317,6 +3372,7 @@ impl EditorApp {
             self.floor_plan_panel(ctx, rect);
             self.terrain_pill(ctx, rect);
             self.transit_pill(ctx, rect);
+            self.ferry_pill(ctx, rect);
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
             self.section_panel(ctx, rect);
@@ -3522,6 +3578,8 @@ mod at_table_tests;
 #[cfg(test)]
 mod place_furniture_tests;
 #[cfg(test)]
+mod set_objects_tests;
+#[cfg(test)]
 mod drop_to_surface_tests;
 #[cfg(test)]
 mod exact_tests;
@@ -3650,6 +3708,14 @@ mod ribbon_picture_tests;
 #[cfg(test)]
 mod intersections_tests;
 #[cfg(test)]
+mod road_change_ground_tests;
+#[cfg(test)]
+mod undo_pieces_tests;
+#[cfg(test)]
+mod road_join_drag_tests;
+#[cfg(test)]
+mod road_route_tests;
+#[cfg(test)]
 mod road_ground_tests;
 #[cfg(test)]
 mod road_laying_tests;
@@ -3679,6 +3745,8 @@ mod roads_tests;
 mod lane_lines_tests;
 #[cfg(test)]
 mod round_trip_tests;
+#[cfg(test)]
+mod scene_folds_tests;
 #[cfg(test)]
 mod scene_tools_tests;
 #[cfg(test)]
@@ -3714,6 +3782,10 @@ mod transit_train_card_tests;
 #[cfg(test)]
 mod transit_ferry_tests;
 #[cfg(test)]
+mod transit_ferry_bar_tests;
+#[cfg(test)]
+mod transit_loose_train_tests;
+#[cfg(test)]
 mod airliner_tests;
 #[cfg(test)]
 mod quick_house_tests;
@@ -3723,6 +3795,14 @@ mod style_picture_tests;
 mod surface_paint_tests;
 #[cfg(test)]
 mod template_tests;
+#[cfg(test)]
+mod landing_tests;
+#[cfg(test)]
+mod coin_tests;
+#[cfg(test)]
+mod title_screen_tests;
+#[cfg(test)]
+mod game_result_tests;
 #[cfg(test)]
 mod terrain_object_tests;
 #[cfg(test)]
@@ -3820,6 +3900,8 @@ mod undo_budget_tests;
 mod undo_target_tests;
 #[cfg(test)]
 mod undo_tests;
+#[cfg(test)]
+mod vehicle_entry_tests;
 #[cfg(test)]
 mod vehicle_tests;
 #[cfg(test)]

@@ -366,6 +366,7 @@ impl ScenePipeline {
             eye: EyeTurn::Whole,
             eye_lamps: Vec::new(),
             eye_exposure: 1.0,
+            eye_balance: [1.0; 3],
             eye_shade: None,
             eye_panel: None,
             eye_panel_shown: None,
@@ -1615,16 +1616,26 @@ impl ScenePipeline {
         // Automatic exposure: the exposure eased toward the scene's
         // brightness (renderer/auto_exposure.rs), in place of `Exposure`.
         let loading = self.pending_uploads() > 0;
+        // Automatic white balance (`AutoExposure::white_balance`) rides on
+        // the same metering: gains on red, green and blue.
+        let mut balance = [1.0; 3];
         let metering = match (&list.post.auto_exposure, &mut self.auto_exposure) {
             // A headset's second eye is shown at the first's exposure, and
             // only the first is metered.
             (Some(_), Some(_)) if post.enabled && self.eye == EyeTurn::Second => {
                 post.exposure = self.eye_exposure;
+                balance = self.eye_balance;
                 false
             }
             (Some(settings), Some(meter)) if post.enabled => {
                 post.exposure = meter.exposure(settings, list.time, loading);
+                let indoors = list
+                    .room_light
+                    .as_ref()
+                    .map_or(0.0, |rooms| rooms.inside_at(list.camera.position));
+                balance = meter.white_balance(settings, indoors);
                 self.eye_exposure = post.exposure;
+                self.eye_balance = balance;
                 true
             }
             (_, Some(_)) if self.eye == EyeTurn::Second => false,
@@ -1650,6 +1661,7 @@ impl ScenePipeline {
         if local_exposure > 0.0 {
             post_settings.flags[3] = 1.0;
         }
+        post_settings.balance = [balance[0], balance[1], balance[2], 0.0];
         lens::add_lens(
             &mut post_settings,
             &list.lens,
@@ -1879,11 +1891,24 @@ impl ScenePipeline {
         // size in its map calls for (`GraphicsSettings::shadow_lod`).
         let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
         let uploaded = |mesh: MeshKey| gpu_mesh_in(meshes, custom_meshes, mesh).is_some();
+        let extents: Vec<f32> = map_size
+            .map(|size| {
+                (0..cascades)
+                    .map(|index| frame_uniform.cascade_texels[index] * size.size as f32)
+                    .collect()
+            })
+            .unwrap_or_default();
         let by_map_size = map_size
-            .filter(|size| self.graphics.shadow_lod && size.cascades > 1)
+            .filter(|_| self.graphics.shadow_lod && cascades > 0)
             .map(|size| FarCascadeLods {
-                view: cascades - 1,
+                // (one cascade alone is the nearest: no stand-ins there)
+                view: if size.cascades > 1 {
+                    cascades - 1
+                } else {
+                    usize::MAX
+                },
                 extent: frame_uniform.cascade_texels[cascades - 1] * size.size as f32,
+                cascades: &extents,
                 uploaded: &uploaded,
             });
         // Casters with clusters cast a cut of them (VG4) where the
@@ -3358,6 +3383,9 @@ impl ScenePipeline {
                 self.frame_targets.size,
                 (self.post.grading.local_exposure(), local_exposure),
                 metering,
+                list.post
+                    .auto_exposure
+                    .is_some_and(|settings| settings.white_balance > 0.0),
             );
         }
         self.post.draw(

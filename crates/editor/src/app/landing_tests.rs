@@ -1,0 +1,110 @@
+//! Where a new piece lands in a project made by File > New Project.
+
+use super::*;
+
+/// A new Ground-template project open in the editor.
+fn new_project(test: &str) -> EditorApp {
+    let parent = std::env::temp_dir().join(format!(
+        "axcenity-editor-landing-{test}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project_from(
+        &parent,
+        "My Game",
+        axcenity_project::Template::Ground,
+    )
+    .unwrap();
+    EditorApp::new(Some(&folder))
+}
+
+/// The new project's spawn pad: its middle and half its size.
+fn pad(app: &EditorApp) -> (Vector3, Vector3) {
+    let id = app
+        .world
+        .find_first_child(app.world.workspace(), "SpawnPoint")
+        .unwrap();
+    let pad = app.world.get(id).unwrap();
+    let vector = |name| pad.property(name).and_then(Value::as_vector3).unwrap();
+    let size = vector("Size");
+    (
+        vector("Position"),
+        Vector3::new(size.x / 2.0, size.y / 2.0, size.z / 2.0),
+    )
+}
+
+/// Whether a box with its middle at `at` and size `size` is over the pad.
+fn over(pad: (Vector3, Vector3), at: Vector3, size: Vector3) -> bool {
+    let (middle, half) = pad;
+    (at.x - middle.x).abs() < half.x + size.x / 2.0
+        && (at.z - middle.z).abs() < half.z + size.z / 2.0
+}
+
+#[test]
+fn new_pieces_step_off_the_spawn_pad_onto_the_ground() {
+    // The camera starts aimed at the pad in the middle of a new project.
+    for what in [
+        Insertable::SpawnLocation,
+        Insertable::DamageZone,
+        Insertable::Part(PartType::Block),
+    ] {
+        let mut app = new_project("pieces");
+        let pad = pad(&app);
+        app.insert(what, None);
+        let part = app.world.get(app.selected.unwrap()).unwrap();
+        let vector = |name| part.property(name).and_then(Value::as_vector3).unwrap();
+        let (at, size) = (vector("Position"), vector("Size"));
+        assert!(!over(pad, at, size), "{what:?} at {at:?} is on the pad");
+        // A Damage Zone leaves room to step off the pad first (one touching
+        // it hurt a player stepping off).
+        if what == Insertable::DamageZone {
+            let room = 2.0 * crate::spawning::BESIDE_ROOM - 0.01;
+            let roomy = Vector3::new(size.x + room, size.y, size.z + room);
+            assert!(!over(pad, at, roomy), "{what:?} at {at:?} touches the pad");
+        }
+        // On the ground plate (its top is at 0), close by.
+        assert!((at.y - size.y / 2.0).abs() < 1e-3, "{what:?} at {at:?}");
+        assert!(at.x.abs() < 20.0 && at.z.abs() < 20.0, "{what:?} at {at:?}");
+    }
+}
+
+#[test]
+fn a_new_enemy_stands_beside_the_spawn_pad_not_on_it() {
+    let mut app = new_project("enemy");
+    let pad = pad(&app);
+    app.insert(Insertable::EnemyFighter, None);
+    let feet = app.character_position();
+    let feet = Vector3::new(feet.x, feet.y, feet.z);
+    assert!(!over(pad, feet, Vector3::new(2.0, 0.0, 2.0)), "{feet:?}");
+    assert!(feet.y.abs() < 1e-3, "on the ground: {feet:?}");
+}
+
+#[test]
+fn a_block_from_the_menus_stays_put_but_one_in_a_model_moves_with_it() {
+    let mut app = new_project("anchored");
+    app.insert(Insertable::Part(PartType::Block), None);
+    let block = app.selected.unwrap();
+    let anchored = |app: &EditorApp, id| app.world.get(id).unwrap().property("Anchored").cloned();
+    assert_eq!(anchored(&app, block), Some(Value::Bool(true)));
+    app.insert(Insertable::Model, None);
+    let model = app.selected.unwrap();
+    app.insert(Insertable::Part(PartType::Block), Some(model));
+    let inside = app.selected.unwrap();
+    assert_eq!(app.world.get(inside).unwrap().parent(), Some(model));
+    assert_eq!(anchored(&app, inside), Some(Value::Bool(false)));
+}
+
+#[test]
+fn in_play_the_viewport_bar_has_a_strip_of_its_own() {
+    let mut app = new_project("bar");
+    assert_eq!(
+        app.play_bar_strip(1200.0),
+        0.0,
+        "over the scene while editing"
+    );
+    app.play();
+    assert!(app.play_bar_strip(1200.0) > 0.0, "above the game in Play");
+    app.stop();
+    assert_eq!(app.play_bar_strip(1200.0), 0.0);
+}

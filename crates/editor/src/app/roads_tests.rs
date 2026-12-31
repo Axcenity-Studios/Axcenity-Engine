@@ -399,6 +399,44 @@ fn gravel_and_dirt_roads_are_car_wide_unmarked_and_painted_into_the_ground() {
 }
 
 #[test]
+fn a_footpath_paints_grey_path_gravel_and_its_other_grounds_join_the_terrain_when_chosen() {
+    let (mut app, terrain) = sloped_ground();
+    let path = app
+        .draw_road(
+            PathPreset::Footpath,
+            &[Vec3::new(-40.0, 16.0, 30.0), Vec3::new(40.0, 24.0, 30.0)],
+        )
+        .unwrap();
+    let settings = PathSettings::of(app.world.get(path).unwrap()).unwrap();
+    assert_eq!(settings.layer, "Path Gravel");
+    let layers = layer_names(&app, terrain);
+    assert!(layers.iter().any(|l| l == "Path Gravel"), "{layers:?}");
+    // The old sandy Gravel isn't added for it.
+    assert!(!layers.iter().any(|l| l == "Gravel"), "{layers:?}");
+    for ground in ["Packed Earth", "Bark Mulch", "Packed Earth"] {
+        app.add_path_layer(ground);
+    }
+    let layers = layer_names(&app, terrain);
+    assert_eq!(
+        layers.iter().filter(|l| *l == "Packed Earth").count(),
+        1,
+        "{layers:?}"
+    );
+    assert!(layers.iter().any(|l| l == "Bark Mulch"), "{layers:?}");
+    // A terrain with no room left is told about, not overfilled.
+    while axcenity_terrain::materials::layers(&app.world, terrain).len()
+        < axcenity_core::MAX_TERRAIN_LAYERS
+    {
+        let layer = app.world.create(ClassName::TerrainLayer).unwrap();
+        app.world.set_parent(layer, Some(terrain)).unwrap();
+    }
+    app.add_path_layer("Gravel");
+    assert!(!layer_names(&app, terrain).iter().any(|l| l == "Gravel"));
+    let said = &app.output.lines().last().unwrap().text;
+    assert!(said.contains("no room for another layer"), "{said}");
+}
+
+#[test]
 fn a_road_drawn_on_a_baseplate_lies_on_it_and_leaves_the_terrain_under_it() {
     let (mut app, terrain) = sloped_ground();
     // A baseplate over the sloping terrain, its top at 30.
@@ -1206,6 +1244,27 @@ fn an_old_projects_unchanged_asphalt_material_is_brought_up_to_date_and_its_own_
 }
 
 #[test]
+fn an_old_projects_unchanged_ballast_material_gets_stones_of_their_real_size() {
+    let folder = super::tests::copy_of_example("part", "old-ballast");
+    // The material file as an older engine wrote it (the photo every 2 m,
+    // its stones half their real size).
+    let material = folder.join(axcenity_procedural::rail::BALLAST_MATERIAL);
+    std::fs::create_dir_all(material.parent().unwrap()).unwrap();
+    let written = super::roads::old_ballast_json();
+    std::fs::write(&material, &written).unwrap();
+    let replaced = super::roads::refresh_old_road_maps(&folder);
+    assert_eq!(replaced, [axcenity_procedural::rail::BALLAST_MATERIAL]);
+    // Today's: 4 m a copy, 8 units of texture coordinates every 11.4.
+    let today: axcenity_assets::MaterialFile =
+        serde_json::from_str(&std::fs::read_to_string(&material).unwrap()).unwrap();
+    let tiling = today.tiling.unwrap();
+    assert!((tiling[0] - 0.7).abs() < 0.01, "{tiling:?}");
+    // A project's own ballast is kept, and again changes nothing.
+    std::fs::write(&material, "{\"color\": [0.5, 0.5, 0.5]}").unwrap();
+    assert!(super::roads::refresh_old_road_maps(&folder).is_empty());
+}
+
+#[test]
 fn todays_road_maps_are_none_of_the_old_ones_they_replace() {
     use super::roads::{
         ASPHALT_MAPS, OLD_ASPHALT_MAPS, OLD_ROAD_PAINT_MAPS, OLD_ROAD_SURFACE_MAPS,
@@ -1428,7 +1487,7 @@ fn paths_people_walk_are_offered_only_what_a_path_has() {
         "Lanes each way",
         "Curbs",
         "Sidewalks",
-        "Zebra crossings",
+        "Crosswalks",
         "Bike lanes",
         "Barrier",
         "Middle barrier",
@@ -1463,6 +1522,10 @@ fn paths_people_walk_are_offered_only_what_a_path_has() {
         ] {
             assert!(shown.iter().any(|t| t == name), "{kind:?} lacks {name}");
         }
+        // A path people walk can be kept a plain slope, for bikes and
+        // wheelchairs; a boardwalk lays no steps.
+        let steps = shown.iter().any(|t| t == "Steps on steep parts");
+        assert_eq!(steps, kind != PathPreset::Boardwalk, "{kind:?}");
         // With lengths in units, its width in metres beside it.
         let width = super::road_panel::RoadOptions::of(kind).width;
         let metres = format!(

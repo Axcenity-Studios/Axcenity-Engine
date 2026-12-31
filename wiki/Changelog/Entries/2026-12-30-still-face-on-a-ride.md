@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **A ride is not a sprint** (`crates/character/src/lib.rs`, `crates/anim/src/face_react.rs`): a player standing in a moving metro train was carried at the train's speed, and its movement record took that for its own running, so its face (a spawned character's `Reactions` are on) strained and then panted, the mouth opening and shutting twice a second as if talking without a sound. The record's velocity now leaves out how far what the character stands on carried it, so a rider standing still is `Idle`; face reactions read that velocity, and a seated character makes no effort. Tests: `riding_a_platform_standing_still_is_standing`, `riding_a_train_standing_or_seated_is_not_effort`, `a_face_nobody_told_to_speak_keeps_its_lips_still` (which fails without the change: jaw 0.18, mouth 0.32).

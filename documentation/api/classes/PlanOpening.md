@@ -198,6 +198,14 @@ PlanOpening.Interactive: boolean
 
 Whether players get a prompt in Play to open and close the door or window (true by default). Turn it off for ones only scripts move. The prompt's look comes from the game's PromptStyle.
 
+#### Opens
+
+```luau
+PlanOpening.Opens: any
+```
+
+How an Interactive door or window opens for players: "WhenUsed" (the default) with its prompt, or "WhenNear" by itself as a player's character comes within 8 units of it, closing a second after the last one leaves. A WhenNear one has no prompt; a locked one opens only for a player near it holding its KeyItem.
+
 #### Flip
 
 ```luau
@@ -310,6 +318,22 @@ PlanOpening.Stool: boolean
 
 If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.
 
+#### Dressing
+
+```luau
+PlanOpening.Dressing: any
+```
+
+What hangs inside a window (`PlanWindowDressing`), 5 to 8 cm behind the glass with a pale lining toward the street: None (the default), Curtains (one each side in soft folds, full height, a quarter to a third of the window each, sometimes nearly closed, on a thin rod), Blinds (a roller blind a quarter to three quarters of the way down) or Mixed (each window curtains, a thin sheer, a blind, curtains and a blind, or nothing). The cloth lets some light through. How far each window's are drawn and its cloth's shade differ a little from window to window, the same each time the house is made; far off each is one flat piece, not drawn past 120 m. Windows placed with the Floor Plan tools in an outside wall are Mixed.
+
+#### DressingColor
+
+```luau
+PlanOpening.DressingColor: Color
+```
+
+The cloth of a window's curtains or blind, each window a shade off it. A white linen by default.
+
 #### Shutters
 
 ```luau
@@ -364,7 +388,7 @@ A Free Top's outline: points round it, split by commas, each `x y bend`. `x` is 
 PlanOpening.HeadStyle: any
 ```
 
-What crowns it on the outside of its wall (`PlanOpeningHead`). Auto (the default) goes by the wall's outside: a Soldier course on brick, a stone Lintel on stone, nothing on anything else. Soldier is a course of bricks standing on end over it; FlatArch a gauged flat arch, its bricks fanning out from under its middle; Lintel a cast stone block; Keystone a stone lintel with a keystone standing proud at its middle; Crown a cap of trim over it (a frieze under a cornice); Pediment a crown with a low triangle over it. Brick heads take the wall's own brick and stand flush with it; stone ones stand a little proud. An arched Top takes no head yet. A file saved before heads keeps None.
+What crowns it on the outside of its wall (`PlanOpeningHead`). Auto (the default) goes by the wall's outside: a Soldier course on brick, a stone Lintel on stone, nothing on anything else. Soldier is a course of bricks standing on end over it; FlatArch a gauged flat arch, its bricks fanning out from under its middle; Lintel a cast stone block; Keystone a stone lintel with a keystone standing proud at its middle; Crown a cap of trim over it (a frieze under a cornice); Pediment a crown with a low triangle over it; Cap a small one (a flat head board as wide as a door's casing under a small cornice), as over a Colonial door. Brick heads take the wall's own brick and stand flush with it; stone ones stand a little proud. An arched Top takes no head yet. A file saved before heads keeps None.
 
 #### SillStyle
 
@@ -373,6 +397,22 @@ PlanOpening.SillStyle: any
 ```
 
 What a window stands on outside (`PlanOpeningSill`). Auto (the default) goes by the wall's outside: a Brick sill on brick (bricks on edge, sloping out), a Stone sill on stone, the wooden Ledge on anything else. Stone is a cast stone sill sloping out with ends that run into the wall past the window's sides. None leaves the frame on the wall. A file saved before sills keeps Ledge.
+
+#### Transom
+
+```luau
+PlanOpening.Transom: number
+```
+
+How many fixed lights across a door's transom has, in a row over its leaves (0, the default, for none). The transom takes the top 0.75 of the door's Height: its bar, the lights and its head, the leaves shortening under it. Only a hinged or sliding door with a flat Top and leaves of at least 5 under it takes one.
+
+#### Casing
+
+```luau
+PlanOpening.Casing: any
+```
+
+How a door's casing is shaped on both faces of its wall (`PlanCasing`): Moulded (the default) or Flat, wider plain boards with eased edges, as round a Colonial or farmhouse door.
 
 #### LeafMaterialVariant
 

@@ -182,7 +182,8 @@
       "Face_Measure_Neck_Height_Decr",
       "Face_Measure_Neck_Height_Incr",
       "Face_Neck_Scale_Vert_Decr",
-      "Face_Neck_Scale_Vert_Incr"
+      "Face_Neck_Scale_Vert_Incr",
+      "Lips_Up"
     ]
   },
   "groom": {

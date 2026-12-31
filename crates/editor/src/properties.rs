@@ -299,6 +299,9 @@ pub fn show(
             {
                 edit = Some(Edit::BuildRagdoll);
             }
+            if !playing {
+                collect_rows(ui, world, id, &mut edit);
+            }
             if !playing && instance.class() == ClassName::Mechanism {
                 mechanism::rows(ui, instance, &mut edit);
             } else if !playing && instance.class() != ClassName::TransitLine {
@@ -412,28 +415,70 @@ pub fn show(
             {
                 edit = Some(Edit::FlattenTerrainAlong);
             }
-            // A railway (or its Spline, as a click on it selects) whose
-            // end lies close to another's: one track.
+            // A road or track (or its Spline) drawn with a point every
+            // few units: the ones its curve doesn't need can go.
             if !playing
                 && matches!(instance.class(), ClassName::TerrainPath | ClassName::Spline)
-                && let Some(join) = crate::app::railway_of(world, id)
+                && crate::splines::points(
+                    world,
+                    if instance.class() == ClassName::Spline {
+                        id
+                    } else {
+                        instance.parent().unwrap_or(id)
+                    },
+                )
+                .len()
+                    > 5
+                && ui
+                    .button(theme::with_icon(icons::BEZIER_CURVE, tr("Fewer points")))
+                    .tip(tr(
+                        "Take out the points the curve doesn't need, so there are only a few to move. The curve stays where it is, within a few centimetres. One undo step.",
+                    ))
+                    .clicked()
+            {
+                edit = Some(Edit::FewerPoints);
+            }
+            // A railway or road (or its Spline, as a click on it selects)
+            // whose end lies close to another's: one track, or one road.
+            if !playing
+                && matches!(instance.class(), ClassName::TerrainPath | ClassName::Spline)
+                && let Some(join) = crate::app::road_of(world, id)
                     .and_then(|path| crate::app::track_join_for(world, path))
             {
                 let (_, name) = join.names(world);
-                let words = if join.touching() {
-                    axcenity_locale::tr_args("This track touches {name}.", &[("name", &name)])
-                } else {
-                    axcenity_locale::tr_args(
+                let railway = join.railway(world);
+                let metres = join.metres().round();
+                let words = match (railway, join.touching()) {
+                    (true, true) => {
+                        axcenity_locale::tr_args("This track touches {name}.", &[("name", &name)])
+                    }
+                    (true, false) => axcenity_locale::tr_args(
                         "This track ends {metres} m from {name}.",
-                        &[("metres", &join.metres().round()), ("name", &name)],
-                    )
+                        &[("metres", &metres), ("name", &name)],
+                    ),
+                    (false, true) => {
+                        axcenity_locale::tr_args("This road touches {name}.", &[("name", &name)])
+                    }
+                    (false, false) => axcenity_locale::tr_args(
+                        "This road ends {metres} m from {name}.",
+                        &[("metres", &metres), ("name", &name)],
+                    ),
                 };
                 ui.label(egui::RichText::new(words).weak());
+                let (text, tip) = if railway {
+                    (
+                        tr("Join these two tracks"),
+                        tr("Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step."),
+                    )
+                } else {
+                    (
+                        tr("Join these two roads"),
+                        tr("Make the two roads one: the gap closes and one road runs through, with this road's settings. One undo step."),
+                    )
+                };
                 if ui
-                    .button(theme::with_icon(icons::ARROWS_MERGE, tr("Join these two tracks")))
-                    .tip(tr(
-                        "Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step.",
-                    ))
+                    .button(theme::with_icon(icons::ARROWS_MERGE, text))
+                    .tip(tip)
                     .clicked()
                 {
                     edit = Some(Edit::JoinTracks);
@@ -450,20 +495,40 @@ pub fn show(
                 let shown = ui.data(|data| {
                     data.get_temp::<u64>(egui::Id::new(crate::app::KIND_TILES_SHOWN))
                 });
-                if shown != Some(pass) {
+                // A railway's kinds are other tracks, after its own
+                // settings (the metro walk, 2026-12-30: a track's
+                // Properties led with Road, Street, Highway…).
+                let rail = is_track(instance);
+                if shown != Some(pass) && !rail {
+                    // What most roads are changed by, first: in the town
+                    // block walk (2026-12-30) Width and the crosswalks were
+                    // a long scroll past the kinds, and never found.
+                    let traffic = current.is_none_or(crate::app::carries_traffic);
+                    let most_used: &[&'static str] = if traffic {
+                        &["Width", "LanesEachWay", "SidewalkWidth", "Crosswalks"]
+                    } else {
+                        &["Width"]
+                    };
+                    if let Some(made) =
+                        property_rows(ui, instance, assets, most_used, "road most used")
+                    {
+                        edit = Some(made);
+                    }
                     crate::widgets::section_label(ui, tr("Kind"));
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
-                        for (index, preset) in
-                            axcenity_procedural::PathPreset::ALL.into_iter().enumerate()
-                        {
-                            if crate::app::kind_tile(ui, preset, current == Some(preset), true)
-                                .clicked()
-                            {
-                                edit = Some(Edit::TerrainPathPreset(index));
-                            }
-                        }
-                    });
+                    let picked = crate::app::kind_tiles(
+                        ui,
+                        "properties",
+                        &axcenity_procedural::PathPreset::ALL,
+                        |kind| current == Some(kind),
+                        true,
+                    );
+                    if let Some(index) = picked.and_then(|kind| {
+                        axcenity_procedural::PathPreset::ALL
+                            .iter()
+                            .position(|&k| k == kind)
+                    }) {
+                        edit = Some(Edit::TerrainPathPreset(index));
+                    }
                 }
                 ui.horizontal_wrapped(|ui| {
                     if ui
@@ -858,6 +923,13 @@ pub fn show(
                             .properties
                             .retain(|(name, _)| !groups::hidden_by(world, instance, name));
                     }
+                    // What a game is doing now (who won, which round) says
+                    // nothing while editing.
+                    if !playing {
+                        group
+                            .properties
+                            .retain(|(name, _)| !groups::only_in_play(class, name));
+                    }
                     if group.title == ADVANCED {
                         advanced.extend(group.properties);
                         continue;
@@ -956,6 +1028,9 @@ pub fn show(
                         }
                     });
                 }
+                if let Some(made) = track_kinds(ui, instance, playing) {
+                    edit = Some(made);
+                }
                 // A preset picked in a section's header.
                 if let Some(made) = ui
                     .ctx()
@@ -1004,6 +1079,45 @@ pub fn show(
                 more(ui);
             });
         });
+    edit
+}
+
+/// Whether the TerrainPath `instance` is a railway: track for its surface.
+fn is_track(instance: &Instance) -> bool {
+    axcenity_procedural::PathSettings::of(instance)
+        .is_some_and(|path| path.surface == axcenity_procedural::paths::Surface::Track)
+}
+
+/// A railway's Kind of track tiles (the rail kinds only), after its own
+/// settings: one click sets every track setting, in one undo step. Left
+/// out while the Roads options show them this frame.
+fn track_kinds(ui: &mut egui::Ui, instance: &Instance, playing: bool) -> Option<Edit> {
+    use axcenity_procedural::PathPreset;
+    if playing || instance.class() != ClassName::TerrainPath {
+        return None;
+    }
+    if !is_track(instance) {
+        return None;
+    }
+    // None for a track laid at a line's own speed: no tile is lit.
+    let current = PathPreset::of(instance);
+    let pass = ui.ctx().cumulative_pass_nr();
+    let shown = ui.data(|data| data.get_temp::<u64>(egui::Id::new(crate::app::KIND_TILES_SHOWN)));
+    if shown == Some(pass) {
+        return None;
+    }
+    let mut edit = None;
+    crate::widgets::section_label(ui, tr("Kind of track"));
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+        for (index, preset) in PathPreset::ALL.into_iter().enumerate() {
+            if preset.rail()
+                && crate::app::kind_tile(ui, preset, current == Some(preset), true).clicked()
+            {
+                edit = Some(Edit::TerrainPathPreset(index));
+            }
+        }
+    });
     edit
 }
 
@@ -2049,6 +2163,28 @@ fn value_control(
             ));
             None
         }
+        // A platform's length in units means nothing to a beginner (the
+        // metro walk, 2026-12-30: "400.0"): its metres beside it.
+        Value::Number(units) if name == "PlatformLength" && lengths::is_length(class, name) => ui
+            .horizontal(|ui| {
+                let edit = length_edit(ui, name, Value::Number(units));
+                if axcenity_editor_kit::lengths::shown() == axcenity_core::units::LengthUnit::Units
+                {
+                    let metres = axcenity_core::units::format_length(
+                        units,
+                        axcenity_core::units::LengthUnit::Metres,
+                    );
+                    ui.label(
+                        egui::RichText::new(format!("≈ {metres}"))
+                            .small()
+                            .color(theme::palette(ui.ctx()).text_weak),
+                    )
+                    .on_hover_text(tr("A unit is 0.35 m."));
+                }
+                edit
+            })
+            .inner
+            .map(|value| Edit::Property(name, value)),
         value if lengths::is_length(class, name) => {
             length_edit(ui, name, value).map(|value| Edit::Property(name, value))
         }
@@ -2058,3 +2194,123 @@ fn value_control(
 
 #[cfg(test)]
 mod tests;
+
+/// A coin (a part with a Pickup) says what it is, with a button to its
+/// settings; a Counter whose goal can never be reached says why
+/// (`pickups::needs_a_number`: every coin at once, while coins come back).
+fn collect_rows(ui: &mut egui::Ui, world: &World, id: InstanceId, edit: &mut Option<Edit>) {
+    let Some(instance) = world.get(id) else {
+        return;
+    };
+    if instance.class().is_base_part()
+        && let Some(&pickup) = instance
+            .children()
+            .iter()
+            .find(|&&c| world.get(c).map(|c| c.class()) == Some(ClassName::Pickup))
+    {
+        ui.label(tr("Players collect this by walking into it during Play."));
+        if ui
+            .button(theme::with_icon(icons::COIN, tr("Coin settings")))
+            .tip(tr(
+                "Select its Pickup: what collecting it adds, and when it comes back.",
+            ))
+            .clicked()
+        {
+            *edit = Some(Edit::Select(pickup));
+        }
+    }
+    if instance.class() == ClassName::Counter
+        && axcenity_gameplay::pickups::needs_a_number(world, id)
+    {
+        let palette = theme::palette(ui.ctx());
+        ui.label(
+            egui::RichText::new(tr(
+                "Some coins come back after they're collected, so they're never all gone at \
+                 once: set Goal to A number.",
+            ))
+            .color(palette.warning),
+        );
+    }
+    if instance.class() == ClassName::Counter {
+        let deciding = axcenity_gameplay::game_result::game_results(world)
+            .into_iter()
+            .find(|&result| item_of(world, result, "WinWhen") == "CounterGoal");
+        if let Some(result) = deciding {
+            ui.label(tr("Reaching the goal wins the game (Win or Lose)."));
+            if ui
+                .button(theme::with_icon(icons::TROPHY, tr("Win or Lose settings")))
+                .tip(tr(
+                    "Select the Win or Lose that ends the game at this goal.",
+                ))
+                .clicked()
+            {
+                *edit = Some(Edit::Select(result));
+            }
+        }
+    }
+    if instance.class() == ClassName::GameResult {
+        result_rows(ui, world, id, edit);
+    }
+}
+
+fn item_of<'a>(world: &'a World, id: InstanceId, name: &str) -> &'a str {
+    match world.get(id).and_then(|i| i.property(name)) {
+        Some(Value::EnumItem(item)) => &item.item,
+        _ => "",
+    }
+}
+
+/// Win or Lose says what it wins by: the Counter whose goal ends the game
+/// (with a button to it), or what's missing.
+fn result_rows(ui: &mut egui::Ui, world: &World, id: InstanceId, edit: &mut Option<Edit>) {
+    let palette = theme::palette(ui.ctx());
+    let warn = |ui: &mut egui::Ui, words: &str| {
+        ui.label(egui::RichText::new(words).color(palette.warning));
+    };
+    match item_of(world, id, "WinWhen") {
+        "CounterGoal" => {
+            let counter = world.all_of(ClassName::Counter).next();
+            match counter {
+                Some(counter) => {
+                    ui.label(tr("A player wins by reaching the Counter's goal."));
+                    if ui
+                        .button(theme::with_icon(icons::HASH, tr("Counter settings")))
+                        .tip(tr("Select the Counter: what it counts and its goal."))
+                        .clicked()
+                    {
+                        *edit = Some(Edit::Select(counter));
+                    }
+                }
+                None => warn(
+                    ui,
+                    tr("There's no Counter yet: insert a Coin, which adds one."),
+                ),
+            }
+        }
+        "TouchPart" => {
+            let part = world
+                .get(id)
+                .and_then(|i| i.property("WinPart"))
+                .and_then(Value::as_instance)
+                .filter(|&part| world.contains(part));
+            if part.is_none() {
+                warn(
+                    ui,
+                    tr("Pick the part a player touches to win (a finish line) in Part to Touch."),
+                );
+            }
+        }
+        "KnockOutEnemies" => {
+            let enemy = world
+                .all_of(ClassName::Fighter)
+                .any(|fighter| item_of(world, fighter, "ControlledBy") == "Computer");
+            if !enemy {
+                warn(
+                    ui,
+                    tr("There's no Enemy Fighter yet: insert one in Characters."),
+                );
+            }
+        }
+        _ => {}
+    }
+}

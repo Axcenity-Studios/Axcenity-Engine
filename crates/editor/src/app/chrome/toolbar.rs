@@ -149,6 +149,9 @@ impl EditorApp {
         if clicks.metro_train {
             self.insert_metro_train();
         }
+        if clicks.metro_station {
+            self.arm_station(axcenity_procedural::PathPreset::DoubleTrack);
+        }
         if clicks.ferry_route {
             self.insert_ferry_route();
         }
@@ -207,10 +210,13 @@ impl EditorApp {
             ))
             .on_disabled_hover_text(tr("Press Stop to edit."));
         let mut species = None;
+        let mut street = None;
         let mut studio = false;
         let mut debris = None;
         let mut ivy = None;
         let mut weeds = None;
+        let mut hedge = None;
+        let can_make_hedge = !self.hedge_hosts().is_empty();
         let can_grow_ivy = !self.ivy_hosts().is_empty();
         let environment = self.debris_environment();
         egui::Popup::menu(&button).show(|ui| {
@@ -237,6 +243,36 @@ impl EditorApp {
                     | axcenity_procedural::tree::Preset::TreeFern => icons::TREE_PALM,
                     _ => icons::TREE,
                 };
+                // A species planted along streets offers its street size
+                // beside its full size (the street review, 2026-12-30).
+                if axcenity_procedural::tree::TreeRecipe::street_size(preset).is_some() {
+                    ui.menu_button(theme::menu_item(ui.ctx(), icon, preset.name()), |ui| {
+                        // The full size says plainly what it costs: on
+                        // a desktop GPU at 2560x1440 a street of twelve 21 m Maples took
+                        // 18 to 20 ms a frame against 10.7 for main's 8 m
+                        // ones, most of it their shadows and the crowns
+                        // filling the view (2026-12-30).
+                        let full = format!(
+                            "{} {}",
+                            preset.description(),
+                            tr("A grown tree is costly to draw: a street lined with them can take 7 to 9 ms more of each frame than the same street of smaller trees. For streets, use the street size.")
+                        );
+                        if ui.button(tr("Full size")).tip(full).clicked()
+                        {
+                            species = Some(preset);
+                            ui.close();
+                        }
+                        if ui
+                            .button(tr("Street size"))
+                            .tip(tr("A younger, smaller tree for a street: about half as tall, its crown lifted clear of the cars and people under it."))
+                            .clicked()
+                        {
+                            street = Some(preset);
+                            ui.close();
+                        }
+                    });
+                    continue;
+                }
                 if ui
                     .button(theme::menu_item(ui.ctx(), icon, preset.name()))
                     .tip(preset.description())
@@ -250,6 +286,7 @@ impl EditorApp {
             debris = crate::app::debris::rocks_and_wood_menu(ui, environment);
             ivy = crate::app::ivy::ivy_menu(ui, can_grow_ivy);
             weeds = crate::app::edge_weeds::edge_weeds_menu(ui, can_grow_ivy);
+            hedge = crate::app::hedge::hedge_menu(ui, can_make_hedge);
             ui.separator();
             if ui
                 .button(theme::menu_item(
@@ -270,6 +307,10 @@ impl EditorApp {
             let near = self.selected;
             self.insert_tree_species(species, near);
         }
+        if let Some(species) = street {
+            let near = self.selected;
+            self.insert_street_tree(species, near);
+        }
         if studio {
             self.open_tree_studio();
         }
@@ -282,6 +323,9 @@ impl EditorApp {
         }
         if let Some(amount) = weeds {
             self.grow_edge_weeds(amount);
+        }
+        if let Some(look) = hedge {
+            self.start_hedge(look);
         }
     }
 
@@ -1411,8 +1455,12 @@ impl EditorApp {
                             tr_key("Interact"),
                             ribbon_pictures::draw_interact,
                         ),
-                        tr("Insert a Prompt, a Click Detector or a Seat."),
-                        &[&Insertable::INTERACTION, &Insertable::SEATS],
+                        tr("Insert a Prompt, a Click Detector, a Seat, or a Coin to collect."),
+                        &[
+                            &Insertable::INTERACTION,
+                            &Insertable::SEATS,
+                            &Insertable::COLLECTING,
+                        ],
                         playing,
                         &mut clicks.insert,
                     );
@@ -1933,6 +1981,36 @@ impl EditorApp {
                     ))
                     .on_disabled_hover_text(tr("Open a project, and press Stop to edit."))
                     .clicked();
+                let button = RibbonButton::new(icons::FLAG_BANNER, tr("Title Screen"))
+                    .picture(ribbon_pictures::draw_title_screen);
+                if ui
+                    .add_enabled(!playing && can_play, button)
+                    .tip(tr(
+                        "Insert a title screen: the game's name and a Start button, shown \
+                         as the game starts. Players can't move or be hurt until they press \
+                         Start (click, tap, Enter or a controller's A). Type the title in \
+                         Properties.",
+                    ))
+                    .on_disabled_hover_text(tr("Open a project, and press Stop to edit."))
+                    .clicked()
+                {
+                    clicks.insert = Some(Insertable::TitleScreen);
+                }
+                let button = RibbonButton::new(icons::TROPHY, tr("Win or Lose"))
+                    .picture(ribbon_pictures::draw_win_or_lose);
+                if ui
+                    .add_enabled(!playing && can_play, button)
+                    .tip(tr(
+                        "Insert Win or Lose: \"You win\" or \"You lose\" with a Play again \
+                         button that starts the game over. A player wins by knocking out the \
+                         enemies, reaching the Counter's goal or touching a part, and loses \
+                         when their health runs out.",
+                    ))
+                    .on_disabled_hover_text(tr("Open a project, and press Stop to edit."))
+                    .clicked()
+                {
+                    clicks.insert = Some(Insertable::GameResult);
+                }
                 let designer = RibbonButton::new(Pane::UiDesigner.icon(), Pane::UiDesigner.label())
                     .picture(ribbon_pictures::draw_ui_designer)
                     .switch()

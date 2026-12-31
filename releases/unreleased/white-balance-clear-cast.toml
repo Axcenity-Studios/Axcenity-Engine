@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "White balance leaves a room alone when its light is near white already"
+details = "Auto White Balance now acts only on a clear warm or cool cast, such as a room by warm lamps in the evening or under a cool lamp. A daylit room, which reads only a little warm from its wood and cream walls, is left as it is: before, half of that was taken out too, and a white wall between two windows turned bluish at noon."
+features = ["renderer.post"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

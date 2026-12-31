@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Kitchen cabinets drop flush to the wall and butt up against each other"
+details = "A base cabinet, range, fridge, sofa or other deep piece dropped against a wall now goes past the room's baseboard to the wall itself, the way fitted cabinets stand. Before, it stood 5 cm out. It then slides along the wall to butt up against the cabinet beside it, or into the corner, if that's within about 20 cm. Shallow pieces such as chairs and console tables still stop at the baseboard. An open door no longer counts as a wall, so a piece dropped near one no longer turns to it. In a corner, a piece goes back to whichever of the two walls it has to turn least for."
+features = ["editor.asset-browser", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

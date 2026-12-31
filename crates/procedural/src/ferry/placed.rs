@@ -14,7 +14,7 @@ use glam::{DQuat, DVec3, Vec3};
 
 use super::End;
 use super::outside::DETAILS_DRAWN_WITHIN;
-use super::run::{Ferries, Rig, Route, Shape, Timing, place};
+use super::run::{Ferries, GateRig, Rig, Route, Shape, Timing, place};
 use crate::street_kit::{Fixture, m};
 use crate::{NEXT_MODEL, Outcome, add_result, rotation_from_orientation, vector3};
 
@@ -66,11 +66,25 @@ pub const DOCK_REACH: f64 = 30.0 / 0.35;
 /// Where a ferry lies docked at the FerrySlip `slip`: its middle (level
 /// with the slip's hinge; the water decides its height) and its turn,
 /// the same as the slip's, so its -X end is under the apron.
-fn berth(world: &World, slip: InstanceId) -> Option<(DVec3, Vec3)> {
+pub fn berth(world: &World, slip: InstanceId) -> Option<(DVec3, Vec3)> {
     let (hinge, orientation) = placement(world, slip)?;
     let out =
         super::slip::RAMP_LENGTH + super::slip::APRON - APRON_ON_DECK + super::FERRY_LENGTH / 2.0;
     Some((hinge + turn(orientation) * DVec3::X * m(out), orientation))
+}
+
+/// Where a person stands to watch a ferry at the FerrySlip `slip`: on
+/// the quay a little behind the ramp's hinge and beside it, at eye
+/// height (1.7 m), and what they look at, the middle of the ship lying
+/// in the berth, a few metres up. Units. Play to watch it sail starts
+/// the Scene view's camera there, as a train line's Play does on its
+/// platform.
+pub fn quay_view(world: &World, slip: InstanceId) -> Option<(DVec3, DVec3)> {
+    let (hinge, orientation) = placement(world, slip)?;
+    let (ship, _) = berth(world, slip)?;
+    let along = turn(orientation);
+    let eye = hinge + along * DVec3::new(m(-6.0), 0.0, m(7.0)) + DVec3::Y * m(1.7);
+    Some((eye, ship + DVec3::Y * m(3.0)))
 }
 
 /// How much of the slip's apron lies on a docked ferry's car deck,
@@ -89,6 +103,28 @@ fn nearest_berth(world: &World, position: DVec3) -> Option<(InstanceId, DVec3, V
         .filter(|(away, ..)| *away <= DOCK_REACH)
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, slip, at, turn)| (slip, at, turn))
+}
+
+/// The berth of the FerrySlip nearest `near` that no Ferry lies at yet:
+/// that slip, where a Ferry put there lies (units) and its Orientation.
+/// What Insert ▸ Ferry puts a new ferry in, so it docks at once.
+pub fn free_berth(world: &World, near: DVec3) -> Option<(InstanceId, DVec3, Vec3)> {
+    let taken: Vec<InstanceId> = world
+        .all_below(world.workspace(), |class| class == ClassName::Ferry)
+        .into_iter()
+        .filter_map(|ferry| docked_at(world, ferry))
+        .collect();
+    let flat = |p: DVec3| p.with_y(0.0);
+    world
+        .all_below(world.workspace(), |class| class == ClassName::FerrySlip)
+        .into_iter()
+        .filter(|slip| !taken.contains(slip))
+        .filter_map(|slip| berth(world, slip).map(|(at, turn)| (slip, at, turn)))
+        .min_by(|a, b| {
+            flat(a.1)
+                .distance(flat(near))
+                .total_cmp(&flat(b.1).distance(flat(near)))
+        })
 }
 
 /// The FerrySlip the Ferry `ferry` lies at: one whose berth is within
@@ -133,8 +169,8 @@ pub(crate) fn make_ferry(
     let docked = nearest_berth(world, position);
     let (at, orientation) = docked.map_or((position, orientation), |(_, at, turn)| (at, turn));
     let water = |world: &World, p: DVec3| water_under(world, p).unwrap_or(p.y);
-    let to =
-        destination(world, id, docked.map(|(slip, ..)| slip)).and_then(|slip| berth(world, slip));
+    let to_slip = destination(world, id, docked.map(|(slip, ..)| slip));
+    let to = to_slip.and_then(|slip| berth(world, slip));
     // A route it can't sail stands it where it is, and says why.
     let blocked = to
         .is_some()
@@ -142,6 +178,7 @@ pub(crate) fn make_ferry(
         .flatten();
     let to = to.filter(|_| blocked.is_none());
     let Some((b_at, b_turn)) = to else {
+        ferries.moor(world, id, docked.map(|(slip, ..)| slip));
         let ferry = super::docked_ferry([docked.is_some(), false]);
         // Its own origin is its keel's middle.
         let keel = DVec3::new(at.x, water(world, at) - m(super::FERRY_DRAUGHT), at.z);
@@ -205,6 +242,7 @@ pub(crate) fn make_ferry(
             last: None,
             speakers,
             heard: None,
+            slips: [docked.map(|(slip, ..)| slip), to_slip],
         };
         // Where it stands until it sets off: at its first slip, the ramp
         // there down.
@@ -218,7 +256,13 @@ pub(crate) fn make_ferry(
 /// The FerrySlip `id`: a slip whose ramp is hinged at its Position (the
 /// quay's top), its tip level with the car deck of a ferry on the water
 /// under the ramp's far end.
-pub(crate) fn make_slip(world: &mut World, assets: &Assets, id: InstanceId) -> Outcome {
+pub(crate) fn make_slip(
+    world: &mut World,
+    assets: &Assets,
+    id: InstanceId,
+    ferries: &mut Ferries,
+) -> Outcome {
+    ferries.forget(id);
     let Some((position, orientation)) = placement(world, id) else {
         return (Vec::new(), Vec::new(), None);
     };
@@ -227,7 +271,36 @@ pub(crate) fn make_slip(world: &mut World, assets: &Assets, id: InstanceId) -> O
         .map(|water| (position.y - water) * 0.35)
         .unwrap_or(QUAY_OVER_WATER);
     let slip = super::ferry_slip(below);
-    put(world, assets, id, "FerrySlip", slip, position, orientation)
+    let mut made = put(world, assets, id, "FerrySlip", slip, position, orientation);
+    // Its gates, parts of their own that swing up while a ferry's ramp
+    // lies on its apron; closed as made.
+    let slip_turn = turn(orientation);
+    let mut gates = Vec::new();
+    for (k, gate) in super::slip::gates(super::slip::tip_drop(below))
+        .into_iter()
+        .enumerate()
+    {
+        let name = ["SlipGate1", "SlipGate2"][k];
+        let open = gate.raised();
+        let pivot = gate.pivot;
+        let Some((part, shape, model)) = model_part(world, assets, id, name, gate.fixture, 0.0)
+        else {
+            continue;
+        };
+        let hinge = position + slip_turn * DVec3::new(m(pivot.x), m(pivot.y), m(pivot.z));
+        let rig = GateRig {
+            part: (part, shape),
+            hinge,
+            closed: slip_turn,
+            open: slip_turn * open,
+        };
+        super::run::put(world, rig.part, rig.hinge, rig.closed);
+        made.0.push(part);
+        made.1.push(model);
+        gates.push(rig);
+    }
+    ferries.set_gates(world, id, gates);
+    made
 }
 
 /// `fixture` as one MeshPart named `name` in `id`, its own origin at
