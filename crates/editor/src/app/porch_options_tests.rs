@@ -40,12 +40,16 @@ fn flag(app: &EditorApp, id: InstanceId, name: &str) -> bool {
 }
 
 #[test]
-fn the_porch_tool_lays_a_patio_first_and_the_cards_pick_other_kinds() {
+fn the_porch_tool_makes_a_porch_first_and_the_cards_pick_other_kinds() {
     let mut app = EditorApp::new(None);
     let plan = two_rooms(&mut app);
     app.add_plan_roof(plan);
     app.history.seal();
-    assert_eq!(app.viewport.plan.porch_kind, 0);
+    // The Porch tool makes a porch (the beginner house walk, 2026-12-31).
+    assert_eq!(
+        PorchKind::ALL[app.viewport.plan.porch_kind],
+        PorchKind::Porch
+    );
     let patio = draw_porch(&mut app, plan, PorchKind::Patio);
     let parts = made(&app, patio);
     assert!(parts.iter().any(|n| n == "Patio"), "{parts:?}");

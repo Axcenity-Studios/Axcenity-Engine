@@ -1,0 +1,57 @@
+{
+  "de": {
+    "Move Spawn Point Clear of the House": "Startpunkt vom Haus wegrücken",
+    "Moved the spawn point out in front of the house, so players start outside it.": "Der Startpunkt wurde vor das Haus gerückt, damit Spieler draußen beginnen.",
+    "The stairs are {width} m wide, half of it each side of the line you draw.": "Die Treppe ist {width} m breit, je zur Hälfte auf jeder Seite der gezeichneten Linie."
+  },
+  "es": {
+    "Move Spawn Point Clear of the House": "Apartar el punto de aparición de la casa",
+    "Moved the spawn point out in front of the house, so players start outside it.": "El punto de aparición se movió delante de la casa, para que los jugadores empiecen fuera.",
+    "The stairs are {width} m wide, half of it each side of the line you draw.": "La escalera mide {width} m de ancho, la mitad a cada lado de la línea que dibujas."
+  },
+  "fr": {
+    "Move Spawn Point Clear of the House": "Écarter le point d'apparition de la maison",
+    "Moved the spawn point out in front of the house, so players start outside it.": "Le point d'apparition a été déplacé devant la maison, pour que les joueurs commencent dehors.",
+    "The stairs are {width} m wide, half of it each side of the line you draw.": "L'escalier fait {width} m de large, la moitié de chaque côté de la ligne tracée."
+  },
+  "it": {
+    "Move Spawn Point Clear of the House": "Allontana il punto di partenza dalla casa",
+    "Moved the spawn point out in front of the house, so players start outside it.": "Il punto di partenza è stato spostato davanti alla casa, così i giocatori iniziano fuori.",
+    "The stairs are {width} m wide, half of it each side of the line you draw.": "La scala è larga {width} m, metà per lato rispetto alla linea che disegni."
+  },
+  "ja": {
+    "Move Spawn Point Clear of the House": "スポーン地点を家から離す",
+    "Moved the spawn point out in front of the house, so players start outside it.": "プレイヤーが家の外から始まるように、スポーン地点を家の前に移動しました。",
+    "The stairs are {width} m wide, half of it each side of the line you draw.": "階段の幅は {width} m で、描いた線の両側に半分ずつ広がります。"
+  },
+  "ko": {
+    "Move Spawn Point Clear of the House": "스폰 지점을 집에서 떨어뜨리기",
+    "Moved the spawn point out in front of the house, so players start outside it.": "플레이어가 집 밖에서 시작하도록 스폰 지점을 집 앞으로 옮겼습니다.",
+    "The stairs are {width} m wide, half of it each side of the line you draw.": "계단 폭은 {width} m이며, 그린 선의 양쪽에 절반씩 놓입니다."
+  },
+  "pl": {
+    "Move Spawn Point Clear of the House": "Odsuń punkt startowy od domu",
+    "Moved the spawn point out in front of the house, so players start outside it.": "Punkt startowy przesunięto przed dom, aby gracze zaczynali na zewnątrz.",
+    "The stairs are {width} m wide, half of it each side of the line you draw.": "Schody mają {width} m szerokości, po połowie z każdej strony rysowanej linii."
+  },
+  "pt-BR": {
+    "Move Spawn Point Clear of the House": "Afastar o ponto de surgimento da casa",
+    "Moved the spawn point out in front of the house, so players start outside it.": "O ponto de surgimento foi movido para a frente da casa, para os jogadores começarem do lado de fora.",
+    "The stairs are {width} m wide, half of it each side of the line you draw.": "A escada tem {width} m de largura, metade de cada lado da linha que você desenha."
+  },
+  "ru": {
+    "Move Spawn Point Clear of the House": "Отодвинуть точку появления от дома",
+    "Moved the spawn point out in front of the house, so players start outside it.": "Точка появления перенесена перед домом, чтобы игроки начинали снаружи.",
+    "The stairs are {width} m wide, half of it each side of the line you draw.": "Ширина лестницы {width} м, по половине с каждой стороны нарисованной линии."
+  },
+  "tr": {
+    "Move Spawn Point Clear of the House": "Doğma noktasını evden uzaklaştır",
+    "Moved the spawn point out in front of the house, so players start outside it.": "Oyuncular dışarıda başlasın diye doğma noktası evin önüne taşındı.",
+    "The stairs are {width} m wide, half of it each side of the line you draw.": "Merdiven {width} m genişliğinde, çizdiğiniz çizginin her iki yanında yarısı kadar."
+  },
+  "zh-Hans": {
+    "Move Spawn Point Clear of the House": "将出生点移出房屋",
+    "Moved the spawn point out in front of the house, so players start outside it.": "已将出生点移到房屋前方，让玩家从屋外开始。",
+    "The stairs are {width} m wide, half of it each side of the line you draw.": "楼梯宽 {width} 米，在你画的线两侧各占一半。"
+  }
+}

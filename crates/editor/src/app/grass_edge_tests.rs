@@ -261,6 +261,12 @@ fn a_lawn_grows_up_to_a_porchs_slab_and_never_through_it() {
     ] {
         app.world.set_property(plan, name, value).unwrap();
     }
+    // A patio: the Porch tool's first card until 2026-12-31.
+    use super::porch_options::PorchKind;
+    app.viewport.plan.porch_kind = PorchKind::ALL
+        .iter()
+        .position(|&kind| kind == PorchKind::Patio)
+        .unwrap();
     app.plan_action(PlanAction::AddPorch {
         plan,
         start: Vec2::new(4.0, 0.0),

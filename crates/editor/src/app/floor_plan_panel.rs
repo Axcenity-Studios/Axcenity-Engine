@@ -394,10 +394,15 @@ impl EditorApp {
             .map(|r| Step::ALL.into_iter().filter(|s| s.has_any(&r)).collect())
             .unwrap_or_default();
         let mut asks = Asks::default();
+        let named = super::scene_pill::names_fit(ctx, scene, "floor plan", step.label());
         super::scene_pill::scene_pill(ctx, scene, "floor plan", |ui| {
-            step_chips(ui, step, &done, scene.width() >= NAMED_STEPS_FROM);
+            step_chips(ui, step, &done, named);
             super::scene_pill::divider(ui);
             self.step_tools(ui, plan, step, roof.as_ref(), &mut asks);
+            if named {
+                let width = ui.min_rect().width();
+                super::scene_pill::named_width(ui.ctx(), "floor plan", step.label(), width);
+            }
         });
         self.do_panel_asks(plan, asks, &chosen, &rooms, roof.as_ref());
     }
@@ -415,6 +420,12 @@ impl EditorApp {
         let styles = (step == Step::Finishes).then(|| self.style_menu_state(ui.ctx(), plan));
         let input = &mut self.viewport.plan;
         let mut picked = None;
+        // The tool that just placed one, a click away.
+        let again = input
+            .again
+            .filter(|t| input.tool == PlanTool::Select && step.tools().contains(t));
+        let again_name = again.map(|t| super::wall_fixtures::tool_name(t, input.fixture_kind));
+        let mut another = false;
         ui.horizontal(|ui| {
             let (select, tools) = step.tools().split_at(1);
             let mut tool_card = |ui: &mut egui::Ui, tool: PlanTool| {
@@ -425,11 +436,18 @@ impl EditorApp {
                 {
                     input.stop();
                     input.tool = tool;
+                    input.again = None;
                     picked = Some(tool);
                 }
             };
             // Select, then what the step adds, then its drawing tools.
             tool_card(ui, select[0]);
+            if let Some(name) = again_name {
+                another = ui
+                    .button(format!("{} Another {name}", icons::PLUS))
+                    .tip("Place one more with the same tool. A tool goes back to Select after each piece, so the next click picks things again.")
+                    .clicked();
+            }
             match step {
                 Step::Stairs => {
                     if super::plan_tool_icons::level_button(ui)
@@ -469,7 +487,24 @@ impl EditorApp {
             for &tool in tools {
                 tool_card(ui, tool);
             }
+            // Stairs are drawn inside the house, which a view from outside
+            // hides: the view from above is a click away.
+            if input.tool == PlanTool::Stairs
+                && ui
+                    .button(theme::with_icon(icons::EYE, "Top view"))
+                    .tip("Look straight down to draw the stairs inside: the floors above are left out of the view.")
+                    .clicked()
+            {
+                asks.top_view = true;
+            }
         });
+        if let Some(tool) = again.filter(|_| another) {
+            let input = &mut self.viewport.plan;
+            input.stop();
+            input.tool = tool;
+            input.again = None;
+            picked = Some(tool);
+        }
         if let Some(tool) = picked {
             self.show_pieces_for(tool);
         }
@@ -1304,8 +1339,6 @@ fn grid_text(units: f64) -> String {
         _ => text,
     }
 }
-
-pub(super) use super::scene_pill::NAMED_STEPS_FROM;
 
 /// The steps in the floor plan's pill: a chip each with its number, icon
 /// and name (`named`, else only the shown one's), and a tick once the plan

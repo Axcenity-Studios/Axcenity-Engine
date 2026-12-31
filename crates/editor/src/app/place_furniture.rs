@@ -73,6 +73,11 @@ fn stem(path: &str) -> String {
         .to_owned()
 }
 
+/// Where a project keeps what characters wear and are made of: clothing
+/// and body models, not things to put in a room (the beginner house walk,
+/// 2026-12-31: the only Furniture tile was the template's boxer briefs).
+const CHARACTER_FILES: &str = "assets/characters/";
+
 /// The Furniture pieces among a project's own `files`, by section and
 /// name.
 pub(in crate::app) fn furniture(files: &[AssetEntry]) -> Vec<Item> {
@@ -83,6 +88,7 @@ pub(in crate::app) fn furniture(files: &[AssetEntry]) -> Vec<Item> {
         .collect();
     let mut listed: Vec<Item> = files
         .iter()
+        .filter(|entry| !entry.path.to_lowercase().starts_with(CHARACTER_FILES))
         .filter(|entry| match entry.kind {
             AssetKind::Prefab => !is_effect(&entry.path),
             AssetKind::Model => !prefabs.contains(&stem(&entry.path)),

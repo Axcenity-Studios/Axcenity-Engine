@@ -31,9 +31,37 @@ fn square(app: &mut EditorApp) -> (InstanceId, Vec<InstanceId>) {
 fn ghost_of(app: &EditorApp, action: &PlanAction) -> Ghost {
     let (plan, pieces) = app.new_plan_pieces(action).expect("it adds something");
     let camera = app.viewport.render_camera();
-    plan_ghost(&app.world, &app.assets, camera, plan, &pieces)
+    let folder = app.project.as_ref().map(|project| project.folder.as_path());
+    plan_ghost(&app.world, &app.assets, camera, plan, &pieces, folder)
         .expect("a ghost")
         .0
+}
+
+/// A first window's ghost, curtains and all, finds its materials: the
+/// curtain cloth is written into the project before it's drawn (the
+/// beginner house walk, 2026-12-31: "Could not load the material
+/// `…Curtain cloth.material.json`" in the Console).
+#[test]
+fn a_first_windows_ghost_draws_without_a_missing_material() {
+    use axcenity_procedural::floor_plan::CURTAIN_CLOTH;
+    let folder = super::super::tests::copy_of_example("part", "window-ghost-cloth");
+    let mut app = EditorApp::new(Some(&folder));
+    let (plan, walls) = square(&mut app);
+    app.generate_frame();
+    let _ = app.assets.take_errors();
+    assert!(!folder.join(CURTAIN_CLOTH).exists());
+    let window = PlanAction::AddOpening {
+        plan,
+        wall: walls[0],
+        kind: OpeningKind::Window,
+        offset: 10.0,
+    };
+    let ghost = ghost_of(&app, &window);
+    assert!(ghost.verdict.fits(), "{:?}", ghost.verdict);
+    assert!(folder.join(CURTAIN_CLOTH).exists(), "written for the ghost");
+    let errors = app.assets.take_errors();
+    assert!(errors.is_empty(), "{errors:?}");
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]

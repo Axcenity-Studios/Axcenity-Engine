@@ -33,6 +33,11 @@ fn furniture_lists_the_projects_prefabs_and_models_by_folder_each_once() {
         ),
         entry(AssetKind::Prefab, "assets/effects/Sparks.prefab.json"),
         entry(AssetKind::Audio, "assets/audio/Door.ogg"),
+        // What a character wears isn't furniture.
+        entry(
+            AssetKind::Model,
+            "assets/characters/human/items/boxer-briefs/BoxerBriefs.glb",
+        ),
     ]);
     let names: Vec<(&str, &str)> = listed
         .iter()

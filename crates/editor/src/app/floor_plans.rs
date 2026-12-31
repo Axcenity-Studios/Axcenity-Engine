@@ -343,13 +343,47 @@ impl EditorApp {
         if self.playing() {
             return;
         }
+        let placing = placing_tool(&action, self.viewport.plan.tool);
+        let before = self.world.revision_version();
+        self.plan_action_now(action);
+        // Placed (the world changed), not refused.
+        if let Some(tool) = placing
+            && self.world.revision_version() != before
+        {
+            self.hand_back(tool);
+        }
+    }
+
+    /// A tool that placed one thing goes back to Select (the beginner
+    /// house walk, 2026-12-31: a click on a wall after drawing a porch did
+    /// nothing, as the Porch tool was still on), and the pill offers
+    /// another of it.
+    fn hand_back(&mut self, tool: PlanTool) {
+        if self.viewport.plan.tool == tool {
+            self.viewport.plan.stop();
+            self.viewport.plan.tool = PlanTool::Select;
+            self.viewport.plan.again = Some(tool);
+        }
+    }
+
+    fn plan_action_now(&mut self, action: PlanAction) {
         match action {
             PlanAction::Pick(id) => self.select_from_viewport(Some(id)),
             PlanAction::AddWalls {
                 plan,
                 corners,
                 closed,
-            } => self.add_plan_walls(plan, &corners, closed),
+            } => {
+                self.add_plan_walls(plan, &corners, closed);
+                self.move_spawns_clear_of(plan);
+            }
+            // Drawn a little way out along a wall, a porch goes on it.
+            PlanAction::AddPorch { plan, start, end } => {
+                let (start, end) =
+                    super::house_porch::porch_onto_wall(&self.world, plan, (start, end));
+                self.add_plan_pieces(&PlanAction::AddPorch { plan, start, end });
+                self.move_spawns_clear_of(plan);
+            }
             PlanAction::SetEnds(moves) => {
                 let mut edits = Vec::new();
                 wall_end_edits(&mut edits, moves);
@@ -377,7 +411,6 @@ impl EditorApp {
             | PlanAction::AddChimney { .. }
             | PlanAction::AddCeilingLight { .. }
             | PlanAction::AddBeam { .. }
-            | PlanAction::AddPorch { .. }
             | PlanAction::AddRailing { .. }) => self.add_plan_pieces(&action),
             PlanAction::AddRamp { plan, start, end } => self.add_plan_ramp(plan, start, end),
             // Stair handles and railings at creation.
@@ -882,12 +915,17 @@ impl EditorApp {
             ),
             // Its kind's settings are added with it (`add_plan_pieces`):
             // they may write a material file, which a ghost mustn't.
-            PlanAction::AddPorch { plan, start, end } => one(
-                plan,
-                ClassName::PlanPorch,
-                "Porch",
-                vec![("Start", point(start)), ("End", point(end))],
-            ),
+            PlanAction::AddPorch { plan, start, end } => {
+                // Where it will go: on the wall it's drawn along.
+                let (start, end) =
+                    super::house_porch::porch_onto_wall(&self.world, plan, (start, end));
+                one(
+                    plan,
+                    ClassName::PlanPorch,
+                    "Porch",
+                    vec![("Start", point(start)), ("End", point(end))],
+                )
+            }
             PlanAction::AddRailing { plan, start, end } => {
                 let mut properties = vec![("Start", point(start)), ("End", point(end))];
                 // Each end on the ground under it: the rail follows a slope.
@@ -940,7 +978,18 @@ impl EditorApp {
             return;
         };
         if let Some(reason) = self.plan_verdict(plan, &pieces).reason() {
-            self.output.info(format!("Can't place it there: {reason}"));
+            let mut said = format!("{}: {reason}", tr("Can't place it there"));
+            // Stairs are wide: say how wide, as the drawn line is their
+            // middle (the beginner house walk, 2026-12-31).
+            if matches!(action, PlanAction::AddStair { .. }) {
+                let width = new_stair_width(&pieces);
+                said.push_str(". ");
+                said.push_str(&axcenity_locale::tr_args(
+                    "The stairs are {width} m wide, half of it each side of the line you draw.",
+                    &[("width", &format!("{:.1}", width * 0.35))],
+                ));
+            }
+            self.output.info(said);
             return;
         }
         let mut pieces = pieces;
@@ -2002,6 +2051,47 @@ fn made_count(world: &World, plan: InstanceId) -> usize {
 }
 
 /// Adds a Start or End edit for each wall end moved, one list a wall.
+/// How wide the new stairs among `pieces` are, in units (4, the class's,
+/// when none says).
+fn new_stair_width(pieces: &[NewPiece]) -> f32 {
+    pieces
+        .iter()
+        .find(|p| p.class == ClassName::PlanStair)
+        .and_then(|p| {
+            p.properties
+                .iter()
+                .find_map(|(name, value)| match (*name, value) {
+                    ("Width", Value::Number(w)) => Some(*w as f32),
+                    _ => None,
+                })
+        })
+        .unwrap_or(4.0)
+}
+
+/// The tool `action` placed one thing with, when `tool` is on and is one
+/// that places one thing a click or a drag (not a chain of walls, a run
+/// of railing or ramp, or a roof outline, which end their own way).
+fn placing_tool(action: &PlanAction, tool: PlanTool) -> Option<PlanTool> {
+    let placed = match action {
+        PlanAction::AddOpening { .. } => {
+            matches!(tool, PlanTool::Door | PlanTool::Window | PlanTool::Opening)
+        }
+        PlanAction::AddWalls { closed: true, .. } => tool == PlanTool::Room,
+        PlanAction::AddFixture { .. } => tool == PlanTool::Fixture,
+        PlanAction::AddBay { .. } => tool == PlanTool::Bay,
+        PlanAction::AddBalcony { .. } => tool == PlanTool::Balcony,
+        PlanAction::AddStair { .. } => tool == PlanTool::Stairs,
+        PlanAction::AddColumn { .. } => tool == PlanTool::Column,
+        PlanAction::AddSkylight { .. } => tool == PlanTool::Skylight,
+        PlanAction::AddChimney { .. } => tool == PlanTool::Chimney,
+        PlanAction::AddCeilingLight { .. } => tool == PlanTool::CeilingLight,
+        PlanAction::AddBeam { .. } => tool == PlanTool::Beam,
+        PlanAction::AddPorch { .. } => tool == PlanTool::Porch,
+        _ => false,
+    };
+    placed.then_some(tool)
+}
+
 fn wall_end_edits(
     edits: &mut Vec<(InstanceId, Vec<Edit>)>,
     moves: Vec<(crate::viewport::floor_plan::WallEnd, Vec2)>,

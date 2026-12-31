@@ -202,6 +202,7 @@ mod floor_plan_underlay;
 #[cfg(test)]
 mod floor_plan_underlay_tests;
 mod floor_plans;
+mod house_porch;
 mod group_mesh;
 mod inventory;
 pub(crate) mod edge_weeds;
@@ -3700,6 +3701,8 @@ mod plugin_api3_tests;
 mod plugin_tests;
 #[cfg(test)]
 mod porch_options_tests;
+#[cfg(test)]
+mod house_small_tests;
 #[cfg(test)]
 mod posing_tests;
 #[cfg(test)]
