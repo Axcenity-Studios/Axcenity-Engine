@@ -2435,12 +2435,20 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     // Where tracks cross it at the same level ([`crate::rail_crossings`]).
     let crossed = if path.surface == Surface::Track {
         let laid: Vec<Vec3> = open.iter().map(|p| p.as_vec3()).collect();
-        crate::rail_crossings::crossed(world, id, &path, &laid, |other| {
+        let mut crossed = crate::rail_crossings::crossed(world, id, &path, &laid, |other| {
             road_line(world, other, SPACING)
-        })
+        });
+        // Where its lines' trains cross over between its tracks.
+        if let Some(on) = crate::transit::crossovers(world).get(&id) {
+            let length: f64 = open.windows(2).map(|p| flat(p[0], p[1])).sum();
+            crate::rail::crossovers::make_way(&mut crossed, &path, length, closed, on);
+        }
+        crossed
     } else {
         Default::default()
     };
+    // A crossover on a banked curve is laid, and said.
+    let off_level = crate::rail::crossovers::off_level(&path, &open, &crossed);
     let made = pieces(
         &path,
         &line,
@@ -2645,7 +2653,15 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
                 cuts.laid.problems.join("; ")
             )
         })
-        .or(fence_problem);
+        .or(fence_problem)
+        .or_else(|| {
+            off_level.map(|metres| {
+                format!(
+                    "A crossover on `{name}` is on a banked curve, so its rails cross the other track's {:.0} cm off level: straighten the track there, or move the station it turns back at.",
+                    metres * 100.0
+                )
+            })
+        });
     (results, models, problem)
 }
 

@@ -287,8 +287,10 @@ pub fn sedan_trim() -> Mesh {
     // body: the front one on the bumper bar under the grille, the back
     // one centred in its recess in the boot lid. Their numbers are made
     // up, plain black on white.
-    mesh.extend(plate(&Zone::Front, 6.0, 0.0, PLATE_FRONT_SIZE, PLATE_FRONT));
-    mesh.extend(plate(&Zone::Rear, 7.48, 0.022, PLATE_REAR_SIZE, PLATE_REAR));
+    let front = |a: f64, v: f64| sedan::surface(Zone::Front(a), v);
+    let rear = |a: f64, v: f64| sedan::surface(Zone::Rear(a), v);
+    mesh.extend(plate(&front, 6.0, 0.0, PLATE_FRONT_SIZE, PLATE_FRONT));
+    mesh.extend(plate(&rear, 7.48, 0.022, PLATE_REAR_SIZE, PLATE_REAR));
     // Wipers lying on the foot of the windshield: each point just over the
     // glass, found up the station's rows from the roof rail to the middle.
     let on_glass = |x: f64, z: f64| {
@@ -341,7 +343,7 @@ const PLATE_REAR: &str = "KVR 4126";
 /// A lamp's projector at `base`, facing `out`, `scale` times the
 /// headlamp's: a silvered bowl, a black ring and a clear lens, in a
 /// shallow bright reflector `dish` across.
-fn projector(base: DVec3, out: DVec3, scale: f64, dish: f64) -> Mesh {
+pub(super) fn projector(base: DVec3, out: DVec3, scale: f64, dish: f64) -> Mesh {
     let mut mesh = Mesh::default();
     let mut part = |look: Look, outline: &[DVec2]| {
         let outline: Vec<DVec2> = outline.iter().map(|p| *p * scale).collect();
@@ -518,11 +520,17 @@ fn facing(body: &Body, [a, b, c, d]: [u32; 4]) -> [u32; 6] {
 /// The point on the body at `x` (either side), `y`, near round-the-end
 /// fraction `a` and row `v`, found by Newton's method, with the way out
 /// there.
-fn body_at(zone: &dyn Fn(f64) -> Zone, x: f64, y: f64, mut a: f64, mut v: f64) -> (DVec3, DVec3) {
+fn body_at(
+    surface: &dyn Fn(f64, f64) -> (DVec3, DVec3),
+    x: f64,
+    y: f64,
+    mut a: f64,
+    mut v: f64,
+) -> (DVec3, DVec3) {
     for _ in 0..16 {
-        let (p, _) = sedan::surface(zone(a), v);
-        let (pa, _) = sedan::surface(zone(a + 1e-3), v);
-        let (pv, _) = sedan::surface(zone(a), v + 1e-2);
+        let (p, _) = surface(a, v);
+        let (pa, _) = surface(a + 1e-3, v);
+        let (pv, _) = surface(a, v + 1e-2);
         let (ja, jv) = ((pa - p) / 1e-3, (pv - p) / 1e-2);
         let (ex, ey) = (x.abs() - p.x, y - p.y);
         let det = ja.x * jv.y - jv.x * ja.y;
@@ -532,7 +540,7 @@ fn body_at(zone: &dyn Fn(f64) -> Zone, x: f64, y: f64, mut a: f64, mut v: f64) -
         a = (a + (ex * jv.y - ey * jv.x) / det).clamp(0.0, 0.95);
         v += (ey * ja.x - ex * ja.y) / det;
     }
-    let (p, n) = sedan::surface(zone(a), v);
+    let (p, n) = surface(a, v);
     let mirror = if x < 0.0 {
         DVec3::new(-1.0, 1.0, 1.0)
     } else {
@@ -546,17 +554,23 @@ fn body_at(zone: &dyn Fn(f64) -> Zone, x: f64, y: f64, mut a: f64, mut v: f64) -
 /// its flat face standing well off the body at the ends), the back one a
 /// plate 30.5 by 15.2 cm, the common size where cars of this kind are
 /// sold, in a thin frame.
-const PLATE_FRONT_SIZE: DVec2 = DVec2::new(0.224, 0.05);
-const PLATE_REAR_SIZE: DVec2 = DVec2::new(0.15, 0.074);
+pub(super) const PLATE_FRONT_SIZE: DVec2 = DVec2::new(0.224, 0.05);
+pub(super) const PLATE_REAR_SIZE: DVec2 = DVec2::new(0.15, 0.074);
 
 /// A number plate with `number` on it in a black holder `size` (half
 /// width, half height), square to the car on its middle line at `row`
 /// round the end `zone` gives, the holder's back following the body
 /// `sink` in from its surface.
-fn plate(zone: &dyn Fn(f64) -> Zone, row: f64, sink: f64, size: DVec2, number: &str) -> Mesh {
+pub(super) fn plate(
+    surface: &dyn Fn(f64, f64) -> (DVec3, DVec3),
+    row: f64,
+    sink: f64,
+    size: DVec2,
+    number: &str,
+) -> Mesh {
     let half_h = size.y;
     let mut mesh = Mesh::default();
-    let (on, n) = sedan::surface(zone(0.0), row);
+    let (on, n) = surface(0.0, row);
     let n = (n * DVec3::new(0.0, 1.0, 1.0)).normalize();
     let on = on * DVec3::new(0.0, 1.0, 1.0) - n * sink;
     let right = DVec3::Y.cross(n).normalize();
@@ -568,7 +582,7 @@ fn plate(zone: &dyn Fn(f64) -> Zone, row: f64, sink: f64, size: DVec2, number: &
     let corner = |k: usize, top: bool| {
         let x = (k as f64 / columns as f64 * 2.0 - 1.0) * half_w;
         let at = on + right * x + up * if top { half_h } else { -half_h };
-        let (b, bn) = body_at(zone, at.x, at.y, x.abs() * 0.85, row);
+        let (b, bn) = body_at(surface, at.x, at.y, x.abs() * 0.85, row);
         let back = b - bn * (sink + 0.003);
         let face = back + n * (on + n * front - back).dot(n);
         (back, face)
@@ -718,21 +732,59 @@ pub(super) fn orient_x_to(body: &mut Body, at: DVec3, toward: DVec3) {
 
 /// The sedan's two headlamp beams, metres, from the projectors.
 pub fn sedan_headlights() -> Vec<KitLight> {
+    let (p, n) = sedan::surface(Zone::Front(0.55), 8.7);
+    low_beams(p - n * 0.05)
+}
+
+/// A low beam's hot spot: a narrow cone, degrees edge to edge, whose
+/// middle meets the road this far ahead (metres), whatever the lamp's
+/// height, so from a lamp about 0.7 m up its lower edge meets the road
+/// about 7 m out (a round cone peaks there, nearest: the brightest road
+/// runs from there to about 20 m). A SpotLight is equally strong across
+/// its round cone, so a wide one from that low lights the road under the
+/// bumper hardest (light falls off with the square of the distance) and
+/// the road ahead stays dim; a real low beam aims its brightest just
+/// under the horizon.
+pub const LOW_BEAM_ANGLE: f64 = 9.0;
+pub const LOW_BEAM_REACH: f64 = 27.0;
+/// Its brightness and reach (units): far brighter than a lamp overhead,
+/// since what it lights is 15 to 25 m off and struck at a slant.
+pub const LOW_BEAM_BRIGHTNESS: f64 = 12.0;
+pub const LOW_BEAM_RANGE: f64 = 170.0;
+/// The spill round it: a wide, faint cone tipped further down for the
+/// road just ahead and the verges (brighter, it outshone the hot spot at
+/// the bumper).
+pub const SPILL_ANGLE: f64 = 60.0;
+pub const SPILL_FALL: f64 = 0.12;
+pub const SPILL_BRIGHTNESS: f64 = 0.35;
+pub const SPILL_RANGE: f64 = 60.0;
+
+/// A car's low beams, from a projector at `at` (metres, either side) and
+/// its mirror across the middle: each a hot spot and its spill.
+pub fn low_beams(at: DVec3) -> Vec<KitLight> {
+    let beam = |side: f64, angle: f64, fall: f64, brightness: f64, range: f64| KitLight {
+        at: DVec3::new(at.x.abs() * side, at.y, at.z),
+        toward: DVec3::new(0.0, -fall, -1.0).normalize(),
+        angle,
+        range,
+        lumens: 1500.0,
+        brightness,
+        color: Color3::new(1.0, 0.97, 0.92),
+        point: false,
+    };
     [-1.0, 1.0]
         .into_iter()
-        .map(|side| {
-            let (p, n) = sedan::surface(Zone::Front(0.55), 8.7);
-            let p = p - n * 0.05;
-            KitLight {
-                at: DVec3::new(p.x * side, p.y, p.z),
-                toward: DVec3::new(0.0, -0.05, -1.0).normalize(),
-                angle: 70.0,
-                range: 60.0,
-                lumens: 1500.0,
-                brightness: 2.0,
-                color: Color3::new(1.0, 0.97, 0.92),
-                point: false,
-            }
+        .flat_map(|side| {
+            [
+                beam(
+                    side,
+                    LOW_BEAM_ANGLE,
+                    at.y / LOW_BEAM_REACH,
+                    LOW_BEAM_BRIGHTNESS,
+                    LOW_BEAM_RANGE,
+                ),
+                beam(side, SPILL_ANGLE, SPILL_FALL, SPILL_BRIGHTNESS, SPILL_RANGE),
+            ]
         })
         .collect()
 }

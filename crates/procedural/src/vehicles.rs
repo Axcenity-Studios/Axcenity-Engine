@@ -28,8 +28,10 @@ use crate::street_kit::{Fixture, KitLight, Part};
 pub mod bus;
 pub mod cabin;
 pub mod cage;
+pub mod hatchback;
 pub mod panel_line;
 pub mod place;
+pub mod quad_cage;
 pub mod sedan;
 pub mod shell;
 pub mod trim;
@@ -572,6 +574,11 @@ pub const KINDS: &[VehicleKind] = &[
         name: "Sedan",
         about: "A four-door family sedan: 4.6 m long, five seats, front-wheel drive",
         build: sedan::sedan,
+    },
+    VehicleKind {
+        name: "Hatchback",
+        about: "A five-door hatchback: 4.5 m long, five seats, front-wheel drive",
+        build: hatchback::hatchback,
     },
     VehicleKind {
         name: "City Bus",

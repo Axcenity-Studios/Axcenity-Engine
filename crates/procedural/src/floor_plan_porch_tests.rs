@@ -101,13 +101,20 @@ fn a_porch_has_a_deck_at_the_floor_posts_a_beam_and_a_roof() {
     assert_eq!(named(&made, "Roof").len(), 1);
     assert!(named(&made, "Flashing").len() == 2 && named(&made, "RakeBoard").len() == 2);
     // A gutter along its eave and a downspout past each end of the deck,
-    // down to the ground beside it.
+    // down to the ground beside it: down the outer side of an end post
+    // (0.8 square, its middle 6.1 out), back from the eave to the post's
+    // middle and clear of its base, not standing free in front of the
+    // house.
     assert_eq!(named(&made, "Gutter").len(), 1);
     let spouts = named(&made, "Downspout");
     assert_eq!(spouts.len(), 2, "{made:?}");
     for (_, at, size, _) in &spouts {
         let (low, high) = (at.x - size.x / 2.0, at.x + size.x / 2.0);
         assert!(high < 4.0 || low > 16.0, "{at} {size}");
+        let past_post = if high < 4.0 { 4.0 - high } else { low - 16.0 };
+        assert!((0.1..0.25).contains(&past_post), "{at} {size}");
+        let back = at.z + size.z / 2.0;
+        assert!((back + 6.1).abs() < 0.15, "{at} {size}");
         assert!(at.y - size.y / 2.0 < 0.3, "{at} {size}");
     }
     // Off: no roof (nor its gutter); the deck on piers.

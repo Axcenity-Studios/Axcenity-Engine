@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "New chimneys are wider"
+details = "A chimney the Chimney tool or Quick Building adds is now about 1.5 m across instead of 1.0 m, which still read thin over a two-storey house from the street. Saved chimneys don't change."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

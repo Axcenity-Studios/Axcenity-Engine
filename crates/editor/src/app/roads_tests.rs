@@ -1246,20 +1246,29 @@ fn an_old_projects_unchanged_asphalt_material_is_brought_up_to_date_and_its_own_
 #[test]
 fn an_old_projects_unchanged_ballast_material_gets_stones_of_their_real_size() {
     let folder = super::tests::copy_of_example("part", "old-ballast");
-    // The material file as an older engine wrote it (the photo every 2 m,
-    // its stones half their real size).
+    // The material files as older engines wrote them (the photo every 2 m,
+    // its stones half their real size; then its copies shuffled).
     let material = folder.join(axcenity_procedural::rail::BALLAST_MATERIAL);
     std::fs::create_dir_all(material.parent().unwrap()).unwrap();
-    let written = super::roads::old_ballast_json();
-    std::fs::write(&material, &written).unwrap();
-    let replaced = super::roads::refresh_old_road_maps(&folder);
-    assert_eq!(replaced, [axcenity_procedural::rail::BALLAST_MATERIAL]);
-    // Today's: 4 m a copy, 8 units of texture coordinates every 11.4.
-    let today: axcenity_assets::MaterialFile =
-        serde_json::from_str(&std::fs::read_to_string(&material).unwrap()).unwrap();
-    let tiling = today.tiling.unwrap();
-    assert!((tiling[0] - 0.7).abs() < 0.01, "{tiling:?}");
-    // A project's own ballast is kept, and again changes nothing.
+    for written in super::roads::old_ballast_jsons() {
+        std::fs::write(&material, &written).unwrap();
+        let replaced = super::roads::refresh_old_road_maps(&folder);
+        assert_eq!(replaced, [axcenity_procedural::rail::BALLAST_MATERIAL]);
+        // Today's: 4 m a copy, 8 units of texture coordinates every 11.4,
+        // its copies not shuffled (so its stones never show twice).
+        let today: axcenity_assets::MaterialFile =
+            serde_json::from_str(&std::fs::read_to_string(&material).unwrap()).unwrap();
+        let tiling = today.tiling.unwrap();
+        assert!((tiling[0] - 0.7).abs() < 0.01, "{tiling:?}");
+        assert_eq!(today.keep_joints_lined_up, Some(true));
+        assert!(
+            today.hide_repeats.is_some_and(|h| h > 0.0),
+            "still in patches"
+        );
+        // And again changes nothing.
+        assert!(super::roads::refresh_old_road_maps(&folder).is_empty());
+    }
+    // A project's own ballast is kept.
     std::fs::write(&material, "{\"color\": [0.5, 0.5, 0.5]}").unwrap();
     assert!(super::roads::refresh_old_road_maps(&folder).is_empty());
 }
@@ -1487,7 +1496,7 @@ fn paths_people_walk_are_offered_only_what_a_path_has() {
         "Lanes each way",
         "Curbs",
         "Sidewalks",
-        "Zebra crossings",
+        "Crosswalks",
         "Bike lanes",
         "Barrier",
         "Middle barrier",

@@ -17,6 +17,7 @@ fn piece(a: (f64, f64), b: (f64, f64), tracks: usize) -> RailPiece {
         line,
         middles,
         rail_top: 2.0,
+        tilts: Vec::new(),
     }
 }
 
@@ -217,6 +218,7 @@ fn one_railway_drawn_as_a_ring_makes_a_loop() {
         line: ring,
         middles: vec![0.0],
         rail_top: 2.0,
+        tilts: Vec::new(),
     }];
     let route = route::build(&pieces, &[at(0, 100.0), at(0, 1000.0)], true).unwrap();
     let leg = &route.legs[0];
