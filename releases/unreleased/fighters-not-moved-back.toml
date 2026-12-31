@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "networking"
+title = "Players who fight hand to hand are no longer pulled back by the server"
+details = "With \"Players fight hand to hand\" on, every player who joined a game was moved back by the server nearly every frame, even standing still. They now move freely; the server's movement checks are unchanged."
+features = ["networking.multiplayer"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
