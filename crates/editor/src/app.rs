@@ -51,6 +51,7 @@ mod character_studio;
 mod character_workspace;
 mod chrome;
 mod coins;
+mod enemy_card;
 mod title_screen;
 mod game_result;
 mod clearances;
@@ -3778,6 +3779,10 @@ mod transit_pill_tests;
 mod transit_land_tests;
 #[cfg(test)]
 mod transit_extend_tests;
+#[cfg(test)]
+mod enemy_card_tests;
+#[cfg(test)]
+mod build_game_menu_tests;
 #[cfg(test)]
 mod transit_station_card_tests;
 #[cfg(test)]
