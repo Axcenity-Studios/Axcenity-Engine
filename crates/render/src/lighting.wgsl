@@ -774,6 +774,9 @@ const ROOM_EDGE: f32 = 0.25;
 // The narrowest soft edge an opening's wedge of light has (units, on the
 // opening): a lamp with no bulb size still doesn't cut a hard line.
 const OPENING_SOFTEST: f32 = 0.08;
+// How far short of an opening's plane (units, on the lamp's side) a point
+// still counts as in the opening.
+const OPENING_DEPTH: f32 = 0.3;
 
 // Whether `point` (x, z) is inside the outline of `corners` corners,
 // two to an entry of `weather_field` from `first`.
@@ -839,12 +842,16 @@ fn lamp_in_room(light: Light, point: vec3<f32>) -> f32 {
         if abs(toward) < 1e-6 {
             continue;
         }
-        // Where along the way it crosses the opening's plane.
+        // Where along the way it crosses the opening's plane. A point on
+        // the plane or just short of it (a door's or window's glass, its
+        // leaf, which stand on the wall's middle line that the room's
+        // outline follows) counts by where it is on the opening: its glass
+        // kept no highlight of the room's own lamps.
         let t = dot(place.xyz - lamp, facing) / toward;
-        if t <= 0.0 || t >= 1.0 {
+        if t <= 0.0 || (t - 1.0) * length(way) > OPENING_DEPTH {
             continue;
         }
-        let on = lamp + way * t - place.xyz;
+        let on = lamp + way * min(t, 1.0) - place.xyz;
         let width = length(along);
         let height = length(up);
         let s = dot(on, along) / max(width, 1e-4);

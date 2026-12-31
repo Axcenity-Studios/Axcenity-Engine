@@ -635,3 +635,35 @@ fn a_lamp_in_a_room_lights_past_its_walls_only_through_its_doorway() {
         .count();
     assert!(between >= 4, "a soft edge both sides, not a cut: {along:?}");
 }
+
+/// What stands in a room's opening, on its plane, takes the room's lamps
+/// (2026-12-31, the bedroom's glass garden doors lost the bedside lamp's
+/// highlight: their glass stands on the wall's middle line, the room's
+/// outline, so it was neither in the room nor past the opening). Here the
+/// floor's top is the plane of a 4-unit square opening in the floor of a
+/// room that starts half a unit above it.
+#[test]
+fn a_surface_on_a_rooms_opening_is_lit_by_its_lamp() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&with_shadows(ShadowQuality::Low));
+    let (free, mut list) = lamp_in_a_room(&mut renderer, false);
+    list.lights[0].room = Some(0);
+    list.lamp_rooms[0].floor = 0.5;
+    list.lamp_rooms[0].openings = vec![crate::LampOpening {
+        corner: Vec3::new(-2.0, 0.0, -2.0),
+        along: Vec3::new(4.0, 0.0, 0.0),
+        up: Vec3::new(0.0, 0.0, 4.0),
+        open: 1.0,
+    }];
+    let kept = frame(&mut renderer, &list);
+    let at = |pixels: &[u8], x: f32, z: f32| red_at(pixels, screen_of(&list, Vec3::new(x, 0.0, z)));
+    let on = (at(&free, 0.5, 0.5), at(&kept, 0.5, 0.5));
+    let beside = (at(&free, 2.6, 0.5), at(&kept, 2.6, 0.5));
+    eprintln!("on the opening {on:?}, beside it {beside:?} (no room, room)");
+    assert!(u16::from(on.1) + 2 >= u16::from(on.0), "lit on the opening: {on:?}");
+    assert!(u32::from(beside.1) * 4 < u32::from(beside.0), "dark beside it: {beside:?}");
+}
