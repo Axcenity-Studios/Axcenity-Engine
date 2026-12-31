@@ -346,6 +346,20 @@ fn zero(world: &mut World, player: InstanceId, names: &[String]) {
     }
 }
 
+/// Whether a Counter's goal was every Pickup ("AllOfThem") and more than
+/// one player collected them: a goal the players reached together (the
+/// first-game walk, 2026-12-30: two players shared five coins, and the
+/// one with three was told "You got them all!").
+pub fn found_together(world: &World, counter: InstanceId) -> bool {
+    let stat_name = text(world, counter, "Stat");
+    item(world, counter, "Goal") != "Number"
+        && players(world)
+            .into_iter()
+            .filter(|&p| stat(world, p, stat_name) > 0.0)
+            .count()
+            > 1
+}
+
 /// What a Counter shows to `player` (`None`: no local player, as on a
 /// server with nobody playing on it).
 pub fn counter_text(world: &World, counter: InstanceId, player: Option<InstanceId>) -> String {
@@ -362,7 +376,10 @@ pub fn counter_text(world: &World, counter: InstanceId, player: Option<InstanceI
         && item(world, counter, "AtGoal") == "ShowMessage"
         && !wins
     {
-        return if Some(winner) == player {
+        return if found_together(world, counter) {
+            let total = number(world, counter, "Total").round() as i64;
+            format!("All {total} found together!")
+        } else if Some(winner) == player {
             text(world, counter, "Message").to_owned()
         } else {
             let name = world.get(winner).map_or("", |w| w.name());

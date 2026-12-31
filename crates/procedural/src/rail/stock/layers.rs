@@ -189,12 +189,27 @@ mod tests {
             let far = drawn_at(&stock.car_layer(true, Layer::Body), 1)
                 + drawn_at(&stock.car_layer(true, Layer::Under), 1)
                 + leaves * drawn_at(&leaf, 1);
-            let near: usize = Layer::ALL
+            // Close by: every layer and every seat (MeshParts of their
+            // own) in full.
+            let seats: usize = stock
+                .seat_places()
                 .iter()
-                .map(|&layer| drawn_at(&stock.car_layer(true, layer), 0))
+                .map(|place| {
+                    drawn_at(
+                        &stock.seat(place.which, place.side, super::super::SeatDetail::Fine),
+                        0,
+                    )
+                })
                 .sum();
+            let near: usize = seats
+                + Layer::ALL
+                    .iter()
+                    .map(|&layer| drawn_at(&stock.car_layer(true, layer), 0))
+                    .sum::<usize>();
             assert!(far < 16_000, "{stock:?}: {far} of {near}");
-            assert!(far * 10 < near, "{stock:?}: {far} of {near}");
+            // (A fifth at most: the seats, close by the biggest share,
+            // are light models of their own since 2026-12-30.)
+            assert!(far * 5 < near, "{stock:?}: {far} of {near}");
         }
     }
 

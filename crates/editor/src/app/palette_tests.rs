@@ -163,7 +163,7 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
 
     // The menus, and their submenus.
     let menus: &[(&str, &[&str])] = &[
-        ("File", &["Build Game"]),
+        ("File", &["Build Game", "Build Settings"]),
         ("Edit", &["Undo History"]),
         (
             "View",
@@ -630,7 +630,7 @@ fn every_header_menu_item_is_in_the_macos_menu_bar() {
             .collect();
     let mut drawn = BTreeSet::new();
     let menus: &[(&str, &[&str])] = &[
-        ("File", &["Build Game"]),
+        ("File", &["Build Game", "Build Settings"]),
         ("Edit", &["Undo History"]),
         ("View", &["Layout"]),
         ("Viewport", &["View Mode"]),

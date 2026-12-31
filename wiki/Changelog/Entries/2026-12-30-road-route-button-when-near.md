@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **Finish the route only for a loose end near another's, never under the pointer** (`editor` `app/road_route.rs` `route_ends_for`, `end_meets_a_road`, `ROAD_ROUTE_REACH`, `FACING`; `viewport/segment_bar.rs` `route_buttons`): in the town block walk "Finish the route to …" stood over the whole town (every street had another's end within `ROUTE_REACH`, 500 m, whichever way they pointed, ends at a T included) and came up where the next click went, taking it. Now a road's reach is about 100 m (tracks keep 500 m), both ends must point at each other within about 66° and neither may lie on another road; the button waits until the pointer is clear of where it stands (kept per offer in egui temp data). Tests `the_route_is_offered_only_between_loose_ends_near_and_facing_each_other`, `the_finish_the_route_offer_never_comes_up_under_the_pointer` (GPU). `docs/architecture/splines.md`.

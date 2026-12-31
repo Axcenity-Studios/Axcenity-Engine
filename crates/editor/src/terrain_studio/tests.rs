@@ -507,7 +507,7 @@ fn a_tools_settings_are_under_its_tab() {
         (TerrainTool::Raise, "Strength"),
         (TerrainTool::Paint, "Strength"),
         (TerrainTool::Grass, "Shift erases"),
-        (TerrainTool::Water, "Above where the stroke starts"),
+        (TerrainTool::Water, "Dig the pond into the ground"),
         (TerrainTool::Auto, "Rules"),
         (TerrainTool::Generate, "Hill height"),
         (TerrainTool::Erode, "Erosion"),
@@ -880,10 +880,19 @@ fn the_water_step_adds_each_kind_of_water_from_one_card() {
     click_in(&ctx, &world, &mut studio, "Paint a pond or lake");
     assert_eq!(studio.tool, Some(TerrainTool::Water));
     studio.pick(None);
-    // No sea or lake yet: Shape a coast can't be picked. Nor with the
-    // flood on under all of the ground: that's no water either.
+    // No sea yet: Shape a coast makes one (2026-12-30 beginner's walk; it
+    // was greyed). With the flood on under all of the ground that's no
+    // water either, and still says so.
     click_in(&ctx, &world, &mut studio, "Shape a coast");
-    assert_eq!(studio.tool, None);
+    assert_eq!(studio.tool, Some(TerrainTool::Coast));
+    let texts = frame_actions(&ctx, &world, &mut studio, Vec::new()).1;
+    assert!(
+        texts
+            .iter()
+            .any(|(text, _)| text.starts_with("There's no sea yet")),
+        "{texts:?}"
+    );
+    studio.pick(None);
     world
         .set_property(terrain, "Water", Value::Bool(true))
         .unwrap();
@@ -892,9 +901,13 @@ fn the_water_step_adds_each_kind_of_water_from_one_card() {
         .unwrap();
     // Past the half second the panel keeps what's under water for.
     studio.water_cover = None;
-    let (_, texts) = click_in(&ctx, &world, &mut studio, "Shape a coast");
-    assert_eq!(studio.tool, None);
-    assert!(texts.iter().any(|(text, _)| text.ends_with("None yet.")), "{texts:?}");
+    let (_, texts) = frame_actions(&ctx, &world, &mut studio, Vec::new());
+    assert!(
+        texts.iter().any(|(text, _)| text.ends_with("None yet.")),
+        "{texts:?}"
+    );
+    assert!(no_sea(&world, terrain));
+    studio.pick(None);
     // Over its ground: some under water.
     let placement = axcenity_terrain::Placement::of(world.get(terrain).unwrap()).unwrap();
     let data = world.terrain(terrain).unwrap();
@@ -1020,4 +1033,30 @@ fn a_coast_on_a_lakes_pond_look_says_so_and_offers_the_sea_look() {
             "{tool:?} {actions:?}"
         );
     }
+}
+
+#[test]
+fn each_step_keeps_its_own_brush_size() {
+    let mut studio = TerrainStudio::default();
+    studio.pick(Some(TerrainTool::Raise));
+    studio.brush.radius = 27.8;
+    // Smooth is in the same step: the same brush.
+    studio.pick(Some(TerrainTool::Smooth));
+    assert_eq!(studio.brush.radius, 27.8);
+    // The Lake brush starts at its own size, not at Raise's.
+    studio.pick(Some(TerrainTool::Water));
+    assert_eq!(studio.brush.radius, tabs::LAKE_BRUSH);
+    studio.brush.radius = 9.0;
+    studio.pick(None);
+    studio.pick(Some(TerrainTool::Raise));
+    assert_eq!(studio.brush.radius, 27.8);
+    studio.pick(Some(TerrainTool::Water));
+    assert_eq!(studio.brush.radius, 9.0);
+    // A size set before any brush is held is Land's, not the Lake's.
+    let mut studio = TerrainStudio::default();
+    studio.brush.radius = 27.8;
+    studio.pick(Some(TerrainTool::Water));
+    assert_eq!(studio.brush.radius, tabs::LAKE_BRUSH);
+    studio.pick(Some(TerrainTool::Raise));
+    assert_eq!(studio.brush.radius, 27.8);
 }

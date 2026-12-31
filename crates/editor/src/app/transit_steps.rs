@@ -464,6 +464,16 @@ impl EditorApp {
     /// the track spot under the pointer would do, for the Scene view's
     /// ghost: call at the station there, put a new one (its platforms
     /// drawn blue), or why none fits (orange).
+    /// The Stations a turn-back line calls at, in its stops' order: its
+    /// trains call at each both ways, so Add stations doesn't add one
+    /// again (a loop may come back round to one: none for a loop).
+    pub(in crate::app) fn already_called(&self, line: InstanceId) -> Vec<InstanceId> {
+        if LineSettings::of(&self.world, line).is_none_or(|s| s.looped) {
+            return Vec::new();
+        }
+        self.line_stations(line)
+    }
+
     pub(in crate::app) fn follow_station_ghost(&mut self) {
         if self.transit.moving_station.is_some() {
             return;
@@ -497,9 +507,29 @@ impl EditorApp {
         let last = self
             .edited_line()
             .and_then(|line| last_station(&self.world, line));
+        let calls = self
+            .edited_line()
+            .map(|line| self.already_called(line))
+            .unwrap_or_default();
         let ghost = self
             .planned_station_click(spot.as_dvec3())
-            .map(|(click, fewer)| station_ghost(spot, next, click, long, last, fewer));
+            .map(|(click, fewer)| match click {
+                transit::StationClick::At(on) if Some(on.id) != last && calls.contains(&on.id) => {
+                    let number = calls.iter().position(|&s| s == on.id).unwrap_or(0) + 1;
+                    let name = if on.name.is_empty() {
+                        tr("This station").to_owned()
+                    } else {
+                        on.name
+                    };
+                    StationGhost {
+                        spot,
+                        outline: Vec::new(),
+                        fits: false,
+                        words: crate::viewport::line_tool::already_words(&name, number),
+                    }
+                }
+                click => station_ghost(spot, next, click, long, last, fewer),
+            });
         if let Some(view) = self.transit.view.as_mut() {
             view.ghost = ghost;
         }
@@ -537,6 +567,24 @@ impl EditorApp {
     /// Where step 3's Play puts the camera, and what it looks at.
     pub(in crate::app) fn watch_spot(&mut self) -> Option<(Vec3, Vec3)> {
         let u = |metres: f64| metres / METRES;
+        let (at, way, platform) = self.first_platform()?;
+        let up = axcenity_render::glam::DVec3::Y;
+        let eye = at + platform * u(4.5) + up * u(2.7) - way * u(20.0);
+        let target = at + way * u(40.0) + up * u(1.5);
+        Some((eye.as_vec3(), target.as_vec3()))
+    }
+
+    /// The edited line's first stop: the train's middle there on its
+    /// track, the way it runs on, and the way across to the platform its
+    /// doors open on (seen from above, each of length one).
+    pub(in crate::app) fn first_platform(
+        &mut self,
+    ) -> Option<(
+        axcenity_render::glam::DVec3,
+        axcenity_render::glam::DVec3,
+        axcenity_render::glam::DVec3,
+    )> {
+        let u = |metres: f64| metres / METRES;
         let (_, found) = self.edited_route()?;
         let leg = found.route.as_ref()?.legs.first()?.clone();
         let stop = leg.stops.first()?.clone();
@@ -566,10 +614,7 @@ impl EditorApp {
         } else {
             1.0
         };
-        let up = axcenity_render::glam::DVec3::Y;
-        let eye = at + right * side * u(4.5) + up * u(2.7) - way * u(20.0);
-        let target = at + way * u(40.0) + up * u(1.5);
-        Some((eye.as_vec3(), target.as_vec3()))
+        Some((at, way, right * side))
     }
 
     /// When the panel's line goes from one step to the next, the Console

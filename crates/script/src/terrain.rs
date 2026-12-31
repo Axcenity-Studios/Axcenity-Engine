@@ -377,6 +377,7 @@ fn edit_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Functio
             let operation = Operation::Water {
                 level,
                 erase: false,
+                dig: 0.0,
             };
             edit_terrain(lua, this.0, "SetWater", |data, placement| {
                 apply(data, placement, &hard_brush(radius), &operation, at);
@@ -390,6 +391,7 @@ fn edit_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Functio
             let operation = Operation::Water {
                 level: 0.0,
                 erase: true,
+                dig: 0.0,
             };
             edit_terrain(lua, this.0, "RemoveWater", |data, placement| {
                 apply(data, placement, &hard_brush(radius), &operation, at);

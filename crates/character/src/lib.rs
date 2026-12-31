@@ -442,6 +442,8 @@ struct Footing {
     position: Vector3,
     /// Its turn round Y (its `Orientation.Y`), in degrees.
     yaw: f32,
+    /// It has [`CARRIES_RIDERS`]: carried however far it goes.
+    carries: bool,
 }
 
 impl Footing {
@@ -452,10 +454,12 @@ impl Footing {
             .property("Orientation")
             .and_then(Value::as_vector3)
             .map_or(0.0, |orientation| orientation.y);
+        let carries = matches!(instance.attribute(CARRIES_RIDERS), Some(Value::Bool(true)));
         finite(position).then_some(Self {
             part,
             position,
             yaw,
+            carries,
         })
     }
 }
@@ -484,8 +488,16 @@ fn heading_yaw(dx: f32, dz: f32) -> Option<f32> {
 }
 
 /// A part that moves further than this between two steps has been put
-/// somewhere, not moved: what stood on it isn't carried there.
+/// somewhere, not moved: what stood on it isn't carried there. Unless it
+/// has [`CARRIES_RIDERS`].
 const MAX_CARRY: f32 = 20.0;
+
+/// The attribute (a Bool) of a part that only ever moves along, never is
+/// put somewhere: what stands on it goes with it however far it moved
+/// since the last step. A train's cars have it, since they run by the
+/// clock: after a slow frame (a second or more) one has gone further than
+/// [`MAX_CARRY`], and its riders would be left standing on the rails.
+pub const CARRIES_RIDERS: &str = "CarriesRiders";
 
 /// Steps every character controller. The player and the editor each own
 /// one for the game they are running.
@@ -610,6 +622,24 @@ impl Controllers {
         );
         // It falls from there, rather than carrying on a jump.
         self.falls.remove(&id);
+        true
+    }
+
+    /// Turns the camera of the character that takes input to look along
+    /// `(dx, dz)` across the ground, as a game putting the player somewhere
+    /// does (the editor's Ride it faces the track). False when there's
+    /// none, or no way given.
+    pub fn look_along(&mut self, world: &World, dx: f32, dz: f32) -> bool {
+        let Some(id) = self.active_of(world) else {
+            return false;
+        };
+        if dx.hypot(dz) < 1e-6 {
+            return false;
+        }
+        let kind = Eye::of(world, id).unwrap_or(Eye::Follow);
+        let orbit = self.orbits.entry(id).or_insert_with(|| Orbit::start(kind));
+        // The camera looks along (-sin yaw, -cos yaw) (`look::pose_camera`).
+        orbit.yaw = (-dx).atan2(-dz);
         true
     }
 

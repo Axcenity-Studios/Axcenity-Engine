@@ -7993,7 +7993,7 @@ end
 
 --- Inside a Screen: makes it the game's Win or Lose screen. The server decides: a player wins when WinWhen says (they knock out the enemies, a Counter's goal is reached by them, or they touch WinPart) and loses when their Health runs out (LoseWhen). The winner sees WinText, everyone else who won, a player who lost LoseText, and they're held still while it shows. Play again (a click, a tap, Enter, or a controller's A or Start) starts the whole game over once the round is over: everything in the Workspace as it started, the enemies fresh, coins back, counts at 0, and every player on a SpawnPoint. Scripts on the server call Win and Lose, and hear Won and Lost.
 declare extern type GameResult extends Instance with
-	--- How a player wins: KnockOutEnemies (the first to knock out KnockOuts of the Fighters that aren't players'), CounterGoal (the player a Counter's goal is reached by), TouchPart (the first whose character touches WinPart) or Never (only a Script's Win).
+	--- How a player wins: KnockOutEnemies (the first to knock out KnockOuts of the Fighters the computer controls, the enemies), CounterGoal (the player a Counter's goal is reached by), TouchPart (the first whose character touches WinPart) or Never (only a Script's Win).
 	WinWhen: any
 	--- With WinWhen KnockOutEnemies: how many enemies a player has to knock out; 0, all of them (then whoever knocked out the most wins).
 	KnockOuts: number
@@ -9128,6 +9128,8 @@ declare extern type ScatterRule extends Instance with
 	Floats: boolean
 	--- Units from the edge of water (the terrain's or painted) that it keeps within, on the bank or in the water, thinning out towards the far side, so reeds and sedges gather round ponds. 0 (the default) places anywhere.
 	ShoreWidth: number
+	--- If true, only painted water (ponds, lakes and rivers) counts for it, not the terrain's own water: it keeps off a sea, and ShoreWidth follows the painted water's edge only, so a pond's reeds don't line a sea made later. False by default; the Lake brush's and River tool's bank plants have it.
+	PaintedWaterOnly: boolean
 	--- Each is turned round its up by a random number of degrees between X and Y. (0, 360) by default.
 	RotationRange: Vector2
 	--- Each is its own size times a random number between X and Y. (0.85, 1.15) by default.

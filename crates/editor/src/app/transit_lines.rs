@@ -59,8 +59,9 @@ pub(in crate::app) struct TransitLines {
     /// the shared clock so a train comes in soon (`play_to_watch`).
     pub watching: bool,
     /// Ride it was pressed on a train's card: where the game's character
-    /// is put once it stands (`transit_train_card.rs` `follow_ride`).
-    pub ride_at: Option<Vec3>,
+    /// is put once it stands, and the way it then looks (across to the
+    /// train's track; `transit_train_card.rs` `follow_ride`).
+    pub ride_at: Option<(Vec3, Vec3)>,
     /// The train whose card is showing: (its line, which train, the
     /// Model). The line makes its trains afresh when its cars or speed
     /// change, so `keep_train_picked` picks the new one.
@@ -68,6 +69,8 @@ pub(in crate::app) struct TransitLines {
     /// The Station whose card's Move was pressed: the Scene view's
     /// clicks put it on a track (`transit_station_card.rs`).
     pub moving_station: Option<InstanceId>,
+    /// Insert ▸ Station being placed (`station_place.rs`).
+    pub placing_station: Option<super::station_place::StationPlacing>,
     /// The panel's More options are open.
     pub more_options: bool,
     /// The step the Console (and so the status bar's message) last said,
@@ -404,6 +407,7 @@ impl EditorApp {
                     .push(piece.line.iter().map(|p| p.as_vec3()).collect());
                 let alongs = transit::route::alongs_of(&piece.line);
                 let last = super::transit_steps::last_station(&self.world, line);
+                let calls = self.already_called(line);
                 // Its own platforms and each Station on it.
                 for station in
                     axcenity_procedural::rail::station::stations_on(&self.world, *railway)
@@ -412,6 +416,11 @@ impl EditorApp {
                     view.stations.push(StationSpot {
                         at: p.as_vec3() + Vec3::Y * piece.rail_top as f32,
                         last: last == Some(station.id),
+                        already: calls
+                            .iter()
+                            .position(|&s| s == station.id)
+                            .map(|k| k + 1)
+                            .filter(|_| last != Some(station.id)),
                         name: station.name,
                     });
                 }
@@ -500,7 +509,7 @@ impl EditorApp {
         let Some(bus) = axcenity_procedural::vehicles::make("City Bus") else {
             return;
         };
-        if let Err(err) = super::vehicles::write_vehicle_files(&folder, &bus) {
+        if let Err(err) = super::vehicles::write_vehicle_files_in_place(&folder, &bus) {
             self.output
                 .error(format!("Could not write the City Bus's files: {err}"));
         }
@@ -575,11 +584,33 @@ impl EditorApp {
                 }
                 click = transit::station_click(&self.world, at.as_dvec3(), self.line_platform());
             }
+            let already = match &click {
+                Some(transit::StationClick::At(on)) => {
+                    self.already_called(line).iter().position(|&s| s == on.id)
+                }
+                _ => None,
+            };
             match click {
                 // Never the same station twice in a row (a double-click).
                 Some(transit::StationClick::At(on))
                     if super::transit_steps::last_station(&self.world, line) == Some(on.id) =>
                 {
+                    return None;
+                }
+                // A turn-back line calls at its stations both ways: one
+                // it already calls at isn't added again.
+                Some(transit::StationClick::At(on)) if already.is_some() => {
+                    let k = already.unwrap_or(0);
+                    let name = if on.name.is_empty() {
+                        tr("This station").to_owned()
+                    } else {
+                        on.name.clone()
+                    };
+                    self.toasts
+                        .refused(crate::viewport::line_tool::already_words(&name, k + 1));
+                    if let Some((before, _)) = fitted {
+                        self.world = before;
+                    }
                     return None;
                 }
                 Some(transit::StationClick::At(on)) => station = Some(on.id),
@@ -719,7 +750,11 @@ impl EditorApp {
 
     /// Puts each of `places`' instances at its place in the tree (`None`
     /// takes it out), in order, as one undo step named `label`.
-    fn put_all(&mut self, places: Vec<(InstanceId, Option<Place>)>, label: String) -> bool {
+    pub(in crate::app) fn put_all(
+        &mut self,
+        places: Vec<(InstanceId, Option<Place>)>,
+        label: String,
+    ) -> bool {
         let mut moves = Vec::new();
         for (id, place) in places {
             let before = crate::history::place_of(&self.world, id);

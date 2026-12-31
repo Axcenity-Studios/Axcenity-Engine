@@ -19,6 +19,8 @@ pub(crate) mod signs;
 pub(crate) mod stops;
 pub mod timetable;
 
+use std::collections::HashMap;
+
 use axcenity_core::{ClassName, Color3, EnumItem, InstanceId, Value, World};
 use glam::{DVec3, Vec3};
 
@@ -160,6 +162,7 @@ pub fn railways(world: &World) -> Vec<(InstanceId, RailPiece, PathSettings)> {
                 return None;
             }
             let piece = RailPiece {
+                tilts: crate::rail::line_tilts(&path, &line),
                 line,
                 middles: crate::rail::track_middles(&path),
                 rail_top: crate::rail::rail_top(&path),
@@ -167,6 +170,44 @@ pub fn railways(world: &World) -> Vec<(InstanceId, RailPiece, PathSettings)> {
             Some((id, piece, path))
         })
         .collect()
+}
+
+/// Where every line's trains cross over between a railway's tracks, by
+/// railway (its TerrainPath), each once however many lines use it: the
+/// railways lay those crossovers' rails ([`crate::rail::crossovers`]).
+pub fn crossovers(world: &World) -> HashMap<InstanceId, Vec<crate::rail::crossovers::Crossover>> {
+    let mut out: HashMap<InstanceId, Vec<crate::rail::crossovers::Crossover>> = HashMap::new();
+    let lines = world.all_below(world.workspace(), |class| class == ClassName::TransitLine);
+    if lines.is_empty() {
+        return out;
+    }
+    let mut ids: Option<Vec<InstanceId>> = None;
+    for line in lines {
+        if !LineSettings::of(world, line).is_some_and(|s| s.mode.on_rails()) {
+            continue;
+        }
+        let Some(route) = line_route(world, line).route else {
+            continue;
+        };
+        let ids =
+            ids.get_or_insert_with(|| railways(world).into_iter().map(|(id, ..)| id).collect());
+        for (railway, crossover) in route.legs.iter().flat_map(|leg| &leg.rail_crossovers) {
+            let Some(&id) = ids.get(*railway) else {
+                continue;
+            };
+            let on = out.entry(id).or_default();
+            let same = |c: &crate::rail::crossovers::Crossover| {
+                (c.start - crossover.start).abs() < 1e-3
+                    && (c.end - crossover.end).abs() < 1e-3
+                    && (c.from - crossover.from).abs() < 1e-3
+                    && (c.to - crossover.to).abs() < 1e-3
+            };
+            if !on.iter().any(same) {
+                on.push(*crossover);
+            }
+        }
+    }
+    out
 }
 
 /// One stop as a line's route and signs read it.
@@ -349,6 +390,75 @@ pub fn station_click(world: &World, p: DVec3, long: f64) -> Option<StationClick>
     })
 }
 
+/// Where a new Station placed with a click at `p` (units) goes (Insert ▸
+/// Station; Paul, 2026-12-30: a new station "overlaps a pre-existing
+/// station"): on the railway `chosen` (the one selected) or else the one
+/// nearest within [`STOP_REACH`], as near the click as platforms `long`
+/// units long fit clear of its ends and of every other station on it,
+/// just past the one in the way either side (never further than one and a
+/// half platforms from the click), so never on top of one; or why none
+/// fits there,
+/// with where its platforms would have gone. None when no railway is
+/// chosen or that near.
+pub fn station_place(
+    world: &World,
+    p: DVec3,
+    long: f64,
+    chosen: Option<InstanceId>,
+) -> Option<StationClick> {
+    use crate::rail::station::{
+        STATION_GAP, clear_of_the_ends, point_along, railway_near, station_footprint, stations_on,
+    };
+    let (railway, line, along) = railway_near(world, chosen, p)?;
+    if chosen.is_none() && line.nearest(p).1 > STOP_REACH {
+        return None;
+    }
+    let blocked = |why| StationClick::Blocked {
+        why,
+        outline: crate::rail::station::refused_outline(world, railway, along, long),
+    };
+    let along = match clear_of_the_ends(world, railway, along, long) {
+        Ok(along) => along,
+        Err(why) => return Some(blocked(why)),
+    };
+    let first = match station_footprint(world, railway, along, long) {
+        Ok(footprint) => Ok((along, footprint)),
+        Err(why) => Err(why),
+    };
+    let found = first.or_else(|why| {
+        // Just past each station there, either side: the nearest that
+        // fits. A hair more than the gap, so it isn't refused for it.
+        // Only beside where it was clicked: a jump to a gap further along
+        // the line isn't the place picked (the 2026-12-30 walk's click on
+        // Station 1 put it 560 m away), so that says there's no room.
+        let gap = STATION_GAP / 0.35 + 0.01;
+        let reach = long * 1.5 + gap;
+        stations_on(world, railway)
+            .iter()
+            .flat_map(|s| [s.to + gap + long / 2.0, s.from - gap - long / 2.0])
+            .filter(|at| (at - along).abs() <= reach)
+            .filter_map(|at| Some((at, station_footprint(world, railway, at, long).ok()?)))
+            .min_by(|a, b| (a.0 - along).abs().total_cmp(&(b.0 - along).abs()))
+            .ok_or(why)
+    });
+    Some(match found {
+        Ok((along, footprint)) => StationClick::New {
+            railway,
+            along,
+            at: point_along(world, railway, along).unwrap_or(p),
+            footprint,
+        },
+        Err(why) => blocked(why),
+    })
+}
+
+/// The railway whose line passes nearest `p` (units, seen from above),
+/// if one passes within `reach` units.
+pub fn railway_within(world: &World, p: DVec3, reach: f64) -> Option<InstanceId> {
+    let (railway, line, _) = crate::rail::station::railway_near(world, None, p)?;
+    (line.nearest(p).1 <= reach).then_some(railway)
+}
+
 /// Where a Station moved to a click at `p` (units) goes: along the railway
 /// nearest within [`STOP_REACH`], as near the click as its platforms fit
 /// clear of the railway's ends, kept clear of every other station; or why
@@ -491,7 +601,12 @@ pub fn line_route(world: &World, line: InstanceId) -> LineRoute {
     let pieces: Vec<RailPiece> = rails.iter().map(|(_, piece, _)| piece.clone()).collect();
     let on: Vec<StopOn> = out.stops.iter().filter_map(|s| s.on).collect();
     match route::build(&pieces, &on, settings.looped) {
-        Ok(route) => out.route = Some(route),
+        Ok(mut route) => {
+            for leg in &mut route.legs {
+                leg.level_crossings = crate::rail_crossings::level_crossings_along(world, &leg.line);
+            }
+            out.route = Some(route);
+        }
         Err(Gap::TooFewStops) => {}
         Err(Gap::NotJoined { from, to }) => out.problems.push(Problem {
             stop: Some(out.stops[to].id),

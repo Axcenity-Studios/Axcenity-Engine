@@ -1,0 +1,68 @@
+{
+  "de": {
+    "Every point is needed for this curve.": "Jeder Punkt wird für diese Kurve gebraucht.",
+    "Fewer points": "Weniger Punkte",
+    "Take out the points the curve doesn't need, so there are only a few to move. The curve stays where it is, within a few centimetres. One undo step.": "Entfernt die Punkte, die die Kurve nicht braucht, damit nur wenige zu verschieben sind. Die Kurve bleibt bis auf wenige Zentimeter, wo sie ist. Ein Rückgängig-Schritt.",
+    "Took out {count} points the curve didn't need.": "{count} Punkte entfernt, die die Kurve nicht brauchte."
+  },
+  "es": {
+    "Every point is needed for this curve.": "Esta curva necesita todos sus puntos.",
+    "Fewer points": "Menos puntos",
+    "Take out the points the curve doesn't need, so there are only a few to move. The curve stays where it is, within a few centimetres. One undo step.": "Quita los puntos que la curva no necesita, para que haya pocos que mover. La curva se queda donde está, a pocos centímetros. Un paso de deshacer.",
+    "Took out {count} points the curve didn't need.": "Se quitaron {count} puntos que la curva no necesitaba."
+  },
+  "fr": {
+    "Every point is needed for this curve.": "Cette courbe a besoin de tous ses points.",
+    "Fewer points": "Moins de points",
+    "Take out the points the curve doesn't need, so there are only a few to move. The curve stays where it is, within a few centimetres. One undo step.": "Retire les points dont la courbe n'a pas besoin, pour qu'il n'en reste que quelques-uns à déplacer. La courbe reste où elle est, à quelques centimètres près. Une seule annulation.",
+    "Took out {count} points the curve didn't need.": "{count} points inutiles à la courbe ont été retirés."
+  },
+  "it": {
+    "Every point is needed for this curve.": "Questa curva ha bisogno di tutti i suoi punti.",
+    "Fewer points": "Meno punti",
+    "Take out the points the curve doesn't need, so there are only a few to move. The curve stays where it is, within a few centimetres. One undo step.": "Toglie i punti di cui la curva non ha bisogno, così ne restano pochi da spostare. La curva resta dov'è, a pochi centimetri. Un passo di annullamento.",
+    "Took out {count} points the curve didn't need.": "Tolti {count} punti di cui la curva non aveva bisogno."
+  },
+  "ja": {
+    "Every point is needed for this curve.": "このカーブにはすべてのポイントが必要です。",
+    "Fewer points": "ポイントを減らす",
+    "Take out the points the curve doesn't need, so there are only a few to move. The curve stays where it is, within a few centimetres. One undo step.": "カーブに不要なポイントを取り除き、動かすポイントを少なくします。カーブの位置は数センチ以内で変わりません。元に戻すは1回です。",
+    "Took out {count} points the curve didn't need.": "カーブに不要なポイントを {count} 個取り除きました。"
+  },
+  "ko": {
+    "Every point is needed for this curve.": "이 곡선에는 모든 점이 필요합니다.",
+    "Fewer points": "점 줄이기",
+    "Take out the points the curve doesn't need, so there are only a few to move. The curve stays where it is, within a few centimetres. One undo step.": "곡선에 필요 없는 점을 빼서 옮길 점이 몇 개만 남게 합니다. 곡선은 몇 센티미터 안에서 그대로 있습니다. 실행 취소 한 번.",
+    "Took out {count} points the curve didn't need.": "곡선에 필요 없는 점 {count}개를 뺐습니다."
+  },
+  "pl": {
+    "Every point is needed for this curve.": "Ten łuk potrzebuje wszystkich punktów.",
+    "Fewer points": "Mniej punktów",
+    "Take out the points the curve doesn't need, so there are only a few to move. The curve stays where it is, within a few centimetres. One undo step.": "Usuwa punkty, których łuk nie potrzebuje, aby zostało tylko kilka do przesuwania. Łuk zostaje na miejscu, z dokładnością do kilku centymetrów. Jeden krok cofania.",
+    "Took out {count} points the curve didn't need.": "Usunięto {count} punktów, których łuk nie potrzebował."
+  },
+  "pt-BR": {
+    "Every point is needed for this curve.": "Esta curva precisa de todos os pontos.",
+    "Fewer points": "Menos pontos",
+    "Take out the points the curve doesn't need, so there are only a few to move. The curve stays where it is, within a few centimetres. One undo step.": "Remove os pontos de que a curva não precisa, para que fiquem só alguns para mover. A curva fica onde está, com diferença de poucos centímetros. Uma etapa de desfazer.",
+    "Took out {count} points the curve didn't need.": "Foram removidos {count} pontos de que a curva não precisava."
+  },
+  "ru": {
+    "Every point is needed for this curve.": "Этой кривой нужны все точки.",
+    "Fewer points": "Меньше точек",
+    "Take out the points the curve doesn't need, so there are only a few to move. The curve stays where it is, within a few centimetres. One undo step.": "Убирает точки, которые не нужны кривой, чтобы двигать пришлось лишь несколько. Кривая остаётся на месте с точностью до нескольких сантиметров. Один шаг отмены.",
+    "Took out {count} points the curve didn't need.": "Убрано точек, ненужных кривой: {count}."
+  },
+  "tr": {
+    "Every point is needed for this curve.": "Bu eğri için her nokta gerekli.",
+    "Fewer points": "Daha az nokta",
+    "Take out the points the curve doesn't need, so there are only a few to move. The curve stays where it is, within a few centimetres. One undo step.": "Eğrinin gerek duymadığı noktaları çıkarır, böylece taşınacak yalnızca birkaç nokta kalır. Eğri birkaç santimetre içinde yerinde kalır. Tek geri alma adımı.",
+    "Took out {count} points the curve didn't need.": "Eğrinin gerek duymadığı {count} nokta çıkarıldı."
+  },
+  "zh-Hans": {
+    "Every point is needed for this curve.": "这条曲线的每个点都需要。",
+    "Fewer points": "减少点",
+    "Take out the points the curve doesn't need, so there are only a few to move. The curve stays where it is, within a few centimetres. One undo step.": "去掉曲线不需要的点，只留下少数几个可移动的点。曲线位置的变化在几厘米以内。一步撤销。",
+    "Took out {count} points the curve didn't need.": "已去掉曲线不需要的 {count} 个点。"
+  }
+}

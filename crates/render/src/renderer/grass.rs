@@ -40,7 +40,7 @@ const SHAPES: [(u32, u32); BUCKETS] = [
     (4, 2),
     (6, 4),
     (4, 2),
-    (4, 4),
+    (8, 4),
     (3, 2),
     (5, 3),
     (3, 2),
@@ -48,9 +48,13 @@ const SHAPES: [(u32, u32); BUCKETS] = [
 /// Grass, weeds, stalks (flowers and seed heads) and dead brush, each near and far.
 const BUCKETS: usize = 8;
 /// The most tufts each bucket holds. Multiples of 16, so each bucket
-/// starts on a 256-byte boundary, as storage bindings' offsets must.
+/// starts on a 256-byte boundary, as storage bindings' offsets must. A
+/// bucket's tufts past its room aren't drawn, and which those are is the
+/// placing pass's order, so they go all over the view: the stalks' room
+/// (flowers and seed heads) was 32,768 until later on 2026-12-29, and the
+/// Wildflowers preset drew a few flowers spread thin whatever its share.
 const CAPACITIES: [u32; BUCKETS] = [
-    131_072, 131_072, 32_768, 32_768, 32_768, 32_768, 32_768, 32_768,
+    131_072, 131_072, 32_768, 32_768, 98_304, 65_536, 32_768, 32_768,
 ];
 /// Bytes per placed tuft (`Tuft` in grass_field.wgsl).
 const TUFT_BYTES: u64 = 16;

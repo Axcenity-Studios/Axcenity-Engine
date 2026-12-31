@@ -334,7 +334,9 @@ fn clicks_on_bare_track_make_stations_and_a_click_too_near_one_says_why() {
     let found = transit::line_route(&app.world, line);
     assert!(found.problems.is_empty(), "{:?}", found.problems);
     let out = &found.route.unwrap().legs[0];
-    assert!(out.stops.iter().all(|s| s.left_doors && s.right_doors));
+    // Platforms both sides of the double track: the doors open on the
+    // train's own track's side.
+    assert!(out.stops.iter().all(|s| s.left_doors != s.right_doors));
 
     // A click on a station's platforms calls there; one just past its end
     // makes nothing, and the ghost says why.
@@ -349,15 +351,13 @@ fn clicks_on_bare_track_make_stations_and_a_click_too_near_one_says_why() {
         matches!(click, Some(transit::StationClick::Blocked { .. })),
         "{click:?}"
     );
+    // A click on Station 1 adds nothing: a turn-back line's trains call
+    // there both ways already.
     app.line_tool_action(LineToolAction::AddStop(Vec3::new(810.0, 0.0, 0.0)));
-    assert_eq!(
-        stop_names(&app, line),
-        ["Station 1", "Station 2", "Station 1"]
-    );
+    assert_eq!(stop_names(&app, line), ["Station 1", "Station 2"]);
     assert_eq!(stations(&app).len(), 2, "no new station on a station");
 
     // A new station and its stop are one undo step.
-    app.undo();
     app.undo();
     assert_eq!(stop_names(&app, line), ["Station 1"]);
     assert_eq!(stations(&app).len(), 1);

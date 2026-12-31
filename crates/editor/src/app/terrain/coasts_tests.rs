@@ -168,25 +168,88 @@ fn a_quay_is_shaped_with_enter_and_named_for_what_it_is() {
 }
 
 #[test]
-fn with_no_sea_it_shows_red_and_shapes_nothing() {
+fn with_no_sea_it_makes_one_on_the_lower_side_shown_dashed_first_and_undone_as_one_step() {
     let (mut app, terrain, folder) = app_with_shore("dry", false);
     let before = app.world.terrain(terrain).unwrap().clone();
     let end = click_along(&mut app, terrain);
     let ghost = app.coast_view.shown(&app.terrain).unwrap().clone();
-    assert!(!ghost.fits);
-    assert!(ghost.label.contains("Water"), "{}", ghost.label);
+    assert!(ghost.fits, "{}", ghost.label);
+    assert!(ghost.label.starts_with("New sea"), "{}", ghost.label);
+    assert!(!ghost.reach.is_empty(), "the sea's side dashed");
+    assert!(!ghost.outline.is_empty(), "the beach's band");
+    assert_eq!(
+        app.world.terrain(terrain).unwrap().heights(),
+        before.heights(),
+        "nothing changes before the double-click"
+    );
     app.terrain_pointer(pointer(end, true));
     app.terrain_pointer(pointer(end, true));
+    assert_eq!(app.history.undo_label(), Some("Shape Beach"));
+    // The ground falls toward +X, so the sea is there: under the new
+    // water out past the beach, the land side (-X) a beach up from it.
+    let instance = app.world.get(terrain).unwrap();
+    assert_eq!(instance.property("Water"), Some(&Value::Bool(true)));
+    let water = instance
+        .property("WaterLevel")
+        .and_then(Value::as_number)
+        .unwrap() as f32;
+    let placement = Placement::of(instance).unwrap();
+    let line_ground = placement.position.y + 30.0;
+    assert!(
+        (water - (line_ground - axcenity_terrain::sea::BELOW_LAND)).abs() < 0.1,
+        "{water}"
+    );
+    let out = ground_point(&app, terrain, 80.0, 0.0).y;
+    assert!(out < water - 6.0, "{out} under {water}");
+    let inland = ground_point(&app, terrain, -14.0, 0.0).y;
+    assert!(inland > water + 0.5, "{inland} over {water}");
+    assert!(!no_sea(&app.world, terrain));
+    // One undo puts the ground and the flood back.
+    app.undo();
     assert_eq!(
         app.world.terrain(terrain).unwrap().heights(),
         before.heights()
     );
-    assert!(
-        !app.history
-            .undo_label()
-            .is_some_and(|l| l.starts_with("Shape"))
-    );
+    assert!(no_sea(&app.world, terrain));
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn on_a_new_flat_terrain_the_sea_goes_by_the_nearer_edge_or_the_other_side_when_swapped() {
+    let parent =
+        std::env::temp_dir().join(format!("axcenity-editor-coast-flat-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project(&parent, "Coast Test").unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    app.terrain_action(TerrainAction::Create {
+        width: 256.0,
+        length: 256.0,
+        height: 64.0,
+        samples: 129,
+    });
+    let terrain = app.terrain.target.unwrap();
+    // A new terrain's flood is on, under all of its ground: no sea yet.
+    assert!(no_sea(&app.world, terrain));
+    app.terrain.pick(Some(TerrainTool::Coast));
+    let click = |app: &mut EditorApp, x: f32, z: f32, twice: bool| {
+        let point = ground_point(app, terrain, x, z);
+        app.terrain_pointer(pointer(point, true));
+        app.terrain_pointer(pointer(point, twice));
+    };
+    click(&mut app, 70.0, -60.0, false);
+    click(&mut app, 70.0, 60.0, false);
+    let near = app.new_sea_on(terrain, None).unwrap();
+    assert!(near.share < 0.4, "the strip by +X: {}", near.share);
+    app.terrain.coast.swap_sea = true;
+    let far = app.new_sea_on(terrain, None).unwrap();
+    assert!(far.share > 0.6, "{}", far.share);
+    app.terrain.coast.swap_sea = false;
+    click(&mut app, 70.0, 60.0, true);
+    assert_eq!(app.history.undo_label(), Some("Shape Beach"));
+    assert!(ground_point(&app, terrain, 110.0, 0.0).y < near.water - 4.0);
+    assert!(ground_point(&app, terrain, -60.0, 0.0).y > near.water);
+    std::fs::remove_dir_all(parent).unwrap();
 }
 
 #[test]

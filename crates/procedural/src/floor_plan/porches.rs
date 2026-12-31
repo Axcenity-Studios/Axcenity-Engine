@@ -45,7 +45,7 @@
 
 mod pergola;
 
-use super::roof_edges::Eaves;
+use super::roof_edges::{Eaves, PorchSpouts};
 use super::roof_faces::{FaceKind, RoofFace};
 use super::roofing::Covering;
 use super::roofs::{Roof, RoofShape, UnderEaves};
@@ -1347,7 +1347,7 @@ fn pitched_roof(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch, w
         top: eave_top,
         base: eave_top + o * tan - ROOF / at.pitch.cos(),
         pitch: at.pitch,
-        porch: true,
+        porch: Some(PorchSpouts::IN_FROM_ENDS),
         beside: &[],
         keep_out: &[],
     };
@@ -1434,6 +1434,13 @@ fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
             ));
         }
     }
+    // Its downspouts: down the outer side of the end posts, or with no
+    // posts a little in from its eave's ends.
+    let spouts = if porch.posts {
+        PorchSpouts::beside_posts(side, porch.post_width.min(d / 2.0))
+    } else {
+        PorchSpouts::IN_FROM_ENDS
+    };
     // Its eave: along the posts' outside, its ends past the deck's.
     let outer = [
         at.at(l + side, 0.0),
@@ -1448,7 +1455,7 @@ fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
         top: at.roof_top(d + o),
         base: at.underside(d),
         pitch: at.pitch,
-        porch: true,
+        porch: Some(spouts),
         beside: &[],
         keep_out: &[],
     };

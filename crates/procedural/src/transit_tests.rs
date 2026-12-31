@@ -17,6 +17,7 @@ fn piece(a: (f64, f64), b: (f64, f64), tracks: usize) -> RailPiece {
         line,
         middles,
         rail_top: 2.0,
+        tilts: Vec::new(),
     }
 }
 
@@ -217,6 +218,7 @@ fn one_railway_drawn_as_a_ring_makes_a_loop() {
         line: ring,
         middles: vec![0.0],
         rail_top: 2.0,
+        tilts: Vec::new(),
     }];
     let route = route::build(&pieces, &[at(0, 100.0), at(0, 1000.0)], true).unwrap();
     let leg = &route.legs[0];
@@ -318,8 +320,11 @@ fn a_line_takes_its_stops_names_from_their_stations_and_finds_its_route() {
     let out = &route.legs[0];
     let span = out.stops[2].along - out.stops[0].along;
     assert!((span - 1600.0).abs() < 5.0, "{span}");
-    // Both stations have platforms both sides; Mill Street isn't a station.
-    assert!(out.stops[0].left_doors && out.stops[0].right_doors);
+    // Both stations have platforms both sides of the double track, so a
+    // train's doors open on its own track's side only (they said "both
+    // sides" until the 2026-12-30 rider walk); Mill Street isn't a
+    // station.
+    assert!(out.stops[0].left_doors != out.stops[0].right_doors);
     assert!(!out.stops[1].left_doors && !out.stops[1].right_doors);
 }
 
@@ -341,11 +346,28 @@ fn stops_at_station_objects_take_their_names_platforms_and_places() {
     assert!(found.problems.is_empty(), "{:?}", found.problems);
     let names: Vec<&str> = found.stops.iter().map(|s| s.name.as_str()).collect();
     assert_eq!(names, ["Elm Park", "Harbor Point"]);
-    let out = &found.route.unwrap().legs[0];
-    // Each stop is its station's middle, doors open both sides.
+    let route = found.route.unwrap();
+    let (out, back) = (&route.legs[0], &route.legs[1]);
+    // Each stop is its station's middle; its platforms are both sides of
+    // the double track, and the doors open onto the one beside the
+    // train's own track.
     let span = out.stops[1].along - out.stops[0].along;
     assert!((span - 1200.0).abs() < 5.0, "{span}");
-    assert!(out.stops.iter().all(|s| s.left_doors && s.right_doors));
+    assert!(
+        out.stops.iter().all(|s| s.left_doors != s.right_doors),
+        "{:?}",
+        out.stops
+    );
+    // Seen the way each goes, both legs keep to the right-hand track, so
+    // past the first stop the platform is on the right.
+    assert!(out.stops[1].right_doors, "{:?}", out.stops);
+    assert!(back.stops[1].right_doors, "{:?}", back.stops);
+    // At each end it stands on the track it came in on, the left one the
+    // way it now goes (it crosses over after), so the doors open on the
+    // left there: the platform beside that track, not across the other
+    // (2026-12-30 walk: they opened onto the other track).
+    assert!(out.stops[0].left_doors, "{:?}", out.stops);
+    assert!(back.stops[0].left_doors, "{:?}", back.stops);
 }
 
 #[test]
@@ -434,6 +456,71 @@ fn a_click_calls_at_a_station_puts_a_new_one_or_says_why_not() {
         station_click(&world, DVec3::new(500.0, 0.0, 900.0), STATION_LENGTH),
         None
     );
+}
+
+/// Paul (2026-12-30): a station inserted on a track "overlaps a
+/// pre-existing station". Placed, it goes as near the click as it fits
+/// clear of the others, on the track picked if there is one.
+#[test]
+fn a_placed_station_never_overlaps_another_and_keeps_to_the_track_picked() {
+    use crate::rail::station::{STATION_GAP, STATION_LENGTH, TooClose, station_at, stations_on};
+    let mut world = World::new();
+    let track = railway(&mut world, &[(0.0, 0.0), (3000.0, 0.0)], None);
+    station_at(&mut world, track, 1000.0, "Elm Park");
+    let other = railway(&mut world, &[(0.0, 600.0), (3000.0, 600.0)], None);
+    let gap = STATION_GAP / 0.35;
+    // On Elm Park itself: just past one of its ends, the nearer.
+    for click in [990.0, 1030.0] {
+        match station_place(&world, DVec3::new(click, 0.0, 5.0), STATION_LENGTH, None) {
+            Some(StationClick::New {
+                railway, footprint, ..
+            }) => {
+                assert_eq!(railway, track);
+                let elm = &stations_on(&world, track)[0];
+                let apart = (elm.from - footprint.to).max(footprint.from - elm.to);
+                assert!(apart >= gap && apart < gap + 1.0, "{apart}");
+                assert_eq!(footprint.to < elm.from, click < 1000.0, "the nearer side");
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    // Clear of it: where it was clicked.
+    match station_place(&world, DVec3::new(2200.0, 0.0, 0.0), STATION_LENGTH, None) {
+        Some(StationClick::New { along, .. }) => assert!((along - 2200.0).abs() < 1.0),
+        other => panic!("{other:?}"),
+    }
+    // With the other track picked, a click by the first goes on it.
+    match station_place(
+        &world,
+        DVec3::new(1000.0, 0.0, 0.0),
+        STATION_LENGTH,
+        Some(other),
+    ) {
+        Some(StationClick::New { railway, .. }) => assert_eq!(railway, other),
+        other => panic!("{other:?}"),
+    }
+    // Far from any track, none picked: nothing here (a track of its own).
+    assert_eq!(
+        station_place(&world, DVec3::new(500.0, 0.0, 300.0), STATION_LENGTH, None),
+        None
+    );
+    // Elm Park with Oak Hill just past its far end: the only room is past
+    // Oak Hill, far from the click, so it says there's no room here
+    // rather than going there (the 2026-12-30 walk).
+    let mut crowded = world.clone();
+    station_at(&mut crowded, track, 1000.0 + STATION_LENGTH + gap + 1.0, "Oak Hill");
+    station_at(&mut crowded, track, 1000.0 - STATION_LENGTH - gap - 1.0, "Ash Lane");
+    assert!(matches!(
+        station_place(&crowded, DVec3::new(1000.0, 0.0, 5.0), STATION_LENGTH, None),
+        Some(StationClick::Blocked { why: TooClose::NearStation { .. }, .. })
+    ));
+    // A short track with a station on it already: no room, and why.
+    let short = railway(&mut world, &[(0.0, -900.0), (600.0, -900.0)], None);
+    station_at(&mut world, short, 300.0, "Quarry Road");
+    assert!(matches!(
+        station_place(&world, DVec3::new(300.0, 0.0, -900.0), STATION_LENGTH, None),
+        Some(StationClick::Blocked { .. })
+    ));
 }
 
 /// Paul's case (2026-12-29): a double track ending at buffer stops, the

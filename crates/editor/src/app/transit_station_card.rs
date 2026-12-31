@@ -275,6 +275,11 @@ impl EditorApp {
         };
         let name = self.station_name(station);
         let lines = self.stop_lines(station);
+        let on_its_track: Vec<(InstanceId, String)> = self
+            .lines_on_its_track(station)
+            .into_iter()
+            .filter_map(|line| Some((line, LineSettings::of(&self.world, line)?.name)))
+            .collect();
         let moving = self.transit.moving_station == Some(station);
         let playing = self.playing();
         let palette = theme::palette(ui.ctx());
@@ -283,6 +288,7 @@ impl EditorApp {
         let mut rename = None;
         let mut start_move = false;
         let mut cancel_move = false;
+        let mut add_to = None;
         egui::Frame::new()
             .fill(palette.elevated)
             .stroke(egui::Stroke::new(1.0, palette.border))
@@ -315,10 +321,29 @@ impl EditorApp {
                     });
                     ui.add_space(4.0);
                     ui.label(egui::RichText::new(tr("Lines that stop here")).small().strong());
-                    if lines.is_empty() {
+                    if lines.is_empty() && on_its_track.is_empty() {
                         ui.weak(tr(
                             "No line stops here yet. Pick a line, then click this station in its Add stations step.",
                         ));
+                    } else if lines.is_empty() {
+                        ui.weak(tr("No line stops here yet."));
+                    }
+                    // A line on this track that doesn't stop here: one
+                    // click adds it, in its place along the track.
+                    for (line, line_name) in &on_its_track {
+                        if ui
+                            .button(theme::with_icon(
+                                icons::PLUS,
+                                &tr_args("Add to {line}", &[("line", line_name)]),
+                            ))
+                            .tip(tr_args(
+                                "{line}'s trains stop here too, in order along the track.",
+                                &[("line", line_name)],
+                            ))
+                            .clicked()
+                        {
+                            add_to = Some(*line);
+                        }
                     }
                     for (line, settings) in &lines {
                         ui.horizontal(|ui| {
@@ -388,7 +413,10 @@ impl EditorApp {
                 });
             });
         ui.add_space(theme::space::XS);
-        if let Some(line) = open_line {
+        if let Some(line) = add_to {
+            self.stop_moving_station();
+            self.add_station_to_line(station, line);
+        } else if let Some(line) = open_line {
             self.stop_moving_station();
             self.select_from_viewport(Some(line));
         } else if let Some((line, seconds)) = wait {
@@ -421,6 +449,93 @@ impl EditorApp {
         }
     }
 
+    /// The rail lines that stop at another station on `station`'s track
+    /// but not at it: its card offers to add it to each.
+    pub(in crate::app) fn lines_on_its_track(&self, station: InstanceId) -> Vec<InstanceId> {
+        let Some(on) = station_on(&self.world, station) else {
+            return Vec::new();
+        };
+        let stopping: Vec<InstanceId> = self
+            .stops_at_station(station)
+            .into_iter()
+            .map(|(line, _)| line)
+            .collect();
+        self.world
+            .all_of(ClassName::TransitLine)
+            .filter(|line| !stopping.contains(line))
+            .filter(|&line| LineSettings::of(&self.world, line).is_some_and(|s| s.mode.on_rails()))
+            .filter(|&line| {
+                transit::stops_of(&self.world, line)
+                    .into_iter()
+                    .any(|stop| self.stop_along(stop, on.railway).is_some())
+            })
+            .collect()
+    }
+
+    /// How far along `railway` the station of `stop` stands (units), if
+    /// its Station is on that railway.
+    fn stop_along(&self, stop: InstanceId, railway: InstanceId) -> Option<f64> {
+        let Some(Value::Instance(Some(at))) = self.world.get(stop)?.property("Station") else {
+            return None;
+        };
+        station_on(&self.world, *at)
+            .filter(|s| s.railway == railway)
+            .map(|s| s.middle())
+    }
+
+    /// `station` added to `line` as one undo step ("Add stop"): where it
+    /// makes the line's way along the track shortest (between the two it
+    /// lies between, or past an end), or last when the line runs on other
+    /// tracks too.
+    pub(in crate::app) fn add_station_to_line(
+        &mut self,
+        station: InstanceId,
+        line: InstanceId,
+    ) -> Option<InstanceId> {
+        if self.playing() {
+            return None;
+        }
+        let on = station_on(&self.world, station)?;
+        let stops = transit::stops_of(&self.world, line);
+        let alongs: Option<Vec<f64>> = stops
+            .iter()
+            .map(|&stop| self.stop_along(stop, on.railway))
+            .collect();
+        let k = alongs.map_or(stops.len(), |alongs| best_place(&alongs, on.middle()));
+        let children = self.world.get(line)?.children().to_vec();
+        let index = stops
+            .get(k)
+            .and_then(|stop| children.iter().position(|c| c == stop))
+            .unwrap_or(children.len());
+        let at = self
+            .world
+            .get(station)?
+            .property("Position")
+            .and_then(Value::as_vector3)?;
+        let id = self.world.create(ClassName::TransitStop).ok()?;
+        let name = crate::tree::unique_name(&self.world, line, &format!("Stop{}", stops.len() + 1));
+        self.world.set_name(id, &name).ok()?;
+        self.world
+            .set_property(
+                id,
+                "Position",
+                Value::Vector3(Vector3::new(at.x, at.y, at.z)),
+            )
+            .ok()?;
+        self.world
+            .set_property(id, "Station", Value::Instance(Some(station)))
+            .ok()?;
+        let place = crate::history::Place {
+            parent: line,
+            index,
+        };
+        if !self.put_all(vec![(id, Some(place))], tr("Add stop").to_owned()) {
+            return None;
+        }
+        self.generate_frame();
+        Some(id)
+    }
+
     /// Each rail line that stops at `station`, with its settings.
     pub(in crate::app) fn stop_lines(
         &self,
@@ -444,4 +559,23 @@ impl EditorApp {
         }
         self.station_move_view(station);
     }
+}
+
+/// Where a stop `along` goes among stops at `alongs` (in the line's
+/// order) so the line's way along the track grows least: between the two
+/// it lies between, or before the first or after the last.
+pub(in crate::app) fn best_place(alongs: &[f64], along: f64) -> usize {
+    let n = alongs.len();
+    let grows = |k: usize| match k {
+        _ if n == 0 => 0.0,
+        0 => (alongs[0] - along).abs(),
+        k if k == n => (alongs[n - 1] - along).abs(),
+        k => {
+            let (a, b) = (alongs[k - 1], alongs[k]);
+            (a - along).abs() + (along - b).abs() - (a - b).abs()
+        }
+    };
+    (0..=n)
+        .min_by(|&a, &b| grows(a).total_cmp(&grows(b)))
+        .unwrap_or(n)
 }

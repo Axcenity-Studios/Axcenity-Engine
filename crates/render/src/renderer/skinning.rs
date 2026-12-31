@@ -108,27 +108,54 @@ pub(super) struct GpuSkin {
     /// weighted to nothing, which never move.
     joints: Vec<Option<Bounds>>,
     still: Option<Bounds>,
+    /// How far each blend shape moves the corners in each of those boxes
+    /// at most, at weight 1 (the box grows by that times the shape's
+    /// weight in the pose): (index in `shapes`, units), by joint as
+    /// `joints`, then one more for `still`. Empty for a hairstyle's
+    /// strands, whose boxes are grown by all their shapes at once.
+    shape_reach: Box<[Vec<(u32, f32)>]>,
 }
 
 impl GpuSkin {
     /// The box `skin` moves the corners into. A corner ends up between the
     /// places its joints move it to (its weights add up to 1), so it's
     /// inside the box around each joint's corners as that joint moves them.
+    ///
+    /// Each box first grows by how far the pose's blend shapes can move
+    /// its corners: grown by every shape at weight 1, a face with a hundred
+    /// shapes was boxed five times as wide as the character, which drew
+    /// the nearest sun cascades whole round it in Play (PR 2068).
     pub(super) fn bounds(&self, skin: &Skin) -> Bounds {
+        let weights = skin.morph_weights();
+        let grown = |bounds: Bounds, shapes: Option<&Vec<(u32, f32)>>| {
+            let reach: f32 = (shapes.into_iter().flatten())
+                .map(|&(shape, reach)| {
+                    let target = self.shapes.get(shape as usize).map(|shape| shape.target);
+                    let weight = target.and_then(|target| weights.get(target as usize));
+                    weight.map_or(0.0, |weight| weight.abs() * reach)
+                })
+                .filter(|reach| reach.is_finite())
+                .sum();
+            Bounds {
+                min: bounds.min - Vec3::splat(reach),
+                max: bounds.max + Vec3::splat(reach),
+            }
+        };
         let moved = self
             .joints
             .iter()
             .enumerate()
             .filter_map(|(joint, bounds)| {
-                let bounds = (*bounds)?;
+                let bounds = grown((*bounds)?, self.shape_reach.get(joint));
                 // A joint past the skin's is skipped, as in the shader.
                 Some((bounds, *skin.joints().get(joint)?))
             });
+        let still = (self.still).map(|still| grown(still, self.shape_reach.get(self.joints.len())));
         let corners = moved
             .flat_map(|(bounds, joint)| {
                 corners(bounds).map(|corner| joint.transform_point3(corner))
             })
-            .chain(self.still.into_iter().flat_map(corners));
+            .chain(still.into_iter().flat_map(corners));
         Bounds::around(corners)
     }
 }
@@ -273,15 +300,15 @@ impl Skinning {
         } else {
             Vec::new()
         };
-        // How far each corner's shapes can move it, all at weight 1 (a
-        // strand's corner, as far as its anchor).
+        // A hairstyle's strands' corners: how far each one's shapes can
+        // move it, all at weight 1, as far as its anchor. Any other mesh's
+        // boxes grow by its shapes as the pose weighs them
+        // (`joint_shapes`).
         let mut reach = vec![0.0f32; positions.len()];
-        if let Some((_, moves)) = &morphs {
+        if let Some((_, moves)) = morphs.as_ref().filter(|_| anchored > 0) {
             for one in moves {
                 reach[one.corner as usize] += Vec3::from(one.position).length();
             }
-        }
-        if anchored > 0 {
             for corner in anchored..positions.len() {
                 reach[corner] = reach[anchors[corner] as usize];
             }
@@ -326,6 +353,36 @@ impl Skinning {
             }
         }
         let (shapes, moves) = morphs.unwrap_or_default();
+        // How far each shape moves the corners of each box at most: by
+        // joint, then the still corners'.
+        let still_box = joint_bounds.len();
+        let mut shape_reach: Vec<Vec<(u32, f32)>> = vec![Vec::new(); still_box + 1];
+        let farthest = |list: &mut Vec<(u32, f32)>, shape: u32, length: f32| match list.last_mut() {
+            Some((last, reach)) if *last == shape => *reach = reach.max(length),
+            _ => list.push((shape, length)),
+        };
+        if anchored == 0 {
+            for (index, shape) in shapes.iter().enumerate() {
+                let range = shape.first as usize..(shape.first + shape.count) as usize;
+                for one in &moves[range] {
+                    let length = Vec3::from(one.position).length();
+                    let mut weighted = false;
+                    if jointed {
+                        let corner = corners[one.corner as usize];
+                        for (&joint, &weight) in corner.joints.iter().zip(&corner.weights) {
+                            let joint = (joint & JOINT_BITS) as usize;
+                            if weight > 0.0 && joint < still_box {
+                                farthest(&mut shape_reach[joint], index as u32, length);
+                                weighted = true;
+                            }
+                        }
+                    }
+                    if !weighted {
+                        farthest(&mut shape_reach[still_box], index as u32, length);
+                    }
+                }
+            }
+        }
         Some(GpuSkin {
             corners,
             moves,
@@ -334,6 +391,7 @@ impl Skinning {
             anchored: anchored as u32,
             joints: joint_bounds,
             still,
+            shape_reach: shape_reach.into_boxed_slice(),
         })
     }
 }
