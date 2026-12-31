@@ -101,8 +101,8 @@ pub fn left_out_from(name: &str) -> Option<usize> {
         | "CarFaceRubbers" | "CarWallJoints" | "CarFlutes" | "CarBulkheads"
         | "CarEndDoorFrames" | "CarAisles" | "CarEndSigns" | "CarBogieGear" | "CarDoorRubber"
         | "CarDoorRubbers" | "CarDarkGlass" | "CarDoorways" | "CarCouplers" | "CarBrakeDiscs"
-        | "CarSprings" | "CarPipes" | "CarCabDesks" | "CarCabSeats" | "CarCabBlinds"
-        | "CarFaceRecesses" => Some(1),
+        | "CarSprings" | "CarPipes" | "CarCabDesks" | "CarCabDeskTops" | "CarCabScreens"
+        | "CarCabSeats" | "CarCabBlinds" | "CarFaceRecesses" => Some(1),
         // Gone from the second: what still shapes the car a little further.
         "CarGangwayRubber" | "CarBellows" | "CarEquipment" | "CarEquipmentPale"
         | "CarRoofUnits" => Some(2),

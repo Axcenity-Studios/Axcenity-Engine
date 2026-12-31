@@ -22,7 +22,7 @@ pub(super) const SCREEN_HIGH: f64 = 2.86;
 /// How far the glass is set back into the face, metres.
 const SET_BACK: f64 = 0.04;
 /// The cab's back wall (the saloon's end), metres along from the middle.
-const CAB_BACK: f64 = BODY_LENGTH / 2.0 - 1.5;
+pub(super) const CAB_BACK: f64 = BODY_LENGTH / 2.0 - 1.5;
 /// The cab's floor and ceiling, and its lining's inner sides.
 const CAB_FLOOR: f64 = 1.15;
 const CAB_CEILING: f64 = 3.08;
@@ -33,6 +33,8 @@ const LINING: Color3 = Color3::new(0.12, 0.125, 0.13);
 const DESK: Color3 = Color3::new(0.05, 0.05, 0.055);
 const SEAT: Color3 = Color3::new(0.08, 0.1, 0.15);
 const BLIND: Color3 = Color3::new(0.06, 0.06, 0.07);
+const DESK_TOP: Color3 = Color3::new(0.24, 0.25, 0.26);
+const SCREEN_GLOW: Color3 = Color3::new(0.012, 0.035, 0.05);
 const RECESS: Color3 = Color3::new(0.05, 0.05, 0.05);
 const CHROME: Color3 = Color3::new(0.78, 0.78, 0.76);
 const SEAM: Color3 = Color3::new(0.08, 0.07, 0.04);
@@ -378,8 +380,15 @@ pub(super) fn wipers() -> Body {
 /// and back wall, so nothing of the outside shows through from within),
 /// and its fittings: the desk under the windscreens, the driver's seat
 /// on the left and a sun blind rolled up over each windscreen.
-fn inside() -> [Body; 4] {
-    let [mut lining, mut fittings, mut seat, mut blinds] = [(); 4].map(|_| Body::default());
+fn inside() -> [Body; 6] {
+    let [
+        mut lining,
+        mut fittings,
+        mut seat,
+        mut blinds,
+        mut top,
+        mut glow,
+    ] = [(); 6].map(|_| Body::default());
     let front = |y: f64| face_at(y) - 0.03;
     let slab = |body: &mut Body, a: [f64; 3], b: [f64; 3]| {
         shapes::add(body, shapes::mbox(a, b, 0.0, false));
@@ -408,6 +417,25 @@ fn inside() -> [Body; 4] {
             [front(CAB_CEILING) - 0.08, CAB_CEILING, a.max(b)],
         );
     }
+    // The door through the back wall to the saloon: a darker leaf in a
+    // frame, its window dark (the saloon behind it isn't drawn through),
+    // and its handle.
+    let (door_in, door_out) = (CAB_BACK + 0.02, CAB_BACK + 0.05);
+    slab(
+        &mut fittings,
+        [door_in, CAB_FLOOR, -0.42],
+        [door_out, CAB_FLOOR + 2.05, 0.42],
+    );
+    slab(
+        &mut blinds,
+        [door_out, CAB_FLOOR + 1.3, -0.2],
+        [door_out + 0.01, CAB_FLOOR + 1.8, 0.2],
+    );
+    slab(
+        &mut seat,
+        [door_out, CAB_FLOOR + 1.0, 0.26],
+        [door_out + 0.05, CAB_FLOOR + 1.04, 0.36],
+    );
     // The desk: its body to just under the windscreens, its top sloping
     // down toward the driver.
     let desk_top = SCREEN_LOW - 0.06;
@@ -416,17 +444,39 @@ fn inside() -> [Body; 4] {
         [front(desk_top) - 0.62, CAB_FLOOR, -CAB_SIDE],
         [front(desk_top), desk_top - 0.1, CAB_SIDE],
     );
+    // Its top in a paler grey, so it reads through the glass, with the
+    // driver's two screens glowing dimly on it before the seat.
+    let (back, ahead) = (
+        DVec3::new(front(desk_top) - 0.62, desk_top - 0.1, 0.0),
+        DVec3::new(front(desk_top), desk_top, 0.0),
+    );
     shapes::add(
-        &mut fittings,
+        &mut top,
         shapes::bar(
-            DVec3::new(front(desk_top) - 0.62, desk_top - 0.1, 0.0) / 0.35,
-            DVec3::new(front(desk_top), desk_top, 0.0) / 0.35,
+            back / 0.35,
+            ahead / 0.35,
             m(2.0 * CAB_SIDE),
             m(0.05),
             DVec3::Y,
             m(0.01),
         ),
     );
+    let slope = (ahead - back).normalize();
+    let lift = DVec3::new(-slope.y, slope.x, 0.0) * 0.027;
+    for z in [-0.82, -0.42] {
+        let (a, b) = (back + slope * 0.2 + lift, back + slope * 0.45 + lift);
+        shapes::add(
+            &mut glow,
+            shapes::bar(
+                (a + DVec3::Z * z) / 0.35,
+                (b + DVec3::Z * z) / 0.35,
+                m(0.3),
+                m(0.004),
+                DVec3::Y,
+                0.0,
+            ),
+        );
+    }
     // The driver's seat, on the left looking out (-Z): its pedestal,
     // cushion, back and headrest.
     let (x, z) = (front(desk_top) - 1.0, -0.62);
@@ -461,7 +511,7 @@ fn inside() -> [Body; 4] {
         let x = front(y1) - 0.06;
         slab(&mut blinds, [x - 0.05, y1 - 0.02, z0], [x, y1 + 0.06, z1]);
     }
-    [lining, fittings, seat, blinds]
+    [lining, fittings, seat, blinds, top, glow]
 }
 
 /// The gangway door's own panel, standing a little off the face inside
@@ -565,11 +615,40 @@ pub(super) fn number(text: &str) -> Body {
     body
 }
 
+/// The destination display's box over the windscreen on the right as
+/// you face the cab: across (Z) and up (Y), metres.
+pub(super) const DESTINATION: ((f64, f64), (f64, f64)) = ((-1.08, -0.76), (2.93, 3.07));
+/// Its box's black, and how far it stands proud of the face, metres.
+const DESTINATION_BOX: Color3 = Color3::new(0.08, 0.08, 0.09);
+pub(super) const DESTINATION_PROUD: f64 = 0.014;
+/// Its lit letters' amber, as a platform board's.
+pub(super) const DESTINATION_LIT: Color3 = Color3::new(1.0, 0.58, 0.1);
+
+/// Where a train goes, `text`, in lit capitals across its destination
+/// display's box, as tall as fits (to 7.5 cm).
+pub(super) fn destination(text: &str) -> Body {
+    let ((z0, z1), (y0, y1)) = DESTINATION;
+    let text = text.trim().to_uppercase();
+    let long = stencil::text_length(&text);
+    if long <= 0.0 {
+        return Body::default();
+    }
+    let tall = (0.29 / long).min(0.075);
+    let (xa, xb) = (face_at(y0), face_at(y1));
+    let up = DVec3::new(xb - xa, y1 - y0, 0.0).normalize();
+    let out = DVec3::new(up.y, -up.x, 0.0);
+    let middle = DVec3::new((xa + xb) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0)
+        + out * (DESTINATION_PROUD + 0.002);
+    // Reading toward -Z as you face it, its middle on the box's.
+    let origin = middle + DVec3::Z * (long * tall / 2.0) - up * (tall / 2.0);
+    stencil::letters(&text, m(tall), origin / 0.35, -DVec3::Z, up, m(0.002))
+}
+
 /// The parts of a regional cab's front that aren't on its face's skin:
 /// see the module's doc. `section` is the body's section and `rim(y)`
 /// the face's half width at height `y` (both metres).
 pub(super) fn front(section: &[DVec2], rim: impl Fn(f64) -> f64) -> Vec<Part> {
-    let [lining, fittings, seat, blinds] = inside();
+    let [lining, fittings, seat, blinds, top, glow] = inside();
     let (panel, recess, handles) = door();
     vec![
         Part::new("CarWindscreens", glass(), Material::Glass, GLASS),
@@ -577,6 +656,8 @@ pub(super) fn front(section: &[DVec2], rim: impl Fn(f64) -> f64) -> Vec<Part> {
         Part::new("CarCabDesks", fittings, Material::Plastic, DESK),
         Part::new("CarCabSeats", seat, Material::Fabric, SEAT),
         Part::new("CarCabBlinds", blinds, Material::Fabric, BLIND),
+        Part::new("CarCabDeskTops", top, Material::Plastic, DESK_TOP),
+        Part::new("CarCabScreens", glow, Material::Neon, SCREEN_GLOW),
         Part::new("CarCabDoors", panel, Material::SmoothPlastic, CAB),
         Part::new("CarFaceRecesses", recess, Material::SmoothPlastic, RECESS),
         Part::new("CarFaceHandles", handles, Material::Metal, CHROME),
@@ -669,6 +750,11 @@ pub(super) fn lamps(head: bool, tail: bool) -> Vec<Part> {
             0.012,
         );
     }
+    // The destination display's box: here, with the lamps, so its lit
+    // words (`destination`) keep the model's bounds whatever they say.
+    let mut box_ = Body::default();
+    let (z, y) = DESTINATION;
+    super::trim::face_panel(&mut box_, z, y, DESTINATION_PROUD);
     let bulb = |name, body, lit: bool, glow: Color3| {
         if lit {
             Part::new(name, body, Material::Neon, glow)
@@ -682,5 +768,11 @@ pub(super) fn lamps(head: bool, tail: bool) -> Vec<Part> {
         bulb("CarTailLightBulbs", red_bulbs, tail, TAIL_LIT),
         Part::new("CarHeadlights", white, Material::Glass, LAMP_GLASS),
         Part::new("CarTailLights", red, Material::Glass, TAIL_GLASS),
+        Part::new(
+            "CarDestinationBoxes",
+            box_,
+            Material::SmoothPlastic,
+            DESTINATION_BOX,
+        ),
     ]
 }

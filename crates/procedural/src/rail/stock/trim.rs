@@ -101,7 +101,7 @@ fn up_length(ya: f64, yb: f64, za: f64, zb: f64) -> f64 {
 
 /// A panel standing `proud` metres off the cab's face, from `z0` to `z1`
 /// across it and `y0` to `y1` up it.
-fn face_panel(body: &mut Body, z: (f64, f64), y: (f64, f64), proud: f64) {
+pub(super) fn face_panel(body: &mut Body, z: (f64, f64), y: (f64, f64), proud: f64) {
     let thick = proud + 0.02;
     for (ya, yb) in spans(y.0, y.1, &[WAIST]) {
         let (xa, xb) = (face_at(ya), face_at(yb));
@@ -327,16 +327,39 @@ pub fn dress(cab: bool) -> Vec<Part> {
     let mut parts = Vec::new();
     if cab {
         // The gangway door's surround: thick ribbed rubber standing
-        // off the face round the door, its top corners rounded.
+        // off the face up each side of the door and over it, its top
+        // corners rounded, its ribs ending together on the plow's top
+        // in a flat rubber foot either side (run on down, they met the
+        // plow's slope each at its own height in a saw-tooth).
         let mut rubber = Body::default();
+        let foot = SOLE + 0.27;
         for rib in 0..4 {
             let o = 0.045 + 0.07 * rib as f64;
-            let outline = surround(0.38 + o, 1.12 - o, 3.1 + o, 0.16 + o, 0.05 + o);
+            let w = 0.38 + o;
+            let mut outline = vec![(w, foot)];
+            outline.extend(
+                surround(w, foot - 0.2, 3.1 + o, 0.16 + o, 0.0)
+                    .into_iter()
+                    .filter(|&(_, y)| y > foot + 0.01),
+            );
+            outline.push((-w, foot));
             let points: Vec<DVec3> = outline
                 .iter()
                 .map(|&(z, y)| (DVec3::new(face_at(y), y, z) + face_normal(y) * 0.05) / 0.35)
                 .collect();
             shapes::add(&mut rubber, shapes::tube(&points, m(0.045), 6));
+        }
+        for s in [-1.0, 1.0f64] {
+            let (a, b) = (s * 0.375, s * 0.685);
+            shapes::add(
+                &mut rubber,
+                shapes::mbox(
+                    [face_at(foot) - 0.01, foot - 0.03, a.min(b)],
+                    [face_at(foot) + 0.1, foot + 0.02, a.max(b)],
+                    0.006,
+                    false,
+                ),
+            );
         }
         parts.push(Part::new(
             "CarGangwayRubber",
@@ -354,7 +377,6 @@ pub fn dress(cab: bool) -> Vec<Part> {
         }
         super::cab::rubbers(&mut trim);
         shapes::add(&mut wipers, super::cab::wipers());
-        face_panel(&mut trim, (-1.08, -0.76), (2.93, 3.07), 0.014);
         parts.push(Part::new("CarWipers", wipers, Material::Plastic, TRIM));
         // The plow under the cab in its warning yellow: two halves raking
         // forward to a shallow point either side of a gap the coupler

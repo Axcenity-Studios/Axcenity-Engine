@@ -215,13 +215,15 @@ impl Stock {
 
     /// A cab's lamps, lit for leading or for the tail.
     pub fn cab_lamps(self, leads: bool) -> Fixture {
-        self.cab_front(leads, 0)
+        self.cab_front(leads, 0, "")
     }
 
     /// A cab's lamps ([`Stock::cab_lamps`]) with, on a regional unit, its
     /// number `unit` (1 to [`UNITS`]; none for 0) painted on its face and
-    /// sides: what each cab has of its own, posed with its car.
-    pub fn cab_front(self, leads: bool, unit: u8) -> Fixture {
+    /// sides, and where it goes, `destination`, lit amber in the display
+    /// over its windscreen when it leads: what each cab has of its own,
+    /// posed with its car.
+    pub fn cab_front(self, leads: bool, unit: u8, destination: &str) -> Fixture {
         match self {
             Stock::Regional => {
                 let mut fixture = cab_lamps(leads);
@@ -231,6 +233,14 @@ impl Stock {
                         cab::number(&cab::number_text(unit)),
                         Material::SmoothPlastic,
                         Color3::new(0.04, 0.04, 0.045),
+                    ));
+                }
+                if leads && !destination.trim().is_empty() {
+                    fixture.parts.push(Part::new(
+                        "CarDestinations",
+                        cab::destination(destination),
+                        Material::Neon,
+                        cab::DESTINATION_LIT,
                     ));
                 }
                 fixture
@@ -309,8 +319,29 @@ impl Stock {
     /// Where the lights that light a car's saloon hang.
     pub fn saloon_lights(self, cab: bool) -> Vec<DVec3> {
         match self {
-            Stock::Regional => saloon_lights(),
+            Stock::Regional => saloon_lights()
+                .into_iter()
+                .map(|at| {
+                    // Back from the cab, so it doesn't light the cab.
+                    if cab && at.x > 0.0 {
+                        at - DVec3::X * CAB_LIGHT_BACK
+                    } else {
+                        at
+                    }
+                })
+                .collect(),
             Stock::Metro => metro::saloon_lights(cab),
+        }
+    }
+
+    /// How far (metres) its saloon light at `at` ([`Stock::saloon_lights`])
+    /// reaches: a regional cab car's nearest its cab stops at the cab's
+    /// back wall, so the cab stays dark as it runs at night (lights shine
+    /// through walls).
+    pub fn saloon_light_reach(self, cab: bool, at: DVec3) -> f64 {
+        match self {
+            Stock::Regional if cab && at.x > 0.0 => cab::CAB_BACK - at.x,
+            _ => SALOON_LIGHT_REACH,
         }
     }
 
@@ -685,6 +716,11 @@ fn refit(
         *t = [along.x, along.y, along.z, t[3]];
     }
 }
+
+/// Metres a saloon light reaches, and how far back from its place a cab
+/// car's light nearest the cab moves.
+pub const SALOON_LIGHT_REACH: f64 = 6.5;
+const CAB_LIGHT_BACK: f64 = 1.0;
 
 /// Where the lights that light a car's saloon hang, metres in its space.
 pub fn saloon_lights() -> Vec<DVec3> {
@@ -1143,7 +1179,7 @@ mod tests {
         assert_eq!(units.len(), 6);
         assert!(units.iter().all(|u| (1..=UNITS).contains(u)));
         assert_eq!(unit_for("Train", 0), unit_for("Train", 0));
-        let front = Stock::Regional.cab_front(true, unit_for("Train", 0));
+        let front = Stock::Regional.cab_front(true, unit_for("Train", 0), "Harbor Point");
         let number = &front
             .parts
             .iter()
@@ -1163,6 +1199,71 @@ mod tests {
                 .iter()
                 .all(|p| p.name != "CarNumbers")
         );
+        // Where it goes, lit, inside its display's box; nothing lit on a
+        // cab that doesn't lead, and the same bounds either way.
+        let metres = |fixture: &Fixture, name: &str| -> Vec<DVec3> {
+            fixture
+                .parts
+                .iter()
+                .filter(|p| p.name == name)
+                .flat_map(|p| p.body.positions.iter())
+                .map(|p| DVec3::new(p[0].into(), p[1].into(), p[2].into()) * 0.35)
+                .collect()
+        };
+        let words = metres(&front, "CarDestinations");
+        assert!(!words.is_empty());
+        assert!(
+            front
+                .parts
+                .iter()
+                .any(|p| p.name == "CarDestinations" && p.material == Material::Neon)
+        );
+        let ((z0, z1), (y0, y1)) = cab::DESTINATION;
+        assert!(
+            words
+                .iter()
+                .all(|p| (z0..=z1).contains(&p.z) && (y0..=y1).contains(&p.y)),
+            "the words run off their box"
+        );
+        let trailing = Stock::Regional.cab_front(false, unit_for("Train", 0), "Harbor Point");
+        assert!(metres(&trailing, "CarDestinations").is_empty());
+        let reach = |fixture: &Fixture| {
+            let all: Vec<DVec3> = fixture
+                .parts
+                .iter()
+                .flat_map(|p| p.body.positions.iter())
+                .map(|p| DVec3::new(p[0].into(), p[1].into(), p[2].into()))
+                .collect();
+            let low = all.iter().fold(DVec3::MAX, |a, &b| a.min(b));
+            let high = all.iter().fold(DVec3::MIN, |a, &b| a.max(b));
+            (low, high)
+        };
+        let (a, b) = (reach(&front), reach(&trailing));
+        assert!(
+            (a.0 - b.0).length() < 1e-6 && (a.1 - b.1).length() < 1e-6,
+            "{a:?} {b:?}"
+        );
+    }
+
+    /// The gangway door's rubber surround ends level on the plow's top,
+    /// every rib together, so the plow doesn't cut it into a saw-tooth.
+    #[test]
+    fn the_gangway_rubber_ends_level_over_the_plow() {
+        let car = regional_car(true);
+        let rubber = &car
+            .parts
+            .iter()
+            .find(|p| p.name == "CarGangwayRubber")
+            .unwrap()
+            .body;
+        let low = rubber
+            .positions
+            .iter()
+            .map(|p| f64::from(p[1]) * 0.35)
+            .fold(f64::MAX, f64::min);
+        // The plow's top is a quarter metre over the body's bottom edge.
+        assert!(low > SOLE + 0.2, "{low}");
+        assert!(low < SOLE + 0.27, "{low}");
     }
 
     #[test]
