@@ -117,7 +117,15 @@ impl Seats {
                        half: [f64; 3],
                        radius: f64,
                        hidden: &[Face]| {
-            rounded_box(body, center, axes, half, radius, detail.round(radius), hidden);
+            rounded_box(
+                body,
+                center,
+                axes,
+                half,
+                radius,
+                detail.round(radius),
+                hidden,
+            );
         };
         let f = facing;
         let (s, c) = RECLINE.to_radians().sin_cos();

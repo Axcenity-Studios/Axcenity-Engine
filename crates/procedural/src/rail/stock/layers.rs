@@ -194,7 +194,12 @@ mod tests {
             let seats: usize = stock
                 .seat_places()
                 .iter()
-                .map(|place| drawn_at(&stock.seat(place.which, place.side, super::super::SeatDetail::Fine), 0))
+                .map(|place| {
+                    drawn_at(
+                        &stock.seat(place.which, place.side, super::super::SeatDetail::Fine),
+                        0,
+                    )
+                })
                 .sum();
             let near: usize = seats
                 + Layer::ALL

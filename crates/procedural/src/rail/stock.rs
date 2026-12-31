@@ -795,7 +795,10 @@ mod tests {
         for which in [SeatWhich::Aisle, SeatWhich::Window] {
             // A fine seat with simpler copies for farther off.
             let model = stock.seat_model(which, 1.0).unwrap();
-            assert!(model.primitives.iter().all(|p| p.lods.len() == 3), "{which:?}");
+            assert!(
+                model.primitives.iter().all(|p| p.lods.len() == 3),
+                "{which:?}"
+            );
         }
         let floor = interior::FLOOR_AT;
         // Sitting in the middle of the car, standing in its aisle, and
