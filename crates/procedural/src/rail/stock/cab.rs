@@ -593,9 +593,10 @@ pub(super) fn number_text(n: u8) -> String {
 pub(super) fn number(text: &str) -> Body {
     let mut body = Body::default();
     let depth = m(0.004);
-    // On the face (+X), reading toward -Z, up its upright foot.
-    let tall = 0.072;
-    let at = DVec3::new(face_at(VALANCE), VALANCE + 0.022, 1.11);
+    // On the face (+X), reading toward -Z, up its upright foot, ending
+    // well clear of the gangway's rubber (its outer rib is 0.68 m out).
+    let tall = 0.064;
+    let at = DVec3::new(face_at(VALANCE), VALANCE + 0.022, 1.13);
     shapes::add(
         &mut body,
         stencil::letters(text, m(tall), at / 0.35, -DVec3::Z, DVec3::Y, depth),

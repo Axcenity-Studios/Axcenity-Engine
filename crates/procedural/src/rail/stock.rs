@@ -1192,6 +1192,14 @@ mod tests {
             .map(|p| f64::from(p[0]) * 0.35)
             .fold(f64::MIN, f64::max);
         assert!((ahead - face_at(1.3)).abs() < 0.01, "{ahead}");
+        // On the face, it ends clear of the gangway's rubber.
+        let inmost = number
+            .positions
+            .iter()
+            .filter(|p| f64::from(p[0]) * 0.35 > face_at(1.3) - 0.05)
+            .map(|p| f64::from(p[2]).abs() * 0.35)
+            .fold(f64::MAX, f64::min);
+        assert!(inmost > 0.68 + 0.05, "{inmost}");
         assert!(
             Stock::Regional
                 .cab_lamps(true)
