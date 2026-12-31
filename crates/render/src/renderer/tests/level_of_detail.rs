@@ -187,6 +187,22 @@ fn a_camera_cut_switches_levels_at_once_without_fading() {
     panic!("moving away never cross-faded");
 }
 
+/// Only a jump or a turn no hand makes is a cut: turning 80 degrees in a
+/// frame (a fast flick at 10 frames a second), zooming (the field of view
+/// alone) and moving 20 units in a frame (a fast car) aren't.
+#[test]
+fn a_fast_turn_a_zoom_or_moving_on_is_no_cut() {
+    use crate::renderer::scene::camera_cut;
+    let ahead = glam::Vec3::NEG_Z;
+    let at = glam::Vec3::new(5.0, 2.0, 3.0);
+    let turned = |degrees: f32| glam::Quat::from_rotation_y(degrees.to_radians()) * ahead;
+    assert!(!camera_cut((at, ahead), (at, turned(80.0))));
+    assert!(!camera_cut((at, ahead), (at, ahead)), "a zoom");
+    assert!(!camera_cut((at, ahead), (at + glam::Vec3::X * 20.0, ahead)));
+    assert!(camera_cut((at, ahead), (at, turned(120.0))));
+    assert!(camera_cut((at, ahead), (at + glam::Vec3::X * 40.0, ahead)));
+}
+
 #[test]
 fn a_detail_bias_keeps_finer_levels_farther() {
     // Weapons POC E6 (L-POC-5): a held pistol was drawn at its second

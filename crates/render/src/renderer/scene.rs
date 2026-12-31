@@ -5635,8 +5635,10 @@ fn cut_out_fill_forced() -> bool {
 /// at a slow 15 frames a second.
 const CUT_DISTANCE: f32 = 30.0;
 /// How far it turns in a frame for that to be a cut (its view's
-/// direction's dot with the last frame's under this, past 60 degrees).
-const CUT_TURN: f32 = 0.5;
+/// direction's dot with the last frame's under this, past 90 degrees):
+/// more than a fast turn by hand, even at 10 frames a second. Zooming
+/// changes only the field of view, never a cut.
+const CUT_TURN: f32 = 0.0;
 
 /// Whether the camera seen from `now` (its position and the way it looks)
 /// has cut from `last` rather than moved: it jumped far, or turned
