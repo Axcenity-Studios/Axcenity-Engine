@@ -990,7 +990,13 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
 // three blades wide, so blades swaying through them flicker as real ones
 // do; farther than they can be told apart, it's the even share.
 const GRASS_DAPPLE_REACH: vec2<f32> = vec2<f32>(6.0, 16.0);
-fn grass_sun_dapple(world: vec3<f32>, share: f32) -> f32 {
+// A lawn's flecks: as wide as a blade (x, times its width) and soft (y,
+// how far either side of a fleck's edge the light fades). Three blades
+// wide with sharp edges, as a field's are, a lawn by the camera was all
+// near-black blotches a hand wide (round 5, 2026-12-31), where a
+// photographed mown lawn has only a fine, soft shade between its blades.
+const GRASS_LAWN_DAPPLE: vec2<f32> = vec2<f32>(1.0, 0.45);
+fn grass_sun_dapple(world: vec3<f32>, share: f32, lawn: f32) -> f32 {
     let near = 1.0 - smoothstep(GRASS_DAPPLE_REACH.x, GRASS_DAPPLE_REACH.y,
         distance(frame.camera_position.xyz, world));
     if near <= 0.0 || share > 0.98 {
@@ -1000,13 +1006,14 @@ fn grass_sun_dapple(world: vec3<f32>, share: f32) -> f32 {
     let side = normalize(select(cross(toward, vec3<f32>(0.0, 1.0, 0.0)), vec3<f32>(1.0, 0.0, 0.0),
         abs(toward.y) > 0.99));
     let other = cross(toward, side);
-    let size = max(grass_field.shape.y * 3.0, 0.02);
+    let size = max(grass_field.shape.y * mix(3.0, GRASS_LAWN_DAPPLE.x, lawn), 0.02);
     let beam = vec2<f32>(dot(world, side), dot(world, other)) / size;
     let fleck = grass_noise(beam, grass_seed() + 43u);
     // Value noise gathers round a half, so its middle is stretched out to
     // cover 0 to 1 more evenly before it's compared with the share.
     let even = clamp((fleck - 0.5) * 1.7 + 0.5, 0.0, 1.0);
-    let lit = smoothstep(even - 0.1, even + 0.1, share);
+    let soft = mix(0.1, GRASS_LAWN_DAPPLE.y, lawn);
+    let lit = smoothstep(even - soft, even + soft, share);
     return mix(share, lit, near);
 }
 
@@ -1062,7 +1069,7 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     // settled among the blades: it fills the dark between them, as bright
     // as the snow on open ground.
     var sky = clamp(in.foliage.x, 0.0, 1.0);
-    var sun = grass_sun_dapple(in.world_position, clamp(in.rise, 0.0, 1.0));
+    var sun = grass_sun_dapple(in.world_position, clamp(in.rise, 0.0, 1.0), in.base_color.w);
     if frame.weather.y > 0.0 && frame.weather.z > 0.0 {
         // The tuft's root is its ground (`item_middle` is half its span
         // over it), so this works outside the weather field too.
