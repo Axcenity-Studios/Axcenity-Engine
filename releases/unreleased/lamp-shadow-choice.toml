@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "The lamps you can see get the shadows"
+details = "Only a few lamps can have shadow maps at once (two to twelve by the shadow setting). They went to the lamps nearest the camera, so a lamp upstairs or behind a wall could take the shadow from the lamp in front of you, and shadows popped on and off as you walked. Lamps now get shadows by how much of the view they light, keep them until another lights clearly more for half a second, and fade over a quarter second when they change hands. A torch or headlight a player carries or drives always keeps its shadow."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
