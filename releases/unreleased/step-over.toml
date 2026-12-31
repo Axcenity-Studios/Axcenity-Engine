@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "gameplay"
+title = "Walking at a box steps over it"
+details = "A character walking at a box or a low wall, from knee to chest high and up to about 0.9 m deep, used to stop, rise straight up in front of it with its hands short of the top, stand on it and walk off the far side. It now steps over in one smooth movement at the pace it walks, as a person does: the leading foot goes up onto the top, a hand down beside it just past the near edge, the body leans over the hand, the other leg swings through and down on the far side, and it walks on. It fits the height and depth of what it steps over. Running at a thin wall still vaults it. Hosts and players need this version to play together (network protocol 51)."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

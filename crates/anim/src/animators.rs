@@ -1806,12 +1806,19 @@ impl Animators {
                             );
                         }
                         if let (Some(probe), Some((on, holder))) = (self.ground, controller) {
-                            // Climbing up onto a top, the take places the
-                            // feet (planted on the top as they come over
-                            // it, a knee swung out to the side), so they
-                            // let go for it and come back once it's done.
+                            // Climbing up onto a top or vaulting over it,
+                            // the take places the feet (planted on the top
+                            // as they come over it, a knee swung out to the
+                            // side, or a foot stepped onto it at a walk:
+                            // planted again, it went the top's height
+                            // higher, 2026-12-31), so they let go for it
+                            // and come back once it's done.
                             let climbing = moving.frame.is_some_and(|frame| {
-                                frame.kind == axcenity_core::locomotion::MoveKind::ClimbUp
+                                matches!(
+                                    frame.kind,
+                                    axcenity_core::locomotion::MoveKind::ClimbUp
+                                        | axcenity_core::locomotion::MoveKind::Vault
+                                )
                             });
                             match &running.legs {
                                 Some(legs) => feet::plant(

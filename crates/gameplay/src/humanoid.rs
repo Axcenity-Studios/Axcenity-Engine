@@ -1170,12 +1170,23 @@ impl Humanoids {
         };
         if let Some(live) = pieces.animator.and_then(|id| world.animator_mut(id)) {
             live.movement = movement;
-            // A pull-up's take keeps step with how far it has risen.
+            // A pull-up's take keeps step with how far it has risen, and a
+            // step over's with where its feet are along the course.
+            let stepping = pieces
+                .controller
+                .is_some_and(|controller| controllers.stepping_over(controller));
             live.phase_hold = movement
-                .filter(|frame| frame.kind == MoveKind::ClimbUp)
-                .and_then(|frame| frame.phase)
-                .map(|phase| PhaseHold {
-                    state: PULL_UP.to_owned(),
+                .filter(|frame| {
+                    frame.kind == MoveKind::ClimbUp || (stepping && frame.kind == MoveKind::Vault)
+                })
+                .and_then(|frame| frame.phase.map(|phase| (frame.kind, phase)))
+                .map(|(kind, phase)| PhaseHold {
+                    state: if kind == MoveKind::Vault {
+                        STEP_VAULT
+                    } else {
+                        PULL_UP
+                    }
+                    .to_owned(),
                     phase,
                 });
         }
@@ -1253,12 +1264,22 @@ impl Humanoids {
                 if pieces
                     .controller
                     .is_some_and(|controller| controllers.vaulting(controller))
-                    && (has(VAULT) || has("Jump")) =>
+                    && (has(VAULT) || has(STEP_VAULT) || has("Jump")) =>
             {
                 // Over a wall at a run (`vault.rs`): one hand on the top,
-                // the legs swung over, down running. A state machine
-                // without it hops.
-                Some(if has(VAULT) { VAULT } else { "Jump" })
+                // the legs swung over, down running. Stepping over at a
+                // walk: a foot onto the top, a hand beside it, the other
+                // leg through. A state machine without them hops.
+                let stepping = pieces
+                    .controller
+                    .is_some_and(|controller| controllers.stepping_over(controller));
+                Some(if stepping && has(STEP_VAULT) {
+                    STEP_VAULT
+                } else if has(VAULT) {
+                    VAULT
+                } else {
+                    "Jump"
+                })
             }
             Some(State::Running | State::Landed)
                 if recovery.is_some_and(|recovery| recovery.roll)
@@ -1539,6 +1560,9 @@ impl Humanoids {
                 } else if playing == Some(Some(VAULT)) {
                     // Down running: the take ends in the run's stride.
                     Some(VAULT_BLEND)
+                } else if name == STEP_VAULT || playing == Some(Some(STEP_VAULT)) {
+                    // From the walk's stride and back into it.
+                    Some(STEP_VAULT_BLEND)
                 } else if matches!(name, LAND_HARD | LAND_ROLL) {
                     // The ground is met at once.
                     Some(VAULT_BLEND)
@@ -1584,6 +1608,12 @@ const SLIDE_END: &str = "SlideEnd";
 /// The Animator state a Humanoid plays vaulting a wall at a run
 /// (`axcenity_character::vault`), and how long it blends in and out.
 const VAULT: &str = "Vault";
+/// The Animator state a Humanoid plays stepping over a box at a walk
+/// (`vault.rs`, 2026-12-31), played by how far along the course it is
+/// (`AnimatorState::phase_hold`), and how long it blends in from the
+/// walk and back out to it.
+const STEP_VAULT: &str = "StepVault";
+const STEP_VAULT_BLEND: f64 = 0.15;
 /// The Animator states a Humanoid plays landing from high up
 /// (`HardLandingHeight`): hard, and rolled out of at a run.
 const LAND_HARD: &str = "LandHard";
