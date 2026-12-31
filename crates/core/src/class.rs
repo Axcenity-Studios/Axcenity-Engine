@@ -4843,6 +4843,11 @@ impl ClassName {
                 // wall's outside: brick, stone, or neither.
                 ("HeadStyle", enum_item("PlanOpeningHead", "Auto")),
                 ("SillStyle", enum_item("PlanOpeningSill", "Auto")),
+                // A door's row of fixed lights over its leaves, how many
+                // across (0 for none), in the top 0.75 of its Height; and
+                // its casing: Moulded, or Flat boards.
+                ("Transom", Value::Number(0.0)),
+                ("Casing", enum_item("PlanCasing", "Moulded")),
                 // Architectural materials: a material file a door's leaves
                 // are drawn with, as pictured, its grain up the leaf. ""
                 // for LeafColor's paint.

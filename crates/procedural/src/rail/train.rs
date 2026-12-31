@@ -37,6 +37,10 @@ const ACCELERATION: f64 = 0.6;
 const END_MARGIN: f64 = 6.0;
 /// The most cars a train takes.
 const MOST_CARS: usize = 8;
+/// The attribute every car's body carries, so a character standing in it
+/// goes with it however far it ran in one frame: the character crate's
+/// `CARRIES_RIDERS` (this crate doesn't depend on that one).
+const CARRIES_RIDERS: &str = "CarriesRiders";
 /// Metres out from a station's stop a train is pulling in from, while
 /// the station's edge lights flash.
 const ARRIVING: f64 = 150.0;
@@ -46,13 +50,16 @@ fn u(metres: f64) -> f64 {
 }
 
 /// The railway it stands on: its line (units), each point's distance
-/// along it on the flat, and how far right of it its track is.
+/// along it on the flat, how far right of it its track is, and how its
+/// track tilts at each point on a curve (`rail::line_tilts`; none on a
+/// level track), so its cars ride the rails as they're laid.
 #[derive(Clone)]
 struct Track {
     line: Vec<DVec3>,
     alongs: Vec<f64>,
     right: f64,
     rail_top: f64,
+    tilts: Vec<f64>,
 }
 
 impl Track {
@@ -73,10 +80,27 @@ impl Track {
         let t = ((along - self.alongs[k - 1]) / span).clamp(0.0, 1.0);
         let way = (b - a).normalize_or_zero();
         let right = DVec3::new(-way.z, 0.0, way.x).normalize_or_zero();
+        // A canted track turns about its inner rail, so its middle rises.
+        let lift = super::tilt_lift(self.tilt(along));
         (
-            a.lerp(b, t) + right * self.right + DVec3::Y * self.rail_top,
+            a.lerp(b, t) + right * self.right + DVec3::Y * (self.rail_top + lift),
             way,
         )
+    }
+
+    /// How its track tilts `along` units along (+ raises its right side).
+    fn tilt(&self, along: f64) -> f64 {
+        if self.tilts.len() != self.line.len() {
+            return 0.0;
+        }
+        let along = along.clamp(0.0, self.length());
+        let k = self
+            .alongs
+            .partition_point(|&a| a < along)
+            .clamp(1, self.line.len() - 1);
+        let span = (self.alongs[k] - self.alongs[k - 1]).max(1e-9);
+        let t = ((along - self.alongs[k - 1]) / span).clamp(0.0, 1.0);
+        self.tilts[k - 1] + (self.tilts[k] - self.tilts[k - 1]) * t
     }
 
     /// How far along its line the point nearest `p` is, and how far right
@@ -381,10 +405,14 @@ struct Own {
 /// from its track's start) and when the train comes and goes (seconds
 /// into its round).
 struct LineLeg {
-    /// The leg's line run on straight by `reach` units at each end, so a
-    /// train whose middle stands at an end stop still has track under it.
+    /// The leg's line run on by `reach` units at each end, so a train
+    /// whose middle stands at an end stop still has track under it: along
+    /// the railway it's on as far as that goes, then straight.
     track: Track,
     reach: f64,
+    /// Where (along `track`) its middle may go, so every car stays on
+    /// real track short of the buffer stops.
+    middles: (f64, f64),
     reversed: bool,
     length: f64,
     doors: Vec<(bool, bool)>,
@@ -471,6 +499,49 @@ impl Trains {
             .unwrap_or_default()
     }
 
+    /// How far along each of its route's legs the middle of the train
+    /// made in `holder` goes (flat units, as the leg's own alongs run):
+    /// short of the ends of its track, so no car passes the buffers.
+    pub(crate) fn leg_reaches(&self, holder: InstanceId) -> Vec<(f64, f64)> {
+        let Some(Drive::Line { legs, .. }) = self.rigs.get(&holder).map(|rig| &rig.drive) else {
+            return Vec::new();
+        };
+        legs.iter()
+            .map(|leg| {
+                let (lo, hi) = (leg.middles.0 - leg.reach, leg.middles.1 - leg.reach);
+                if leg.reversed {
+                    (leg.length - hi, leg.length - lo)
+                } else {
+                    (lo, hi)
+                }
+            })
+            .collect()
+    }
+
+    /// Where each car's bogies are in `world` (units), front then back, of
+    /// the train made in `holder`, with the way across its car (right):
+    /// for tests measuring them against the rails.
+    #[cfg(test)]
+    pub(crate) fn bogies_of(&self, world: &World, holder: InstanceId) -> Vec<[(DVec3, DVec3); 2]> {
+        let Some(rig) = self.rigs.get(&holder) else {
+            return Vec::new();
+        };
+        let bogie = u(rig.stock.sizes().bogie_centres);
+        rig.cars
+            .iter()
+            .filter_map(|car| {
+                let part = world.get(car.part)?;
+                let at = part.property("Position").and_then(Value::as_vector3)?;
+                let o = part.property("Orientation").and_then(Value::as_vector3)?;
+                let turn = crate::rotation_from_orientation(Vec3::new(o.x, o.y, o.z)).as_dquat();
+                let origin = DVec3::new(f64::from(at.x), f64::from(at.y), f64::from(at.z))
+                    - turn * car.center.as_dvec3();
+                let across = turn * DVec3::Z;
+                Some([1.0, -1.0].map(|s| (origin + turn * (DVec3::X * (s * bogie)), across)))
+            })
+            .collect()
+    }
+
     /// Puts each Train's cars where they are `now` (seconds of the shared
     /// clock): with `playing` each runs from when it set off, and with
     /// `leads` (the device running the game) one not yet set off sets off
@@ -516,12 +587,14 @@ impl Trains {
                     let Some(leg) = legs.get(place.leg) else {
                         continue;
                     };
-                    let middle = leg.reach
+                    // Never past the real track's end or into its buffers.
+                    let middle = (leg.reach
                         + if leg.reversed {
                             leg.length - place.along
                         } else {
                             place.along
-                        };
+                        })
+                    .clamp(leg.middles.0, leg.middles.1);
                     let (open, closing, platforms) = match place.standing {
                         Some(k) => {
                             let (arrive, leave) =
@@ -890,17 +963,26 @@ fn shift(world: &mut World, parts: &[InstanceId], by: Vec3) {
 /// end, or its start when `turned`, level across, pitched with the line
 /// between its bogies, `bogie` units either side of its middle.
 fn car_at(track: &Track, along: f64, turned: bool, bogie: f64) -> (DVec3, Quat) {
-    let (place, _) = track.at(along);
     let (front, _) = track.at(along + bogie);
-    let (back, _) = track.at(along - bogie);
+    let (back, way) = track.at(along - bogie);
+    // A car's body rides on its two bogies: its middle halfway between
+    // them, not on the track under its middle, which over a hump or a dip
+    // is higher or lower than they are.
+    let place = (front + back) / 2.0;
     let mut x = (front - back).normalize_or_zero();
     if x == DVec3::ZERO {
-        x = track.at(along).1;
+        x = way;
     }
+    // Rolled with the track's cant: up leans toward its low side.
+    let tilt = track.tilt(along);
+    let (sin, cos) = tilt.atan().sin_cos();
+    let flat = DVec3::new(x.x, 0.0, x.z).normalize_or_zero();
+    let right = DVec3::new(-flat.z, 0.0, flat.x);
+    let up = DVec3::Y * cos - right * sin;
     if turned {
         x = -x;
     }
-    let z = x.cross(DVec3::Y).normalize_or_zero();
+    let z = x.cross(up).normalize_or_zero();
     let y = z.cross(x);
     let turn = DQuat::from_mat3(&DMat3::from_cols(x, y, z)).as_quat();
     (place, turn)
@@ -1044,6 +1126,10 @@ fn add_cars(
         let Some(car) = part(world, format!("Car{}", k + 1), &model) else {
             continue;
         };
+        // It runs by the clock, so after a slow frame it's further on than
+        // a part that was put somewhere: its riders still go with it
+        // (`axcenity_character::CARRIES_RIDERS`).
+        let _ = world.set_attribute(car, CARRIES_RIDERS, Some(Value::Bool(true)));
         results.push(car);
         // Its other layers, which ride with it and collide with nothing
         // (the body holds its collision).
@@ -1185,11 +1271,13 @@ pub(crate) fn make_train(
         .copied()
         .min_by(|a, b| (a - right).abs().total_cmp(&(b - right).abs()))
         .unwrap_or(0.0);
+    let tilts = super::line_tilts(&path, &line);
     let track = Track {
         line,
         alongs,
         right,
         rail_top: super::rail_top(&path),
+        tilts,
     };
     let length = track.length();
     let spacing = u(sizes.spacing);
@@ -1288,7 +1376,11 @@ pub(crate) fn make_on_route(
         return nothing(None);
     }
     let cars = run.cars.clamp(1, MOST_CARS);
-    let reach = cars as f64 * u(run.stock.sizes().spacing);
+    let sizes = run.stock.sizes();
+    let reach = cars as f64 * u(sizes.spacing);
+    let half = ((cars as f64 - 1.0) * u(sizes.spacing) + u(sizes.length)) / 2.0;
+    let rails = Rails::of(world);
+    let mut short = None;
     let times: Vec<(usize, usize, f64, f64)> = run.table.stop_times().collect();
     let legs: Vec<LineLeg> = route
         .legs
@@ -1306,7 +1398,45 @@ pub(crate) fn make_on_route(
             } else {
                 (leg.line.clone(), leg.alongs.clone())
             };
-            let (line, alongs) = run_on(line, alongs, reach);
+            let (line, alongs, (before, after)) = rails.run_on(line, alongs, reach);
+            // Every car on real track, its ends clear of the buffer stops.
+            let margin = half + u(END_MARGIN);
+            let (lo, hi) = (reach - before + margin, reach + length + after - margin);
+            let middles = if lo <= hi {
+                // How far short of an end stop's middle it has to stop: past
+                // half a car its end car stands off the platform.
+                let stops = leg.stops.iter().map(|stop| {
+                    let at = if reversed {
+                        length - stop.along
+                    } else {
+                        stop.along
+                    };
+                    (reach + at, stop.stop)
+                });
+                let ends = stops.fold(None, |ends, stop| match ends {
+                    None => Some((stop, stop)),
+                    Some((a, b)) => Some((
+                        if stop.0 < a.0 { stop } else { a },
+                        if stop.0 > b.0 { stop } else { b },
+                    )),
+                });
+                if let Some((first, last)) = ends {
+                    let (shift, stop) = if lo - first.0 > last.0 - hi {
+                        (lo - first.0, first.1)
+                    } else {
+                        (last.0 - hi, last.1)
+                    };
+                    if shift > u(sizes.length) / 2.0 {
+                        short.get_or_insert((shift * 0.35, Some(stop)));
+                    }
+                }
+                (lo, hi)
+            } else {
+                short.get_or_insert(((lo - hi + half) * 0.35, None));
+                let middle = (lo + hi) / 2.0;
+                (middle, middle)
+            };
+            let tilts = rails.tilts_under(&line);
             let doors = leg
                 .stops
                 .iter()
@@ -1332,8 +1462,10 @@ pub(crate) fn make_on_route(
                     alongs,
                     right: 0.0,
                     rail_top: 0.0,
+                    tilts,
                 },
                 reach,
+                middles,
                 reversed,
                 length,
                 doors,
@@ -1370,27 +1502,177 @@ pub(crate) fn make_on_route(
             lights_on: true,
         },
     );
-    (results, Vec::new(), None)
+    // A line whose track ends too soon past an end stop for its trains.
+    let problem = short.map(|(metres, stop)| {
+        // The station by its name, as the line's signs show it.
+        let line = world.get(holder).and_then(|i| i.parent());
+        let name = stop
+            .zip(line)
+            .and_then(|(k, line)| crate::transit::line_route(world, line).stops.get(k).cloned())
+            .map(|stop| stop.name)
+            .filter(|name| !name.is_empty());
+        let at = name.map_or("its line's end stop".to_owned(), |name| name);
+        format!(
+            "A train of {cars} cars doesn't fit on the track at {at}: lengthen the track {metres:.0} m past the station, or give the line fewer Cars."
+        )
+    });
+    (results, Vec::new(), problem)
 }
 
-/// `line` (with its `alongs`) run on straight `reach` units past each
-/// end, its alongs counted from the new start.
-fn run_on(mut line: Vec<DVec3>, alongs: Vec<f64>, reach: f64) -> (Vec<DVec3>, Vec<f64>) {
-    let (Some(&first), Some(&second)) = (line.first(), line.get(1)) else {
-        return (line, alongs);
-    };
-    let (last, before) = (line[line.len() - 1], line[line.len() - 2]);
-    // Level and flat, as alongs are counted.
-    let flat = |v: DVec3| DVec3::new(v.x, 0.0, v.z).normalize_or_zero();
-    let (back, on) = (flat(first - second), flat(last - before));
-    let length = alongs.last().copied().unwrap_or(0.0);
-    line.insert(0, first + back * reach);
-    line.push(last + on * reach);
-    let mut alongs: Vec<f64> = std::iter::once(0.0)
-        .chain(alongs.iter().map(|a| a + reach))
-        .collect();
-    alongs.push(length + 2.0 * reach);
-    (line, alongs)
+/// The railways a line's trains ride, to run its legs on along them past
+/// their end stops and to tilt its cars as their tracks are canted: each
+/// railway's line (units, the rails' top under its line's middle left
+/// out) and how it tilts at each point.
+struct Rails {
+    railways: Vec<(Vec<DVec3>, Vec<f64>)>,
+}
+
+/// How near (units, seen from above) a leg's point must be to a railway's
+/// line to be on it: half the widest double track and more.
+const ON_RAILWAY: f64 = 30.0;
+
+impl Rails {
+    fn of(world: &World) -> Self {
+        let railways = crate::transit::railways(world)
+            .into_iter()
+            .map(|(_, piece, path)| {
+                let tilts = super::line_tilts(&path, &piece.line);
+                (piece.line, tilts)
+            })
+            .collect();
+        Self { railways }
+    }
+
+    /// The railway point nearest `p` seen from above, within
+    /// [`ON_RAILWAY`]: which railway, which point.
+    fn nearest(&self, p: DVec3) -> Option<(usize, usize)> {
+        let mut best: Option<(f64, usize, usize)> = None;
+        for (r, (line, _)) in self.railways.iter().enumerate() {
+            for (k, q) in line.iter().enumerate() {
+                let d = (p.x - q.x).powi(2) + (p.z - q.z).powi(2);
+                if d < ON_RAILWAY * ON_RAILWAY && best.is_none_or(|b| d < b.0) {
+                    best = Some((d, r, k));
+                }
+            }
+        }
+        best.map(|(_, r, k)| (r, k))
+    }
+
+    /// A railway's way (flat) at its point `k`.
+    fn way(&self, r: usize, k: usize) -> DVec3 {
+        let line = &self.railways[r].0;
+        let (a, b) = (line[k.saturating_sub(1)], line[(k + 1).min(line.len() - 1)]);
+        DVec3::new(b.x - a.x, 0.0, b.z - a.z).normalize_or_zero()
+    }
+
+    /// How each of `line`'s points tilts (+ raising its right side, seen
+    /// along `line`): as the railway under it does, the other way when
+    /// `line` runs against it.
+    fn tilts_under(&self, line: &[DVec3]) -> Vec<f64> {
+        (0..line.len())
+            .map(|i| {
+                let Some((r, k)) = self.nearest(line[i]) else {
+                    return 0.0;
+                };
+                let (a, b) = (line[i.saturating_sub(1)], line[(i + 1).min(line.len() - 1)]);
+                let way = DVec3::new(b.x - a.x, 0.0, b.z - a.z).normalize_or_zero();
+                let tilt = self.railways[r].1.get(k).copied().unwrap_or(0.0);
+                if way.dot(self.way(r, k)) < 0.0 {
+                    -tilt
+                } else {
+                    tilt
+                }
+            })
+            .collect()
+    }
+
+    /// The track `end` lies on, from `end` on the way `ahead` (flat) for
+    /// `reach` units or until its railway ends: points as far right of
+    /// the railway's line as `end` is, as high over it.
+    fn ahead(&self, end: DVec3, ahead: DVec3, reach: f64) -> Vec<DVec3> {
+        let Some((r, k)) = self.nearest(end) else {
+            return Vec::new();
+        };
+        let line = &self.railways[r].0;
+        let way = self.way(r, k);
+        let right = DVec3::new(-way.z, 0.0, way.x);
+        let (off, over) = ((end - line[k]).dot(right), end.y - line[k].y);
+        let step: isize = if ahead.dot(way) >= 0.0 { 1 } else { -1 };
+        let mut points = Vec::new();
+        let (mut last, mut gone) = (end, 0.0);
+        let mut j = k as isize;
+        while gone < reach {
+            j += step;
+            if j < 0 || j as usize >= line.len() {
+                break;
+            }
+            let j = j as usize;
+            let w = self.way(r, j);
+            let p = line[j] + DVec3::new(-w.z, 0.0, w.x) * off + DVec3::Y * over;
+            // Only points past the end, the way it runs on.
+            if (p - end).dot(ahead) <= 0.0 {
+                continue;
+            }
+            gone += flat(last, p);
+            points.push(p);
+            last = p;
+        }
+        points
+    }
+
+    /// `line` (with its `alongs`) run on `reach` units past each end:
+    /// along the railway it ends on as far as that goes, then straight
+    /// and level. Its alongs counted from the new start, and how far
+    /// real track reaches past each end.
+    fn run_on(
+        &self,
+        line: Vec<DVec3>,
+        alongs: Vec<f64>,
+        reach: f64,
+    ) -> (Vec<DVec3>, Vec<f64>, (f64, f64)) {
+        let (Some(&first), Some(&second)) = (line.first(), line.get(1)) else {
+            return (line, alongs, (0.0, 0.0));
+        };
+        let (last, before) = (line[line.len() - 1], line[line.len() - 2]);
+        let way = |v: DVec3| DVec3::new(v.x, 0.0, v.z).normalize_or_zero();
+        // Each end's real track, then straight on from its last point.
+        let ends = [(first, way(first - second)), (last, way(last - before))].map(|(end, out)| {
+            let mut points = self.ahead(end, out, reach);
+            let mut real = 0.0;
+            let mut at = end;
+            for &p in &points {
+                real += flat(at, p);
+                at = p;
+            }
+            let real = real.min(reach);
+            if real < reach {
+                let on = points
+                    .len()
+                    .checked_sub(2)
+                    .map_or(out, |k| way(points[k + 1] - points[k]));
+                points.push(at + on * (reach - real));
+            }
+            (points, real)
+        });
+        let [(mut back, behind), (on, past)] = ends;
+        back.reverse();
+        let on_len = on.len();
+        let mut joined = back;
+        joined.extend(line);
+        joined.extend(on);
+        let alongs_of = crate::transit::route::alongs_of(&joined);
+        // The leg's own alongs keep their places: its first point `reach`
+        // along, whatever the run on before it measured.
+        let first_at = joined.len() - alongs.len() - on_len;
+        let shift = reach - alongs_of[first_at];
+        let alongs: Vec<f64> = alongs_of.iter().map(|a| a + shift).collect();
+        (joined, alongs, (behind, past))
+    }
+}
+
+/// How far apart two points are seen from above.
+fn flat(a: DVec3, b: DVec3) -> f64 {
+    (b.x - a.x).hypot(b.z - a.z)
 }
 
 #[cfg(test)]

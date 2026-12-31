@@ -442,6 +442,8 @@ struct Footing {
     position: Vector3,
     /// Its turn round Y (its `Orientation.Y`), in degrees.
     yaw: f32,
+    /// It has [`CARRIES_RIDERS`]: carried however far it goes.
+    carries: bool,
 }
 
 impl Footing {
@@ -452,10 +454,12 @@ impl Footing {
             .property("Orientation")
             .and_then(Value::as_vector3)
             .map_or(0.0, |orientation| orientation.y);
+        let carries = matches!(instance.attribute(CARRIES_RIDERS), Some(Value::Bool(true)));
         finite(position).then_some(Self {
             part,
             position,
             yaw,
+            carries,
         })
     }
 }
@@ -484,8 +488,16 @@ fn heading_yaw(dx: f32, dz: f32) -> Option<f32> {
 }
 
 /// A part that moves further than this between two steps has been put
-/// somewhere, not moved: what stood on it isn't carried there.
+/// somewhere, not moved: what stood on it isn't carried there. Unless it
+/// has [`CARRIES_RIDERS`].
 const MAX_CARRY: f32 = 20.0;
+
+/// The attribute (a Bool) of a part that only ever moves along, never is
+/// put somewhere: what stands on it goes with it however far it moved
+/// since the last step. A train's cars have it, since they run by the
+/// clock: after a slow frame (a second or more) one has gone further than
+/// [`MAX_CARRY`], and its riders would be left standing on the rails.
+pub const CARRIES_RIDERS: &str = "CarriesRiders";
 
 /// Steps every character controller. The player and the editor each own
 /// one for the game they are running.
@@ -505,6 +517,10 @@ pub struct Controllers {
     built_in: BTreeMap<InstanceId, String>,
     /// The controllers whose characters sit on a seat.
     seated: BTreeMap<InstanceId, seat::Seated>,
+    /// The seat each controller last stood up from, and the seconds left
+    /// before a touch may sit it there again (see `seat::LEFT_SEAT_TIME`).
+    /// Not saved.
+    left_seat: BTreeMap<InstanceId, (InstanceId, f32)>,
     seat_changes: Vec<SeatChange>,
     /// Controllers that landed, with how fast they were falling (Phase 43).
     landings: Vec<(InstanceId, f32)>,
@@ -667,7 +683,7 @@ impl Controllers {
         let active = self.active_of(world);
         let interact = input.interact && !self.interact_held;
         self.interact_held = input.interact;
-        self.update_seats(world, assets, active, input.jump, interact);
+        self.update_seats(world, assets, active, input.jump, interact, dt);
         // Controllers without input move once something asks them to,
         // and from then on keep falling and landing.
         for id in controllers(world) {

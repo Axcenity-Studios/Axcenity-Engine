@@ -424,6 +424,11 @@ pub(super) fn join_tracks_button(
     action
 }
 
+/// About how big "Finish the route to …" is (points), and how far from it
+/// the pointer must be for it to come up.
+const OFFER_SIZE: egui::Vec2 = egui::vec2(260.0, 32.0);
+const OFFER_CLEAR: f32 = 16.0;
+
 /// "Finish the route to …" standing at the middle of the gap, or, with
 /// the route worked out, a card there to build it or not (and why not):
 /// what a click does.
@@ -437,11 +442,61 @@ pub(super) fn route_buttons(
     if !rect.contains(at) {
         return None;
     }
+    // Beside the route once it's shown (the side lower on the screen),
+    // reaching away from it, so it doesn't cover the strip it's about.
+    let (pivot, place) = match route.outline {
+        Some(_) => {
+            let aside = route
+                .aside
+                .iter()
+                .filter_map(|&p| screen.point(p))
+                .max_by(|a, b| a.y.total_cmp(&b.y))
+                .unwrap_or(at);
+            let away = aside - at;
+            let pivot = egui::Align2([
+                if away.x.abs() < away.y.abs() * 0.5 {
+                    egui::Align::Center
+                } else if away.x > 0.0 {
+                    egui::Align::Min
+                } else {
+                    egui::Align::Max
+                },
+                egui::Align::Min,
+            ]);
+            (pivot, aside + away.normalized() * 12.0)
+        }
+        None => (egui::Align2::CENTER_BOTTOM, at - egui::vec2(0.0, 18.0)),
+    };
+    let id = egui::Id::new("finish the route");
+    // The offer never comes up under the pointer: in the town block walk
+    // (2026-12-30) it stood where the next click went and took it. It
+    // waits until the pointer is away from where it stands, then stays.
+    if route.outline.is_none() {
+        let offer = id.with((route.at.x.to_bits(), route.at.z.to_bits()));
+        let shown = id.with("shown");
+        let was = ui.ctx().data(|data| data.get_temp::<egui::Id>(shown));
+        if was != Some(offer) {
+            let stands = egui::Rect::from_center_size(
+                place - egui::vec2(0.0, OFFER_SIZE.y * 0.5),
+                OFFER_SIZE,
+            )
+            .expand(OFFER_CLEAR);
+            if ui
+                .ctx()
+                .pointer_latest_pos()
+                .is_some_and(|pointer| stands.contains(pointer))
+            {
+                return None;
+            }
+            ui.ctx().data_mut(|data| data.insert_temp(shown, offer));
+        }
+    }
+    let palette = theme::palette(ui.ctx());
     let mut action = None;
-    egui::Area::new(egui::Id::new("finish the route"))
+    egui::Area::new(id)
         .order(ui.layer_id().order)
-        .pivot(egui::Align2::CENTER_BOTTOM)
-        .fixed_pos(at - egui::vec2(0.0, 18.0))
+        .pivot(pivot)
+        .fixed_pos(place)
         .constrain_to(rect)
         .movable(false)
         .interactable(true)
@@ -470,7 +525,21 @@ pub(super) fn route_buttons(
                     }
                     ui.horizontal(|ui| {
                         if ui
-                            .add_enabled(outline.blocked.is_none(), egui::Button::new(tr("Build this route")))
+                            .add_enabled(
+                                outline.blocked.is_none(),
+                                // The main button, unless it can't be
+                                // pressed (a filled one looks pressable).
+                                crate::widgets::button(
+                                    if outline.blocked.is_none() {
+                                        crate::widgets::Role::Primary
+                                    } else {
+                                        crate::widgets::Role::Secondary
+                                    },
+                                    None,
+                                    tr("Build this route"),
+                                    &palette,
+                                ),
+                            )
                             .tip(tr("Lay the road along it, one undo step. Drag its points afterwards to change it."))
                             .clicked()
                         {

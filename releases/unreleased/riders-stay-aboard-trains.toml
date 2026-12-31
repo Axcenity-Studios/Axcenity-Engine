@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Riders stay aboard a moving train through a slow frame"
+details = "A player standing in a train is carried with it however far it ran since the last frame. Trains keep to the clock, so after a slow frame (a second or more) a car had gone further than a part is ever carried, and its rider was left standing on the rails as it pulled away."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

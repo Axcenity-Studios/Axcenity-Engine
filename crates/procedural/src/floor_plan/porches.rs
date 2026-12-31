@@ -169,6 +169,17 @@ pub const UPPER_BAND: f32 = 1.2;
 /// Units its roof's top stays under the sills of the level above's
 /// windows over it.
 const UNDER_SILLS: f32 = 0.5;
+/// Units its roof's top stays over the main roof's eaves' edge where it
+/// rises over them.
+const OVER_EAVE: f32 = 0.15;
+/// How far its roof's slab reaches on into the main roof past where
+/// their tops meet, hidden under it.
+const INTO_MAIN: f32 = 0.3;
+/// How wide the flashing is where it meets the main roof, both strips.
+const FLASHING: f32 = 0.9;
+/// How far past the main roof's eaves' edge the gap in its gutter for a
+/// porch roof over it reaches (past the gutter's front).
+const GUTTER_PAST: f32 = 1.5;
 /// The flattest its roof gets, in radians (1 degree).
 const FLATTEST: f32 = 0.017_453;
 /// How thick its roof is.
@@ -221,6 +232,34 @@ pub struct Placed {
     face: f32,
     /// The wall it runs along, if any (its index in the plan's walls).
     wall: Option<usize>,
+    /// Where its shed roof rises over the main roof's eave to meet its
+    /// slope, if it does ([`OverEave`]).
+    over: Option<OverEave>,
+}
+
+/// A one-storey porch's shed roof that rises over the main roof's eave
+/// and meets its slope, as a real porch roof tied into the main roof
+/// does, instead of tucking in under its eaves (where, under a lower
+/// wall, it can't keep its headroom). The main roof's gutter stops at
+/// its sides (`roof_edges.rs`), and it's flashed where the two meet.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OverEave {
+    /// Units out from the wall's face where its top meets the main
+    /// roof's (under 0: up over the wall).
+    pub meet: f32,
+    /// Units out from the wall's face to the main roof's eaves' edge.
+    pub edge: f32,
+    /// The main roof's top over the wall's face, and how much it rises
+    /// for each unit in from it.
+    main_top: f32,
+    main_rise: f32,
+}
+
+impl OverEave {
+    /// The main roof's top over `v` out from the wall's face.
+    fn main_at(&self, v: f32) -> f32 {
+        self.main_top - v * self.main_rise
+    }
 }
 
 impl Placed {
@@ -295,6 +334,30 @@ impl Placed {
             PorchRoof::Gable => self.top_at(0.0, 0.0) - ROOF / self.pitch.cos(),
             _ => self.underside(self.depth - width),
         }
+    }
+
+    /// Where its roof rises over the main roof's eave, if it does.
+    pub fn over_eave(&self) -> Option<OverEave> {
+        self.over.filter(|_| self.roof)
+    }
+
+    /// Where the main roof's gutter stops for it on the plan
+    /// (anticlockwise): from its roof's sides across the main roof's
+    /// eave, when its roof rises over that.
+    pub(super) fn gutter_gap(&self) -> Option<Vec<Vec2>> {
+        let over = self.over_eave()?;
+        let (l, s) = (self.length, self.side);
+        let far = over.edge + GUTTER_PAST;
+        let mut corners = vec![
+            self.at(-s, -0.5),
+            self.at(l + s, -0.5),
+            self.at(l + s, far),
+            self.at(-s, far),
+        ];
+        if crate::building::area(&corners) < 0.0 {
+            corners.reverse();
+        }
+        Some(corners)
     }
 
     /// Its roof's shape.
@@ -458,6 +521,23 @@ pub fn place(plan: &Plan, layout: &Layout, porch: &Porch) -> Option<Placed> {
     };
     let overhang = roof.map_or(1.0, |r| r.overhang.max(0.0));
     let depth = porch.depth;
+    let origin = a + out * face;
+    // A shed roof rises over the main roof's eave to meet its slope.
+    let over = roof
+        .filter(|_| porch.roof && porch.roof_shape == PorchRoof::Shed)
+        .and_then(|roof| {
+            let at = |u: f32, v: f32| origin + along * u + out * v;
+            over_eave(
+                plan,
+                layout,
+                roof,
+                (at, out),
+                (length, face, depth),
+                porch.roof_pitch,
+            )
+        });
+    let tie = over.map_or(tie, |(tie, _)| tie);
+    let over = over.map(|(_, over)| over);
     // Flattened to keep the headroom under the beam: under a gable, at
     // the beam's ends, half its length from the ridge.
     let room = tie - thickness(porch.roof_shape) / porch.roof_pitch.cos() - BEAM - HEADROOM;
@@ -483,7 +563,7 @@ pub fn place(plan: &Plan, layout: &Layout, porch: &Porch) -> Option<Placed> {
         (overhang.max(SIDE), overhang)
     };
     Some(Placed {
-        origin: a + out * face,
+        origin,
         along,
         out,
         length,
@@ -496,7 +576,80 @@ pub fn place(plan: &Plan, layout: &Layout, porch: &Porch) -> Option<Placed> {
         shape: porch.roof_shape,
         face,
         wall: on_wall,
+        over,
     })
+}
+
+/// Where a shed porch roof of `pitch` (at `depth` out from the wall's
+/// face, `length` along it; `at(u, v)` the point `u` along it and `v`
+/// out, `face` the wall's half thickness) rises over the eave of `roof`
+/// to meet its slope: the height of its top at the wall's face, and how
+/// it meets. Its eave is as low as keeps its headroom, and no lower than
+/// keeps its top [`OVER_EAVE`] over the main roof's eaves' edge. None
+/// where the wall isn't under an eave of `roof` (a gable end, a flat
+/// roof), or the main slope isn't steeper than it.
+fn over_eave(
+    plan: &Plan,
+    layout: &Layout,
+    roof: &Roof,
+    (at, out): (impl Fn(f32, f32) -> Vec2, Vec2),
+    (length, face, depth): (f32, f32, f32),
+    pitch: f32,
+) -> Option<(f32, OverEave)> {
+    if matches!(roof.shape, RoofShape::Flat) || roof.overhang < 0.1 {
+        return None;
+    }
+    let faces = super::roof_faces(plan, &layout.roof_outlines(plan, roof), roof);
+    // The slope over the wall at the porch's middle, a unit in past the
+    // wall's middle line.
+    let inside = at(length / 2.0, -face - 1.0);
+    let slope = faces.iter().find(|f| {
+        f.kind == FaceKind::Slope && {
+            let [a, b, c] = f.corners.map(|p| Vec2::new(p.x, p.z));
+            let side = |p: Vec2, q: Vec2| (q - p).perp_dot(inside - p);
+            let (x, y, z) = (side(a, b), side(b, c), side(c, a));
+            (x >= 0.0 && y >= 0.0 && z >= 0.0) || (x <= 0.0 && y <= 0.0 && z <= 0.0)
+        }
+    })?;
+    let n = (slope.corners[1] - slope.corners[0]).cross(slope.corners[2] - slope.corners[0]);
+    if n.y.abs() < 1e-4 {
+        return None;
+    }
+    // Its plane's height over `v` out from the wall's face.
+    let origin = slope.corners[0];
+    let height = |v: f32| {
+        let p = at(length / 2.0, v);
+        origin.y - (n.x * (p.x - origin.x) + n.z * (p.y - origin.z)) / n.y
+    };
+    let rise = height(0.0) - height(1.0);
+    // Its eave along the wall: the slope climbs straight in from it.
+    let climbs = Vec2::new(slope.up_slope.x, slope.up_slope.z).normalize_or_zero();
+    let tan = pitch.tan();
+    if climbs.dot(-out) < 0.95 || rise < tan + 0.1 {
+        return None;
+    }
+    let edge = roof.overhang;
+    let thick = ROOF / pitch.cos();
+    let lowest = HEADROOM + BEAM + thick;
+    let over = height(edge) + OVER_EAVE - (depth - edge) * tan;
+    let tie = lowest.max(over) + depth * tan;
+    let meet = (height(0.0) - tie) / (rise - tan);
+    // Not past the top of the slope (up over a ridge or hip).
+    let top = faces
+        .iter()
+        .filter(|f| f.kind == FaceKind::Slope && f.normal.dot(slope.normal) > 0.999)
+        .flat_map(|f| f.corners)
+        .map(|p| (Vec2::new(p.x, p.z) - at(0.0, 0.0)).dot(out))
+        .fold(f32::INFINITY, f32::min);
+    (meet > top + 0.5 && meet < edge).then_some((
+        tie,
+        OverEave {
+            meet,
+            edge,
+            main_top: height(0.0),
+            main_rise: rise,
+        },
+    ))
 }
 
 /// Every porch on `plan` that has a covered roof (not a pergola's open
@@ -1216,8 +1369,10 @@ fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
         up = -up;
     }
     let lift = |p: Vec2, y: f32| Vec3::new(p.x, y, p.y);
-    // From a little into the wall out past the posts by the overhang.
-    let (v0, v1) = (-0.1, d + o);
+    // From a little into the wall (or into the main roof's slope, where
+    // it meets that) out past the posts by the overhang.
+    let over = at.over_eave();
+    let (v0, v1) = (over.map_or(-0.1, |over| over.meet - INTO_MAIN), d + o);
     let vm = (v0 + v1) / 2.0;
     let on_top = |u: f32, v: f32| lift(at.at(u, v), at.roof_top(v));
     let span = (v1 - v0) / cos;
@@ -1251,15 +1406,19 @@ fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
         climbed: 0.0,
     });
     covering_blocks(out, plan, porch, &faces);
-    // Flashing up the wall's face over the roof's top edge.
     let metal = part(Material::Metal, Color3::new(0.22, 0.23, 0.25), 0.0);
-    out.push(Block {
-        name: "Flashing",
-        center: lift(at.at(l / 2.0, 0.03), at.tie + 0.15),
-        rotation: turn(at.along),
-        size: Vec3::new(l + 2.0 * side, 0.5, 0.04),
-        look: metal,
-    });
+    if let Some(over) = over {
+        meet_main(out, plan, at, &over, &metal);
+    } else {
+        // Flashing up the wall's face over the roof's top edge.
+        out.push(Block {
+            name: "Flashing",
+            center: lift(at.at(l / 2.0, 0.03), at.tie + 0.15),
+            rotation: turn(at.along),
+            size: Vec3::new(l + 2.0 * side, 0.5, 0.04),
+            look: metal,
+        });
+    }
     let roof = eaves_roof(plan, at, porch);
     if roof.fascia {
         // Boards up its sides, over the slab's ends, as deep out as the
@@ -1294,4 +1453,58 @@ fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
         keep_out: &[],
     };
     eaves.blocks(out, plan, &roof);
+}
+
+/// Where a porch roof rising over the main roof's eave ([`OverEave`])
+/// meets the main roof: flashing over the line they meet along, a strip
+/// on each slope, and, where its underside stands clear of the main
+/// roof's top over the main roof's eave, a cheek in the wall's look at
+/// each end, closing the wedge between the two roofs.
+fn meet_main(out: &mut Vec<Block>, plan: &Plan, at: &Placed, over: &OverEave, metal: &Look) {
+    let (l, side) = (at.length, at.side);
+    let along = Vec3::new(at.along.x, 0.0, at.along.y);
+    let out_from = Vec3::new(at.out.x, 0.0, at.out.y);
+    let lift = |p: Vec2, y: f32| Vec3::new(p.x, y, p.y);
+    let up_of = |slope: Vec3| {
+        let up = along.cross(slope).normalize_or_zero();
+        if up.y < 0.0 { -up } else { up }
+    };
+    let width = FLASHING / 2.0;
+    // Up the main roof from the line, and down the porch's.
+    let main_up = (Vec3::Y * over.main_rise - out_from).normalize_or_zero();
+    let porch_down = (out_from * at.pitch.cos() - Vec3::Y * at.pitch.sin()).normalize_or_zero();
+    let line = lift(at.at(l / 2.0, over.meet), over.main_at(over.meet));
+    for (down, up) in [(main_up, up_of(main_up)), (porch_down, up_of(porch_down))] {
+        out.push(oriented(
+            "Flashing",
+            line + down * (width / 2.0) + up * 0.02,
+            (along, up),
+            Vec3::new(l + 2.0 * side, 0.04, width),
+            metal,
+        ));
+    }
+    // The wedge between its underside and the main roof's top, from
+    // where they meet out to the main roof's eaves' edge.
+    let rise = over.main_rise - at.pitch.tan();
+    let meets_under = over.meet + (thickness(at.shape) / at.pitch.cos()) / rise;
+    if meets_under > over.edge - 0.05 {
+        return;
+    }
+    let wall = super::gables::gable_look(plan, (at.at(0.0, -at.face), at.at(l, -at.face)));
+    for u in [-side + PEDIMENT / 2.0, l + side - PEDIMENT / 2.0] {
+        let [a, b, c] = [
+            lift(at.at(u, meets_under), over.main_at(meets_under)),
+            lift(at.at(u, over.edge), over.main_at(over.edge)),
+            lift(at.at(u, over.edge), at.underside(over.edge)),
+        ];
+        for (center, rotation, size) in triangle_wedges(a, b, c, PEDIMENT) {
+            out.push(Block {
+                name: "Cheek",
+                center,
+                rotation,
+                size,
+                look: as_wedge(&wall),
+            });
+        }
+    }
 }

@@ -830,6 +830,10 @@ fn a_lines_train_rides_its_route_by_its_timetable_opening_doors_at_each_stop_and
         } else {
             place.along
         };
+        // Never so near the track's ends that a car passes its buffers.
+        let sizes = super::Stock::Metro.sizes();
+        let clear = (sizes.spacing + sizes.length) / 2.0 / 0.35 + super::END_MARGIN / 0.35;
+        let along = along.clamp(clear, 1000.0 - clear);
         assert!(
             (f64::from(middle) - along).abs() < 1.0,
             "{middle} vs {along} at {t}"

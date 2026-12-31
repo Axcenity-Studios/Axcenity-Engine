@@ -55,7 +55,7 @@ fn named<'a>(made: &'a Made, name: &str) -> Vec<&'a (String, Vec3, Vec3, bool)> 
 }
 
 #[test]
-fn a_porch_has_a_deck_at_the_floor_posts_a_beam_and_a_roof_under_the_eaves() {
+fn a_porch_has_a_deck_at_the_floor_posts_a_beam_and_a_roof() {
     let mut world = World::new();
     let (plan, _) = house(&mut world);
     // Along the front wall (Z 0; the house is towards +Z), drawn either
@@ -96,14 +96,10 @@ fn a_porch_has_a_deck_at_the_floor_posts_a_beam_and_a_roof_under_the_eaves() {
         assert!((at.y - size.y / 2.0).abs() < 1e-3, "{at} {size}");
     }
     assert!(beam_bottom >= crate::floor_plan::PORCH_HEADROOM - 1e-3);
-    // Its roof falls from under the main roof's eaves (the main roof's
-    // soffit is 9.25 up at the wall) out past the beam.
-    let roof = named(&made, "Roof");
-    assert_eq!(roof.len(), 1);
-    let (_, at, size, _) = roof[0];
-    let top = at.y + size.y / 2.0;
-    assert!(top < 9.25, "{at} {size}");
-    assert!(named(&made, "Flashing").len() == 1 && named(&made, "RakeBoard").len() == 2);
+    // Its roof falls from over the main roof's eave (where it meets the
+    // main roof, flashed there: its own test below) out past the beam.
+    assert_eq!(named(&made, "Roof").len(), 1);
+    assert!(named(&made, "Flashing").len() == 2 && named(&made, "RakeBoard").len() == 2);
     // A gutter along its eave and a downspout past each end of the deck,
     // down to the ground beside it.
     assert_eq!(named(&made, "Gutter").len(), 1);
@@ -772,4 +768,56 @@ fn under_a_level_above_a_porch_roof_ties_in_at_its_floor_band_under_its_windows(
     // wall's top, as before.
     let set_back = tie(None, 6.0);
     assert!(set_back <= 10.0 + 1e-3, "{set_back}");
+}
+
+#[test]
+fn a_one_storey_porch_roof_rises_over_the_eave_to_meet_the_main_roofs_slope() {
+    // At today's walls (10) and lower ones (7.75, 2.7 m), whose eaves
+    // are too low to tuck a porch roof under with its headroom.
+    for walls in [10.0, 7.75] {
+        let mut world = World::new();
+        let (plan, roof) = house(&mut world);
+        set(&mut world, plan, &[("WallHeight", Value::Number(walls))]);
+        let id = porch(&mut world, plan, (4.0, 0.0), (16.0, 0.0));
+        make(&mut world);
+        let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+        let layout = crate::floor_plan::Layout::of(&read);
+        let placed = crate::floor_plan::place_porch(&read, &layout, &read.porches[0]).unwrap();
+        let over = placed
+            .over_eave()
+            .expect("the porch roof stays under the eaves");
+        // It meets the main roof inside the main roof's eaves' edge.
+        assert!(over.meet < over.edge, "{over:?}");
+        let made = parts(&world, &[id]);
+        // Its headroom is kept without flattening it.
+        let beam = named(&made, "Beam");
+        let beam_bottom = beam[0].1.y - beam[0].2.y / 2.0;
+        assert!(
+            beam_bottom >= crate::floor_plan::PORCH_HEADROOM - 1e-3,
+            "{walls}"
+        );
+        // Flashed along where they meet, a strip on each roof.
+        let flashing = named(&made, "Flashing");
+        assert_eq!(flashing.len(), 2, "{walls}: {made:?}");
+        for (_, at, ..) in &flashing {
+            assert!((-at.z - over.meet).abs() < 1.0, "{walls}: {at} {over:?}");
+        }
+        // The main roof's front gutter stops at its roof's sides (it
+        // reaches 0.8 past the deck's ends, 4 to 16), and goes on beyond.
+        let gutters: Vec<_> = parts(&world, &[roof])
+            .into_iter()
+            .filter(|(n, at, ..)| n == "Gutter" && at.z < -0.5)
+            .collect();
+        assert_eq!(gutters.len(), 2, "{walls}: {gutters:?}");
+        for (_, at, size, _) in &gutters {
+            let (low, high) = (at.x - size.x / 2.0, at.x + size.x / 2.0);
+            assert!(high < 3.3 || low > 16.7, "{walls}: {at} {size}");
+        }
+        // Under the lower walls its underside stands clear of the main
+        // roof over the eave: a cheek in the wall's look closes each end.
+        let cheeks = named(&made, "Cheek");
+        if walls < 9.0 {
+            assert!(!cheeks.is_empty(), "no cheeks");
+        }
+    }
 }

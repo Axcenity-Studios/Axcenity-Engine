@@ -1109,6 +1109,7 @@
 4bf6de6595e67b19fbffa20cbe0f03de7b536d7a benchmarks/stylized-masculine-face-ears-out-min.character.json
 4bf7be8a4c9ec67aee52016dbbcaa6198b306c42 human/manifests.py
 4c0db0a5a879faf5126972a5ead76af7f2e56f5c benchmarks/realistic-masculine-face-pupil-size-min.character.json
+4c0fd041f8dba4b30557091017aa6eec09c203eb human/garment_holes.py
 4c216efd19c05419cb72cef4d3a28e41490bed7b benchmarks/realistic-feminine-face-chin-forward-min.character.json
 4c284af2c5f4bfee441f3b77651a5a8ddf1cbd15 humanoid/qa/ranges.py
 4c31227d05efd30b4acb4c83bc5d9c7d1b17b05f human/wardrobe/shoes02/Shoes02.item.json
@@ -1161,6 +1162,7 @@
 4f4493b1e98f182c4b6dfd653d3612b45a4f72be human/hair/long01_wavy_shoulder/HairLong01WavyShoulder.png
 4f59d9690475a2f66d1093cf6f77a21b724163c6 human/presets/nose-straight.preset.json
 4f5c133b303f6b9e9152de8d6cfb7164684e02d7 realistic/faceparams.py
+4f6b6e5f9ddb0b3461c8d1a01ede08d7c7eb61ae human/wardrobe/polo-t-shirt/PoloTShirt.glb
 4f724908bb0db7a27c981c886da1e9f44d83185c realistic/Realistic.base.json
 4f80cb1400f0abab3e937dfc9ddb5b98044db7d9 benchmarks/realistic-feminine-face-nose-bridge-max.character.json
 4f89831805c47d7822332acb02b2184b9afd8191 humanoid/qa/qa_scene.py

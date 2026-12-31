@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "A finished route has only the points its shape needs"
+details = "A route finished between two road or track ends is laid through one point for each 30 degrees a bend turns and none along a straight, so a gentle curve on a track is a handful of points rather than a dozen, and its curve stays round. The route's card now stands beside the route instead of on it, and Build this route is the main button."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
