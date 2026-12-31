@@ -268,8 +268,11 @@ const SPAWN_ROOM: f32 = 3.0;
 /// devices, further than the server lets a character move.
 pub(crate) fn free_spot(world: &World, spawn: InstanceId, player: InstanceId) -> Vector3 {
     let size = vector(world, spawn, "Size").unwrap_or_default();
-    // Rings fit inside the top however the SpawnLocation is turned.
-    let reach = (size.x.min(size.z) * 0.5 - 1.0).max(0.0);
+    // Rings fit inside the top however the SpawnLocation is turned, but
+    // reach at least SPAWN_ROOM: on a new project's 6-unit SpawnPoint the
+    // rings stopped 2 units out, so a second player stood against the
+    // first (the first-game walk, 2026-12-30).
+    let reach = (size.x.min(size.z) * 0.5 - 1.0).max(SPAWN_ROOM);
     on_ground(
         world,
         free_spot_around(world, top_of(world, spawn), reach, player),
@@ -307,7 +310,9 @@ fn free_spot_around(world: &World, top: Vector3, reach: f32, player: InstanceId)
         if ring < 1.0 {
             continue;
         }
-        for step in 0..8 {
+        // Toward a corner first: a ring as wide as a small top reaches its
+        // edges straight out, but not toward its corners.
+        for step in 1..=8 {
             let angle = step as f32 * std::f32::consts::FRAC_PI_4;
             spots.push(Vector3::new(
                 top.x + ring * angle.cos(),
