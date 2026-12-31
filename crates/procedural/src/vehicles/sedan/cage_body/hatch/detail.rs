@@ -567,6 +567,16 @@ fn tail_lamp(panel: u16) -> Region {
     }
 }
 
+/// Whether the rear bumper's black band is open at the side's station
+/// `i`: not where the rear arch's cut squeezes all its rows into one
+/// point (the band's tip). Cells there fan out from that point, and a
+/// band started in them met the paint at a point of many corners, which
+/// left a ragged piece at its tip.
+fn band_open(s: &Surfaces, i: usize) -> bool {
+    let (foot, top) = ((2.0 * STEP) as usize, (DIFFUSER_ROW * STEP) as usize);
+    s.side.at(i, foot).distance(s.side.at(i, top)) > 0.001
+}
+
 /// The side's cell at station `i`, row `j`.
 fn side_region(shape: &Shape, ends: &Ends, s: &Surfaces, i: usize, j: usize) -> Option<Region> {
     use panel::*;
@@ -608,10 +618,12 @@ fn side_region(shape: &Shape, ends: &Ends, s: &Surfaces, i: usize, j: usize) -> 
     Some(match v {
         // The rear bumper's black lower band, from the back round the
         // corner and up the rear arch's back edge.
-        v if (2.0..DIFFUSER_ROW).contains(&v) && z > DIFFUSER_POINT - 0.02 => Region {
-            gap: 0.002,
-            ..Region::plain(Look::BlackPlastic, DIFFUSER)
-        },
+        v if (2.0..DIFFUSER_ROW).contains(&v) && z > DIFFUSER_POINT - 0.02 && band_open(s, i) => {
+            Region {
+                gap: 0.002,
+                ..Region::plain(Look::BlackPlastic, DIFFUSER)
+            }
+        }
         _ if v < 2.5 => Region::plain(Look::Underbody, UNDER),
         _ if lamp => tail_lamp(TAIL_LAMP),
         v if z < HEADLAMP_TIP && (WING_HEADLAMP_ROW..13.0).contains(&v) => headlamp(),
