@@ -78,6 +78,7 @@ pub use presets::{
 };
 pub use river::RiverTool;
 pub use scatter::{RulePreset, scatter_rules};
+
 pub use tabs::{LAND_IN_BAR, StudioTab};
 pub use water::{BankPlanting, bank_planting};
 pub use world_presets::built_in_world_presets;
@@ -426,6 +427,11 @@ pub struct TerrainStudio {
     pub water_from_stroke: bool,
     pub water_depth: f32,
     pub water_level: f32,
+    /// Whether the Lake brush digs its pond (`pond_depth` deep, its water
+    /// `brush::pond_below` under where the stroke starts) rather than pouring
+    /// water at a set height into a hollow (`brush::dig_pond`).
+    pub water_dig: bool,
+    pub pond_depth: f32,
     /// Whether water painted or a river dug on a terrain not yet planted
     /// by the water plants its banks: reeds, sedge tufts and stones along
     /// every water's edge (`BANK_SET`, added as scatter rules once,
@@ -563,6 +569,8 @@ impl Default for TerrainStudio {
             paint_mode: PaintMode::Blend,
             water_from_stroke: true,
             water_depth: 3.0,
+            water_dig: true,
+            pond_depth: 1.5,
             water_level: 0.0,
             plant_banks: true,
             blades: grass::PaintedBlades::default(),

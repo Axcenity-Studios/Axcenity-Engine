@@ -174,6 +174,45 @@ impl EditorApp {
         }
     }
 
+    /// The level (world Y) of the painted water over or right beside
+    /// `point`, if any: a dug pond's stroke that starts in it keeps its
+    /// level.
+    /// How far under the ground where its stroke starts a dug pond's
+    /// water stands on `terrain` (`brush::pond_below`, by its samples'
+    /// spacing).
+    pub(crate) fn pond_below(&self, terrain: InstanceId) -> f32 {
+        let cell = self
+            .world
+            .get(terrain)
+            .and_then(Placement::of)
+            .zip(self.world.terrain(terrain))
+            .map_or(2.0, |(placement, data)| {
+                placement.cell_size(data).max_element()
+            });
+        axcenity_terrain::brush::pond_below(cell)
+    }
+
+    fn painted_water_at(&self, terrain: InstanceId, point: Vec3) -> Option<f32> {
+        let placement = self.world.get(terrain).and_then(Placement::of)?;
+        let data = self.world.terrain(terrain)?;
+        let grid = placement.to_grid(data, point.x, point.z).floor();
+        let (size_x, size_z) = data.size();
+        let mut found: Option<f32> = None;
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                let (x, z) = (grid.x as isize + dx, grid.y as isize + dz);
+                if x < 0 || z < 0 || x as usize >= size_x || z as usize >= size_z {
+                    continue;
+                }
+                if let Some(level) = data.water_at(x as usize, z as usize) {
+                    let level = placement.world_y(level);
+                    found = Some(found.map_or(level, |held| held.max(level)));
+                }
+            }
+        }
+        found
+    }
+
     /// What a stroke of `tool` does, starting at `point`, and its undo
     /// step's name. Shift does the opposite.
     pub(super) fn stroke_operation(
@@ -251,9 +290,26 @@ impl EditorApp {
                 Operation::Water {
                     level: 0.0,
                     erase: true,
+                    dig: 0.0,
                 },
                 "Remove Terrain Water".to_owned(),
             ),
+            TerrainTool::Water if studio.water_dig => {
+                // Dug: the water just under the ground where the stroke
+                // starts, or level with the water it starts in, so a pond
+                // painted on grows at its own level.
+                let level = self
+                    .painted_water_at(terrain, point)
+                    .unwrap_or_else(|| point.y - self.pond_below(terrain));
+                (
+                    Operation::Water {
+                        level,
+                        erase: false,
+                        dig: studio.pond_depth.max(0.1),
+                    },
+                    "Paint Terrain Water".to_owned(),
+                )
+            }
             TerrainTool::Water => {
                 let level = if studio.water_from_stroke {
                     point.y + studio.water_depth
@@ -264,6 +320,7 @@ impl EditorApp {
                     Operation::Water {
                         level,
                         erase: false,
+                        dig: 0.0,
                     },
                     "Paint Terrain Water".to_owned(),
                 )
@@ -443,8 +500,10 @@ impl EditorApp {
                 self.terrain.flatten_from_stroke = false;
             }
             TerrainTool::Water => {
+                // A level picked is poured at, not dug under.
                 self.terrain.water_level = point.y;
                 self.terrain.water_from_stroke = false;
+                self.terrain.water_dig = false;
             }
             TerrainTool::Grade => {
                 self.terrain.grade.pad_height = point.y;

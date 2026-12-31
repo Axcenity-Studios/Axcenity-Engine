@@ -561,6 +561,81 @@ fn scatter_erases_the_palettes_items_or_everything_and_undoes_as_one_step() {
     assert!(data.foliage().is_empty());
 }
 
+/// A dug pond on flat ground: a bowl under the brush, never raised, water
+/// only where its ground dips under it, and its edge, where the water
+/// meets the bank, round, not the cells' steps (2026-12-30 beginner's walk).
+#[test]
+fn a_dug_pond_meets_its_bank_in_a_round_waterline() {
+    let (mut data, placement) = flat(0.2);
+    let brush = Brush {
+        radius: 8.0,
+        ..Brush::default()
+    };
+    // Off the grid, so no sample sits on the circle by luck.
+    let middle = Vec2::new(0.7, -0.4);
+    let level = 20.0 - pond_below(2.0);
+    let pond = Operation::Water {
+        level,
+        erase: false,
+        dig: 1.5,
+    };
+    apply(
+        &mut data,
+        &placement,
+        &brush,
+        &pond,
+        Vec3::new(middle.x, 20.0, middle.y),
+    );
+    assert!(
+        data.heights().iter().all(|&h| h <= 0.2 + 1e-6),
+        "never raised"
+    );
+    let deepest = level - height_at(&data, &placement, middle.x, middle.y);
+    assert!((1.0..=1.5).contains(&deepest), "{deepest} deep");
+    // The bank rises out of the water to the ground and stops there.
+    assert!(height_at(&data, &placement, middle.x + 9.0, middle.y) < 20.0 - 0.1);
+    assert!((height_at(&data, &placement, middle.x + 12.0, middle.y) - 20.0).abs() < 1e-3);
+    // Water in every cell whose ground dips under it, and no other.
+    let target = placement.height_of(level);
+    let (size_x, size_z) = data.size();
+    let mut cells = 0;
+    for z in 0..size_z - 1 {
+        for x in 0..size_x - 1 {
+            let dips = [(0, 0), (1, 0), (0, 1), (1, 1)]
+                .iter()
+                .any(|&(dx, dz)| data.heights()[(z + dz) * size_x + x + dx] < target);
+            assert_eq!(data.water_at(x, z).is_some(), dips, "cell ({x}, {z})");
+            cells += usize::from(dips);
+        }
+    }
+    assert!(cells > 50, "{cells} cells of water");
+    // Where the water's surface meets the ground's triangles, all round:
+    // on the brush's circle, short of it only by how a triangle's flat
+    // face cuts a corner of the round bank, and never in a step between
+    // neighbouring ways (on the old bowl, which met flat ground within a
+    // sample of its waterline, it went in steps and notches).
+    let mut last: Option<f32> = None;
+    for i in 0..=72 {
+        let angle = i as f32 / 72.0 * std::f32::consts::TAU;
+        let way = Vec2::new(angle.cos(), angle.sin());
+        let edge = (0..2000)
+            .map(|step| step as f32 * 0.01)
+            .find(|&r| {
+                let at = middle + way * r;
+                height_at(&data, &placement, at.x, at.y) >= level
+            })
+            .unwrap();
+        assert!((edge - 8.0).abs() < 0.15, "{edge} out at {angle} rad");
+        if let Some(last) = last {
+            assert!(
+                (edge - last).abs() < 0.1,
+                "{last} then {edge} at {angle} rad"
+            );
+        }
+        last = Some(edge);
+    }
+}
+
 #[test]
 fn water_fills_the_cells_under_the_brush_at_its_level_and_undoes() {
     let (mut data, placement) = flat(0.2);
@@ -577,6 +652,7 @@ fn water_fills_the_cells_under_the_brush_at_its_level_and_undoes() {
     let fill = Operation::Water {
         level: 25.0,
         erase: false,
+        dig: 0.0,
     };
     let rect = apply(
         &mut data,
@@ -602,6 +678,7 @@ fn water_fills_the_cells_under_the_brush_at_its_level_and_undoes() {
     let erase = Operation::Water {
         level: 0.0,
         erase: true,
+        dig: 0.0,
     };
     apply(
         &mut data,
@@ -627,6 +704,7 @@ fn a_water_stamp_that_changes_nothing_marks_no_chunk() {
     let fill = Operation::Water {
         level: 25.0,
         erase: false,
+        dig: 0.0,
     };
     let middle = Vec3::new(0.0, 20.0, 0.0);
     apply(&mut data, &placement, &brush, &fill, middle);
@@ -645,6 +723,7 @@ fn a_water_stamp_that_changes_nothing_marks_no_chunk() {
     let erase = Operation::Water {
         level: 0.0,
         erase: true,
+        dig: 0.0,
     };
     let corner = placement.to_world_xz(&data, Vec2::new(4.0, 4.0));
     apply(
@@ -673,6 +752,7 @@ fn water_brush_falloff_blends_existing_water_levels_smoothly() {
         &Operation::Water {
             level: 20.0,
             erase: false,
+            dig: 0.0,
         },
         Vec3::new(0.0, 15.0, 0.0),
     );
@@ -690,6 +770,7 @@ fn water_brush_falloff_blends_existing_water_levels_smoothly() {
         &Operation::Water {
             level: 40.0,
             erase: false,
+            dig: 0.0,
         },
         Vec3::new(0.0, 15.0, 0.0),
     );

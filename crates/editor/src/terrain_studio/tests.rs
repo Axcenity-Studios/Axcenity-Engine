@@ -507,7 +507,7 @@ fn a_tools_settings_are_under_its_tab() {
         (TerrainTool::Raise, "Strength"),
         (TerrainTool::Paint, "Strength"),
         (TerrainTool::Grass, "Shift erases"),
-        (TerrainTool::Water, "Above where the stroke starts"),
+        (TerrainTool::Water, "Dig the pond into the ground"),
         (TerrainTool::Auto, "Rules"),
         (TerrainTool::Generate, "Hill height"),
         (TerrainTool::Erode, "Erosion"),
