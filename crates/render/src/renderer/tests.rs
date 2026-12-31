@@ -550,6 +550,8 @@ fn point_light(position: Vec3, range: f32) -> Light {
         highlights: Default::default(),
         radius: 0.0,
         room: None,
+        id: 0,
+        carried: false,
     }
 }
 

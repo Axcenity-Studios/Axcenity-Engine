@@ -675,6 +675,8 @@ mod path_traced {
             highlights: Default::default(),
             radius: 0.0,
             room: None,
+            id: 0,
+            carried: false,
         });
         let lamp_lit = traced(&mut renderer, &list, 2);
         assert!(
@@ -1560,6 +1562,8 @@ mod lamp_shadows {
             highlights: Default::default(),
             radius: 0.0,
             room: None,
+            id: 0,
+            carried: false,
         };
         // Toward the wall's middle, through the block.
         let toward = Vec3::new(0.0, 0.0, -9.5) - base.position;

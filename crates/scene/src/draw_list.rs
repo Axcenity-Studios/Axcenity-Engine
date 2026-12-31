@@ -283,6 +283,11 @@ pub(crate) fn add_instance(
         class if class.is_light() => {
             let first = other.lights.len();
             other.lights.extend(light_of(world, instance));
+            let carried = lights::carried(world, id);
+            for light in &mut other.lights[first..] {
+                light.id = id.to_bits();
+                light.carried = carried;
+            }
             blends.shift_lights(world, id, instance, &mut other.lights[first..]);
         }
         ClassName::ReflectionProbe => other

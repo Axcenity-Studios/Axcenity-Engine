@@ -365,6 +365,7 @@ impl ScenePipeline {
             keep_still_cascades: !lamp_shadows::sun_redrawn_every_frame(),
             eye: EyeTurn::Whole,
             eye_lamps: Vec::new(),
+            lamp_slots: Default::default(),
             eye_exposure: 1.0,
             eye_balance: [1.0; 3],
             eye_shade: None,
@@ -1087,7 +1088,19 @@ impl ScenePipeline {
         // Lights are planned in the scene's pixels, which the render scale
         // makes fewer or more than the output's. UI uses the output's.
         let quality = self.graphics.shadow_quality;
-        let planned_lights = plan_lights(list, aspect, self.frame_targets.size, quality);
+        // The second eye keeps the first's lamps, a moment ago.
+        let step = match self.eye {
+            EyeTurn::Second => Some(0.0),
+            _ => self.lamp_slots.step(list.time),
+        };
+        let planned_lights = plan_lights_kept(
+            list,
+            aspect,
+            self.frame_targets.size,
+            quality,
+            &mut self.lamp_slots,
+            step,
+        );
         // An atmosphere's sky is worked out, and the sky's maps baked, only
         // when the sky has changed.
         let maps = self.graphics.reflection_quality.map().is_some();

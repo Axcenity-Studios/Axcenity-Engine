@@ -370,7 +370,40 @@ pub(super) fn light_of(world: &World, instance: &Instance) -> Option<Light> {
         highlights: Default::default(),
         radius: number("SourceRadius").map_or(0.0, |radius| radius.max(0.0) as f32),
         room: None,
+        id: 0,
+        carried: false,
     })
+}
+
+/// Whether the light `id` is carried or driven by a player: inside a
+/// character (a Model holding a Humanoid or a character controller), a
+/// Tool, or a Model holding a VehicleSeat.
+pub(crate) fn carried(world: &World, id: InstanceId) -> bool {
+    let mut at = world.get(id).and_then(Instance::parent);
+    while let Some(ancestor) = at {
+        if ancestor == world.workspace() {
+            return false;
+        }
+        let Some(instance) = world.get(ancestor) else {
+            return false;
+        };
+        if instance.class() == ClassName::Tool {
+            return true;
+        }
+        let carries = instance.children().iter().any(|&child| {
+            world.get(child).is_some_and(|child| {
+                let class = child.class();
+                class == ClassName::Humanoid
+                    || class.is_character_controller()
+                    || class == ClassName::VehicleSeat
+            })
+        });
+        if carries {
+            return true;
+        }
+        at = instance.parent();
+    }
+    false
 }
 
 /// The box a ReflectionProbe reflects in: its parent part's, with the bake

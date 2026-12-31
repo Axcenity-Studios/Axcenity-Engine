@@ -355,6 +355,8 @@ pub fn front_light(sun: Vec3) -> axcenity_render::Light {
         }),
         radius: 0.0,
         room: None,
+        id: 0,
+        carried: false,
         point_shadows: None,
         highlights: axcenity_render::Highlights::NotOnMirrors,
     }
@@ -374,6 +376,8 @@ pub fn catchlight(sun: Vec3) -> axcenity_render::Light {
         rect: None,
         radius: CATCHLIGHT_RADIUS,
         room: None,
+        id: 0,
+        carried: false,
         point_shadows: None,
         highlights: axcenity_render::Highlights::MirrorsOnly,
     }

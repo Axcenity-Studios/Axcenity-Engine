@@ -73,6 +73,8 @@ fn lamp(at: Vec3, shadows: bool) -> Light {
         radius: 0.0,
         point_shadows: shadows.then_some(PointShadows { near: [0.05; 6] }),
         room: None,
+        id: 0,
+        carried: false,
         highlights: Highlights::Everywhere,
     }
 }

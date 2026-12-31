@@ -1538,6 +1538,9 @@ pub(super) struct ScenePipeline {
     /// faces) the first eye's draw planned, for the second to know its
     /// own are the same ones.
     pub(super) eye_lamps: Vec<Mat4>,
+    /// Which lamps hold the shadow maps' layers, kept from frame to frame
+    /// (`lamp_choice.rs`).
+    pub(super) lamp_slots: super::lamp_choice::LampSlots,
     /// The automatic exposure the first eye's draw was shown at, which
     /// the second is shown at too: two eyes at two exposures is hard to
     /// look at.

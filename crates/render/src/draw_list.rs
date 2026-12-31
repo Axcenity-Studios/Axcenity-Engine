@@ -2459,6 +2459,14 @@ pub struct Light {
     /// in one: what lets its light out is the room's openings alone.
     /// `None` lights everything in its range, as lamps always did.
     pub room: Option<u32>,
+    /// Which light it is from frame to frame (its Instance's), so a lamp
+    /// keeps its shadow map while it holds one; 0 for one with no ID,
+    /// known by where it is.
+    pub id: u64,
+    /// Carried or driven by a player (in a character, a Tool or a vehicle
+    /// with a seat): a torch or headlights, which keep their shadow map
+    /// whatever else is in view.
+    pub carried: bool,
     /// Which surfaces show its highlight: [`Highlights::Everywhere`], as a
     /// real lamp, unless a studio splits a face's light from the eyes'
     /// catchlight.

@@ -23,6 +23,7 @@ use super::clusters::{BUILT_IN, Cluster};
 use super::culling::{Bounds, CullingBounds, Frustum, ShadowView, Sphere};
 use super::gpu_timer::DrawnPart;
 use super::grid::GridMesh;
+use super::lamp_choice::{self, LampSlots};
 use super::lod::{Draw, NO_CLUSTER, OPAQUE};
 use super::parallel::{
     map_each, map_heavy_parts, map_indexes, map_parts, sort_unstable, worth_sharing,
@@ -620,14 +621,30 @@ pub(super) struct PlannedLights {
 /// long lit hall lists the far end's lamps for the far end's pixels, and
 /// the near lamps in front of them only for the near ones. Clusters with
 /// more than [`LIGHTS_PER_TILE`] keep the nearest ones to the camera. Of the spot lights that cast
-/// shadows, the nearest in view get a layer of `quality`'s spot map each,
-/// as many as it has, and likewise the point lights six layers each of its
-/// point map; the rest light without shadows.
+/// shadows, those that light the view most get a layer of `quality`'s spot
+/// map each, as many as it has, and likewise the point lights six layers
+/// each of its point map (`lamp_choice.rs`); the rest light without
+/// shadows, kept to their rooms (`lamp_in_room` in lighting.wgsl).
+#[cfg(test)]
 pub(super) fn plan_lights(
+    list: &DrawList,
+    aspect: f32,
+    size: (u32, u32),
+    quality: ShadowQuality,
+) -> PlannedLights {
+    plan_lights_kept(list, aspect, size, quality, &mut LampSlots::default(), None)
+}
+
+/// [`plan_lights`], keeping which lamps hold the shadow maps' layers in
+/// `slots` from frame to frame (`lamp_choice.rs`): `step` seconds on from
+/// the last, or `None` to choose afresh.
+pub(super) fn plan_lights_kept(
     list: &DrawList,
     aspect: f32,
     (width, height): (u32, u32),
     quality: ShadowQuality,
+    slots: &mut LampSlots,
+    step: Option<f32>,
 ) -> PlannedLights {
     let camera = list.camera.position;
     let mut lights: Vec<&Light> = list
@@ -676,12 +693,78 @@ pub(super) fn plan_lights(
     // Each slice's lights, nearest first, with the tiles they reach there.
     let mut slices: Vec<Vec<(u32, TileRect)>> = vec![Vec::new(); LIGHT_SLICES];
     let mut visits = 0;
-    // Lights are nearest first, so the nearest that cast shadows get layers.
+    // The lamps that light the view most hold the shadow maps' layers
+    // (`lamp_choice.rs`).
     let (spot_map, point_map) = (quality.spot_map(), quality.point_map());
     let spot_layers = spot_map.map_or(0, |map| (map.lights as usize).min(MAX_SPOT_SHADOWS));
     let point_lights = point_map.map_or(0, |map| (map.lights as usize).min(MAX_POINT_SHADOWS));
-    for light in lights {
-        let Some(whole) = light_tiles(view_proj, light, (width, height), tile_size) else {
+    let reaches: Vec<Option<TileRect>> = (lights.iter())
+        .map(|light| light_tiles(view_proj, light, (width, height), tile_size))
+        .collect();
+    let spots: Vec<(usize, SpotShadow, f32)> = (lights.iter().enumerate())
+        .filter(|(k, _)| reaches[*k].is_some())
+        .filter_map(|(k, light)| {
+            let (shadow, texel) = spot_shadow(light, spot_map?.size)?;
+            Some((k, shadow, texel))
+        })
+        .collect();
+    let points: Vec<(usize, PointShadow, f32)> = (lights.iter().enumerate())
+        .filter(|(k, _)| reaches[*k].is_some())
+        .filter_map(|(k, light)| {
+            let (shadow, texel) = point_shadow(light, point_map?.size)?;
+            Some((k, shadow, texel))
+        })
+        .collect();
+    let candidate = |k: usize| {
+        let light = lights[k];
+        let ((x0, y0), (x1, y1)) = reaches[k].unwrap_or_default();
+        let share = ((x1 + 1 - x0) * (y1 + 1 - y0)) as f32 / tiles.max(1) as f32;
+        let clip = view_proj * light.position.extend(1.0);
+        let in_view = clip.w > 0.0 && clip.x.abs() <= clip.w && clip.y.abs() <= clip.w;
+        let other_room = light
+            .room
+            .and_then(|room| list.lamp_rooms.get(room as usize))
+            .is_some_and(|room| !in_lamp_room(room, camera));
+        lamp_choice::Candidate {
+            id: if light.id != 0 {
+                light.id
+            } else {
+                lamp_choice::id_by_place(light)
+            },
+            score: if lamp_choice::nearest_first() {
+                -light.position.distance(camera)
+            } else {
+                lamp_choice::score(
+                    light.brightness * light.color.iter().copied().fold(0.0, f32::max),
+                    share,
+                    light.position.distance(camera),
+                    light.range,
+                    in_view,
+                    other_room,
+                )
+            },
+            carried: light.carried && !lamp_choice::nearest_first(),
+        }
+    };
+    // Each light's map (true for the spot map), layer, how much of its
+    // shadow shows and its texel's width per unit.
+    let mut layer_of: Vec<Option<(usize, f32, f32)>> = vec![None; lights.len()];
+    let spot_candidates: Vec<_> = spots.iter().map(|&(k, ..)| candidate(k)).collect();
+    let spot_held = lamp_choice::choose(&mut slots.spot, &spot_candidates, spot_layers, step);
+    for (layer, &(c, fade)) in spot_held.iter().enumerate() {
+        let (k, shadow, texel) = spots[c];
+        layer_of[k] = Some((layer, fade, texel));
+        planned.spot_shadows.push(shadow);
+    }
+    let point_candidates: Vec<_> = points.iter().map(|&(k, ..)| candidate(k)).collect();
+    let point_held = lamp_choice::choose(&mut slots.point, &point_candidates, point_lights, step);
+    for (layer, &(c, fade)) in point_held.iter().enumerate() {
+        let (k, shadow, texel) = points[c];
+        layer_of[k] = Some((layer, fade, texel));
+        planned.point_shadows.push(shadow);
+    }
+    for (k, light) in lights.into_iter().enumerate() {
+        let Some(whole) = reaches[k] else {
             continue;
         };
         let index = planned.lights.len() as u32;
@@ -697,28 +780,9 @@ pub(super) fn plan_lights(
         }
         // Ray traced shadows (LE1) trace every lamp that casts shadows.
         raw.shadow[2] = super::ray_shadows::traced_start(light);
-        if planned.spot_shadows.len() < spot_layers
-            && let Some(map) = spot_map
-            && let Some((shadow, texel)) = spot_shadow(light, map.size)
-        {
-            raw.shadow = [
-                planned.spot_shadows.len() as f32,
-                texel,
-                raw.shadow[2],
-                raw.shadow[3],
-            ];
-            planned.spot_shadows.push(shadow);
-        } else if planned.point_shadows.len() < point_lights
-            && let Some(map) = point_map
-            && let Some((shadow, texel)) = point_shadow(light, map.size)
-        {
-            raw.shadow = [
-                planned.point_shadows.len() as f32,
-                texel,
-                raw.shadow[2],
-                raw.shadow[3],
-            ];
-            planned.point_shadows.push(shadow);
+        if let Some((layer, fade, texel)) = layer_of[k] {
+            raw.shadow = [layer as f32, texel, raw.shadow[2], raw.shadow[3]];
+            raw.room[1] = fade;
         }
         planned.lights.push(raw);
         for (slice, rect) in
@@ -909,6 +973,27 @@ fn light_slices(light: &Light, camera: Vec3) -> std::ops::RangeInclusive<usize> 
     light_slice((middle - light.range) * 0.99)..=light_slice((middle + light.range) * 1.01)
 }
 
+/// Whether `point` is in `room`: inside its outline, between its floor
+/// and ceiling.
+pub(super) fn in_lamp_room(room: &LampRoom, point: Vec3) -> bool {
+    if point.y < room.floor || point.y > room.ceiling || room.outline.len() < 3 {
+        return false;
+    }
+    let mut inside = false;
+    let mut last = room.outline[room.outline.len() - 1];
+    for &corner in &room.outline {
+        if (corner[1] > point.z) != (last[1] > point.z) {
+            let x =
+                corner[0] + (point.z - corner[1]) * (last[0] - corner[0]) / (last[1] - corner[1]);
+            if point.x < x {
+                inside = !inside;
+            }
+        }
+        last = corner;
+    }
+    inside
+}
+
 /// The most entries the lamps' rooms take in a frame (256 KB): past it,
 /// the lamps of rooms left out light as far as their range.
 pub(super) const MOST_LAMP_ROOM_ENTRIES: usize = 16_384;
@@ -1056,8 +1141,9 @@ pub(super) fn light_raw(light: &Light) -> LightRaw {
         direction_inner: direction.extend(cone_inner).to_array(),
         shadow: [-1.0, 0.0, 0.0, light.highlights.code()],
         rect,
-        // No room: `plan_lights` gives it its room's place.
-        room: [-1.0, 0.0, 0.0, 0.0],
+        // No room: `plan_lights` gives it its room's place. Its shadow
+        // map's shadow shows whole (`lamp_choice.rs`).
+        room: [-1.0, 1.0, 0.0, 0.0],
     }
 }
 
@@ -3879,6 +3965,8 @@ mod light_spans_tests {
             highlights: Default::default(),
             radius: 0.0,
             room: None,
+            id: 0,
+            carried: false,
         }
     }
 

@@ -90,6 +90,7 @@ mod gpu_timer;
 mod grading;
 mod grass;
 mod grid;
+mod lamp_choice;
 mod lamp_shadows;
 mod latency;
 mod lens;
@@ -160,11 +161,11 @@ use gpu::{
 };
 use lighting::{
     DrawPlan, FarCascadeLods, FrameUses, camera_view_projection, casters_in_views, frame_uniform,
-    linear_color, maps_uniform_of, material_textures, plan_draws, plan_lights, post_drawn,
+    linear_color, maps_uniform_of, material_textures, plan_draws, plan_lights_kept, post_drawn,
     post_uniform, shadows_drawn, sun_reach, view_projection,
 };
 #[cfg(test)]
-use lighting::{cascade_ends, light_raw, material_key, uv_matrix};
+use lighting::{cascade_ends, light_raw, material_key, plan_lights, uv_matrix};
 use lod::{Draw, LodStates, Resolved};
 use occlusion::{create_edge_pipeline, edge_uniform, occlusion_uniform};
 use parallel::write_pieces;

@@ -298,7 +298,9 @@ struct Light {
     // height.
     rect: vec4<f32>,
     // x: where the room its light stays in starts among the lamps' rooms
-    // in `weather_field` (`lamp_in_room`), -1 for none.
+    // in `weather_field` (`lamp_in_room`), -1 for none. y: how much of its
+    // shadow map's shadow shows, fading in or out as it takes a layer or
+    // gives it up (`lamp_choice.rs`).
     room: vec4<f32>,
 }
 
@@ -890,9 +892,12 @@ fn lamp_visibility(
     }
     let texel = length(to_light) * light.shadow.y;
     let shifted = world_position + normal * (texel * 1.5) + normalize(to_light) * (texel * 2.0);
+    // As a lamp takes a layer of the maps or gives it up, its shadow fades
+    // in or out (`lamp_choice.rs`).
+    let fade = light.room.y;
     if light.radiance_cone.w > -1.5 {
-        return room * lamp_shadow(spot_shadow_map, frame.spot_shadows[index], index, shifted,
-            rotation);
+        return room * mix(1.0, lamp_shadow(spot_shadow_map, frame.spot_shadows[index], index,
+            shifted, rotation), fade);
     }
     let away = shifted - light.position_range.xyz;
     let size = abs(away);
@@ -903,8 +908,8 @@ fn lamp_visibility(
         face = select(3, 2, away.y > 0.0);
     }
     let layer = index * 6 + face;
-    return room * lamp_shadow(point_shadow_map, frame.point_shadows[layer], layer, shifted,
-        rotation);
+    return room * mix(1.0, lamp_shadow(point_shadow_map, frame.point_shadows[layer], layer,
+        shifted, rotation), fade);
 }
 
 // How many steps contact shadows take toward a light: before RP1, evenly

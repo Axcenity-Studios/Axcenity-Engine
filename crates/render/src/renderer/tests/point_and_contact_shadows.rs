@@ -664,6 +664,87 @@ fn a_surface_on_a_rooms_opening_is_lit_by_its_lamp() {
     let on = (at(&free, 0.5, 0.5), at(&kept, 0.5, 0.5));
     let beside = (at(&free, 2.6, 0.5), at(&kept, 2.6, 0.5));
     eprintln!("on the opening {on:?}, beside it {beside:?} (no room, room)");
-    assert!(u16::from(on.1) + 2 >= u16::from(on.0), "lit on the opening: {on:?}");
-    assert!(u32::from(beside.1) * 4 < u32::from(beside.0), "dark beside it: {beside:?}");
+    assert!(
+        u16::from(on.1) + 2 >= u16::from(on.0),
+        "lit on the opening: {on:?}"
+    );
+    assert!(
+        u32::from(beside.1) * 4 < u32::from(beside.0),
+        "dark beside it: {beside:?}"
+    );
+}
+
+#[test]
+fn a_lamp_in_plain_sight_takes_a_layer_from_nearer_ones_in_other_rooms_and_keeps_it() {
+    // Seen from the middle of a room, a lamp 6 units ahead; two nearer
+    // lamps behind the camera, in a room it isn't in (upstairs).
+    let mut list = list_of(Vec::new());
+    list.camera = Camera {
+        position: Vec3::new(0.0, 2.0, 0.0),
+        look_at: Vec3::new(0.0, 2.0, -6.0),
+        fov_y_degrees: 60.0,
+    };
+    list.lamp_rooms.push(crate::LampRoom {
+        outline: vec![[-5.0, -5.0], [5.0, -5.0], [5.0, 5.0], [-5.0, 5.0]],
+        floor: 10.0,
+        ceiling: 19.0,
+        openings: Vec::new(),
+    });
+    let lamp = |at: Vec3, room: Option<u32>, id: u64| Light {
+        room,
+        id,
+        ..shadowing_point_light(at, 14.0)
+    };
+    list.lights = vec![
+        lamp(Vec3::new(0.0, 3.0, -6.0), None, 1),
+        lamp(Vec3::new(1.0, 12.0, 1.0), Some(0), 2),
+        lamp(Vec3::new(-1.0, 12.0, 1.0), Some(0), 3),
+    ];
+    let mut slots = crate::renderer::lamp_choice::LampSlots::default();
+    // Medium: one point light's layers.
+    let shadowed = |planned: &crate::renderer::lighting::PlannedLights| {
+        (planned.lights.iter())
+            .map(|raw| raw.shadow[0] >= 0.0)
+            .collect::<Vec<bool>>()
+    };
+    let planned = plan_lights_kept(
+        &list,
+        1.0,
+        (256, 256),
+        ShadowQuality::Medium,
+        &mut slots,
+        None,
+    );
+    // The lights are listed nearest first: the two upstairs, then it.
+    let in_sight = (planned.lights.iter())
+        .position(|raw| raw.position_range[2] < -5.0)
+        .unwrap();
+    let held = shadowed(&planned);
+    assert!(
+        held[in_sight],
+        "the lamp in sight holds the layer: {held:?}"
+    );
+    assert_eq!(held.iter().filter(|&&h| h).count(), 1);
+
+    // The camera turns to face the stairs up: the upstairs lamps now light
+    // more of the view, but the lamp in sight keeps its layer for a while.
+    list.camera.look_at = Vec3::new(0.0, 6.0, 4.0);
+    for frame in 1..=10 {
+        let planned = plan_lights_kept(
+            &list,
+            1.0,
+            (256, 256),
+            ShadowQuality::Medium,
+            &mut slots,
+            Some(1.0 / 60.0),
+        );
+        let held = shadowed(&planned);
+        let at = (planned.lights.iter())
+            .position(|raw| raw.position_range[2] < -5.0)
+            .unwrap();
+        assert!(
+            held[at],
+            "frame {frame}: kept, not swapped at once: {held:?}"
+        );
+    }
 }
