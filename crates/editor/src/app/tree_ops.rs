@@ -419,7 +419,8 @@ impl EditorApp {
             // The described human character when the project's library
             // has the base (refinement R10, OPEN-22).
             let character = if self.add_default_humanoid() {
-                self.default_game_character(position, &name)
+                let shirt = enemy.then_some(axcenity_avatar::looks::ENEMY_COLOUR);
+                self.default_game_character(position, &name, shirt)
             } else {
                 let state_machine = self.character_state_machine();
                 tree::character(&mut self.world, position, &state_machine)
