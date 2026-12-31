@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "New coins don't hug a block"
+details = "A new coin keeps a unit of open ground round it, so it no longer stands right against the template's block, where it looked stuck in it."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
