@@ -283,11 +283,13 @@ pub const BARK_MULCH: LayerPreset = LayerPreset {
     ripples: None,
 };
 
-/// A beach's wet edge: dark sand a unit up from the water, faintly
-/// tinted under it.
+/// A beach's wet edge: dark sand a unit up from the water, all but
+/// untinted under it: the water's own depth tint turns it blue-green
+/// (a brown tint, 0.85 0.8 0.68 until 2026-12-30, made the first metres
+/// of a sea grey-brown).
 pub const BEACH_SHORE: WetShore = WetShore {
     wetness: 1.2,
-    submerged: [0.85, 0.8, 0.68],
+    submerged: [0.97, 1.0, 0.98],
 };
 /// A sea beach's pale sand, darker where the water wets it. Painted only:
 /// the Coast tool lays it (`terrain_studio/coast.rs`).

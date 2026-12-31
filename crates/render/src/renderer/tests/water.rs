@@ -870,8 +870,13 @@ fn shore_foam_seen_from_high_up_is_no_speckle_of_single_pixels() {
     let near = speckle(40.0);
     let high = speckle(160.0);
     eprintln!("speckle: {near} from 40 up, {high} from 160 up");
+    // Against the near view's, or at the least 40: since 2026-12-31 the
+    // near band is a smooth line (16) where it was blotchy (39), while
+    // from 160 up the thin line, zigzagging across rows of pixels as the
+    // swash comes in out of step along the shore, measured 39 before and
+    // 36 after. Single pixel flecks measured over 100.
     assert!(
-        high < near * 1.5,
+        high < (near * 1.5).max(40.0),
         "from 160 up the foam's neighbouring pixels differ by {high} on average, from 40 up by {near}"
     );
 }

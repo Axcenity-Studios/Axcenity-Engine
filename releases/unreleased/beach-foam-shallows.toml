@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Lacy surf on beaches and clear water over the sand"
+details = "The surf at a beach is now a broken, lacy white line along the whole wave with foam trailing behind it, instead of white bars with gaps. A thin edge of foam rides each wave's swash up the sand and stays behind for a moment as it drains, and the wet sheet darkens the sand and mirrors a little sky at noon. The Coastal Sea look and the Beach Sand and Shingle grounds are now clear over the sand and turn blue-green with depth; murky water is still a choice with the Harbor and River looks or more turbidity."
+features = ["terrain.studio", "renderer.water"]

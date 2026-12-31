@@ -115,7 +115,10 @@ pub const WATER_PRESETS: [WaterPreset; 7] = [
         swell_height: 0.9,
         swell_length: 150.0,
         swell_turn: -25.0,
-        turbidity: 0.05,
+        // A trace of silt: 0.05 scattered a fifth of the light a unit, so
+        // the first metres over a beach were grey-brown haze rather than
+        // clear water over the sand (2026-12-30, beside beach photos).
+        turbidity: 0.015,
         turbidity_color: [0.62, 0.6, 0.5],
         depth_tint: 0.8,
         disturbance: 0.0,
