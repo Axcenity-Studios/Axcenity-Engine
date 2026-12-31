@@ -397,14 +397,17 @@ assets/hedges/textures/ (built into the editor and written into projects
 with the hedges it makes from blocks) are drawn by bake.py beside them: the
 privet, box and yew sprigs and the tiles of each hedge's shaded inside, leaf
 by leaf, with no photograph or third-party source (Axcenity Engine's own).
-- hedge_boxwood.png, hedge_boxwood_inside.jpg,
+- hedge_boxwood.png, hedge_boxwood_far.png, hedge_boxwood_far_normal.jpg,
+  hedge_boxwood_far_orm.jpg, hedge_boxwood_inside.jpg,
   hedge_boxwood_inside_normal.jpg, hedge_boxwood_inside_orm.jpg,
   hedge_boxwood_normal.jpg, hedge_boxwood_orm.jpg, hedge_privet.png,
-  hedge_privet_inside.jpg, hedge_privet_inside_normal.jpg,
-  hedge_privet_inside_orm.jpg, hedge_privet_normal.jpg,
-  hedge_privet_orm.jpg, hedge_yew.png, hedge_yew_inside.jpg,
-  hedge_yew_inside_normal.jpg, hedge_yew_inside_orm.jpg,
-  hedge_yew_normal.jpg, hedge_yew_orm.jpg.
+  hedge_privet_far.png, hedge_privet_far_normal.jpg,
+  hedge_privet_far_orm.jpg, hedge_privet_inside.jpg,
+  hedge_privet_inside_normal.jpg, hedge_privet_inside_orm.jpg,
+  hedge_privet_normal.jpg, hedge_privet_orm.jpg, hedge_yew.png,
+  hedge_yew_far.png, hedge_yew_far_normal.jpg, hedge_yew_far_orm.jpg,
+  hedge_yew_inside.jpg, hedge_yew_inside_normal.jpg,
+  hedge_yew_inside_orm.jpg, hedge_yew_normal.jpg, hedge_yew_orm.jpg.
 
 Wall finishes
 -------------
