@@ -17,6 +17,7 @@ fn piece(a: (f64, f64), b: (f64, f64), tracks: usize) -> RailPiece {
         line,
         middles,
         rail_top: 2.0,
+        tilts: Vec::new(),
     }
 }
 
@@ -217,6 +218,7 @@ fn one_railway_drawn_as_a_ring_makes_a_loop() {
         line: ring,
         middles: vec![0.0],
         rail_top: 2.0,
+        tilts: Vec::new(),
     }];
     let route = route::build(&pieces, &[at(0, 100.0), at(0, 1000.0)], true).unwrap();
     let leg = &route.legs[0];
@@ -318,8 +320,11 @@ fn a_line_takes_its_stops_names_from_their_stations_and_finds_its_route() {
     let out = &route.legs[0];
     let span = out.stops[2].along - out.stops[0].along;
     assert!((span - 1600.0).abs() < 5.0, "{span}");
-    // Both stations have platforms both sides; Mill Street isn't a station.
-    assert!(out.stops[0].left_doors && out.stops[0].right_doors);
+    // Both stations have platforms both sides of the double track, so a
+    // train's doors open on its own track's side only (they said "both
+    // sides" until the 2026-12-30 rider walk); Mill Street isn't a
+    // station.
+    assert!(out.stops[0].left_doors != out.stops[0].right_doors);
     assert!(!out.stops[1].left_doors && !out.stops[1].right_doors);
 }
 
@@ -341,11 +346,28 @@ fn stops_at_station_objects_take_their_names_platforms_and_places() {
     assert!(found.problems.is_empty(), "{:?}", found.problems);
     let names: Vec<&str> = found.stops.iter().map(|s| s.name.as_str()).collect();
     assert_eq!(names, ["Elm Park", "Harbor Point"]);
-    let out = &found.route.unwrap().legs[0];
-    // Each stop is its station's middle, doors open both sides.
+    let route = found.route.unwrap();
+    let (out, back) = (&route.legs[0], &route.legs[1]);
+    // Each stop is its station's middle; its platforms are both sides of
+    // the double track, and the doors open onto the one beside the
+    // train's own track.
     let span = out.stops[1].along - out.stops[0].along;
     assert!((span - 1200.0).abs() < 5.0, "{span}");
-    assert!(out.stops.iter().all(|s| s.left_doors && s.right_doors));
+    assert!(
+        out.stops.iter().all(|s| s.left_doors != s.right_doors),
+        "{:?}",
+        out.stops
+    );
+    // Seen the way each goes, both legs keep to the right-hand track, so
+    // past the first stop the platform is on the right.
+    assert!(out.stops[1].right_doors, "{:?}", out.stops);
+    assert!(back.stops[1].right_doors, "{:?}", back.stops);
+    // At each end it stands on the track it came in on, the left one the
+    // way it now goes (it crosses over after), so the doors open on the
+    // left there: the platform beside that track, not across the other
+    // (2026-12-30 walk: they opened onto the other track).
+    assert!(out.stops[0].left_doors, "{:?}", out.stops);
+    assert!(back.stops[0].left_doors, "{:?}", back.stops);
 }
 
 #[test]

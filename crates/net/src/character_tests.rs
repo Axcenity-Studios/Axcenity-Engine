@@ -701,3 +701,35 @@ fn a_step_of_rounding_on_a_worn_part_is_no_server_move_but_a_real_move_is() {
     nudge(&mut world, -1.4 / 128.0);
     assert!(check.correction(&world, me, 0.3).is_none());
 }
+
+/// A floor with a new project's 6-unit SpawnPoint (the Ground template).
+fn small_pad() -> World {
+    let mut world = spawn_arena();
+    let spawn = world.find_first_child(world.workspace(), "Spawn").unwrap();
+    world
+        .set_property(spawn, "Size", Value::Vector3(Vector3::new(6.0, 1.0, 6.0)))
+        .unwrap();
+    world
+}
+
+/// The first-game walk (2026-12-30): on a new project's 6-unit
+/// SpawnPoint two players stood in one spot, and the server moved the
+/// second back dozens of times from the first second.
+#[test]
+fn two_players_on_a_new_projects_small_spawn_point_stand_apart_and_are_never_moved_back() {
+    let (mut server, mut players) = game_in(small_pad, 2, Duration::ZERO);
+    frames(&mut server, &mut players, 120, &[]);
+    let places: Vec<Vector3> = players
+        .iter()
+        .map(|device| {
+            let me = device.scripts.local_player().expect("joined");
+            server.character_at(me).expect("spawned")
+        })
+        .collect();
+    let apart = (places[0].x - places[1].x).hypot(places[0].z - places[1].z);
+    let corrections: Vec<_> = players.iter().map(|d| d.network.corrections()).collect();
+    assert!(
+        apart >= 2.9 && corrections.iter().all(|&n| n == 0),
+        "{places:?} are {apart} units apart; moved back {corrections:?}"
+    );
+}

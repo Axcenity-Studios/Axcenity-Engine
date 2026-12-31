@@ -56,6 +56,7 @@ pub mod items;
 pub mod mechanism;
 mod path_service;
 pub mod pickups;
+mod player_looks;
 pub mod title_screen;
 pub mod game_result;
 pub mod quest;

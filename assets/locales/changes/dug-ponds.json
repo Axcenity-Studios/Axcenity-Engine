@@ -1,0 +1,68 @@
+{
+  "de": {
+    "Dig it out": "Ausheben",
+    "Dig the pond into the ground": "Den Teich in den Boden graben",
+    "Digs a pond under the brush with its water just under the ground where the stroke starts, so the water meets a sloping bank. Untick to pour water at a set height into a hollow that's already there.": "Gräbt unter dem Pinsel einen Teich, dessen Wasser knapp unter dem Boden liegt, wo der Strich beginnt, sodass das Wasser an ein schräges Ufer stößt. Abwählen, um Wasser in fester Höhe in eine schon vorhandene Senke zu gießen.",
+    "How far under its water the middle of the pond is dug.": "Wie tief unter dem Wasser die Mitte des Teichs gegraben wird."
+  },
+  "es": {
+    "Dig it out": "Excavar",
+    "Dig the pond into the ground": "Excavar el estanque en el suelo",
+    "Digs a pond under the brush with its water just under the ground where the stroke starts, so the water meets a sloping bank. Untick to pour water at a set height into a hollow that's already there.": "Excava un estanque bajo el pincel con el agua justo por debajo del suelo donde empieza el trazo, para que el agua se encuentre con una orilla en pendiente. Desmárcalo para verter agua a una altura fija en una hondonada que ya exista.",
+    "How far under its water the middle of the pond is dug.": "A qué profundidad bajo el agua se excava el centro del estanque."
+  },
+  "fr": {
+    "Dig it out": "Creuser",
+    "Dig the pond into the ground": "Creuser l'étang dans le sol",
+    "Digs a pond under the brush with its water just under the ground where the stroke starts, so the water meets a sloping bank. Untick to pour water at a set height into a hollow that's already there.": "Creuse un étang sous le pinceau, son eau juste sous le sol là où le trait commence, pour que l'eau rencontre une berge en pente. Décochez pour verser l'eau à une hauteur fixe dans un creux déjà présent.",
+    "How far under its water the middle of the pond is dug.": "La profondeur sous l'eau à laquelle le milieu de l'étang est creusé."
+  },
+  "it": {
+    "Dig it out": "Scava",
+    "Dig the pond into the ground": "Scava lo stagno nel terreno",
+    "Digs a pond under the brush with its water just under the ground where the stroke starts, so the water meets a sloping bank. Untick to pour water at a set height into a hollow that's already there.": "Scava uno stagno sotto il pennello con l'acqua appena sotto il terreno dove inizia il tratto, così l'acqua incontra una riva in pendenza. Deseleziona per versare l'acqua a un'altezza fissa in una conca già presente.",
+    "How far under its water the middle of the pond is dug.": "Quanto sotto l'acqua viene scavato il centro dello stagno."
+  },
+  "ja": {
+    "Dig it out": "掘る",
+    "Dig the pond into the ground": "池を地面に掘る",
+    "Digs a pond under the brush with its water just under the ground where the stroke starts, so the water meets a sloping bank. Untick to pour water at a set height into a hollow that's already there.": "ブラシの下に池を掘り、水面をストロークの始点の地面のすぐ下にします。水は傾斜した岸に接します。オフにすると、既にあるくぼみに決まった高さで水を注ぎます。",
+    "How far under its water the middle of the pond is dug.": "池の中央を水面からどれだけ深く掘るか。"
+  },
+  "ko": {
+    "Dig it out": "파내기",
+    "Dig the pond into the ground": "연못을 땅에 파기",
+    "Digs a pond under the brush with its water just under the ground where the stroke starts, so the water meets a sloping bank. Untick to pour water at a set height into a hollow that's already there.": "브러시 아래에 연못을 파고 물을 획이 시작된 땅 바로 아래에 둡니다. 그래서 물이 경사진 둑과 만납니다. 끄면 이미 있는 움푹한 곳에 정해진 높이로 물을 붓습니다.",
+    "How far under its water the middle of the pond is dug.": "연못 가운데를 물 아래로 얼마나 깊이 팔지."
+  },
+  "pl": {
+    "Dig it out": "Wykop",
+    "Dig the pond into the ground": "Wykop staw w ziemi",
+    "Digs a pond under the brush with its water just under the ground where the stroke starts, so the water meets a sloping bank. Untick to pour water at a set height into a hollow that's already there.": "Wykopuje staw pod pędzlem, z wodą tuż pod ziemią w miejscu, gdzie zaczyna się pociągnięcie, więc woda styka się z pochyłym brzegiem. Odznacz, aby wlać wodę na ustalonej wysokości do istniejącego już zagłębienia.",
+    "How far under its water the middle of the pond is dug.": "Jak głęboko pod wodą wykopany jest środek stawu."
+  },
+  "pt-BR": {
+    "Dig it out": "Escavar",
+    "Dig the pond into the ground": "Escavar o lago no chão",
+    "Digs a pond under the brush with its water just under the ground where the stroke starts, so the water meets a sloping bank. Untick to pour water at a set height into a hollow that's already there.": "Escava um lago sob o pincel com a água logo abaixo do chão onde o traço começa, para que a água encontre uma margem inclinada. Desmarque para despejar água a uma altura fixa numa depressão que já existe.",
+    "How far under its water the middle of the pond is dug.": "Quão fundo, sob a água, o meio do lago é escavado."
+  },
+  "ru": {
+    "Dig it out": "Выкопать",
+    "Dig the pond into the ground": "Выкопать пруд в земле",
+    "Digs a pond under the brush with its water just under the ground where the stroke starts, so the water meets a sloping bank. Untick to pour water at a set height into a hollow that's already there.": "Выкапывает под кистью пруд, вода в котором чуть ниже земли в начале мазка, так что вода встречается с пологим берегом. Снимите флажок, чтобы налить воду на заданной высоте в уже существующую впадину.",
+    "How far under its water the middle of the pond is dug.": "Насколько глубоко под водой выкопана середина пруда."
+  },
+  "tr": {
+    "Dig it out": "Kaz",
+    "Dig the pond into the ground": "Göleti toprağa kaz",
+    "Digs a pond under the brush with its water just under the ground where the stroke starts, so the water meets a sloping bank. Untick to pour water at a set height into a hollow that's already there.": "Fırçanın altına, suyu fırça darbesinin başladığı yerdeki zeminin hemen altında olan bir gölet kazar; böylece su eğimli bir kıyıyla buluşur. Zaten var olan bir çukura belirli bir yükseklikte su dökmek için işareti kaldırın.",
+    "How far under its water the middle of the pond is dug.": "Göletin ortasının suyun ne kadar altına kazılacağı."
+  },
+  "zh-Hans": {
+    "Dig it out": "挖出",
+    "Dig the pond into the ground": "把池塘挖进地里",
+    "Digs a pond under the brush with its water just under the ground where the stroke starts, so the water meets a sloping bank. Untick to pour water at a set height into a hollow that's already there.": "在笔刷下挖一个池塘，水面略低于笔画起点处的地面，让水与倾斜的岸相接。取消勾选则按设定高度把水倒进已有的洼地。",
+    "How far under its water the middle of the pond is dug.": "池塘中间挖到水面以下多深。"
+  }
+}

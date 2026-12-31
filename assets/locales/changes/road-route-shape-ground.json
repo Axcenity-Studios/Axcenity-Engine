@@ -1,0 +1,101 @@
+{
+  "de": {
+    "Cut and fill the ground along the route so it climbs no steeper than this kind of road allows. It's shown first, and built with the road in one undo step.": "Trägt das Gelände entlang der Route ab und schüttet es auf, damit sie nicht steiler ansteigt, als diese Straßenart erlaubt. Es wird zuerst gezeigt und mit der Straße in einem Rückgängig-Schritt gebaut.",
+    "Shape the ground to fit": "Gelände passend formen",
+    "Shaping the ground can't fix this: it would dig or build past the terrain's lowest or highest.": "Formen des Geländes hilft hier nicht: Es müsste tiefer oder höher gehen, als das Gelände reicht.",
+    "Shaping the ground can't fix this: its ends are too far apart in height for this kind of road.": "Formen des Geländes hilft hier nicht: Die Enden liegen für diese Straßenart zu weit auseinander in der Höhe.",
+    "Shaping the ground can't fix this: the route leaves the terrain.": "Formen des Geländes hilft hier nicht: Die Route verlässt das Gelände.",
+    "Shaping the ground would cut up to {cut} deep and bank up to {bank} high.": "Das Formen würde bis zu {cut} tief abtragen und bis zu {bank} hoch aufschütten.",
+    "The ground is shaped to fit: it cuts up to {cut} deep and banks up to {bank} high.": "Das Gelände ist passend geformt: bis zu {cut} tief abgetragen und bis zu {bank} hoch aufgeschüttet."
+  },
+  "es": {
+    "Cut and fill the ground along the route so it climbs no steeper than this kind of road allows. It's shown first, and built with the road in one undo step.": "Excava y rellena el terreno a lo largo de la ruta para que no suba más empinada de lo que permite este tipo de carretera. Se muestra primero y se construye con la carretera en un paso de deshacer.",
+    "Shape the ground to fit": "Dar forma al terreno para que encaje",
+    "Shaping the ground can't fix this: it would dig or build past the terrain's lowest or highest.": "Dar forma al terreno no lo arregla: habría que excavar o rellenar más allá del punto más bajo o más alto del terreno.",
+    "Shaping the ground can't fix this: its ends are too far apart in height for this kind of road.": "Dar forma al terreno no lo arregla: sus extremos están demasiado separados en altura para este tipo de carretera.",
+    "Shaping the ground can't fix this: the route leaves the terrain.": "Dar forma al terreno no lo arregla: la ruta sale del terreno.",
+    "Shaping the ground would cut up to {cut} deep and bank up to {bank} high.": "Dar forma al terreno excavaría hasta {cut} de profundidad y rellenaría hasta {bank} de altura.",
+    "The ground is shaped to fit: it cuts up to {cut} deep and banks up to {bank} high.": "El terreno tiene forma para encajar: excava hasta {cut} de profundidad y rellena hasta {bank} de altura."
+  },
+  "fr": {
+    "Cut and fill the ground along the route so it climbs no steeper than this kind of road allows. It's shown first, and built with the road in one undo step.": "Déblaie et remblaie le terrain le long du tracé pour qu'il ne monte pas plus raide que ce type de route ne le permet. C'est montré d'abord, puis construit avec la route en une étape d'annulation.",
+    "Shape the ground to fit": "Modeler le terrain pour l'adapter",
+    "Shaping the ground can't fix this: it would dig or build past the terrain's lowest or highest.": "Modeler le terrain n'y suffit pas : il faudrait creuser ou monter au-delà du plus bas ou du plus haut du terrain.",
+    "Shaping the ground can't fix this: its ends are too far apart in height for this kind of road.": "Modeler le terrain n'y suffit pas : ses extrémités sont trop éloignées en hauteur pour ce type de route.",
+    "Shaping the ground can't fix this: the route leaves the terrain.": "Modeler le terrain n'y suffit pas : le tracé sort du terrain.",
+    "Shaping the ground would cut up to {cut} deep and bank up to {bank} high.": "Modeler le terrain déblaierait jusqu'à {cut} de profondeur et remblaierait jusqu'à {bank} de hauteur.",
+    "The ground is shaped to fit: it cuts up to {cut} deep and banks up to {bank} high.": "Le terrain est modelé : déblai jusqu'à {cut} de profondeur, remblai jusqu'à {bank} de hauteur."
+  },
+  "it": {
+    "Cut and fill the ground along the route so it climbs no steeper than this kind of road allows. It's shown first, and built with the road in one undo step.": "Scava e riempie il terreno lungo il percorso perché non salga più ripido di quanto permette questo tipo di strada. Viene mostrato prima e costruito con la strada in un passo di annullamento.",
+    "Shape the ground to fit": "Modella il terreno per adattarlo",
+    "Shaping the ground can't fix this: it would dig or build past the terrain's lowest or highest.": "Modellare il terreno non basta: bisognerebbe scavare o alzare oltre il punto più basso o più alto del terreno.",
+    "Shaping the ground can't fix this: its ends are too far apart in height for this kind of road.": "Modellare il terreno non basta: le estremità sono troppo distanti in altezza per questo tipo di strada.",
+    "Shaping the ground can't fix this: the route leaves the terrain.": "Modellare il terreno non basta: il percorso esce dal terreno.",
+    "Shaping the ground would cut up to {cut} deep and bank up to {bank} high.": "Modellare il terreno scaverebbe fino a {cut} di profondità e riempirebbe fino a {bank} di altezza.",
+    "The ground is shaped to fit: it cuts up to {cut} deep and banks up to {bank} high.": "Il terreno è modellato: scava fino a {cut} di profondità e riempie fino a {bank} di altezza."
+  },
+  "ja": {
+    "Cut and fill the ground along the route so it climbs no steeper than this kind of road allows. It's shown first, and built with the road in one undo step.": "ルートに沿って地面を切り盛りし、この種類の道路が許す勾配を超えないようにします。まず表示され、道路と一緒に 1 回の元に戻すで作られます。",
+    "Shape the ground to fit": "地形を合わせて整える",
+    "Shaping the ground can't fix this: it would dig or build past the terrain's lowest or highest.": "地形を整えても解決できません: 地形の最低点より深く、または最高点より高くする必要があります。",
+    "Shaping the ground can't fix this: its ends are too far apart in height for this kind of road.": "地形を整えても解決できません: この種類の道路には両端の高さの差が大きすぎます。",
+    "Shaping the ground can't fix this: the route leaves the terrain.": "地形を整えても解決できません: ルートが地形の外に出ています。",
+    "Shaping the ground would cut up to {cut} deep and bank up to {bank} high.": "地形を整えると、最大 {cut} の深さまで切り、最大 {bank} の高さまで盛ります。",
+    "The ground is shaped to fit: it cuts up to {cut} deep and banks up to {bank} high.": "地形を整えました: 最大 {cut} の深さまで切り、最大 {bank} の高さまで盛っています。"
+  },
+  "ko": {
+    "Cut and fill the ground along the route so it climbs no steeper than this kind of road allows. It's shown first, and built with the road in one undo step.": "경로를 따라 땅을 깎고 메워 이 종류의 도로가 허용하는 것보다 가파르게 오르지 않게 합니다. 먼저 보여 주고, 도로와 함께 실행 취소 한 번으로 만듭니다.",
+    "Shape the ground to fit": "지형을 맞게 다듬기",
+    "Shaping the ground can't fix this: it would dig or build past the terrain's lowest or highest.": "지형을 다듬어도 해결되지 않습니다: 지형의 가장 낮은 곳이나 가장 높은 곳을 넘어 깎거나 쌓아야 합니다.",
+    "Shaping the ground can't fix this: its ends are too far apart in height for this kind of road.": "지형을 다듬어도 해결되지 않습니다: 이 종류의 도로에는 두 끝의 높이 차가 너무 큽니다.",
+    "Shaping the ground can't fix this: the route leaves the terrain.": "지형을 다듬어도 해결되지 않습니다: 경로가 지형 밖으로 나갑니다.",
+    "Shaping the ground would cut up to {cut} deep and bank up to {bank} high.": "지형을 다듬으면 최대 {cut} 깊이로 깎고 최대 {bank} 높이로 쌓습니다.",
+    "The ground is shaped to fit: it cuts up to {cut} deep and banks up to {bank} high.": "지형을 맞게 다듬었습니다: 최대 {cut} 깊이로 깎고 최대 {bank} 높이로 쌓았습니다."
+  },
+  "pl": {
+    "Cut and fill the ground along the route so it climbs no steeper than this kind of road allows. It's shown first, and built with the road in one undo step.": "Wykopuje i nasypuje teren wzdłuż trasy, aby nie wznosiła się bardziej stromo, niż pozwala ten rodzaj drogi. Najpierw jest pokazany, a potem budowany razem z drogą w jednym kroku cofania.",
+    "Shape the ground to fit": "Ukształtuj teren, aby pasował",
+    "Shaping the ground can't fix this: it would dig or build past the terrain's lowest or highest.": "Ukształtowanie terenu tu nie pomoże: trzeba by kopać lub sypać poza najniższy lub najwyższy punkt terenu.",
+    "Shaping the ground can't fix this: its ends are too far apart in height for this kind of road.": "Ukształtowanie terenu tu nie pomoże: końce są zbyt daleko od siebie w pionie dla tego rodzaju drogi.",
+    "Shaping the ground can't fix this: the route leaves the terrain.": "Ukształtowanie terenu tu nie pomoże: trasa wychodzi poza teren.",
+    "Shaping the ground would cut up to {cut} deep and bank up to {bank} high.": "Ukształtowanie terenu wymagałoby wykopu do {cut} głębokości i nasypu do {bank} wysokości.",
+    "The ground is shaped to fit: it cuts up to {cut} deep and banks up to {bank} high.": "Teren jest ukształtowany: wykop do {cut} głębokości, nasyp do {bank} wysokości."
+  },
+  "pt-BR": {
+    "Cut and fill the ground along the route so it climbs no steeper than this kind of road allows. It's shown first, and built with the road in one undo step.": "Corta e aterra o terreno ao longo da rota para que ela não suba mais íngreme do que este tipo de estrada permite. É mostrado primeiro e construído com a estrada em um passo de desfazer.",
+    "Shape the ground to fit": "Moldar o terreno para caber",
+    "Shaping the ground can't fix this: it would dig or build past the terrain's lowest or highest.": "Moldar o terreno não resolve: seria preciso cavar ou aterrar além do ponto mais baixo ou mais alto do terreno.",
+    "Shaping the ground can't fix this: its ends are too far apart in height for this kind of road.": "Moldar o terreno não resolve: as pontas estão muito distantes em altura para este tipo de estrada.",
+    "Shaping the ground can't fix this: the route leaves the terrain.": "Moldar o terreno não resolve: a rota sai do terreno.",
+    "Shaping the ground would cut up to {cut} deep and bank up to {bank} high.": "Moldar o terreno cortaria até {cut} de profundidade e aterraria até {bank} de altura.",
+    "The ground is shaped to fit: it cuts up to {cut} deep and banks up to {bank} high.": "O terreno está moldado: corta até {cut} de profundidade e aterra até {bank} de altura."
+  },
+  "ru": {
+    "Cut and fill the ground along the route so it climbs no steeper than this kind of road allows. It's shown first, and built with the road in one undo step.": "Срезает и подсыпает грунт вдоль маршрута, чтобы подъём был не круче, чем допускает этот вид дороги. Сначала показывается, затем строится вместе с дорогой за один шаг отмены.",
+    "Shape the ground to fit": "Подогнать рельеф",
+    "Shaping the ground can't fix this: it would dig or build past the terrain's lowest or highest.": "Подгонка рельефа не поможет: пришлось бы копать или подсыпать за пределы нижней или верхней точки ландшафта.",
+    "Shaping the ground can't fix this: its ends are too far apart in height for this kind of road.": "Подгонка рельефа не поможет: концы слишком далеко друг от друга по высоте для этого вида дороги.",
+    "Shaping the ground can't fix this: the route leaves the terrain.": "Подгонка рельефа не поможет: маршрут выходит за пределы ландшафта.",
+    "Shaping the ground would cut up to {cut} deep and bank up to {bank} high.": "Подгонка рельефа срежет до {cut} в глубину и подсыплет до {bank} в высоту.",
+    "The ground is shaped to fit: it cuts up to {cut} deep and banks up to {bank} high.": "Рельеф подогнан: срезано до {cut} в глубину, подсыпано до {bank} в высоту."
+  },
+  "tr": {
+    "Cut and fill the ground along the route so it climbs no steeper than this kind of road allows. It's shown first, and built with the road in one undo step.": "Güzergâh boyunca araziyi kazıp doldurur, böylece bu tür yolun izin verdiğinden dik tırmanmaz. Önce gösterilir, sonra yolla birlikte tek geri alma adımında yapılır.",
+    "Shape the ground to fit": "Araziyi uyacak şekilde biçimlendir",
+    "Shaping the ground can't fix this: it would dig or build past the terrain's lowest or highest.": "Araziyi biçimlendirmek bunu çözmez: arazinin en alçak ya da en yüksek noktasının ötesine kazmak ya da doldurmak gerekir.",
+    "Shaping the ground can't fix this: its ends are too far apart in height for this kind of road.": "Araziyi biçimlendirmek bunu çözmez: uçlar bu tür yol için yükseklikçe birbirinden çok uzak.",
+    "Shaping the ground can't fix this: the route leaves the terrain.": "Araziyi biçimlendirmek bunu çözmez: güzergâh arazinin dışına çıkıyor.",
+    "Shaping the ground would cut up to {cut} deep and bank up to {bank} high.": "Araziyi biçimlendirmek en çok {cut} derinliğe kazar ve en çok {bank} yüksekliğe doldurur.",
+    "The ground is shaped to fit: it cuts up to {cut} deep and banks up to {bank} high.": "Arazi biçimlendirildi: en çok {cut} derinliğe kazıyor ve en çok {bank} yüksekliğe dolduruyor."
+  },
+  "zh-Hans": {
+    "Cut and fill the ground along the route so it climbs no steeper than this kind of road allows. It's shown first, and built with the road in one undo step.": "沿路线挖填地面，使其坡度不超过这种道路允许的范围。先显示出来，再和道路一起在一步撤销内建造。",
+    "Shape the ground to fit": "整形地面以适配",
+    "Shaping the ground can't fix this: it would dig or build past the terrain's lowest or highest.": "整形地面也无法解决：需要挖到或填到地形的最低点或最高点之外。",
+    "Shaping the ground can't fix this: its ends are too far apart in height for this kind of road.": "整形地面也无法解决：对这种道路来说，两端的高差太大。",
+    "Shaping the ground can't fix this: the route leaves the terrain.": "整形地面也无法解决：路线超出了地形范围。",
+    "Shaping the ground would cut up to {cut} deep and bank up to {bank} high.": "整形地面最多会挖深 {cut}，最多会填高 {bank}。",
+    "The ground is shaped to fit: it cuts up to {cut} deep and banks up to {bank} high.": "地面已整形：最多挖深 {cut}，最多填高 {bank}。"
+  }
+}

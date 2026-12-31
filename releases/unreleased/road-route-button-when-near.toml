@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Finish the route is offered only for a loose end near another road's end"
+details = "The Finish the route button stood over a whole town, because every street had another street's end within 500 m, and it could come up right where the next click went. Now a road is offered a route only from a loose end (not one on another road) to another loose end within about 100 m (500 m for tracks), each pointing at the other. The button waits until the pointer is away from where it stands, then stays to be pressed."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

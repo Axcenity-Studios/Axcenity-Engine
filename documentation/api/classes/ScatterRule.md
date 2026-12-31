@@ -204,6 +204,14 @@ ScatterRule.ShoreWidth: number
 
 Units from the edge of water (the terrain's or painted) that it keeps within, on the bank or in the water, thinning out towards the far side, so reeds and sedges gather round ponds. 0 (the default) places anywhere.
 
+#### PaintedWaterOnly
+
+```luau
+ScatterRule.PaintedWaterOnly: boolean
+```
+
+If true, only painted water (ponds, lakes and rivers) counts for it, not the terrain's own water: it keeps off a sea, and ShoreWidth follows the painted water's edge only, so a pond's reeds don't line a sea made later. False by default; the Lake brush's and River tool's bank plants have it.
+
 #### RotationRange
 
 ```luau

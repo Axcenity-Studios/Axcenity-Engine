@@ -45,8 +45,11 @@ use super::post::fullscreen_pass;
 use super::{DEPTH_FORMAT, FAR_PLANE, HDR_FORMAT, MeshKey, NEAR_PLANE};
 
 /// How far each pixel moved across the screen since last frame, in texture
-/// coordinates.
-pub(super) const MOTION_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
+/// coordinates, and how much more than the frame before (the surface's own
+/// change of pace, `own_change` in temporal.wgsl).
+pub(super) const MOTION_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+/// Motion blur's tiles: the longest streak in each.
+const TILE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 /// This frame's share of TAA's blend: the rest is the frames before.
 pub(super) const TAA_SHARE: f32 = 0.1;
 /// How many places the jitter steps through before it repeats, at full
@@ -86,6 +89,9 @@ pub(super) struct TemporalUniform {
     /// other two it says how the camera's own motion changed
     /// (`camera_change` in temporal.wgsl).
     before_view_proj: [[f32; 4]; 4],
+    /// The clock and wind the frame before last, for how a swayed plant's
+    /// motion changed.
+    before_clock: [f32; 4],
 }
 
 /// Added to a deciduous leaf's [`MotionInstance`] fade, so the motion pass
@@ -100,9 +106,15 @@ const MOTION_SHEDS: f32 = 2.0;
 pub(super) struct MotionInstance {
     pub(super) model: [[f32; 4]; 4],
     previous: [[f32; 4]; 4],
-    skin: [u32; 2],
+    /// As an item's skin, with last frame's corners, then 2 more than its
+    /// first corner in the frame before last's posed corners (0: none kept).
+    skin: [u32; 4],
     pub(super) sway: [f32; 4],
     fade: f32,
+    /// How it was turned (a quaternion) and moved the frame before last
+    /// from where it was last frame ([`older_move`]).
+    older_turn: [f32; 4],
+    older_shift: [f32; 4],
 }
 
 /// The temporal passes' pipelines, uniform and per-frame buffers, which
@@ -192,10 +204,13 @@ pub(super) struct History {
     view_proj: Option<Mat4>,
     /// The view of the frame before that.
     before: Option<Mat4>,
-    /// Last frame's clock and wind, as `Frame::clock` has them.
+    /// Last frame's clock and wind, as `Frame::clock` has them, and the
+    /// frame before's.
     clock: Option<[f32; 4]>,
-    /// Each item's transform last frame, by its ID.
+    older_clock: Option<[f32; 4]>,
+    /// Each item's transform last frame, by its ID, and the frame before.
     models: FxHashMap<u64, Mat4>,
+    older_models: FxHashMap<u64, Mat4>,
     /// Last frame's groups of items with IDs (a host's grouped still parts,
     /// `DrawList::chunks`), which `models` leaves out: a still part needs
     /// no motion of its own.
@@ -208,6 +223,10 @@ pub(super) struct History {
     /// by its ID and mesh (the two copies of a level-of-detail switch
     /// share an ID).
     posed: HashMap<(u64, MeshKey), u32>,
+    /// And in the frame before last's (`Posing::older`), while it's kept
+    /// (`older_kept`).
+    older_posed: HashMap<(u64, MeshKey), u32>,
+    pub(super) older_kept: bool,
 }
 
 /// What the temporal passes need of the scene's targets.
@@ -221,12 +240,12 @@ pub(super) struct SceneViews<'a> {
 
 impl TemporalPasses {
     /// `item_layouts` are the frame's, an empty one and the skin's, as the
-    /// moving items' pass binds them; `previous` is last frame's posed
-    /// corners (`Posing::previous`).
+    /// moving items' pass binds them; `corners` are last frame's posed
+    /// corners and the frame before's (`Posing::previous`, `Posing::older`).
     pub(super) fn new(
         device: &wgpu::Device,
         item_layouts: [&wgpu::BindGroupLayout; 3],
-        previous: &wgpu::Buffer,
+        corners: (&wgpu::Buffer, &wgpu::Buffer),
     ) -> Self {
         let fragment = wgpu::ShaderStages::FRAGMENT;
         let uniform_entry = |visibility| wgpu::BindGroupLayoutEntry {
@@ -295,20 +314,22 @@ impl TemporalPasses {
                 unfiltered(7),
             ],
         );
+        let posed_entry = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::VERTEX,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        };
         let motion_layout = layout(
             "moving items",
             &[
                 uniform_entry(wgpu::ShaderStages::VERTEX),
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::VERTEX,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Storage { read_only: true },
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
+                posed_entry(1),
+                posed_entry(2),
             ],
         );
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
@@ -369,13 +390,13 @@ impl TemporalPasses {
             "motion blur tiles",
             &tile_layout,
             "fs_tile_max",
-            MOTION_FORMAT,
+            TILE_FORMAT,
         );
         let motion_blur = fullscreen("motion blur", &blur_layout, "fs_motion_blur", HDR_FORMAT);
         let moving = moving_pipeline(device, item_layouts, &motion_layout);
         let instance_capacity = 16;
         let instances = instance_buffer(device, instance_capacity);
-        let motion_group = motion_group(device, &motion_layout, &uniform, previous);
+        let motion_group = motion_group(device, &motion_layout, &uniform, corners);
         Self {
             uniform,
             sampler,
@@ -451,9 +472,11 @@ fn moving_pipeline(
         attributes: &wgpu::vertex_attr_array![
             2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4,
             6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Float32x4,
-            10 => Uint32x2,
+            10 => Uint32x4,
             11 => Float32x4,
             12 => Float32,
+            14 => Float32x4,
+            15 => Float32x4,
         ],
     };
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -504,7 +527,7 @@ fn motion_group(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
     uniform: &wgpu::Buffer,
-    previous: &wgpu::Buffer,
+    (previous, older): (&wgpu::Buffer, &wgpu::Buffer),
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("moving items"),
@@ -517,6 +540,10 @@ fn motion_group(
             wgpu::BindGroupEntry {
                 binding: 1,
                 resource: previous.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: older.as_entire_binding(),
             },
         ],
     })
@@ -655,7 +682,7 @@ impl TemporalTargets {
             let tiles = (width.div_ceil(tile), height.div_ceil(tile));
             (
                 texture("motion blur", size, HDR_FORMAT, false),
-                view(&texture("motion blur tiles", tiles, MOTION_FORMAT, false)),
+                view(&texture("motion blur tiles", tiles, TILE_FORMAT, false)),
             )
         });
 
@@ -1006,7 +1033,14 @@ impl History {
             };
             let mesh = draw.mesh();
             let now = item.skin.as_deref().and_then(|skin| posed(skin, mesh));
-            if *previous == item.transform && now.is_none() && !sways {
+            // Where it was the frame before last, if known: one that has
+            // just stopped has motion to give too (none, where it had some).
+            let older = (item.id != 0)
+                .then(|| self.older_models.get(&item.id))
+                .flatten()
+                .filter(|_| self.models.contains_key(&item.id));
+            let stopped = older.is_some_and(|older| older != previous);
+            if *previous == item.transform && now.is_none() && !sways && !stopped {
                 return None;
             }
             // Of the scene's instance the pass reads only where the item
@@ -1017,13 +1051,24 @@ impl History {
             // `previous_corner` in shader.wgsl: 1 for posed now but not
             // last frame, else 2 more than where it was; at rest, its
             // foliage data's place, if it has any (`corner_foliage`).
+            // `older_corner`: then 2 more than where it was the frame
+            // before last, or 0 when that wasn't kept.
             let skin = match now {
-                None => foliage(mesh).map_or([0, 0], |first| [first, super::foliage::FOLIAGE]),
+                None => foliage(mesh)
+                    .map_or([0, 0, 0, 0], |first| [first, super::foliage::FOLIAGE, 0, 0]),
                 Some(now) => match self.posed.get(&(item.id, mesh)) {
-                    Some(&before) => [now, before + 2],
-                    None => [now, 1],
+                    Some(&before) => {
+                        let older = self
+                            .older_posed
+                            .get(&(item.id, mesh))
+                            .filter(|_| self.older_kept)
+                            .map_or(0, |older| older + 2);
+                        [now, before + 2, older, 0]
+                    }
+                    None => [now, 1, 0, 0],
                 },
             };
+            let (older_turn, older_shift) = older_move(&item.transform, previous, older);
             Some(MotionInstance {
                 model: item.transform.to_cols_array_2d(),
                 previous: previous.to_cols_array_2d(),
@@ -1035,6 +1080,8 @@ impl History {
                     } else {
                         0.0
                     },
+                older_turn,
+                older_shift,
             })
         }
     }
@@ -1051,7 +1098,8 @@ impl History {
         taa: bool,
     ) {
         self.before = self.view_proj.replace(view_proj);
-        self.clock = Some(clock);
+        self.older_clock = self.clock.replace(clock);
+        std::mem::swap(&mut self.models, &mut self.older_models);
         self.models.clear();
         for item in list.items.iter().filter(|item| item.id != 0) {
             self.models.insert(item.id, item.transform);
@@ -1063,10 +1111,42 @@ impl History {
                 .filter(|chunk| chunk.items.first().is_some_and(|item| item.id != 0))
                 .map(|chunk| chunk.items.clone()),
         );
-        self.posed = posed;
+        self.older_posed = std::mem::replace(&mut self.posed, posed);
         self.valid = taa;
         self.parity = 1 - self.parity;
         self.frame += 1;
+    }
+}
+
+/// How an item was turned and moved the frame before last (`older`) from
+/// where it was last frame (`previous`), as `MotionIn::older_turn` and
+/// `older_shift` in shader.wgsl apply it to where its corners were then
+/// (a quaternion, and a shift). With no frame before last known, it's
+/// taken to have kept its pace: moved back from `previous` as far as it
+/// came from there to `now`. A transform whose scale changed too is taken
+/// as its turn and shift alone.
+fn older_move(now: &Mat4, previous: &Mat4, older: Option<&Mat4>) -> ([f32; 4], [f32; 4]) {
+    let back = match older {
+        Some(older) => *older * previous.inverse(),
+        None => *previous * now.inverse(),
+    };
+    let (_, turn, shift) = back.to_scale_rotation_translation();
+    if !(turn.is_finite() && shift.is_finite()) {
+        return ([0.0, 0.0, 0.0, 1.0], [0.0; 4]);
+    }
+    (turn.to_array(), [shift.x, shift.y, shift.z, 0.0])
+}
+
+impl History {
+    /// The clock the frame before last: with none known, as far back from
+    /// last frame's as this frame's `clock` is on from it (and with no last
+    /// frame either, `clock`).
+    fn before_clock(&self, clock: [f32; 4]) -> [f32; 4] {
+        match (self.older_clock, self.clock) {
+            (Some(older), _) => older,
+            (None, Some(last)) => std::array::from_fn(|at| 2.0 * last[at] - clock[at]),
+            (None, None) => clock,
+        }
     }
 }
 
@@ -1084,9 +1164,11 @@ fn in_prepass(item: &DrawItem) -> bool {
 /// not through the Catmull-Rom filter), `own`
 /// (each pixel's own motion, not the nearest surface's around it), `jumpy`
 /// (history dropped wherever a pixel's motion differs from last frame's,
-/// the camera's own changes of pace included, as it was until 2026-11-26)
-/// and `share=<0 to 1>` (this frame's share of the blend). Nothing set draws as
-/// always (`docs/rendering/temporal.md`).
+/// the camera's own changes of pace included, as it was until 2026-11-26),
+/// `steady` (only the camera's change of pace left out, not a moving
+/// item's own, as it was until 2026-12-30) and `share=<0 to 1>` (this
+/// frame's share of the blend). Nothing set draws as always
+/// (`docs/rendering/temporal.md`).
 #[derive(Clone, Copy, Default)]
 struct TaaProbe {
     /// `TAA_PROBE_*` in temporal.wgsl.
@@ -1105,6 +1187,7 @@ fn taa_probe() -> TaaProbe {
                 "soft" => probe.flags |= 2,
                 "own" => probe.flags |= 4,
                 "jumpy" => probe.flags |= 8,
+                "steady" => probe.flags |= 16,
                 _ => {
                     if let Some(share) = part.strip_prefix("share=") {
                         probe.share = share.parse().ok().map(|s: f32| s.clamp(0.01, 1.0));
@@ -1117,10 +1200,14 @@ fn taa_probe() -> TaaProbe {
 }
 
 impl TemporalPasses {
-    /// Binds `previous` (`Posing::previous`, made again) as last frame's
-    /// posed corners.
-    pub(super) fn bind_previous(&mut self, device: &wgpu::Device, previous: &wgpu::Buffer) {
-        self.motion_group = motion_group(device, &self.motion_layout, &self.uniform, previous);
+    /// Binds `corners` (`Posing::previous` and `Posing::older`, made again)
+    /// as last frame's posed corners and the frame before's.
+    pub(super) fn bind_previous(
+        &mut self,
+        device: &wgpu::Device,
+        corners: (&wgpu::Buffer, &wgpu::Buffer),
+    ) {
+        self.motion_group = motion_group(device, &self.motion_layout, &self.uniform, corners);
     }
 
     /// Writes this frame's uniform and moved items: the camera's view
@@ -1196,6 +1283,7 @@ impl TemporalPasses {
                 .or(history.view_proj)
                 .unwrap_or(view_proj)
                 .to_cols_array_2d(),
+            before_clock: history.before_clock(clock),
         };
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
         if moved.instances.len() > self.instance_capacity {
@@ -1432,9 +1520,11 @@ mod tests {
                 MotionInstance {
                     model: raw.model,
                     previous: previous.to_cols_array_2d(),
-                    skin: [0, 0],
+                    skin: [0, 0, 0, 0],
                     sway: raw.sway,
                     fade: draw.fade,
+                    older_turn: older_move(&item.transform, previous, None).0,
+                    older_shift: older_move(&item.transform, previous, None).1,
                 },
             ));
         }

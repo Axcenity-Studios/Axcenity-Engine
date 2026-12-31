@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **Hatchback front round** (traced from the i30 front photo, our own shapes): one framed grille narrowing to its foot (`hatch/detail.rs` `GRILLE_ROWS`, `grille_half`; the frame moves with the bent columns, `GRILLE_BEND_END`, or it spreads into a slab), mesh bars, thin intake, the plate on the grille's lower part; fog pockets at the bumper corners with bars and a light strip, a scoop and crease (`sculpt_bumper`); slimmer, darker headlamps swept back over the wing; bonnet falling further toward the nose; arch corner tighter (`cage_body::Arch` `corner`), so no hook behind the front wheel; quarter window leaning and lower so it doesn't read as an estate. Test `the_bonnet_is_one_crown_rising_to_the_windscreen` compares across-bonnet heights with the middle's at the same distance from the nose (the front edge curves forward in plan).

@@ -551,6 +551,22 @@ fn level_crossing_pieces(
         "CrossingBank",
         solid("CrossingBank", &laid.bank, Material::Sand, BANK_GRASS, true),
     ));
+    // Each signal, from the street kit's: what stands still (its gate's
+    // arm and its lamps lit move: `crossing_gates`).
+    for signal in &laid.signals {
+        let place = crate::street_kit::shapes::Place::upright(signal.foot, signal.toward_road);
+        let kit = crate::street_kit::railroad::crossing_signal_rig(signal.arm);
+        for part in kit.parts {
+            let body = place.body(&part.body);
+            match out.iter_mut().find(|(name, _)| *name == part.name) {
+                Some((_, piece)) => crate::street_kit::shapes::add(&mut piece.body, body),
+                None => out.push((
+                    part.name,
+                    solid(part.name, &body, part.material, part.color, part.collides),
+                )),
+            }
+        }
+    }
     out.retain(|(_, piece)| !piece.body.indices.is_empty());
     out
 }
@@ -2446,12 +2462,20 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     // Where tracks cross it at the same level ([`crate::rail_crossings`]).
     let crossed = if path.surface == Surface::Track {
         let laid: Vec<Vec3> = open.iter().map(|p| p.as_vec3()).collect();
-        crate::rail_crossings::crossed(world, id, &path, &laid, |other| {
+        let mut crossed = crate::rail_crossings::crossed(world, id, &path, &laid, |other| {
             road_line(world, other, SPACING)
-        })
+        });
+        // Where its lines' trains cross over between its tracks.
+        if let Some(on) = crate::transit::crossovers(world).get(&id) {
+            let length: f64 = open.windows(2).map(|p| flat(p[0], p[1])).sum();
+            crate::rail::crossovers::make_way(&mut crossed, &path, length, closed, on);
+        }
+        crossed
     } else {
         Default::default()
     };
+    // A crossover on a banked curve is laid, and said.
+    let off_level = crate::rail::crossovers::off_level(&path, &open, &crossed);
     let made = pieces(
         &path,
         &line,
@@ -2543,6 +2567,8 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         road_props::dress(piece.name, &mut look);
         // Rust is matte; a wheel-polished rail top isn't.
         rail::dress(piece.name, &path, &mut look);
+        // A level crossing's crossbuck reads RAILROAD CROSSING.
+        crate::street_kit::railroad::dress(piece.name, &mut look);
         let colors = match &marks {
             Some(index) if matches!(piece.name, "Surface" | "Curbs") => {
                 look.lowness_data = true;
@@ -2608,6 +2634,13 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         results.extend(add_result(world, id, piece.name, properties));
         models.push(model_id);
     }
+    results.extend(crate::crossing_gates::stand(
+        world,
+        assets,
+        id,
+        &level_crossings.signals,
+        &mut models,
+    ));
     if let Some(props) = &props {
         results.extend(road_props::add_lights(
             world, id, &path, props, &line, closed, &cuts,
@@ -2652,6 +2685,12 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         .into_iter()
         .chain(fence_problem)
         .chain(edge_problem)
+        .chain(off_level.map(|metres| {
+            format!(
+                "A crossover on `{name}` is on a banked curve, so its rails cross the other track's {:.0} cm off level: straighten the track there, or move the station it turns back at.",
+                metres * 100.0
+            )
+        }))
         .reduce(|a, b| format!("{a} {b}"));
     (results, models, problem)
 }

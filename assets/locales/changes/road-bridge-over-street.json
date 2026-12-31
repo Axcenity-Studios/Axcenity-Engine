@@ -1,0 +1,68 @@
+{
+  "de": {
+    "A bridge over the road, {clear} clear": "Eine Brücke über die Straße, {clear} Durchfahrtshöhe",
+    "A crossing on the level": "Eine Kreuzung auf gleicher Höhe",
+    "Ctrl+Page Up raises it to bridge over": "Strg+Bild auf hebt ihn an, um darüber zu führen",
+    "Passes under the road, {clear} clear": "Führt unter der Straße hindurch, {clear} Durchfahrtshöhe"
+  },
+  "es": {
+    "A bridge over the road, {clear} clear": "Un puente sobre la carretera, {clear} de gálibo",
+    "A crossing on the level": "Un cruce al mismo nivel",
+    "Ctrl+Page Up raises it to bridge over": "Ctrl+Re Pág lo eleva para pasar por encima",
+    "Passes under the road, {clear} clear": "Pasa por debajo de la carretera, {clear} de gálibo"
+  },
+  "fr": {
+    "A bridge over the road, {clear} clear": "Un pont au-dessus de la route, {clear} de dégagement",
+    "A crossing on the level": "Un croisement à niveau",
+    "Ctrl+Page Up raises it to bridge over": "Ctrl+Page préc. le surélève pour passer au-dessus",
+    "Passes under the road, {clear} clear": "Passe sous la route, {clear} de dégagement"
+  },
+  "it": {
+    "A bridge over the road, {clear} clear": "Un ponte sopra la strada, {clear} di franco",
+    "A crossing on the level": "Un incrocio a raso",
+    "Ctrl+Page Up raises it to bridge over": "Ctrl+Pag su lo alza per passare sopra",
+    "Passes under the road, {clear} clear": "Passa sotto la strada, {clear} di franco"
+  },
+  "ja": {
+    "A bridge over the road, {clear} clear": "道路をまたぐ橋、クリアランス {clear}",
+    "A crossing on the level": "同じ高さで交差します",
+    "Ctrl+Page Up raises it to bridge over": "Ctrl+Page Up で上げて上を越えます",
+    "Passes under the road, {clear} clear": "道路の下を通ります、クリアランス {clear}"
+  },
+  "ko": {
+    "A bridge over the road, {clear} clear": "도로 위를 지나는 다리, 여유 높이 {clear}",
+    "A crossing on the level": "같은 높이의 교차로",
+    "Ctrl+Page Up raises it to bridge over": "Ctrl+Page Up으로 올려 위로 지나가게 합니다",
+    "Passes under the road, {clear} clear": "도로 아래로 지나감, 여유 높이 {clear}"
+  },
+  "pl": {
+    "A bridge over the road, {clear} clear": "Most nad drogą, {clear} prześwitu",
+    "A crossing on the level": "Skrzyżowanie w jednym poziomie",
+    "Ctrl+Page Up raises it to bridge over": "Ctrl+Page Up podnosi go, by przejść górą",
+    "Passes under the road, {clear} clear": "Przechodzi pod drogą, {clear} prześwitu"
+  },
+  "pt-BR": {
+    "A bridge over the road, {clear} clear": "Uma ponte sobre a estrada, {clear} de vão livre",
+    "A crossing on the level": "Um cruzamento em nível",
+    "Ctrl+Page Up raises it to bridge over": "Ctrl+Page Up o eleva para passar por cima",
+    "Passes under the road, {clear} clear": "Passa sob a estrada, {clear} de vão livre"
+  },
+  "ru": {
+    "A bridge over the road, {clear} clear": "Мост над дорогой, просвет {clear}",
+    "A crossing on the level": "Пересечение в одном уровне",
+    "Ctrl+Page Up raises it to bridge over": "Ctrl+Page Up поднимает её, чтобы пройти сверху",
+    "Passes under the road, {clear} clear": "Проходит под дорогой, просвет {clear}"
+  },
+  "tr": {
+    "A bridge over the road, {clear} clear": "Yolun üzerinden geçen bir köprü, {clear} açıklık",
+    "A crossing on the level": "Aynı seviyede bir kavşak",
+    "Ctrl+Page Up raises it to bridge over": "Ctrl+Page Up üstünden geçmesi için yükseltir",
+    "Passes under the road, {clear} clear": "Yolun altından geçer, {clear} açıklık"
+  },
+  "zh-Hans": {
+    "A bridge over the road, {clear} clear": "跨过道路的桥，净空 {clear}",
+    "A crossing on the level": "平面交叉",
+    "Ctrl+Page Up raises it to bridge over": "Ctrl+Page Up 将其抬高以从上方跨过",
+    "Passes under the road, {clear} clear": "从道路下方穿过，净空 {clear}"
+  }
+}

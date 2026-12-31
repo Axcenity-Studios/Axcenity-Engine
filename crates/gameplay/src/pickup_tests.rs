@@ -225,14 +225,24 @@ fn two_players_cannot_take_one_coin_and_each_counts_their_own() {
     let expected = if theirs > mine { friend } else { me };
     assert_eq!(winner, Some(expected));
     let other = if expected == me { friend } else { me };
-    assert_eq!(
-        counter_text(&world, counter, Some(other)),
-        format!("{} reached the goal", world.get(expected).unwrap().name())
-    );
-    assert_eq!(
-        counter_text(&world, counter, Some(expected)),
-        "You got them all!"
-    );
+    if mine > 0.0 && theirs > 0.0 {
+        // Found together: worded for both (the first-game walk).
+        for player in [me, friend] {
+            assert_eq!(
+                counter_text(&world, counter, Some(player)),
+                "All 2 found together!"
+            );
+        }
+    } else {
+        assert_eq!(
+            counter_text(&world, counter, Some(other)),
+            format!("{} reached the goal", world.get(expected).unwrap().name())
+        );
+        assert_eq!(
+            counter_text(&world, counter, Some(expected)),
+            "You got them all!"
+        );
+    }
 
     // When reaching the goal wins the game, Win or Lose says so, not the
     // Counter as well: it keeps counting.

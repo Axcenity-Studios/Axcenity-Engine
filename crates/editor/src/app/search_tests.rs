@@ -863,3 +863,33 @@ fn the_time_of_day_and_evening_run_from_search() {
     assert_eq!(app.history.undo_labels().len(), before + 1, "one undo step");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// The first-game walk (2026-12-30): "coin" listed Insert Coin, then Insert
+/// Counter, then ten Constraint Tool rows ("COnstraINt"). A word the query
+/// only skips through comes after the rows that say it.
+#[test]
+fn coin_finds_the_coin_and_counter_before_scattered_letters() {
+    let mut app = EditorApp::new(Some(&example("part")));
+    let ctx = theme::test_context();
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::K, egui::Modifiers::COMMAND)],
+    );
+    frame(&mut app, &ctx, Vec::new());
+    let entries = app.search.entries();
+    let hits = crate::command_palette::rank(&entries, "coin", None, &[]);
+    let top: Vec<&str> = hits
+        .iter()
+        .map(|&(bucket, index)| entries[bucket][index].title.as_str())
+        .collect();
+    assert_eq!(top.first(), Some(&"Insert Coin"), "{top:?}");
+    assert!(top.contains(&"Insert Counter"), "{top:?}");
+    assert!(
+        !top.iter().any(|title| title.starts_with("Constraint Tool")),
+        "{top:?}"
+    );
+    // Letters in order still find what nothing says: "ckas", Check Assets.
+    let hits = crate::command_palette::rank(&entries, "ckas", None, &[]);
+    assert!(!hits.is_empty());
+}

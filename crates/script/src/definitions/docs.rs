@@ -4435,6 +4435,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ScatterRule,
+        "PaintedWaterOnly",
+        "If true, only painted water (ponds, lakes and rivers) counts for it, not the terrain's own water: it keeps off a sea, and ShoreWidth follows the painted water's edge only, so a pond's reeds don't line a sea made later. False by default; the Lake brush's and River tool's bank plants have it.",
+    ),
+    (
+        ClassName::ScatterRule,
         "RotationRange",
         "Each is turned round its up by a random number of degrees between X and Y. (0, 360) by default.",
     ),

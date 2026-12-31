@@ -218,13 +218,18 @@ fn a_blend_shape_moves_its_mesh_into_view_by_its_weight() {
     };
     let sky = middle(&mut renderer, &list_of(vec![morphed_square(None)]));
     assert_eq!(renderer.stats().items_culled, 1, "off to the side at rest");
-    // Weight 0 on its target keeps it there (its box reaches as far as
-    // its shapes can move it, so it isn't culled, but nothing shows).
+    // Weight 0 on its target keeps it there (its box grows only by its
+    // shapes as the pose weighs them, so it's culled as at rest).
     let still = middle(
         &mut renderer,
         &list_of(vec![morphed_square(Some(&[1.0, 0.0]))]),
     );
     assert_eq!(still, sky);
+    assert_eq!(
+        renderer.stats().items_culled,
+        1,
+        "off to the side at weight 0"
+    );
     // Weight 1 brings it into the middle, and its box goes with it.
     let drawn = middle(
         &mut renderer,
@@ -236,6 +241,70 @@ fn a_blend_shape_moves_its_mesh_into_view_by_its_weight() {
         drawn.iter().zip(sky).any(|(a, b)| a.abs_diff(b) > 30),
         "the morphed square isn't drawn: {drawn:?} vs sky {sky:?}"
     );
+}
+
+#[test]
+fn a_skins_box_grows_only_by_the_shapes_its_pose_leans_toward() {
+    // A character's face has dozens of blend shapes; its box grown by all
+    // of them at once was five times as wide as the character, and drew
+    // the nearest sun cascades whole round it in Play (PR 2068). Its box
+    // grows by each shape times its weight in the pose.
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, 32, 32);
+    let key = MeshKey::Custom(78);
+    let mut boxes = Vec::new();
+    for weight in [0.0, 0.5, -1.0] {
+        let item = morphed_skinned_square(weight);
+        renderer.render(&list_of(vec![item.clone()])).unwrap();
+        boxes.push(renderer.scene.item_bounds(key, item.skin.as_deref()));
+    }
+    let rest = Bounds {
+        min: Vec3::new(29.5, -0.5, 0.0),
+        max: Vec3::new(30.5, 0.5, 0.0),
+    };
+    let grown = |by: f32| Bounds {
+        min: rest.min - Vec3::splat(by),
+        max: rest.max + Vec3::splat(by),
+    };
+    assert_eq!(boxes, vec![rest, grown(15.0), grown(30.0)]);
+}
+
+#[test]
+fn a_skins_box_holds_every_corner_in_an_extreme_pose() {
+    // Grown by its shapes as the pose weighs them (not all at once), the
+    // box must still hold every corner however far the shapes are pushed:
+    // a mouth wide open, shapes past 1 and below 0 together, so no part
+    // of a face is culled or left out of a shadow.
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, 32, 32);
+    let key = MeshKey::Custom(79);
+    for weights in [
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [1.0, 1.0, 1.0],
+        [2.5, -1.5, 3.0],
+        [-2.0, 2.0, -1.0],
+        [0.0, 4.0, -3.0],
+    ] {
+        let item = strip(&weights);
+        renderer.render(&list_of(vec![item.clone()])).unwrap();
+        let skin = item.skin.as_deref().unwrap();
+        let bounds = renderer.scene.item_bounds(key, Some(skin));
+        for (corner, [at, _, _]) in per_pass_pose(&ShapedStrip, skin).iter().enumerate() {
+            let near = Vec3::splat(1e-4);
+            assert!(
+                at.cmpge(bounds.min - near).all() && at.cmple(bounds.max + near).all(),
+                "weights {weights:?}: corner {corner} at {at} is outside {bounds:?}"
+            );
+        }
+    }
 }
 
 #[test]

@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **Raising a road over a street makes a bridge, and the card says which first** (`editor` `viewport/road.rs` `place`, `meeting`, `RoadMeeting`; `road_panel.rs` `raise_at_least`): the town block walk raised a Road over a street and clicked, and got a crossing, because the street caught under the mouse was held through the raise (the height filter only ran for a new snap) and a one-step raise was within `MEET_HEIGHT` anyway. Now a caught road lets go too, and a raised point snaps only to a road nearer its raised height than the ground. The leg card says "A crossing on the level" / "A bridge over the road, X clear" / "Passes under the road"; Ctrl+Page Up raises to the next step clearing `PASS_OVER`, Ctrl+Page Down to the ground. Tests `a_leg_says_whether_it_crosses_a_road_on_the_level_or_bridges_over_it`, `ctrl_page_up_over_a_street_lets_go_of_it_and_the_road_bridges_over` (GPU). `docs/architecture/splines.md`.

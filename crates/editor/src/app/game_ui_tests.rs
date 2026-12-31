@@ -56,3 +56,41 @@ fn the_games_screens_show_while_editing_only_when_asked_for_or_selected() {
     app.stop();
     assert!(!app.game_ui_shown());
 }
+
+#[test]
+fn selecting_one_screens_element_shows_that_screen_alone() {
+    // A title screen and a second Screen: selecting the second's element
+    // (the Win or Lose settings, say) doesn't bring the title's card over
+    // the scene too.
+    let folder = copy_of_example("touched", "game-ui-one-screen");
+    let mut app = EditorApp::new(Some(&folder));
+    act(&mut app, DesignerAction::NewScreenGui);
+    let title = app.selected.unwrap();
+    let card = drop_in(&mut app, Insertable::Frame, title, [20.0, 20.0]);
+    act(&mut app, DesignerAction::NewScreenGui);
+    let result = app.selected.unwrap();
+    assert_ne!(title, result);
+    let label = drop_in(&mut app, Insertable::TextLabel, result, [24.0, 24.0]);
+
+    select(&mut app, &[]);
+    assert_eq!(
+        app.game_screen_alone(),
+        None,
+        "nothing shown, nothing alone"
+    );
+    select(&mut app, &[label]);
+    assert_eq!(app.game_screen_alone(), Some(result));
+    select(&mut app, &[card]);
+    assert_eq!(app.game_screen_alone(), Some(title));
+    select(&mut app, &[result]);
+    assert_eq!(app.game_screen_alone(), Some(result), "the Screen itself");
+
+    // Viewport > Game UI shows every Screen, as Play does.
+    let ctx = egui::Context::default();
+    app.run_command(&ctx, Command::GameUi);
+    assert_eq!(app.game_screen_alone(), None);
+    app.run_command(&ctx, Command::GameUi);
+    app.play();
+    assert_eq!(app.game_screen_alone(), None, "Play draws them all");
+    app.stop();
+}

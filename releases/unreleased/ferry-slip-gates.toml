@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A ferry slip's gates stop people walking off its ramp into the sea while the ferry is away"
+details = "With the ferry away, a player could walk down a slip's ramp, off its tip and into the sea, or step off its sides. Striped gates across its lanes and walkway now stay shut until a ferry's ramp lies on the apron and swing up while it does, and its railings are solid."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -88,6 +88,10 @@ struct Posed {
     turn: DQuat,
     /// Whether it tips with the body as the bus kneels (not a wheel).
     kneels: bool,
+    /// A door leaf its Mechanism moves: put on the bus only as the bus is
+    /// made, so the Mechanism's hinge starts where the bus is; from then
+    /// on the Mechanism swings it and carries it along with the body.
+    moves_itself: bool,
 }
 
 /// What one stop's call looks like to a bus: which leg and stop, and
@@ -171,7 +175,7 @@ impl Buses {
         for line in &mut self.lines {
             for bus in &mut line.buses {
                 let phase = line.table.phase(bus.train, now);
-                pose(world, bus, &line.table, &line.route, phase, now);
+                pose(world, bus, &line.table, &line.route, phase, now, false);
                 fade(world, bus, &line.route, line.table.place(phase));
                 show_leg(world, bus, line.table.place(phase).leg);
                 // At a stop: kneel as it stops, doors a second later; doors
@@ -279,14 +283,23 @@ fn frame(table: &LineTimetable, route: &Route, phase: f64) -> Option<(DVec3, DQu
 }
 
 /// Puts each of `bus`'s parts where its frame has it `now`, the body
-/// tipped toward the kerb as far as it's knelt.
-fn pose(world: &mut World, bus: &Bus, table: &LineTimetable, route: &Route, phase: f64, now: f64) {
+/// tipped toward the kerb as far as it's knelt; its door leaves too only
+/// as it's made (`made`).
+fn pose(
+    world: &mut World,
+    bus: &Bus,
+    table: &LineTimetable,
+    route: &Route,
+    phase: f64,
+    now: f64,
+    made: bool,
+) {
     let Some((at, turn)) = frame(table, route, phase) else {
         return;
     };
     let (shift, tip) = vehicles::bus::kneel_pose(bus.down(now));
     let shift = shift * u(1.0);
-    for part in &bus.parts {
+    for part in bus.parts.iter().filter(|part| made || !part.moves_itself) {
         let (local, local_turn) = if part.kneels {
             (tip * part.at + shift, tip * part.turn)
         } else {
@@ -566,7 +579,7 @@ pub(crate) fn make_line_buses(
             shown: 1.0,
         };
         let phase = table.phase(train, now);
-        pose(world, &bus, &table, &route, phase, now);
+        pose(world, &bus, &table, &route, phase, now, true);
         show_leg(world, &mut bus, table.place(phase).leg);
         running.push(bus);
     }
@@ -584,7 +597,10 @@ pub(crate) fn make_line_buses(
 
 /// Every part of the bus `model` that's posed, anchored and where it is
 /// in the bus's frame (it was built at the origin, facing -Z). Parts
-/// that move themselves (a door leaf with its Mechanism) are left out.
+/// that move themselves (a door leaf with its Mechanism) are posed only
+/// as the bus is made: left where the bus was built, a leaf's Mechanism
+/// took that for its hinge, so in a game an open door stood some 35 m
+/// from its bus (2026-12-30).
 fn posed_parts(world: &mut World, model: InstanceId) -> Vec<Posed> {
     let ids = world.all_below(model, |_| true);
     // The wheels stay on the road as the body kneels.
@@ -608,9 +624,6 @@ fn posed_parts(world: &mut World, model: InstanceId) -> Vec<Posed> {
                 .get(c)
                 .is_some_and(|i| i.class() == ClassName::Mechanism)
         });
-        if moves_itself {
-            continue;
-        }
         let at = instance
             .property("Position")
             .and_then(Value::as_vector3)
@@ -629,6 +642,7 @@ fn posed_parts(world: &mut World, model: InstanceId) -> Vec<Posed> {
             at,
             turn: turn.as_dquat(),
             kneels: !wheels.contains(&id),
+            moves_itself,
         });
     }
     parts

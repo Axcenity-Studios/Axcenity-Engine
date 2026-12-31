@@ -618,6 +618,12 @@ impl Session {
         self.sim.characters.teleport(&mut self.sim.world, to)
     }
 
+    /// Turns the player's camera to look along `(dx, dz)` across the
+    /// ground (Ride it faces the track). False when there's no character.
+    pub fn look_along(&mut self, dx: f32, dz: f32) -> bool {
+        self.sim.characters.look_along(&self.sim.world, dx, dz)
+    }
+
     /// The follow camera of a third-person controller, if the play world has
     /// one with a body. The fly camera is left alone; Stop shows it again.
     #[cfg(test)]
