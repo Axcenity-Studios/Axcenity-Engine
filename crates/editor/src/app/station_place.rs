@@ -82,6 +82,14 @@ impl StationPlan {
 /// Why a station can't go where it was asked, in words.
 fn refused(why: &TooClose) -> String {
     match why {
+        // Clicked on it (their platforms would overlap): it's there
+        // already, and the next one goes further along (the 2026-12-31
+        // walk's click on Station 1 of an 830 m line said "Draw more
+        // track").
+        TooClose::NearStation { name, metres } if *metres <= 0.0 => tr_args(
+            "{name} is already here. Click further along the track for a new station.",
+            &[("name", name)],
+        ),
         TooClose::NearStation { name, .. } => tr_args(
             "There's no room for another station on this track beside {name}. Draw more track for it.",
             &[("name", name)],

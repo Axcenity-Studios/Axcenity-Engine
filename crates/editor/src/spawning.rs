@@ -223,8 +223,29 @@ pub fn open_ground_for(world: &World, at: Vec3, size: Vec2, reach: f32) -> Optio
             .collect()
     };
     let (xs, zs) = (across(size.x), across(size.y));
+    // What stands near: a coin between two tries slips past them (the
+    // first-game walk, 2026-12-30: the enemy landed in a row of coins).
+    let near = reach + size.length() + PROBE;
+    // A part nothing can find (CanQuery off: a character's clothes, which
+    // its bones place) isn't where its box says.
+    let standing: Vec<Obb> = snapping::obstacles(world, &[])
+        .into_iter()
+        .filter(|obstacle| {
+            world
+                .get(obstacle.id)
+                .and_then(|part| part.property("CanQuery"))
+                .and_then(Value::as_bool)
+                != Some(false)
+        })
+        .map(|obstacle| obstacle.obb)
+        .filter(|obb| obb.half.x * 2.0 < GROUND_PLATE || obb.half.z * 2.0 < GROUND_PLATE)
+        .filter(|obb| {
+            let apart = Vec2::new(obb.center.x - at.x, obb.center.z - at.z).length();
+            apart <= near + obb.reach(Vec3::X).max(obb.reach(Vec3::Z))
+        })
+        .collect();
     // Open where its middle and its whole footprint are on ground, about
-    // level.
+    // level, with nothing standing there.
     let open = |x: f32, z: f32| -> Option<Vec3> {
         let middle = ground_at(x, z)?;
         for dx in &xs {
@@ -235,7 +256,15 @@ pub fn open_ground_for(world: &World, at: Vec3, size: Vec2, reach: f32) -> Optio
                 }
             }
         }
-        Some(middle)
+        let room = Obb {
+            center: middle + Vec3::Y * (CLEAR / 2.0 + 0.05),
+            axes: [Vec3::X, Vec3::Y, Vec3::Z],
+            half: Vec3::new(size.x / 2.0, CLEAR / 2.0, size.y / 2.0),
+        };
+        let taken = standing
+            .iter()
+            .any(|obb| snapping::overlap(&room, obb, -0.01));
+        (!taken).then_some(middle)
     };
     if let Some(here) = open(at.x, at.z) {
         return Some(here);
@@ -259,6 +288,9 @@ pub fn open_ground_for(world: &World, at: Vec3, size: Vec2, reach: f32) -> Optio
 /// The most room between two tries of a footprint for open ground, in
 /// units: narrower than a footpath.
 const PROBE: f32 = 4.0;
+/// How high above the ground open ground is clear, in units: over a
+/// coin hovering at waist height.
+const CLEAR: f32 = 3.0;
 
 /// Whether a part sized `size` with its middle at `center` (not turned)
 /// stands on a SpawnPoint, or is in one: over the pad's footprint, with

@@ -59,8 +59,9 @@ pub(in crate::app) struct TransitLines {
     /// the shared clock so a train comes in soon (`play_to_watch`).
     pub watching: bool,
     /// Ride it was pressed on a train's card: where the game's character
-    /// is put once it stands (`transit_train_card.rs` `follow_ride`).
-    pub ride_at: Option<Vec3>,
+    /// is put once it stands, and the way it then looks (across to the
+    /// train's track; `transit_train_card.rs` `follow_ride`).
+    pub ride_at: Option<(Vec3, Vec3)>,
     /// The train whose card is showing: (its line, which train, the
     /// Model). The line makes its trains afresh when its cars or speed
     /// change, so `keep_train_picked` picks the new one.
@@ -508,7 +509,7 @@ impl EditorApp {
         let Some(bus) = axcenity_procedural::vehicles::make("City Bus") else {
             return;
         };
-        if let Err(err) = super::vehicles::write_vehicle_files(&folder, &bus) {
+        if let Err(err) = super::vehicles::write_vehicle_files_in_place(&folder, &bus) {
             self.output
                 .error(format!("Could not write the City Bus's files: {err}"));
         }
@@ -749,7 +750,11 @@ impl EditorApp {
 
     /// Puts each of `places`' instances at its place in the tree (`None`
     /// takes it out), in order, as one undo step named `label`.
-    fn put_all(&mut self, places: Vec<(InstanceId, Option<Place>)>, label: String) -> bool {
+    pub(in crate::app) fn put_all(
+        &mut self,
+        places: Vec<(InstanceId, Option<Place>)>,
+        label: String,
+    ) -> bool {
         let mut moves = Vec::new();
         for (id, place) in places {
             let before = crate::history::place_of(&self.world, id);

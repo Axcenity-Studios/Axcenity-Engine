@@ -202,3 +202,28 @@ fn insert_vehicle_makes_a_car_in_one_step_that_drives_with_wasd_and_a_gamepad() 
     let still = game_vector(&app, chassis, "Position");
     assert!((still.x - parked.x).hypot(still.z - parked.z) < 0.3);
 }
+
+#[test]
+fn a_vehicle_whose_design_changed_goes_in_its_own_folder_and_the_old_cars_keep_theirs() {
+    // A project holding a hatchback inserted before its design changed
+    // (its Body file differs): a new one's files go beside it, in
+    // "Hatchback 2", and the old file is left as it was; once there, the
+    // next one shares that folder.
+    let project = std::env::temp_dir().join(format!(
+        "axcenity-editor-vehicle-folders-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&project);
+    let hatchback = axcenity_procedural::vehicles::make("Hatchback").unwrap();
+    let first = super::vehicles::write_vehicle_files(&project, &hatchback).unwrap();
+    assert_eq!(first, "assets/vehicles/Hatchback");
+    let old = project.join(&first).join("Body.glb");
+    std::fs::write(&old, b"an older body").unwrap();
+    let second = super::vehicles::write_vehicle_files(&project, &hatchback).unwrap();
+    assert_eq!(second, "assets/vehicles/Hatchback 2");
+    assert_eq!(std::fs::read(&old).unwrap(), b"an older body");
+    assert!(project.join(&second).join("Body.glb").exists());
+    let third = super::vehicles::write_vehicle_files(&project, &hatchback).unwrap();
+    assert_eq!(third, second);
+    let _ = std::fs::remove_dir_all(&project);
+}

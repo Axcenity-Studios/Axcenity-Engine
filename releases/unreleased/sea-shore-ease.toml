@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "A new sea's beach tapers at its ends and keeps the pond's reeds to the pond"
+details = "The reeds, sedges and stones that the Lake brush and River tool plant along their banks now stay by ponds, lakes and rivers. They no longer line a sea's beach. Scatter rules have a new PaintedWaterOnly property for this. A beach shaped with the Coast tool now narrows toward the ends of the clicked line instead of stopping square. A sea made on dry land slopes down from the land instead of starting with a step."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

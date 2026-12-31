@@ -20,8 +20,13 @@ const SIZE: u32 = 96;
 /// about 290 units of it across the frame. The first of `layers` (grey,
 /// fully rough) covers it, in a high sun. Its shore field (with `shore`)
 /// has the ground `x / 50` units above the water: under it on the left, at
-/// the waterline down the middle, two units above it at x = 100.
+/// the waterline down the middle, two units above it at x = 100; its water
+/// has waves of `surf` (0 still, 1 a terrain's default waves).
 fn shore_ground(layers: Vec<crate::TerrainLayer>, shore: bool, key: u64) -> DrawList {
+    surfed_ground(layers, shore, key, 0.0)
+}
+
+fn surfed_ground(layers: Vec<crate::TerrainLayer>, shore: bool, key: u64, surf: f32) -> DrawList {
     let field = shore.then(|| {
         Arc::new(ShoreField {
             key: key + 7,
@@ -34,7 +39,7 @@ fn shore_ground(layers: Vec<crate::TerrainLayer>, shore: bool, key: u64) -> Draw
                 .iter()
                 .cycle()
                 .take(10)
-                .map(|&above| [above, 0.0])
+                .map(|&above| [above, 0.0, surf])
                 .collect(),
         })
     });
@@ -244,6 +249,53 @@ fn ground_under_the_water_does_not_shine_like_a_wet_shore() {
     assert!(
         sum(under) < sum(plain_under) - 10.0,
         "{under:?} vs {plain_under:?}"
+    );
+}
+
+#[test]
+fn the_swash_leaves_a_sheet_of_water_at_the_waterline_only_beside_waves() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    // Seen low along the waterline, where a sheet of water mirrors the sky.
+    let low = |mut list: DrawList| {
+        list.camera = Camera {
+            position: Vec3::new(10.0, 4.0, 40.0),
+            look_at: Vec3::new(10.0, 0.0, 0.0),
+            fov_y_degrees: 60.0,
+        };
+        list
+    };
+    let calm = low(surfed_ground(
+        vec![grey_layer(1.0, [1.0; 3])],
+        true,
+        7150,
+        0.0,
+    ));
+    let surfed = low(surfed_ground(
+        vec![grey_layer(1.0, [1.0; 3])],
+        true,
+        7160,
+        1.0,
+    ));
+    let calm_pixels = render(&mut renderer, &calm);
+    let surfed_pixels = render(&mut renderer, &surfed);
+    let calm_edge = brightest_near(&calm_pixels, &calm, 1.5);
+    let sheet = brightest_near(&surfed_pixels, &surfed, 1.5);
+    // Up the bank past the top of any swash (0.6 over the water, in the
+    // damp band), it's the same.
+    let calm_up = column(&calm_pixels, &calm, 30.0);
+    let surfed_up = column(&surfed_pixels, &surfed, 30.0);
+    eprintln!("sheet {sheet:?} calm {calm_edge:?}; up {surfed_up:?} {calm_up:?}");
+    assert!(
+        sum(sheet) > sum(calm_edge) + 15.0,
+        "{sheet:?} vs {calm_edge:?}"
+    );
+    assert!(
+        (sum(surfed_up) - sum(calm_up)).abs() < 6.0,
+        "{surfed_up:?} vs {calm_up:?}"
     );
 }
 

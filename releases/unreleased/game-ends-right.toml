@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "gameplay"
+title = "A coin game ends when the coins are found"
+details = "Win or Lose in a game with coins now counts the coins by default, even with enemies in it, and says so with one button to win by beating the enemies instead. When friends find the coins together, the counter and the Win or Lose screen say so to everyone, and a new counter's message shrinks to fit its box."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

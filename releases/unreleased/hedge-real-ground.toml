@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Hedges stay on the ground under trees and roofs"
+details = "A hedge under a tree's crown, its branches or a porch roof no longer climbs up into them: it now reads its ground from just above itself and looks through leaves. Scattered trees and rocks no longer land on a tree's leaves either."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

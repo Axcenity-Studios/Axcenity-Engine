@@ -289,20 +289,7 @@ pub fn fit(cab: bool) -> Vec<Part> {
             pole(&mut poles, x, s * (SCREEN_IN - POLE), CEILING_MIDDLE);
         }
     }
-    // Seats in bays between the doors, every other row turned to face
-    // the one before, so the rows meet in facing bays and back to back
-    // between them; each seat its own (`seats::Seats::pair`).
-    let mut seating = seats::Seats::default();
-    let (s0, s1) = seat_bays();
-    let rows = ((s1 - s0) / 0.9).floor() as usize;
-    for k in 0..rows {
-        let x = s0 + 0.45 + k as f64 * (s1 - s0 - 0.9) / (rows - 1).max(1) as f64;
-        let facing = if k.is_multiple_of(2) { 1.0 } else { -1.0 };
-        let back = x - facing * 0.22;
-        seating.pair(back, facing, (0.28, 1.2), 0.28, FLOOR_AT, WALL);
-        seating.pair(back, facing, (-1.2, -0.28), -0.28, FLOOR_AT, WALL);
-    }
-    shapes::add(&mut poles, std::mem::take(&mut seating.handles));
+    // The seats are MeshParts of their own (`seat_places`, `seat`).
     // Luggage racks the length of the seats, over the windows: a shelf
     // out from the wall's top with a lip along its front, closed under
     // by a panel sloping back to the wall.
@@ -457,7 +444,59 @@ pub fn fit(cab: bool) -> Vec<Part> {
             DARK_GLASS,
         ),
         Part::new("CarGrabPoles", poles, Material::SmoothPlastic, POLES),
-        Part::finished("CarSeats", seating.padded, finish(looks::moquette(), 0.95)),
+        Part::new("CarCeilingVents", vents, Material::Plastic, VENTS),
+        Part::new("CarLuggageRacks", racks, Material::SmoothPlastic, RACKS),
+        Part::new("CarLuggageStacks", stacks, Material::SmoothPlastic, RACKS),
+    ];
+    parts.extend(walls::dress(x0, x1));
+    parts
+}
+
+/// Where a car's seats stand, the same with a cab or without: in bays
+/// between the doors, every other row turned to face the one before, so
+/// the rows meet in facing bays and back to back between them, a pair
+/// each side of the aisle.
+pub fn seat_places() -> Vec<seats::Place> {
+    let (s0, s1) = seat_bays();
+    let rows = ((s1 - s0) / 0.9).floor() as usize;
+    let mut places = Vec::new();
+    for k in 0..rows {
+        let x = s0 + 0.45 + k as f64 * (s1 - s0 - 0.9) / (rows - 1).max(1) as f64;
+        let facing = if k.is_multiple_of(2) { 1.0 } else { -1.0 };
+        for side in [1.0, -1.0] {
+            for which in [seats::Which::Aisle, seats::Which::Window] {
+                places.push(seats::Place {
+                    back: x - facing * 0.22,
+                    facing,
+                    side,
+                    which,
+                });
+            }
+        }
+    }
+    places
+}
+
+/// One seat: `which` of a pair on the car's `side` (+1 its +Z), facing
+/// the car's front with its back's foot at X 0, drawn in `detail`
+/// (`seats::Seats::pair`).
+pub fn seat(which: seats::Which, side: f64, detail: seats::Detail) -> Vec<Part> {
+    let mut seating = seats::Seats::default();
+    let (z, aisle) = if side > 0.0 {
+        ((0.28, 1.2), 0.28)
+    } else {
+        ((-1.2, -0.28), -0.28)
+    };
+    seating.pair(0.0, 1.0, z, aisle, FLOOR_AT, WALL, detail, Some(which));
+    let moquette = ModelMaterial {
+        base_color: [1.0; 4],
+        base_color_texture: Some(looks::moquette()),
+        metalness: 0.0,
+        roughness: 0.95,
+        ..ModelMaterial::default()
+    };
+    vec![
+        Part::finished("CarSeats", seating.padded, moquette),
         Part::new("CarSeatFrames", seating.frames, Material::Plastic, FRAMES),
         Part::new(
             "CarSeatShells",
@@ -466,12 +505,13 @@ pub fn fit(cab: bool) -> Vec<Part> {
             SHELLS,
         ),
         Part::new("CarArmRests", seating.arms, Material::Plastic, ARMS),
-        Part::new("CarCeilingVents", vents, Material::Plastic, VENTS),
-        Part::new("CarLuggageRacks", racks, Material::SmoothPlastic, RACKS),
-        Part::new("CarLuggageStacks", stacks, Material::SmoothPlastic, RACKS),
-    ];
-    parts.extend(walls::dress(x0, x1));
-    parts
+        Part::new(
+            "CarSeatHandles",
+            seating.handles,
+            Material::SmoothPlastic,
+            POLES,
+        ),
+    ]
 }
 
 /// From and to along the car, metres: where the luggage racks run, a

@@ -28,6 +28,7 @@ pub use layers::{INSIDE_DRAWN_WITHIN, Layer, NEAR_DRAWN_WITHIN, left_out_from, t
 mod roof_gear;
 mod running_gear;
 mod seats;
+pub use seats::{Detail as SeatDetail, Place as SeatPlace, Which as SeatWhich};
 mod trim;
 mod walls;
 
@@ -122,6 +123,73 @@ impl Stock {
             Stock::Regional => cab_lamps(leads),
             Stock::Metro => metro::cab_lamps(leads),
         }
+    }
+
+    /// Where a car's seats stand that are MeshParts of their own, each
+    /// drawn with [`Stock::seat_model`] (none for a metro, whose seats
+    /// are part of its saloon).
+    pub fn seat_places(self) -> Vec<SeatPlace> {
+        match self {
+            Stock::Regional => interior::seat_places(),
+            Stock::Metro => Vec::new(),
+        }
+    }
+
+    /// One seat (`which` of a pair on the car's `side`, facing its front
+    /// with its back's foot at X 0), drawn in `detail`.
+    pub fn seat(self, which: SeatWhich, side: f64, detail: SeatDetail) -> Fixture {
+        let parts = match self {
+            Stock::Regional => interior::seat(which, side, detail),
+            Stock::Metro => Vec::new(),
+        };
+        Fixture {
+            parts,
+            points: Vec::new(),
+            lights: Vec::new(),
+        }
+    }
+
+    /// The model of [`Stock::seat`]: in fine detail, its simpler copies
+    /// coarse, then plain, then nothing at all. A seat is small, so the
+    /// renderer draws it fine only within about 5 m (the first copy below
+    /// 30% of the screen's height: a seat's 0.7 m half diagonal at a 50
+    /// degree view, 5 m away).
+    pub fn seat_model(self, which: SeatWhich, side: f64) -> Option<axcenity_assets::Model> {
+        let mut fine = self.seat(which, side, SeatDetail::Fine).model()?;
+        let copies = [SeatDetail::Coarse, SeatDetail::Plain]
+            .map(|detail| self.seat(which, side, detail).model());
+        // Each copy has the same parts as the fine seat, in the same
+        // order; its bounds differ a little (a tube of fewer sides is
+        // narrower), so it's fitted again into the fine seat's.
+        let alike = |copy: &axcenity_assets::Model| copy.primitives.len() == fine.primitives.len();
+        if !copies.iter().all(|copy| copy.as_ref().is_some_and(alike)) {
+            return Some(fine);
+        }
+        let mut copies: Vec<_> = copies
+            .into_iter()
+            .flatten()
+            .map(|mut copy| {
+                let (from, to) = (fitting(&copy), fitting(&fine));
+                for primitive in &mut copy.primitives {
+                    refit(primitive, from, to);
+                }
+                copy.primitives.into_iter()
+            })
+            .collect();
+        for primitive in &mut fine.primitives {
+            let mut lods: Vec<_> = copies
+                .iter_mut()
+                .filter_map(Iterator::next)
+                .map(|mut lod| {
+                    lod.lods.clear();
+                    lod
+                })
+                .collect();
+            lods.push(crate::nothing(primitive));
+            primitive.lods = lods;
+        }
+        fine.drawn_within = layers::INSIDE_DRAWN_WITHIN;
+        Some(fine)
     }
 
     /// Where the lights that light a car's saloon hang.
@@ -435,6 +503,39 @@ pub fn cab_lamps(leads: bool) -> Fixture {
     }
 }
 
+/// A model's middle and its size along each axis (1 along a flat one),
+/// which fitting it into the 1 x 1 x 1 cube took away and divided by.
+fn fitting(model: &axcenity_assets::Model) -> (glam::Vec3, glam::Vec3) {
+    let size = glam::Vec3::from(model.size);
+    (
+        glam::Vec3::from(model.center),
+        glam::Vec3::select(size.cmpgt(glam::Vec3::ZERO), size, glam::Vec3::ONE),
+    )
+}
+
+/// `primitive`, fitted into a model whose middle and size are `from`
+/// ([`fitting`]), fitted into one whose are `to` instead: its corners
+/// put back where they were and fitted again, and its normals and
+/// tangents leaned as that fitting leans them.
+fn refit(
+    primitive: &mut axcenity_assets::Primitive,
+    (from_center, from_size): (glam::Vec3, glam::Vec3),
+    (to_center, to_size): (glam::Vec3, glam::Vec3),
+) {
+    for p in &mut primitive.positions {
+        *p = ((glam::Vec3::from(*p) * from_size + from_center - to_center) / to_size).to_array();
+    }
+    for n in &mut primitive.normals {
+        *n = (glam::Vec3::from(*n) / from_size * to_size)
+            .normalize_or_zero()
+            .to_array();
+    }
+    for t in &mut primitive.tangents {
+        let along = (glam::Vec3::new(t[0], t[1], t[2]) * from_size / to_size).normalize_or_zero();
+        *t = [along.x, along.y, along.z, t[3]];
+    }
+}
+
 /// Where the lights that light a car's saloon hang, metres in its space.
 pub fn saloon_lights() -> Vec<DVec3> {
     interior::lights()
@@ -649,6 +750,75 @@ pub(super) fn skin(
 mod tests {
     use super::*;
 
+    /// The seat triangles drawn from `eye` (metres in the car's space)
+    /// with a 50 degree view, each seat at the level the renderer picks
+    /// for it (its `lod::LOD_SCREEN_SIZES`), and how many seats are fine.
+    fn seat_triangles_seen_from(stock: Stock, eye: DVec3) -> (usize, usize) {
+        const SCREEN: [f64; 3] = [0.3, 0.12, 0.05];
+        let tan_half = 25f64.to_radians().tan();
+        let mut models = std::collections::HashMap::new();
+        let (mut triangles, mut fine) = (0, 0);
+        for place in stock.seat_places() {
+            let ahead = place.facing > 0.0;
+            let right = (place.side > 0.0) == ahead;
+            let model = models.entry((place.which, right)).or_insert_with(|| {
+                stock
+                    .seat_model(place.which, if right { 1.0 } else { -1.0 })
+                    .unwrap()
+            });
+            let center = DVec3::from(model.center.map(f64::from)) * 0.35;
+            let center = if ahead {
+                center + DVec3::X * place.back
+            } else {
+                DVec3::new(place.back - center.x, center.y, -center.z)
+            };
+            let radius = DVec3::from(model.size.map(f64::from)).length() * 0.35 / 2.0;
+            let size = radius / (center.distance(eye) * tan_half);
+            let level = SCREEN.iter().filter(|&&s| size < s).count();
+            fine += usize::from(level == 0);
+            triangles += model
+                .primitives
+                .iter()
+                .map(|p| match level {
+                    0 => p.indices.len() / 3,
+                    _ => p.lods[level - 1].indices.len() / 3,
+                })
+                .sum::<usize>();
+        }
+        (triangles, fine)
+    }
+
+    #[test]
+    fn a_car_draws_its_seats_finely_only_near_and_under_60k_triangles() {
+        let stock = Stock::Regional;
+        assert_eq!(stock.seat_places().len(), 60);
+        for which in [SeatWhich::Aisle, SeatWhich::Window] {
+            // A fine seat with simpler copies for farther off.
+            let model = stock.seat_model(which, 1.0).unwrap();
+            assert!(
+                model.primitives.iter().all(|p| p.lods.len() == 3),
+                "{which:?}"
+            );
+        }
+        let floor = interior::FLOOR_AT;
+        // Sitting in the middle of the car, standing in its aisle, and
+        // looking in from 10 m off its side.
+        for (eye, near) in [
+            (DVec3::new(0.3, floor + 1.2, 0.5), true),
+            (DVec3::new(2.0, floor + 1.6, 0.0), true),
+            (DVec3::new(0.0, floor + 1.6, 10.0), false),
+        ] {
+            let (triangles, fine) = seat_triangles_seen_from(stock, eye);
+            assert!(triangles < 60_000, "{eye}: {triangles}");
+            if near {
+                // The seats round them fine, the far end's not.
+                assert!((4..56).contains(&fine), "{eye}: {fine} fine");
+            } else {
+                assert_eq!(fine, 0, "{eye}");
+            }
+        }
+    }
+
     /// The signed volume a body's triangles close: positive when they face
     /// out (the window openings, small beside it, aside).
     fn volume(body: &Body) -> f64 {
@@ -761,9 +931,15 @@ mod tests {
         // The racks over the windows, out of the way of heads.
         let racks = metres(part("CarLuggageRacks"));
         assert!(racks.iter().all(|p| p.y > WINDOW_TOP && p.z.abs() > 0.89));
-        // The seats and floor are patterned.
+        // The seats (MeshParts of their own) and floor are patterned.
+        let seat = Stock::Regional.seat(SeatWhich::Aisle, 1.0, SeatDetail::Fine);
         for name in ["CarSeats", "CarFloors"] {
-            let finish = car.parts.iter().find(|p| p.name == name).unwrap();
+            let finish = car
+                .parts
+                .iter()
+                .chain(&seat.parts)
+                .find(|p| p.name == name)
+                .unwrap();
             assert!(
                 finish
                     .finish

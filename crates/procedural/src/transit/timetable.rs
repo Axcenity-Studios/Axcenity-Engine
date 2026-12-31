@@ -71,6 +71,8 @@ impl LineTimetable {
         let speed = (settings.speed_kmh / 3.6).max(0.5) / 0.35;
         let rate = EASE / 0.35;
         let wait = settings.stop_secs.max(0.0);
+        // Half its trains' length, for where their front stands at a stop.
+        let half = settings.cars as f64 * crate::rail::stock::CAR_SPACING / 0.35 / 2.0;
         let mut table = LineTimetable {
             legs: Vec::new(),
             period: 0.0,
@@ -100,10 +102,21 @@ impl LineTimetable {
                 first,
             };
             let mut at = first;
-            for &along in &alongs {
+            let mut waited = wait;
+            for (k, &along) in alongs.iter().enumerate() {
                 t += table.run_seconds((along - at).max(0.0));
                 times.arrive.push(t);
-                t += wait;
+                // Longer before a level crossing just past the stop, until
+                // its gates are down (the times after it later with it).
+                let next = alongs.get(k + 1).copied().unwrap_or(length);
+                let hold = crate::crossing_gates::hold_before(
+                    &leg.level_crossings,
+                    (along, next),
+                    half,
+                    (speed, rate),
+                );
+                waited = wait.max(hold);
+                t += waited;
                 times.leave.push(t);
                 at = along;
             }
@@ -113,7 +126,7 @@ impl LineTimetable {
             // across the road, and waits at both.
             let last_at_end = alongs.last().is_some_and(|&a| a >= length - 1e-6);
             if !route.looped && last_at_end {
-                t -= wait;
+                t -= waited;
                 if let Some(last) = times.leave.last_mut() {
                     *last = t;
                 }

@@ -71,18 +71,62 @@ pub(crate) const CABIN_MAPS: &[(&str, &[u8])] =
 
 /// Writes the model files of the built-in vehicle `vehicle` into
 /// `project`'s `assets/vehicles/<Name>/`, its cabin's maps into the
-/// `textures/` folder beside them (those it doesn't have yet: the same
-/// vehicle always makes the same files), and returns that folder,
-/// relative to the project.
+/// `textures/` folder beside them (those it doesn't have yet), and returns
+/// that folder, relative to the project. Where that folder holds a
+/// vehicle of the same name made before its design changed (a model file
+/// there differs from the one it would write; an edited script doesn't
+/// count), it goes into `<Name> 2` (or the
+/// first such folder free or holding the same files), so cars already in
+/// the project keep their own files, and their size and shape.
 pub(crate) fn write_vehicle_files(
     project: &std::path::Path,
     vehicle: &axcenity_procedural::vehicles::Vehicle,
 ) -> Result<String, String> {
+    let files = axcenity_procedural::vehicles::place::files(vehicle);
+    let fits = |folder: &str| {
+        files
+            .iter()
+            .filter(|(name, _)| name.ends_with(".glb"))
+            .all(|(name, bytes)| {
+                std::fs::read(project.join(folder).join(name)).map_or(true, |have| have == *bytes)
+            })
+    };
+    let folder = (1..)
+        .map(|n| match n {
+            1 => format!("{VEHICLES_FOLDER}/{}", vehicle.name),
+            n => format!("{VEHICLES_FOLDER}/{} {n}", vehicle.name),
+        })
+        .find(|folder| fits(folder))
+        .expect("some folder is free");
+    write_files_into(project, &folder, files)?;
+    Ok(folder)
+}
+
+/// [`write_vehicle_files`] into `assets/vehicles/<Name>/` whatever is
+/// there (only files it doesn't have yet), for those that read it there
+/// (a bus line's buses).
+pub(crate) fn write_vehicle_files_in_place(
+    project: &std::path::Path,
+    vehicle: &axcenity_procedural::vehicles::Vehicle,
+) -> Result<String, String> {
     let folder = format!("{VEHICLES_FOLDER}/{}", vehicle.name);
-    let full = project.join(&folder);
+    write_files_into(
+        project,
+        &folder,
+        axcenity_procedural::vehicles::place::files(vehicle),
+    )?;
+    Ok(folder)
+}
+
+fn write_files_into(
+    project: &std::path::Path,
+    folder: &str,
+    files: Vec<(String, Vec<u8>)>,
+) -> Result<(), String> {
+    let full = project.join(folder);
     let maps = full.join(axcenity_procedural::vehicles::place::TEXTURES_FOLDER);
     std::fs::create_dir_all(&maps).map_err(|e| e.to_string())?;
-    for (name, bytes) in axcenity_procedural::vehicles::place::files(vehicle) {
+    for (name, bytes) in files {
         let path = full.join(name);
         if !path.exists() {
             std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
@@ -99,7 +143,7 @@ pub(crate) fn write_vehicle_files(
             .ok_or_else(|| format!("the editor has no map {name}"))?;
         std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
     }
-    Ok(folder)
+    Ok(())
 }
 
 impl EditorApp {

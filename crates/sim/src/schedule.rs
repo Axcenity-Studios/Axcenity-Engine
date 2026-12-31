@@ -131,9 +131,17 @@ impl Schedule {
         // to the server's in `net.receive`).
         let world = &mut ctx.io.sim().world;
         world.set_game_clock(world.game_clock() + ctx.seconds.max(0.0));
+        let slow = axcenity_anim::slow_steps_ms();
         for step in self.steps.iter().filter(|s| s.hosts.contains(host)) {
             profiling::scope!(step.name);
+            let started = slow.map(|_| std::time::Instant::now());
             (step.run)(ctx);
+            if let (Some(limit), Some(started)) = (slow, started) {
+                let ms = started.elapsed().as_secs_f64() * 1000.0;
+                if ms > limit {
+                    eprintln!("slow step {}: {ms:.1} ms", step.name);
+                }
+            }
             if let Some(lap) = step.lap {
                 laps.lap(lap);
             }

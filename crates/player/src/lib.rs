@@ -2389,6 +2389,14 @@ impl App {
         let looking = self.bench.is_some() || self.dev.show_fps || self.console.showing_stats();
         renderer.set_gpu_timing(looking);
         let render_stats = looking.then(|| renderer.stats());
+        if let (Some(limit), Some(stats)) = (axcenity_anim::slow_steps_ms(), &render_stats) {
+            for (name, time) in axcenity_ui::drawing_times(stats) {
+                let ms = time.as_secs_f64() * 1000.0;
+                if ms > limit {
+                    eprintln!("slow drawing {name}: {ms:.1} ms");
+                }
+            }
+        }
         if let (Some(bench), Some(stats)) = (&mut self.bench, &render_stats) {
             bench.record_drawing(&axcenity_ui::drawing_times(stats));
             bench.record_drawing_parts(&axcenity_ui::drawing_part_times(stats));
@@ -2409,6 +2417,19 @@ impl App {
                 ("cascade 3 casters", u64::from(stats.cascade_casters[2])),
                 ("cascade 4 casters", u64::from(stats.cascade_casters[3])),
                 ("sun cascades kept", u64::from(stats.sun_cascades_kept)),
+                (
+                    "sun cascades in part",
+                    u64::from(stats.sun_cascades_in_part),
+                ),
+                (
+                    "sun cascades too wide",
+                    u64::from(stats.sun_cascades_too_wide),
+                ),
+                ("sun cascades moved", u64::from(stats.sun_cascades_moved)),
+                ("cascade 1 moving %", u64::from(stats.sun_moving_percent[0])),
+                ("cascade 2 moving %", u64::from(stats.sun_moving_percent[1])),
+                ("cascade 3 moving %", u64::from(stats.sun_moving_percent[2])),
+                ("cascade 4 moving %", u64::from(stats.sun_moving_percent[3])),
                 ("traced instances", u64::from(stats.ray_tracing.instances)),
                 (
                     "TLAS instances",
@@ -2464,11 +2485,17 @@ impl App {
                 ("GI batch %", (stats.gi.scale * 100.0).round() as u64),
                 (
                     "GI trace µs",
-                    stats.gi.trace_time.map_or(0, |time| time.as_micros() as u64),
+                    stats
+                        .gi
+                        .trace_time
+                        .map_or(0, |time| time.as_micros() as u64),
                 ),
                 (
                     "GI relight µs",
-                    stats.gi.relight_time.map_or(0, |time| time.as_micros() as u64),
+                    stats
+                        .gi
+                        .relight_time
+                        .map_or(0, |time| time.as_micros() as u64),
                 ),
                 ("software GI items", u64::from(stats.gi.items)),
                 ("software GI meshes", u64::from(stats.gi.meshes)),
@@ -2477,7 +2504,10 @@ impl App {
                     "software GI meshes waiting",
                     u64::from(stats.gi.meshes_waiting),
                 ),
-                ("software GI terrain items", u64::from(stats.gi.terrain_items)),
+                (
+                    "software GI terrain items",
+                    u64::from(stats.gi.terrain_items),
+                ),
                 ("software GI terrain triangles", stats.gi.terrain_triangles),
                 (
                     "software GI scattered items",
@@ -2653,9 +2683,9 @@ mod console_tests;
 #[cfg(test)]
 mod lighting_walk_tests;
 #[cfg(test)]
-mod volume_tests;
-#[cfg(test)]
 mod room_bounce_tests;
+#[cfg(test)]
+mod volume_tests;
 #[cfg(test)]
 mod wall_marks_tests;
 #[cfg(test)]
@@ -2672,13 +2702,13 @@ mod fit_gate_tests;
 #[cfg(test)]
 mod garment_checks;
 #[cfg(test)]
-mod see_through;
-#[cfg(test)]
 mod handle_tests;
 #[cfg(test)]
 mod live_identity_bench_tests;
 #[cfg(test)]
 mod profile_tests;
+#[cfg(test)]
+mod see_through;
 
 #[cfg(test)]
 mod gpu_particles_tests;
@@ -2719,9 +2749,15 @@ mod movement_tests;
 mod physics_tests;
 
 #[cfg(test)]
+mod airliner_tests;
+#[cfg(test)]
+mod bus_tests;
+#[cfg(test)]
 mod combat_tests;
 #[cfg(test)]
 mod decal_tests;
+#[cfg(test)]
+mod ferry_tests;
 #[cfg(test)]
 mod health_tests;
 #[cfg(test)]
@@ -2737,22 +2773,18 @@ mod road_tests;
 #[cfg(test)]
 mod seat_tests;
 #[cfg(test)]
-mod airliner_tests;
-#[cfg(test)]
-mod ferry_tests;
-#[cfg(test)]
 mod spawn_tests;
 #[cfg(test)]
 mod spline_tests;
-#[cfg(test)]
-mod bus_tests;
-#[cfg(test)]
-mod train_tests;
-#[cfg(test)]
-mod train_ride_tests;
 #[cfg(test)]
 mod template_tests;
 #[cfg(test)]
 mod tool_tests;
 #[cfg(test)]
+mod train_ride_tests;
+#[cfg(test)]
+mod train_tests;
+#[cfg(test)]
 mod vehicle_tests;
+#[cfg(test)]
+mod level_crossing_car_tests;

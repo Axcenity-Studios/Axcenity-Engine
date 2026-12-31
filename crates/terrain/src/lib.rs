@@ -40,6 +40,7 @@ pub mod pools;
 pub mod profile;
 pub mod raycast;
 pub mod river;
+pub mod sea;
 pub mod shore;
 pub mod surfaces;
 pub mod tiles;
