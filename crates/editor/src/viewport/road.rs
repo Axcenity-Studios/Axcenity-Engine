@@ -1609,7 +1609,25 @@ pub fn paint(
         paint_roundabout(painter, screen, input, drawing);
         return;
     }
+    // A longer approach offered: drawn from where a click starts it, a
+    // dashed line back to the start placed, and not refused.
+    let offered = input.offered_start();
+    let refused = input.blocked.is_some() && offered.is_none();
     let mut line: Vec<Vec3> = input.points.clone();
+    if let Some(start) = offered
+        && let [first] = line.as_mut_slice()
+    {
+        if let (Some(from), Some(to)) = (screen.point(*first), screen.point(start)) {
+            painter.add(egui::Shape::dashed_line(
+                &[from, to],
+                Stroke::new(1.5, LINE_COLOR),
+                6.0,
+                4.0,
+            ));
+            painter.circle_stroke(to, 6.0, Stroke::new(2.0, LINE_COLOR));
+        }
+        *first = start;
+    }
     if let Some(hover) = input.hover {
         match (input.bend, input.points.last()) {
             (Some(bend), Some(&last)) => {
@@ -1642,7 +1660,7 @@ pub fn paint(
     let (line, placed) = as_laid(&line, input.points.len().saturating_sub(1));
     for (i, pair) in line.windows(2).enumerate() {
         let (a, b) = (pair[0], pair[1]);
-        let red = input.blocked.is_some() && i >= placed && input.hover.is_some();
+        let red = refused && i >= placed && input.hover.is_some();
         let (line_color, edge_color) = if red {
             (BLOCKED_COLOR, BLOCKED_EDGE)
         } else {
@@ -1725,11 +1743,7 @@ pub fn paint(
             way: flat(hover) - flat(last),
             sweep: None,
         };
-        let color = if input.blocked.is_some() {
-            BLOCKED_COLOR
-        } else {
-            LINE_COLOR
-        };
+        let color = if refused { BLOCKED_COLOR } else { LINE_COLOR };
         super::angle_arc::paint(
             painter,
             screen,
@@ -1744,7 +1758,6 @@ pub fn paint(
     };
     let text = card_text(input, last, hover);
     // With a longer approach offered, the click lays it: not refused.
-    let refused = input.blocked.is_some() && input.offered_start().is_none();
     paint_card(painter, at, text, refused);
 }
 
