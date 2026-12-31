@@ -30,6 +30,11 @@ pub enum Rule {
     /// On slopes steeper than `slope` degrees, kept `from_water` units
     /// back from the terrain's water (so grass reaches down to a bank).
     SlopeAway { slope: f64, from_water: f64 },
+    /// Like `SlopeAway`, but where it starts it mixes with the ground
+    /// under it in tufts and patches a metre or so across
+    /// ([`WORN_PATCH`]) over a wider fade ([`WORN_FADE`]): bare earth
+    /// where grass gives way on a slope.
+    WornSlope { slope: f64, from_water: f64 },
     /// Within about `within` units of the terrain's water, its edge
     /// ragged with noise: a lake's or a river's bank.
     Bank { within: f64 },
@@ -358,6 +363,21 @@ pub const BANK_MUD: LayerPreset = LayerPreset {
     ripples: None,
 };
 
+/// Degrees of slope the grassy landscapes' earth (Dirt) and rock start
+/// at. Grass holds on slopes to about 45 degrees, so the earth breaks
+/// through in patches over [`WORN_FADE`] round 43; the rock fades in
+/// over 6 round 48.
+pub const GRASSY_EARTH_SLOPE: f64 = 43.0;
+pub const GRASSY_ROCK_SLOPE: f64 = 48.0;
+
+/// Degrees a worn slope's earth mixes with the grass over
+/// (`Rule::WornSlope`).
+pub const WORN_FADE: f64 = 8.0;
+
+/// Units across one patch of a worn slope's earth (1.4 m; its noise's
+/// finer octaves give tufts down to a sample).
+pub const WORN_PATCH: f64 = 4.0;
+
 /// Units the grassy landscapes' dirt and rock keep back from the water.
 pub const BANK_CLEAR: f64 = 5.0;
 
@@ -394,15 +414,23 @@ pub fn layers_for(preset: Preset) -> Vec<LayerPreset> {
         Preset::RollingHills | Preset::Custom | Preset::Flatlands => vec![
             GRASS,
             LayerPreset {
-                rule: Rule::SlopeAway {
-                    slope: 24.0,
+                rule: Rule::WornSlope {
+                    slope: GRASSY_EARTH_SLOPE,
                     from_water: BANK_CLEAR,
                 },
                 ..DIRT
             },
+            // Rock only on the really steep: a small grassy hill raised
+            // with the brush (10 units, about 42 degrees at its steepest)
+            // stays green with a few scraped spots of earth at its
+            // steepest, and only a tall one's sides go to stone (2026-12-30
+            // beginner's walk: at 34 degrees a 3.5 m hill had grey rock
+            // sides, and with earth from 24 the rest of it was bare brown).
+            // Terrains made before keep the slopes their layers were saved
+            // with.
             LayerPreset {
                 rule: Rule::SlopeAway {
-                    slope: 34.0,
+                    slope: GRASSY_ROCK_SLOPE,
                     from_water: BANK_CLEAR,
                 },
                 ..ROCK
@@ -551,6 +579,16 @@ impl LayerPreset {
             Rule::SlopeAway { slope, from_water } => rule(&[
                 ("MinSlope", slope),
                 ("SlopeFade", 6.0),
+                ("MinWaterDistance", from_water),
+                ("WaterDistanceFade", 3.0),
+            ]),
+            // Full noise moves its edge by up to twice its fade, so it
+            // starts and stops in patches, not along an even line.
+            Rule::WornSlope { slope, from_water } => rule(&[
+                ("MinSlope", slope),
+                ("SlopeFade", WORN_FADE),
+                ("RuleNoise", 1.0),
+                ("NoiseScale", WORN_PATCH),
                 ("MinWaterDistance", from_water),
                 ("WaterDistanceFade", 3.0),
             ]),
