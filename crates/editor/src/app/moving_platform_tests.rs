@@ -110,7 +110,7 @@ fn the_end_goes_the_first_way_with_nothing_in_the_platforms_way() {
     );
     let (at, size) = (Vector3::new(0.0, 0.5, 0.0), Vector3::new(8.0, 1.0, 8.0));
     let eye = Vector3::new(0.0, 10.0, 30.0);
-    let end = |world: &World| super::moving_platform::end_spot(world, at, size, 0.0, eye);
+    let end = |world: &World| super::moving_platform::end_spot(world, at, size, 0.0, eye, |_| true);
     assert_eq!(end(&world), Vector3::new(16.0, 0.5, 0.0), "to the right");
     // A block on the way to the right: it goes left.
     let wall = block(
@@ -128,4 +128,23 @@ fn the_end_goes_the_first_way_with_nothing_in_the_platforms_way() {
         Vector3::new(4.0, 0.05, 4.0),
     );
     assert_eq!(end(&world), Vector3::new(16.0, 0.5, 0.0));
+}
+
+#[test]
+fn an_end_in_view_comes_before_one_out_of_it() {
+    let mut world = World::new();
+    let ground = world.create(ClassName::Part).unwrap();
+    world.set_parent(ground, Some(world.workspace())).unwrap();
+    for (name, value) in [
+        ("Anchored", Value::Bool(true)),
+        ("Size", Value::Vector3(Vector3::new(60.0, 1.0, 60.0))),
+        ("Position", Value::Vector3(Vector3::new(0.0, -0.5, 0.0))),
+    ] {
+        world.set_property(ground, name, value).unwrap();
+    }
+    let (at, size) = (Vector3::new(0.0, 0.5, 0.0), Vector3::new(8.0, 1.0, 8.0));
+    let eye = Vector3::new(0.0, 10.0, 30.0);
+    // Only the left is seen: it goes left though the right is clear.
+    let end = super::moving_platform::end_spot(&world, at, size, 0.0, eye, |p| p.x < 0.0);
+    assert_eq!(end, Vector3::new(-16.0, 0.5, 0.0));
 }

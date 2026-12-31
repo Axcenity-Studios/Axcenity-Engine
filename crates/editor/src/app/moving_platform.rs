@@ -19,13 +19,15 @@ const WAY_STEP: f32 = 2.0;
 /// units to the camera's right (`yaw`), else left, else away from the
 /// camera at `eye`, else towards it, whichever way first has nothing in
 /// the platform's way (the obstacle course walk: an End to the right ran
-/// the platform through a block). To the right when every way is taken.
+/// the platform through a block), one `shown` in the view before one that
+/// isn't. To the right when every way is taken.
 pub(super) fn end_spot(
     world: &World,
     at: Vector3,
     size: Vector3,
     yaw: f32,
     eye: Vector3,
+    shown: impl Fn(Vector3) -> bool,
 ) -> Vector3 {
     let right = (yaw.cos(), -yaw.sin());
     let across = (-right.1, right.0);
@@ -41,9 +43,17 @@ pub(super) fn end_spot(
         Vector3::new(tidy(at.x + x * END_AWAY), at.y, tidy(at.z + z * END_AWAY))
     };
     let ways = [right, (-right.0, -right.1), away, (-away.0, -away.1)];
-    ways.into_iter()
+    let clear: Vec<Vector3> = ways
+        .into_iter()
         .map(spot)
-        .find(|&to| way_is_clear(world, at, to, size))
+        .filter(|&to| way_is_clear(world, at, to, size))
+        .collect();
+    // One in view first, so both ends can be dragged where they are.
+    clear
+        .iter()
+        .copied()
+        .find(|&to| shown(to))
+        .or_else(|| clear.first().copied())
         .unwrap_or_else(|| spot(right))
 }
 
@@ -117,7 +127,18 @@ impl EditorApp {
             .and_then(|p| p.property("Size"))
             .and_then(Value::as_vector3)
             .unwrap_or(Vector3::new(8.0, 1.0, 8.0));
-        let away = end_spot(&self.world, at, size, yaw, eye);
+        let viewport = &self.viewport;
+        let seen = |p: Vector3| viewport.shows(Vec3::new(p.x, p.y, p.z), size.y);
+        let away = end_spot(&self.world, at, size, yaw, eye, seen);
+        // Both ends in view, to drag either where it should be.
+        if !seen(at) || !seen(away) {
+            let (from, to) = (
+                Vec3::new(at.x, at.y, at.z),
+                Vec3::new(away.x, away.y, away.z),
+            );
+            let radius = from.distance(to) / 2.0 + size.x.max(size.z) / 2.0;
+            self.viewport.frame((from + to) / 2.0, radius, 0.0, 0.0);
+        }
         let _ = self
             .world
             .set_property(end, "Position", Value::Vector3(away));
