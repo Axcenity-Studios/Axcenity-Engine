@@ -100,7 +100,8 @@ fn a_bus_line_round_a_block_loops_by_itself_its_stops_on_one_side() {
     let found = transit::line_route(&app.world, line);
     assert!(found.problems.is_empty(), "{:?}", found.problems);
     // Picked by hand: another stop doesn't make it loop.
-    add(&mut app, 300.0, -12.0);
+    add(&mut app, 450.0, 12.0);
+    assert_eq!(transit::stops_of(&app.world, line).len(), 10);
     assert!(!looped(&app));
     app.undo();
     app.undo();
@@ -129,4 +130,30 @@ fn turning_back_a_bus_drives_round_a_block_rather_than_into_a_dead_end() {
         0,
         "round a block at each end, never into a dead end"
     );
+}
+
+#[test]
+fn a_bus_stop_is_never_added_beside_one_already_there() {
+    let mut app = EditorApp::new(None);
+    block(&mut app);
+    app.insert_transit_line(Mode::Bus);
+    let line = app.edited_line().expect("the new line is selected");
+    let add = |app: &mut EditorApp, x: f32, z: f32| {
+        app.line_tool_action(LineToolAction::AddStop(Vec3::new(x, 0.0, z)));
+    };
+    // Beside the corner, so it slides along clear of the crossing ...
+    add(&mut app, 30.0, 12.0);
+    let first = transit::stops_of(&app.world, line);
+    assert!(!first.is_empty());
+    // ... to about where the next click is: refused, saying so.
+    let at = |id: InstanceId| match app.world.get(id).unwrap().property("Position") {
+        Some(Value::Vector3(p)) => Vec3::new(p.x, p.y, p.z),
+        _ => panic!("a stop has a position"),
+    };
+    let slid = at(first[0]);
+    add(&mut app, slid.x + 10.0, 12.0);
+    assert_eq!(transit::stops_of(&app.world, line), first, "no stop beside Stop 1");
+    // Further along, it's added.
+    add(&mut app, 300.0, 12.0);
+    assert!(transit::stops_of(&app.world, line).len() > first.len());
 }

@@ -19,6 +19,9 @@ use crate::history::Place;
 use crate::viewport::line_tool::{LineToolAction, LineView, StationSpot, StopMark};
 use crate::widgets::Tip;
 
+/// Units a new bus stop keeps from the line's others (15 m).
+const STOPS_APART: f32 = 15.0 / 0.35;
+
 /// Made-up lines a new one starts as, in turn: a name, its badge and its
 /// colour (sRGB). None is a real system's.
 const NEW_LINES: [(&str, &str, [u8; 3]); 8] = [
@@ -552,6 +555,27 @@ impl EditorApp {
                 None => (at, None),
             }
         };
+        // A click near a crossing slides along the pavement clear of it,
+        // which can bring it beside a stop already there (2026-12-31
+        // walk: Stop 1 slid to 3 m from Stop 2): never two side by side.
+        if !settings.mode.on_rails()
+            && let Some(near) = stops.iter().find(|&&stop| {
+                self.world
+                    .get(stop)
+                    .and_then(|i| match i.property("Position") {
+                        Some(Value::Vector3(p)) => Some(Vec3::new(p.x, p.y, p.z)),
+                        _ => None,
+                    })
+                    .is_some_and(|p| p.distance(here) < STOPS_APART)
+            })
+        {
+            let name = self.world.get(*near).map_or_else(String::new, |i| i.name().to_owned());
+            self.toasts.refused(tr_args(
+                "{name} is already here: click further along the street for the next stop.",
+                &[("name", &name)],
+            ));
+            return None;
+        }
         let make = |world: &mut World, at: Vec3, name: &str| -> Option<InstanceId> {
             let id = world.create(ClassName::TransitStop).ok()?;
             world

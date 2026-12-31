@@ -8,7 +8,8 @@
     "{line} loops: from its last stop buses go on round to the first. Point at Turn back to see that way.": "{line} fährt im Kreis: von der letzten Haltestelle weiter zur ersten. Zeige auf Wenden, um diesen Weg zu sehen.",
     "{line} now loops, as its stops come back round: buses go on from the last stop to the first. Turn back is beside Loop on the Add stops card.": "{line} fährt jetzt im Kreis, da die Haltestellen zurückführen: von der letzten Haltestelle weiter zur ersten. Wenden steht neben Schleife auf der Karte Halte hinzufügen.",
     "{line} turns back at its last stop. Point at Loop to see the way round.": "{line} wendet an der letzten Haltestelle. Zeige auf Schleife, um den Weg herum zu sehen.",
-    "↳ One side only: buses both ways stop here.": "↳ Nur eine Seite: Busse in beiden Richtungen halten hier."
+    "↳ One side only: buses both ways stop here.": "↳ Nur eine Seite: Busse in beiden Richtungen halten hier.",
+    "{name} is already here: click further along the street for the next stop.": "{name} ist schon hier: Klicke weiter entlang der Straße für die nächste Haltestelle."
   },
   "es": {
     "At the ends:": "En los extremos:",
@@ -19,7 +20,8 @@
     "{line} loops: from its last stop buses go on round to the first. Point at Turn back to see that way.": "{line} es circular: desde su última parada los autobuses siguen hasta la primera. Apunta a Dar la vuelta para ver ese recorrido.",
     "{line} now loops, as its stops come back round: buses go on from the last stop to the first. Turn back is beside Loop on the Add stops card.": "{line} ahora es circular, porque sus paradas vuelven al inicio: desde la última parada los autobuses siguen hasta la primera. Dar la vuelta está junto a Bucle en la tarjeta Añadir paradas.",
     "{line} turns back at its last stop. Point at Loop to see the way round.": "{line} da la vuelta en su última parada. Apunta a Bucle para ver el recorrido completo.",
-    "↳ One side only: buses both ways stop here.": "↳ Solo un lado: los autobuses de ambos sentidos paran aquí."
+    "↳ One side only: buses both ways stop here.": "↳ Solo un lado: los autobuses de ambos sentidos paran aquí.",
+    "{name} is already here: click further along the street for the next stop.": "{name} ya está aquí: haz clic más adelante en la calle para la siguiente parada."
   },
   "fr": {
     "At the ends:": "Aux terminus :",
@@ -30,7 +32,8 @@
     "{line} loops: from its last stop buses go on round to the first. Point at Turn back to see that way.": "{line} est circulaire : depuis son dernier arrêt, les bus repartent vers le premier. Pointez Faire demi-tour pour voir ce trajet.",
     "{line} now loops, as its stops come back round: buses go on from the last stop to the first. Turn back is beside Loop on the Add stops card.": "{line} est désormais circulaire, car ses arrêts reviennent vers le départ : depuis le dernier arrêt, les bus repartent vers le premier. Faire demi-tour se trouve à côté de Boucle sur la carte Ajouter des arrêts.",
     "{line} turns back at its last stop. Point at Loop to see the way round.": "{line} fait demi-tour à son dernier arrêt. Pointez Boucle pour voir le tour complet.",
-    "↳ One side only: buses both ways stop here.": "↳ Un seul côté : les bus des deux sens s'arrêtent ici."
+    "↳ One side only: buses both ways stop here.": "↳ Un seul côté : les bus des deux sens s'arrêtent ici.",
+    "{name} is already here: click further along the street for the next stop.": "{name} est déjà ici : cliquez plus loin dans la rue pour l'arrêt suivant."
   },
   "it": {
     "At the ends:": "Ai capolinea:",
@@ -41,7 +44,8 @@
     "{line} loops: from its last stop buses go on round to the first. Point at Turn back to see that way.": "{line} è circolare: dall'ultima fermata gli autobus proseguono fino alla prima. Punta su Inversione per vedere quel percorso.",
     "{line} now loops, as its stops come back round: buses go on from the last stop to the first. Turn back is beside Loop on the Add stops card.": "{line} ora è circolare, perché le sue fermate tornano indietro: dall'ultima fermata gli autobus proseguono fino alla prima. Inversione è accanto a Loop nella scheda Aggiungi fermate.",
     "{line} turns back at its last stop. Point at Loop to see the way round.": "{line} inverte all'ultima fermata. Punta su Loop per vedere il giro.",
-    "↳ One side only: buses both ways stop here.": "↳ Un solo lato: gli autobus in entrambe le direzioni fermano qui."
+    "↳ One side only: buses both ways stop here.": "↳ Un solo lato: gli autobus in entrambe le direzioni fermano qui.",
+    "{name} is already here: click further along the street for the next stop.": "{name} è già qui: fai clic più avanti lungo la strada per la fermata successiva."
   },
   "ja": {
     "At the ends:": "終点では:",
@@ -52,7 +56,8 @@
     "{line} loops: from its last stop buses go on round to the first. Point at Turn back to see that way.": "{line}は循環します:最後の停留所からバスはそのまま最初の停留所へ回ります。折り返しにポインターを合わせるとその経路が表示されます。",
     "{line} now loops, as its stops come back round: buses go on from the last stop to the first. Turn back is beside Loop on the Add stops card.": "停留所が元の場所に戻ってくるため、{line}は循環するようになりました:最後の停留所からバスはそのまま最初の停留所へ回ります。折り返しは「停留所を追加」カードのループの隣にあります。",
     "{line} turns back at its last stop. Point at Loop to see the way round.": "{line}は最後の停留所で折り返します。ループにポインターを合わせると一周の経路が表示されます。",
-    "↳ One side only: buses both ways stop here.": "↳ 片側のみ:両方向のバスがここに停まります。"
+    "↳ One side only: buses both ways stop here.": "↳ 片側のみ:両方向のバスがここに停まります。",
+    "{name} is already here: click further along the street for the next stop.": "{name} はすでにここにあります。次の停留所は通りのもっと先をクリックしてください。"
   },
   "ko": {
     "At the ends:": "종점에서:",
@@ -63,7 +68,8 @@
     "{line} loops: from its last stop buses go on round to the first. Point at Turn back to see that way.": "{line}은(는) 순환합니다: 마지막 정류장에서 버스가 계속 돌아 첫 정류장으로 갑니다. 회차에 포인터를 올리면 그 경로가 보입니다.",
     "{line} now loops, as its stops come back round: buses go on from the last stop to the first. Turn back is beside Loop on the Add stops card.": "정류장이 다시 처음으로 돌아오므로 {line}은(는) 이제 순환합니다: 마지막 정류장에서 버스가 계속 돌아 첫 정류장으로 갑니다. 회차는 '정류장 추가' 카드의 반복 옆에 있습니다.",
     "{line} turns back at its last stop. Point at Loop to see the way round.": "{line}은(는) 마지막 정류장에서 회차합니다. 반복에 포인터를 올리면 한 바퀴 경로가 보입니다.",
-    "↳ One side only: buses both ways stop here.": "↳ 한쪽만: 양방향 버스가 여기에 섭니다."
+    "↳ One side only: buses both ways stop here.": "↳ 한쪽만: 양방향 버스가 여기에 섭니다.",
+    "{name} is already here: click further along the street for the next stop.": "{name}이(가) 이미 여기 있습니다. 다음 정류장은 거리를 따라 더 나아가서 클릭하세요."
   },
   "pl": {
     "At the ends:": "Na końcach:",
@@ -74,7 +80,8 @@
     "{line} loops: from its last stop buses go on round to the first. Point at Turn back to see that way.": "{line} jeździ w pętli: z ostatniego przystanku autobusy jadą dalej do pierwszego. Wskaż Zawracanie, aby zobaczyć tę trasę.",
     "{line} now loops, as its stops come back round: buses go on from the last stop to the first. Turn back is beside Loop on the Add stops card.": "{line} jeździ teraz w pętli, bo jej przystanki wracają do początku: z ostatniego przystanku autobusy jadą dalej do pierwszego. Zawracanie jest obok Pętli na karcie Dodawaj przystanki.",
     "{line} turns back at its last stop. Point at Loop to see the way round.": "{line} zawraca na ostatnim przystanku. Wskaż Pętlę, aby zobaczyć trasę dookoła.",
-    "↳ One side only: buses both ways stop here.": "↳ Tylko jedna strona: autobusy w obu kierunkach zatrzymują się tutaj."
+    "↳ One side only: buses both ways stop here.": "↳ Tylko jedna strona: autobusy w obu kierunkach zatrzymują się tutaj.",
+    "{name} is already here: click further along the street for the next stop.": "{name} już tu jest: kliknij dalej wzdłuż ulicy, aby dodać następny przystanek."
   },
   "pt-BR": {
     "At the ends:": "Nas pontas:",
@@ -85,7 +92,8 @@
     "{line} loops: from its last stop buses go on round to the first. Point at Turn back to see that way.": "{line} é circular: da última parada os ônibus seguem até a primeira. Aponte para Retornar para ver esse caminho.",
     "{line} now loops, as its stops come back round: buses go on from the last stop to the first. Turn back is beside Loop on the Add stops card.": "{line} agora é circular, porque as paradas voltam ao início: da última parada os ônibus seguem até a primeira. Retornar fica ao lado de Loop no cartão Adicionar paradas.",
     "{line} turns back at its last stop. Point at Loop to see the way round.": "{line} retorna na última parada. Aponte para Loop para ver a volta completa.",
-    "↳ One side only: buses both ways stop here.": "↳ Só um lado: os ônibus dos dois sentidos param aqui."
+    "↳ One side only: buses both ways stop here.": "↳ Só um lado: os ônibus dos dois sentidos param aqui.",
+    "{name} is already here: click further along the street for the next stop.": "{name} já está aqui: clique mais adiante na rua para a próxima parada."
   },
   "ru": {
     "At the ends:": "На концах:",
@@ -96,7 +104,8 @@
     "{line} loops: from its last stop buses go on round to the first. Point at Turn back to see that way.": "{line} — кольцевой маршрут: с последней остановки автобусы едут дальше к первой. Наведите на «Разворот», чтобы увидеть тот путь.",
     "{line} now loops, as its stops come back round: buses go on from the last stop to the first. Turn back is beside Loop on the Add stops card.": "{line} теперь кольцевой, потому что остановки возвращаются к началу: с последней остановки автобусы едут дальше к первой. «Разворот» находится рядом с «Циклом» на карточке «Добавлять остановки».",
     "{line} turns back at its last stop. Point at Loop to see the way round.": "{line} разворачивается на последней остановке. Наведите на «Цикл», чтобы увидеть путь по кругу.",
-    "↳ One side only: buses both ways stop here.": "↳ Только одна сторона: автобусы в обе стороны останавливаются здесь."
+    "↳ One side only: buses both ways stop here.": "↳ Только одна сторона: автобусы в обе стороны останавливаются здесь.",
+    "{name} is already here: click further along the street for the next stop.": "{name} уже здесь: щёлкните дальше по улице для следующей остановки."
   },
   "tr": {
     "At the ends:": "Uçlarda:",
@@ -107,7 +116,8 @@
     "{line} loops: from its last stop buses go on round to the first. Point at Turn back to see that way.": "{line} döngüdür: son duraktan otobüsler ilk durağa doğru devam eder. O yolu görmek için Geri dön üzerine gelin.",
     "{line} now loops, as its stops come back round: buses go on from the last stop to the first. Turn back is beside Loop on the Add stops card.": "Durakları başa döndüğü için {line} artık döngü: son duraktan otobüsler ilk durağa doğru devam eder. Geri dön, Durak ekle kartında Döngü'nün yanındadır.",
     "{line} turns back at its last stop. Point at Loop to see the way round.": "{line} son durakta geri döner. Tur yolunu görmek için Döngü üzerine gelin.",
-    "↳ One side only: buses both ways stop here.": "↳ Yalnızca tek taraf: her iki yöndeki otobüsler burada durur."
+    "↳ One side only: buses both ways stop here.": "↳ Yalnızca tek taraf: her iki yöndeki otobüsler burada durur.",
+    "{name} is already here: click further along the street for the next stop.": "{name} zaten burada: sonraki durak için sokak boyunca daha ileriye tıklayın."
   },
   "zh-Hans": {
     "At the ends:": "在终点:",
@@ -118,6 +128,7 @@
     "{line} loops: from its last stop buses go on round to the first. Point at Turn back to see that way.": "{line} 是环线:公交从最后一站继续绕回第一站。指向“折返”可查看那条路线。",
     "{line} now loops, as its stops come back round: buses go on from the last stop to the first. Turn back is beside Loop on the Add stops card.": "{line} 的站点绕回了起点,所以现在是环线:公交从最后一站继续绕回第一站。“折返”在“添加站点”卡片上“循环”的旁边。",
     "{line} turns back at its last stop. Point at Loop to see the way round.": "{line} 在最后一站折返。指向“循环”可查看绕行一圈的路线。",
-    "↳ One side only: buses both ways stop here.": "↳ 仅一侧:两个方向的公交都停在这里。"
+    "↳ One side only: buses both ways stop here.": "↳ 仅一侧:两个方向的公交都停在这里。",
+    "{name} is already here: click further along the street for the next stop.": "{name} 已在这里：请沿街道再往前点击，放置下一个站点。"
   }
 }
