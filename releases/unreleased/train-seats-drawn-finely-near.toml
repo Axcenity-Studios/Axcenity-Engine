@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A regional train's seats are drawn finely near and simpler further off"
+details = "Each seat of a regional train's saloon is now its own part of a few shared seat models, with rounder padding near and simpler copies further off, so the seats round a rider look upholstered while a car's seats stay under 60,000 triangles."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -98,7 +98,9 @@ fn clicks_then_a_double_click_dig_a_river_shown_first_and_undone_as_one_step() {
     assert_eq!(app.terrain.tool, Some(TerrainTool::River), "still armed");
     assert!(water_cells(&app, terrain) > 100);
     let dug = ground_point(&app, terrain, 30.0, -5.0).y;
-    assert!(dug < before - 2.0, "the bed is dug in: {before} -> {dug}");
+    // (A stream 8 units across: its middle about 1.7 under the water,
+    // which is half a unit under the banks.)
+    assert!(dug < before - 1.2, "the bed is dug in: {before} -> {dug}");
     assert_eq!(app.history.undo_label(), Some("Dig River"));
     // Its water took a pond's look, as the look was the default.
     assert_eq!(water_look(&app, terrain), pond_look());
@@ -187,6 +189,40 @@ fn a_river_off_the_terrain_shows_red_and_digs_nothing() {
     std::fs::remove_dir_all(folder).unwrap();
 }
 
+/// A river drawn all inside a lake shows red with why, and adds no step
+/// (2026-12-30 beginner's walk: it added a "Dig River" step that changed
+/// nothing).
+#[test]
+fn a_river_inside_a_lake_shows_red_and_adds_no_step() {
+    let (mut app, terrain, folder) = app_with_slope("in-lake");
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    // A lake 3 units deep over the middle, 60 units each way.
+    let level = placement.height_of(placement.position.y + 33.0);
+    let data = app.world.terrain_mut(terrain).unwrap();
+    let (size_x, size_z) = data.size();
+    let grounds = data.heights().to_vec();
+    let water = data.water_mut_in(axcenity_core::SampleRect::new(0, 0, size_x, size_z));
+    for z in 49..80 {
+        for x in 49..80 {
+            if grounds[z * size_x + x] < level {
+                water[z * size_x + x] = level;
+            }
+        }
+    }
+    let before = app.history.undo_label().map(str::to_owned);
+    for x in [-10.0, 10.0] {
+        let point = ground_point(&app, terrain, x, 0.0);
+        app.terrain_pointer(pointer(point, true));
+        app.terrain_pointer(pointer(point, false));
+    }
+    let ghost = app.river_view.shown(&app.terrain).unwrap().clone();
+    assert!(!ghost.fits, "{}", ghost.label);
+    assert!(ghost.label.contains("in water already"), "{}", ghost.label);
+    app.finish_river(terrain);
+    assert_eq!(app.history.undo_label().map(str::to_owned), before);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
 /// The Water step's Fill the low ground floods about a fifth of a terrain
 /// whose level (0) is under all its ground, and Remove all painted water
 /// takes a river's water away (its bed stays): each one undo step.
@@ -262,6 +298,44 @@ fn filling_a_plain_with_a_hill_on_it_puts_the_plain_under_water() {
     std::fs::remove_dir_all(folder).unwrap();
 }
 
+/// Fill the low ground's preview counts what it would put under water that
+/// was made: a part standing on the plain, not one on the hill (2026-12-30
+/// beginner's walk: it drowned a lake, a river, a path and a lawn).
+#[test]
+fn fill_the_low_grounds_preview_says_what_it_would_drown() {
+    let (mut app, terrain, folder) = app_with_slope("fill-drowns");
+    let data = app.world.terrain_mut(terrain).unwrap();
+    let (size_x, size_z) = data.size();
+    let heights = data.heights_mut_in(axcenity_core::SampleRect::new(0, 0, size_x, size_z));
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let (dx, dz) = (x as f32 - 64.0, z as f32 - 64.0);
+            heights[z * size_x + x] = (0.3 - (dx * dx + dz * dz).sqrt() / 60.0).max(0.0);
+        }
+    }
+    let workspace = app.world.workspace();
+    for (x, z) in [(-100.0, -100.0), (0.0, 0.0)] {
+        let point = ground_point(&app, terrain, x, z);
+        let part = app.world.create(ClassName::Part).unwrap();
+        app.world.set_parent(part, Some(workspace)).unwrap();
+        app.world
+            .set_property(
+                part,
+                "Position",
+                Value::Vector3(axcenity_core::Vector3::new(point.x, point.y + 1.0, point.z)),
+            )
+            .unwrap();
+    }
+    app.terrain_action(TerrainAction::FillLowGround(terrain));
+    let preview = app.terrain.fill_preview.expect("a preview");
+    assert_eq!(
+        preview.drowns.pieces, 1,
+        "the part on the plain, not the hill's"
+    );
+    assert_eq!(preview.drowns.water, 0);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
 /// On a plain with small bumps, Fill the low ground doesn't stop in among
 /// them, a film of water with the bumps out of it (it drew as a wide white
 /// rim with dark blots in it, 2026-12-29): it goes over the plain.
@@ -320,5 +394,88 @@ fn fill_the_low_grounds_preview_goes_back_when_the_water_step_is_left() {
     app.terrain_action(TerrainAction::FillLowGround(terrain));
     assert!(app.save());
     assert_eq!(flood_of(&app.world, terrain), None);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+/// A river drawn inside a lake the Lake brush dug (its water just under
+/// the plain, its bed lower) is all in water already too: red, and no
+/// undo step (2026-12-31: it painted water over the lake's own).
+#[test]
+fn a_river_inside_a_dug_lake_shows_red_and_adds_no_step() {
+    let (mut app, terrain, folder) = app_with_slope("in-dug-lake");
+    // Flat, as a new terrain is.
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let data = app.world.terrain_mut(terrain).unwrap();
+    let (size_x, size_z) = data.size();
+    let flat = placement.height_of(placement.position.y + 30.0);
+    data.heights_mut_in(axcenity_core::SampleRect::new(0, 0, size_x, size_z))
+        .fill(flat);
+    app.terrain.pick(Some(TerrainTool::Water));
+    assert!(app.terrain.water_dig);
+    app.terrain.brush.radius = 8.0;
+    let stroke = |app: &mut EditorApp, from: Vec2, to: Vec2| {
+        let steps = 8;
+        for i in 0..=steps {
+            let at = from.lerp(to, i as f32 / steps as f32);
+            let point = ground_point(app, terrain, at.x, at.y);
+            app.terrain_pointer(TerrainPointer {
+                point: Some(point),
+                pressed: i == 0,
+                down: i < steps,
+                released: i == steps,
+                seconds: 1.0 / 60.0,
+                ..Default::default()
+            });
+        }
+    };
+    // As a person paints one: two strokes, then over it twice more.
+    stroke(&mut app, Vec2::new(-10.0, 0.0), Vec2::new(6.0, 0.0));
+    stroke(&mut app, Vec2::new(-10.0, 8.0), Vec2::new(6.0, 8.0));
+    stroke(&mut app, Vec2::new(-14.0, 4.0), Vec2::new(2.0, 4.0));
+    stroke(&mut app, Vec2::new(-4.0, 12.0), Vec2::new(-18.0, 14.0));
+    // Shift takes a bite out of its far side.
+    for i in 0..=8 {
+        let t = i as f32 / 8.0;
+        let point = ground_point(&app, terrain, -16.0 + 8.0 * t, -6.0 - 2.0 * t);
+        app.terrain_pointer(TerrainPointer {
+            point: Some(point),
+            pressed: i == 0,
+            down: i < 8,
+            released: i == 8,
+            seconds: 1.0 / 60.0,
+            modifiers: egui::Modifiers::SHIFT,
+            ..Default::default()
+        });
+    }
+    assert_eq!(app.history.undo_label(), Some("Remove Terrain Water"));
+    // A river out of it first.
+    app.terrain.pick(Some(TerrainTool::River));
+    for (x, z) in [(13.0, 4.0), (30.0, 10.0), (48.0, 22.0), (68.0, 26.0)] {
+        let point = ground_point(&app, terrain, x, z);
+        app.terrain_pointer(pointer(point, true));
+        app.terrain_pointer(pointer(point, false));
+    }
+    app.finish_river(terrain);
+    assert_eq!(app.history.undo_label(), Some("Dig River"));
+    let water_before = app.world.terrain(terrain).unwrap().water().to_vec();
+    let before = app.history.undo_labels().len();
+    for x in [-6.0, 2.0] {
+        let point = ground_point(&app, terrain, x, 4.0);
+        app.terrain_pointer(pointer(point, true));
+        app.terrain_pointer(pointer(point, false));
+    }
+    let ghost = app.river_view.shown(&app.terrain).unwrap().clone();
+    app.finish_river(terrain);
+    let data = app.world.terrain(terrain).unwrap();
+    let changed: Vec<(usize, f32, f32)> = water_before
+        .iter()
+        .zip(data.water())
+        .enumerate()
+        .filter(|(_, (a, b))| a != b)
+        .map(|(i, (a, b))| (i, *a, *b))
+        .take(12)
+        .collect();
+    assert!(!ghost.fits, "{} {changed:?}", ghost.label);
+    assert_eq!(app.history.undo_labels().len(), before);
     std::fs::remove_dir_all(folder).unwrap();
 }

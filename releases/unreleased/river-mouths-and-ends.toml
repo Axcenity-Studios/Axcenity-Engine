@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Rivers leave lakes through a clear mouth and always dig a bed"
+details = "The River tool now makes narrower rivers by default, 8 units across instead of 14. A river drawn out of a lake leaves it through a short mouth instead of spreading the lake along it, and one that ends on dry land narrows and runs out instead of ending in a round pool. Short rivers on flat ground now get a proper bed and water. If a river would change nothing, for example because it's drawn entirely inside a lake, its outline turns red and says why, and finishing it adds nothing to undo. Rivers already dug are unchanged."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

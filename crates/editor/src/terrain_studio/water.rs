@@ -52,10 +52,19 @@ pub(crate) fn water_cover(world: &World, terrain: InstanceId, level: Option<f32>
 
 /// A share as a percentage for the panel: "under 1%" for a little, never
 /// "0%" for some.
-/// Fill the low ground's preview: how much goes under water, with Fill it
-/// and Cancel.
-fn fill_preview_card(ui: &mut egui::Ui, preview: FillPreview, actions: &mut Vec<TerrainAction>) {
+/// Fill the low ground's preview: how much goes under water and what
+/// that was made goes with it, with Fill it and Cancel. When it's most of
+/// the terrain (a flat one goes under whole), making a sea along one side
+/// with the Coast tool comes first, and Fill it is "Fill it anyway": true
+/// when that was clicked.
+fn fill_preview_card(
+    ui: &mut egui::Ui,
+    preview: FillPreview,
+    actions: &mut Vec<TerrainAction>,
+) -> bool {
     let palette = theme::palette(ui.ctx());
+    let most = preview.share > MOST_GROUND_SHOWN;
+    let mut coast = false;
     card(ui, |ui| {
         ui.label(
             egui::RichText::new(tr("Fill the low ground"))
@@ -69,14 +78,50 @@ fn fill_preview_card(ui: &mut egui::Ui, preview: FillPreview, actions: &mut Vec<
                 ("level", &format!("{:.1}", preview.level)),
             ],
         ));
+        let drowns = preview.drowns;
+        let made = match (drowns.water > 0, drowns.pieces) {
+            (false, 0) => None,
+            (true, 0) => Some(tr("It covers the ponds and rivers you painted too.").to_owned()),
+            (false, n) => Some(tr_args(
+                "It covers {count} trees, rocks or other pieces standing there too.",
+                &[("count", &n.to_string())],
+            )),
+            (true, n) => Some(tr_args(
+                "It covers the ponds and rivers you painted, and {count} trees, rocks or other pieces, too.",
+                &[("count", &n.to_string())],
+            )),
+        };
+        if let Some(made) = made {
+            ui.label(egui::RichText::new(made).color(palette.warning));
+        }
+        if most {
+            hint(
+                ui,
+                tr(
+                    "That's most of the land. For a sea along one side, draw its coast: that side is lowered and filled. For a lake in one place, use Paint a pond or lake.",
+                ),
+            );
+        }
         ui.horizontal_wrapped(|ui| {
+            if most
+                && ui
+                    .add(widgets::button(
+                        Role::Primary,
+                        Some(TerrainTool::Coast.icon()),
+                        tr("Make a sea along one side"),
+                        &palette,
+                    ))
+                    .clicked()
+            {
+                coast = true;
+            }
+            let (role, icon, keep) = if most {
+                (Role::Secondary, None, tr("Fill it anyway"))
+            } else {
+                (Role::Primary, Some(icons::CHECK), tr("Fill it"))
+            };
             if ui
-                .add(widgets::button(
-                    Role::Primary,
-                    Some(icons::CHECK),
-                    tr("Fill it"),
-                    &palette,
-                ))
+                .add(widgets::button(role, icon, keep, &palette))
                 .clicked()
             {
                 actions.push(TerrainAction::KeepFill);
@@ -93,15 +138,8 @@ fn fill_preview_card(ui: &mut egui::Ui, preview: FillPreview, actions: &mut Vec<
                 actions.push(TerrainAction::CancelFill);
             }
         });
-        if preview.share > MOST_GROUND_SHOWN {
-            hint(
-                ui,
-                tr(
-                    "That's most of the terrain. For a lake in one place, use Paint a pond or lake instead.",
-                ),
-            );
-        }
     });
+    coast
 }
 
 /// Past this share of the terrain under water, Fill the low ground's preview
@@ -150,7 +188,10 @@ impl TerrainStudio {
         if let Some(preview) = previewed {
             // Fill the low ground waits to be kept: the flood shows, but
             // isn't the terrain's yet.
-            fill_preview_card(ui, preview, actions);
+            if fill_preview_card(ui, preview, actions) {
+                actions.push(TerrainAction::CancelFill);
+                self.pick(Some(TerrainTool::Coast));
+            }
         } else {
             if self.tool.is_none() {
                 self.add_water_card(ui, flood.is_some(), terrain, actions);
@@ -265,14 +306,15 @@ impl TerrainStudio {
                 if row(
                 ui,
                 held == Some(TerrainTool::Coast),
-                flooded,
+                true,
                 TerrainTool::Coast.icon(),
                 tr("Shape a coast"),
-                tr("Make the sea's or lake's edge a beach, a cliff or a quay."),
+                if flooded {
+                    tr("Make the sea's or lake's edge a beach, a cliff or a quay.")
+                } else {
+                    tr("Make a sea along one side: click where it meets the land, and that side is lowered and filled, with a beach, a cliff or a quay along it.")
+                },
             )
-            .on_disabled_hover_text(tr(
-                    "Add water first: fill the low ground, then shape the coast where it meets the land.",
-                ))
             .clicked()
             {
                 picked = Some(TerrainTool::Coast);

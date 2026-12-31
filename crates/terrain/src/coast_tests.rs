@@ -55,7 +55,7 @@ fn a_beach_slopes_evenly_up_from_under_the_water_to_a_low_dune_at_its_width() {
     assert!((y(17.0) - (WATER + 2.5)).abs() < 0.1, "{}", y(17.0));
     assert!((y(-16.0) - (WATER - 1.0)).abs() < 0.05, "{}", y(-16.0));
     // Then a low dune along its top, higher in some places than others.
-    let crests: Vec<f32> = (-50..=50)
+    let crests: Vec<f32> = (-30..=30)
         .step_by(5)
         .map(|z| ground(&data, &placement, 26.0, z as f32))
         .collect();
@@ -76,6 +76,26 @@ fn a_beach_slopes_evenly_up_from_under_the_water_to_a_low_dune_at_its_width() {
         let rise = y(x as f32 + 1.0) - y(x as f32);
         assert!(rise.abs() < 0.6, "x {x}: {rise}");
     }
+}
+
+/// A beach tapers into the shore beside it toward its line's ends rather
+/// than stopping square across its full width (2026-12-30 review).
+#[test]
+fn a_beach_narrows_toward_its_ends() {
+    let (mut data, placement) = shore_ground();
+    let coast = Coast::new(line(), Shore::Beach, WATER);
+    apply(&mut data, &placement, &coast);
+    let y = |x: f32, z: f32| ground(&data, &placement, x, z);
+    // In the middle the beach is cut down to its top 17 units inland and
+    // its dune at 26; near the ends the land as it was (12) comes nearer.
+    for z in [-58.0, 58.0] {
+        assert!(y(17.0, z) > y(17.0, 0.0) + 1.0, "{} at {z}", y(17.0, z));
+        assert!(y(26.0, z) > y(26.0, 0.0) + 1.0, "{} at {z}", y(26.0, z));
+    }
+    // Half way to an end it's still its full width.
+    assert!((y(17.0, 30.0) - y(17.0, 0.0)).abs() < 0.2);
+    // Its line still meets the water at the water's level all along.
+    assert!((y(-4.0, 55.0) - WATER).abs() < 0.3, "{}", y(-4.0, 55.0));
 }
 
 #[test]
@@ -351,7 +371,8 @@ fn a_beach_paints_sand_down_into_the_water_thinning_out_gradually_up_its_dune() 
     assert_eq!(sand(36.0, 0.0), 0, "none well past its dune");
     // Up its dune it thins out gradually: mostly part sand, not all or
     // nothing in patches.
-    let dune: Vec<u8> = (-50..50).map(|z| sand(26.0, z as f32)).collect();
+    // (Along its full width: it narrows toward its ends.)
+    let dune: Vec<u8> = (-30..30).map(|z| sand(26.0, z as f32)).collect();
     let part = dune.iter().filter(|&&s| s > 30 && s < 225).count();
     assert!(part > dune.len() / 2, "{dune:?}");
     for pair in dune.windows(2) {

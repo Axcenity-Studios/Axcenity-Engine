@@ -27,6 +27,8 @@ pub struct CoastTool {
     pub points: Vec<Vec3>,
     /// The earth the coast so far would dig and build up, for the panel.
     pub earth: Option<(f32, f32)>,
+    /// Put that sea on the side of the line it wouldn't choose.
+    pub swap_sea: bool,
 }
 
 impl Default for CoastTool {
@@ -40,8 +42,33 @@ impl Default for CoastTool {
             rocks: true,
             points: Vec::new(),
             earth: None,
+            swap_sea: false,
         }
     }
+}
+
+/// Whether `terrain` has no water yet: its flood is off, or under all of
+/// its ground (as a new terrain's is). Its painted ponds and rivers don't
+/// count. The Coast tool then makes a sea along its line (`terrain::sea`).
+pub fn no_sea(world: &World, terrain: InstanceId) -> bool {
+    let Some(instance) = world.get(terrain) else {
+        return true;
+    };
+    if instance.property("Water").and_then(Value::as_bool) != Some(true) {
+        return true;
+    }
+    let level = instance
+        .property("WaterLevel")
+        .and_then(Value::as_number)
+        .unwrap_or(0.0) as f32;
+    let (Some(placement), Some(data)) = (
+        axcenity_terrain::Placement::of(instance),
+        world.terrain(terrain),
+    ) else {
+        return true;
+    };
+    let level = placement.height_of(level);
+    data.heights().iter().all(|&height| height >= level)
 }
 
 /// What a beach is painted with.
@@ -140,6 +167,7 @@ impl TerrainStudio {
         let start = CoastTool::default();
         let painted = self.coast.paint_layer(world, terrain);
         let adds = self.coast.layer_to_add(world, terrain);
+        let making_sea = no_sea(world, terrain);
         let coast = &mut self.coast;
         section(ui, tr("Coast"), |ui| {
             responsive::form(ui, "coast", |ui| {
@@ -229,15 +257,36 @@ impl TerrainStudio {
                     ui.end_row();
                 }
             });
-            let next = match coast.points.len() {
-                0 => tr("Click on the water's edge where the coast starts."),
-                1 => tr("Click along the water's edge."),
-                _ => tr(
+            let next = match (coast.points.len(), making_sea) {
+                (0, false) => tr("Click on the water's edge where the coast starts."),
+                (1, false) => tr("Click along the water's edge."),
+                (0, true) => tr(
+                    "There's no sea yet: click where it should meet the land. The land on one side of the line is lowered and filled as the sea.",
+                ),
+                (1, true) => tr("Click along where the sea meets the land."),
+                (_, false) => tr(
                     "Click on, or double-click or press Enter to shape it. The blue outline is what will be made. Backspace takes back a point; Esc lets go.",
+                ),
+                (_, true) => tr(
+                    "Click on, or double-click or press Enter to make it. The dashed outline is the sea, the blue one the coast. Backspace takes back a point; Esc lets go.",
                 ),
             };
             ui.add_space(4.0);
             ui.label(egui::RichText::new(next).weak());
+            if making_sea && coast.points.len() >= 2 {
+                let palette = theme::palette(ui.ctx());
+                if ui
+                    .add(widgets::button(
+                        Role::Secondary,
+                        Some(icons::ARROWS_LEFT_RIGHT),
+                        tr("Put the sea on the other side"),
+                        &palette,
+                    ))
+                    .clicked()
+                {
+                    coast.swap_sea = !coast.swap_sea;
+                }
+            }
             if let (false, Some((dug, built))) = (coast.points.is_empty(), coast.earth) {
                 let volume =
                     |v: f32| axcenity_editor_kit::lengths::volume_text(f64::from(v).round());

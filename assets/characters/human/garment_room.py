@@ -46,6 +46,13 @@ through more garments: the fisherman sweater's sides and sleeves, the
 harem trousers' and the women's casual jeans' waistbands, the women's
 sports top, and the sports set's lower band and legs; and the overalls
 and the bodice top lay on the sports set. Each now has the same 4 mm.
+The harem trousers have 8 mm since 2026-12-30 (at most 12), but at the
+front of the groin (`ROOMS_OFF_MIDDLE`): with 4 mm the men's hip bones
+still came through just under the waistband in a stride where the
+cloth didn't run (the muscular man's 30.7 mm in the gate; drawn without
+the cloth on three women and two men walking and running, 66 pixels to
+4), and 8 mm at the groin folded the cloth deeper into it as the leg
+came up (the average man's belly 5.1 to 10 mm out of it).
 (The tucked T-shirt, once lengthened by `hem_length.py`, was eased
 only below its chest at first: eased all over, it showed a new speck
 at its sleeve's edge in the stride with the cloth running, which the
@@ -164,7 +171,14 @@ ITEMS = {
 #: A garment's own room and most, where not `ROOM` and `MOST`: in a
 #: stride the thigh swung forward swells into the trousers' front by more
 #: than 4 mm on the heavy builds.
-ROOMS = {"wardrobe/pants_wool/PantsWool.glb": (0.008, 0.012)}
+ROOMS = {"wardrobe/pants_wool/PantsWool.glb": (0.008, 0.012), "wardrobe/pants_harem/PantsHarem.glb": (0.008, 0.012)}
+#: A garment whose own room (`ROOMS`) is kept from the middle of its front
+#: (`ROOM` there): within the first distance (metres, the file at rest) of
+#: the middle and in front of the body's middle, the cloth has `ROOM`; past
+#: the second, all of its own. The harem trousers' 8 mm, given for the
+#: men's hip bones in the stride, made the cloth fold deeper into the groin
+#: as the leg came up (2026-12-30).
+ROOMS_OFF_MIDDLE = {"PantsHarem.glb": (0.04, 0.07)}
 MARK, VERSION = "axcenity_room", 1
 #: The underwear's shape pressing it to the skin under other clothes,
 #: and how much of the easing it keeps pressed (metres).
@@ -317,6 +331,14 @@ def room_file(skin, path, frames, room=ROOM, most=MOST, check=False):
             want = np.zeros(len(points))
             for body, placed in bodies:
                 want = np.maximum(want, needs(body, placed, faces, room, most))
+            if os.path.basename(path) in ROOMS_OFF_MIDDLE:
+                middle = np.zeros(len(points))
+                for body, placed in bodies:
+                    middle = np.maximum(middle, needs(body, placed, faces))
+                near, far = ROOMS_OFF_MIDDLE[os.path.basename(path)]
+                x = np.clip((np.abs(points[:, 0]) - near) / (far - near), 0.0, 1.0)
+                x = np.where(points[:, 2] > 0.0, x, 1.0)
+                want = middle + (want - middle) * x * x * (3 - 2 * x)
             moves, place_of = spread(want, points, faces)
             moves = moves * edge_share(points, faces, place_of, *EDGES.get(os.path.basename(path), (EDGE, EDGE_FADE)))
             if os.path.basename(path) in SLEEVE_OUTSIDES:

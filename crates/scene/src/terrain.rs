@@ -35,6 +35,7 @@ use axcenity_render::{
 };
 use axcenity_terrain::materials::{self, MaterialRules};
 use axcenity_terrain::mesh::{self, ChunkMesh, LOD_LEVELS};
+use axcenity_terrain::shore::ShoreWater;
 use axcenity_terrain::tiles::{self, Side};
 use axcenity_terrain::{CHUNK_CELLS, Placement};
 
@@ -527,14 +528,22 @@ impl TerrainCache {
             };
         }
         let mut layers = layers;
-        let flood = crate::terrain_water::TerrainWater::of(instance).level;
+        let water = crate::terrain_water::TerrainWater::of(instance);
         let volumes = self.water_ground.volumes();
+        let cache = &mut entry.water;
         entry.shore = shore_field(
             entry.shore.take(),
             &layers,
             &data,
             &placement,
-            flood,
+            &water,
+            || {
+                let shapes = water
+                    .follows
+                    .any()
+                    .then(|| cache.shapes(&data, &placement, water.level));
+                water.chunk_surfs(shapes.as_deref(), data.chunk_counts())
+            },
             || volumes_over(world, volumes, &placement),
         );
         if let Some(shore) = &entry.shore {
@@ -910,13 +919,22 @@ fn layers_of(
 const SHORE_REACH: [f32; 2] = [8.0, 48.0];
 const SHORE_REACH_PER_WIDTH: f32 = 16.0;
 
+/// A WaterVolume over a terrain, for its shore ([`shore_field`]).
+struct ShoreVolume {
+    still: axcenity_core::water::StillVolume,
+    /// The numbers that place it, for the shore's key.
+    place: [f32; 9],
+    /// How big its waves are against the shore (`terrain_water::shore_surf`).
+    surf: f32,
+}
+
 /// The WaterVolumes among `volumes` whose boxes reach over the terrain at
-/// `placement`, each with the numbers that place it (for the shore's key).
+/// `placement`, in the same order every frame.
 fn volumes_over(
     world: &World,
     volumes: impl Iterator<Item = InstanceId>,
     placement: &Placement,
-) -> Vec<(axcenity_core::water::StillVolume, [f32; 9])> {
+) -> Vec<ShoreVolume> {
     let low = placement.position - placement.size * Vec3::new(0.5, 0.0, 0.5);
     let high = placement.position + placement.size * Vec3::new(0.5, 1.0, 0.5);
     let mut over: Vec<_> = volumes
@@ -940,16 +958,18 @@ fn volumes_over(
                     .map_or([0.0; 3], |v| [v.x, v.y, v.z])
             };
             let [p, s, o] = ["Position", "Size", "Orientation"].map(vector);
-            Some((
+            Some(ShoreVolume {
                 still,
-                [p[0], p[1], p[2], s[0], s[1], s[2], o[0], o[1], o[2]],
-            ))
+                place: [p[0], p[1], p[2], s[0], s[1], s[2], o[0], o[1], o[2]],
+                surf: crate::terrain_water::shore_surf(&crate::terrain_water::water_look(instance)),
+            })
         })
         .collect();
     // The same volumes in the same order every frame, for the key.
     over.sort_by(|a, b| {
-        a.1.iter()
-            .zip(&b.1)
+        a.place
+            .iter()
+            .zip(&b.place)
             .map(|(a, b)| a.total_cmp(b))
             .find(|order| order.is_ne())
             .unwrap_or(std::cmp::Ordering::Equal)
@@ -959,18 +979,22 @@ fn volumes_over(
 
 /// A terrain's [`ShoreField`](axcenity_render::ShoreField) while one of
 /// its `layers` has a wet shore or a submerged colour and it has water
-/// (`flood`: its flood's surface, world Y, while its `Water` is on; and
-/// the WaterVolumes over it, from `volumes`, read only then); `kept`, the
-/// last one, while its heights, its water, the volumes' places and the
-/// reach are as they were.
+/// (its flood, from `water`, and the WaterVolumes over it, from `volumes`,
+/// read only then), with each sample's surf from its nearest water's
+/// waves (the terrain's, chunk by chunk from `surfs`, read only when made
+/// again; a volume's, its own); `kept`, the last one, while its heights,
+/// its water and its waves, the volumes' places and waves and the reach
+/// are as they were.
 fn shore_field(
     kept: Option<Arc<axcenity_render::ShoreField>>,
     layers: &TerrainLayers,
     data: &TerrainData,
     placement: &Placement,
-    flood: Option<f32>,
-    volumes: impl FnOnce() -> Vec<(axcenity_core::water::StillVolume, [f32; 9])>,
+    water: &crate::terrain_water::TerrainWater,
+    surfs: impl FnOnce() -> crate::terrain_water::ChunkSurfs,
+    volumes: impl FnOnce() -> Vec<ShoreVolume>,
 ) -> Option<Arc<axcenity_render::ShoreField>> {
+    let flood = water.level;
     let widest = layers
         .layers
         .iter()
@@ -1000,20 +1024,33 @@ fn shore_field(
         placement.size.z,
         reach,
         flood.unwrap_or(f32::NAN),
+        // Its waves, which its surf follows.
+        water.water.wave_height,
+        water.water.wave_length,
+        water.water.foam,
     ] {
         number.to_bits().hash(&mut hasher);
     }
+    let follows = water.follows;
+    (follows.waves, follows.direction, follows.current).hash(&mut hasher);
     let volumes = volumes();
-    for (_, numbers) in &volumes {
-        numbers.map(f32::to_bits).hash(&mut hasher);
+    for volume in &volumes {
+        volume.place.map(f32::to_bits).hash(&mut hasher);
+        volume.surf.to_bits().hash(&mut hasher);
     }
     let key = hasher.finish();
     if let Some(kept) = kept.filter(|kept| kept.key == key) {
         return Some(kept);
     }
-    let still: Vec<_> = volumes.iter().map(|(volume, _)| *volume).collect();
+    let still: Vec<_> = volumes.iter().map(|volume| volume.still).collect();
+    let surfs = surfs();
+    let surf = |found: ShoreWater| match found {
+        ShoreWater::Flood(x, z) => surfs.flood[surfs.chunk_of(x, z)],
+        ShoreWater::Painted(x, z) => surfs.painted[surfs.chunk_of(x, z)],
+        ShoreWater::Volume(index) => volumes[index].surf,
+    };
     let samples =
-        axcenity_terrain::shore::shore_samples_beside(data, placement, flood, &still, reach)?;
+        axcenity_terrain::shore::shore_samples_surfed(data, placement, flood, &still, reach, surf)?;
     let (size_x, size_z) = data.size();
     let cell = placement.cell_size(data);
     let corner = placement.position - placement.size / 2.0;
@@ -1418,16 +1455,70 @@ mod tests {
         let bank = sample(24.0);
         assert!((bank[0] - 0.6).abs() < 0.05, "{bank:?}");
         assert!((bank[1] - 6.0).abs() <= 1.01, "{bank:?}");
+        // The sea's default waves: the whole of the swash's sheen.
+        assert_eq!(bank[2], 1.0, "{bank:?}");
         // Kept while nothing moves; made again when the sea does.
         assert!(Arc::ptr_eq(&shore, &shore_of(&world, &mut cache).unwrap()));
         place(&mut world, Vector3::new(-80.0, -5.0, 0.0));
         let lower = shore_of(&world, &mut cache).unwrap();
         assert_ne!(lower.key, shore.key);
+        // And when it calms: none.
+        world
+            .set_property(sea, "WaveHeight", Value::Number(0.0))
+            .unwrap();
+        let calm = shore_of(&world, &mut cache).unwrap();
+        assert_ne!(calm.key, lower.key);
+        let x = ((24.0 - calm.origin[0]) / calm.cell[0]).round() as usize;
+        assert_eq!(calm.samples[row + x][2], 0.0);
         // With no layer that has a wet shore, none is made.
         world
             .set_property(layer, "ShoreWetness", Value::Number(0.0))
             .unwrap();
         assert!(shore_of(&world, &mut cache).is_none());
+    }
+
+    #[test]
+    fn a_shores_surf_follows_the_terrains_waves_and_calm_water_has_none() {
+        let (mut world, terrain) = world_with_terrain();
+        let placement = Placement::of(world.get(terrain).unwrap()).unwrap();
+        // Ground rising along X through y = 0 at x = 0, flooded to 0.
+        {
+            let data = world.terrain_mut(terrain).unwrap();
+            let (size_x, size_z) = data.size();
+            let cell = placement.cell_size(data).x;
+            let heights = data.heights_mut_in(SampleRect::new(0, 0, size_x, size_z));
+            for z in 0..size_z {
+                for x in 0..size_x {
+                    let world_x = x as f32 * cell - placement.size.x / 2.0;
+                    heights[z * size_x + x] = placement.height_of(world_x * 0.1);
+                }
+            }
+        }
+        let layer = world.get(terrain).unwrap().children()[0];
+        world
+            .set_property(layer, "ShoreWetness", Value::Number(1.0))
+            .unwrap();
+        world
+            .set_property(terrain, "Water", Value::Bool(true))
+            .unwrap();
+        let mut cache = TerrainCache::new();
+        let bank = |shore: &axcenity_render::ShoreField| {
+            let row = shore.samples_x as usize * (shore.samples_z as usize / 2);
+            let x = ((4.0 - shore.origin[0]) / shore.cell[0]).round() as usize;
+            shore.samples[row + x]
+        };
+        // Half the terrain under water, open to its edge: a sea, the
+        // default waves' whole surf.
+        let sea = shore_of(&world, &mut cache).expect("a wet shore");
+        assert!(bank(&sea)[1] > 0.0, "{:?}", bank(&sea));
+        assert_eq!(bank(&sea)[2], 1.0, "{:?}", bank(&sea));
+        // Waves set as calm as a pond's: none.
+        world
+            .set_property(terrain, "WaveHeight", Value::Number(0.01))
+            .unwrap();
+        let calm = shore_of(&world, &mut cache).unwrap();
+        assert_ne!(calm.key, sea.key);
+        assert_eq!(bank(&calm)[2], 0.0, "{:?}", bank(&calm));
     }
 
     /// The first chunk's first layer's ripples in `world`.
@@ -2095,7 +2186,13 @@ mod tests {
             let mut cache = TerrainCache::new();
             let camera = camera_at(Vec3::new(0.0, 50.0, 0.0));
             let mut items = Vec::new();
-            cache.draw_all(world, &Assets::default(), &camera, &mut items, &mut Vec::new());
+            cache.draw_all(
+                world,
+                &Assets::default(),
+                &camera,
+                &mut items,
+                &mut Vec::new(),
+            );
             water_items(&items)
                 .iter()
                 .filter_map(|item| item.material.water)

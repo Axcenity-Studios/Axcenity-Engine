@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "New pieces of play stand on their own"
+details = "A Damage Zone, coin, enemy, character, SpawnPoint or Checkpoint no longer goes inside the selected Model (a Folder still takes it), and no new part goes inside a character. A new coin, enemy or Damage Zone also stands clear of what is already there: no coin half in a block, no enemy in a row of coins, no lava under them."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

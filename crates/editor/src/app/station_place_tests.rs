@@ -77,6 +77,33 @@ fn a_station_placed_on_another_goes_beside_it_on_the_track_picked_and_one_undo_t
     );
 }
 
+/// The 2026-12-31 walk: Insert ▸ Station clicked on Station 1, with
+/// stations either side of it, said "no room… Draw more track" on a
+/// track with room further along. It says Station 1 is already there.
+#[test]
+fn a_station_clicked_on_one_with_no_room_beside_it_says_its_already_there() {
+    let mut app = EditorApp::new(None);
+    track(&mut app, &[(0.0, 0.0), (6000.0, 0.0)]);
+    app.history.seal();
+    for _ in 0..3 {
+        app.arm_station(PathPreset::Railway);
+        click(&mut app, 3000.0, 0.0);
+    }
+    assert_eq!(stations(&app).len(), 3);
+    app.generate_frame();
+    // Both sides of Station 1 are taken: nowhere beside it.
+    app.arm_station(PathPreset::Railway);
+    match click(&mut app, 3000.0, 0.0) {
+        Some(StationPlan::Blocked { why, .. }) => {
+            assert!(why.contains("Station 1 is already here"), "{why}");
+            assert!(why.contains("further along"), "{why}");
+            assert!(!why.contains("Draw more track"), "{why}");
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(stations(&app).len(), 3);
+}
+
 #[test]
 fn away_from_every_track_a_station_comes_with_a_track_of_its_own() {
     let mut app = EditorApp::new(None);
@@ -141,4 +168,62 @@ fn add_stations_doesnt_add_a_station_the_line_already_calls_at() {
     );
     let found = axcenity_procedural::transit::line_route(&app.world, line);
     assert!(found.problems.is_empty(), "{:?}", found.problems);
+}
+
+/// The 2026-12-31 walk: a station placed between two of a line's said
+/// "No line stops here yet. Pick a line, then click this station", a step
+/// to find. Its card offers the line on its track, and one click adds
+/// it between the two, as one undo step.
+#[test]
+fn a_placed_stations_card_adds_it_to_the_line_on_its_track_in_its_place() {
+    let end = 1600.0 / 0.35;
+    let mut app = crate::app::transit_pill_tests::adding_on_a_track(end, "station-add-to-line");
+    let line = app.edited_line().unwrap();
+    app.add_transit_stop(Vec3::new(end * 0.2, 0.0, 0.0))
+        .expect("station 1");
+    app.add_transit_stop(Vec3::new(end * 0.8, 0.0, 0.0))
+        .expect("station 2");
+    let at_stops = |app: &EditorApp| -> Vec<InstanceId> {
+        axcenity_procedural::transit::stops_of(&app.world, line)
+            .into_iter()
+            .filter_map(|stop| match app.world.get(stop)?.property("Station") {
+                Some(Value::Instance(Some(at))) => Some(*at),
+                _ => None,
+            })
+            .collect()
+    };
+    let ends = at_stops(&app);
+    assert_eq!(ends.len(), 2);
+    // Insert ▸ Station between them: no line stops there yet.
+    app.select_from_viewport(None);
+    app.arm_station(PathPreset::Railway);
+    assert!(matches!(
+        click(&mut app, end * 0.5, 0.0),
+        Some(StationPlan::On { .. })
+    ));
+    let middle = app.picked_station().expect("the new station is picked");
+    assert!(app.stop_lines(middle).is_empty());
+    assert_eq!(app.lines_on_its_track(middle), vec![line]);
+    // Its card's button: between the two, and the line still runs.
+    app.history.seal();
+    app.add_station_to_line(middle, line).expect("added");
+    assert_eq!(at_stops(&app), vec![ends[0], middle, ends[1]]);
+    assert_eq!(app.stop_lines(middle).len(), 1);
+    assert!(app.lines_on_its_track(middle).is_empty());
+    let found = axcenity_procedural::transit::line_route(&app.world, line);
+    assert!(found.problems.is_empty(), "{:?}", found.problems);
+    app.undo();
+    assert_eq!(at_stops(&app), ends);
+}
+
+/// Past the line's last station, it goes after it; before its first,
+/// before it.
+#[test]
+fn a_station_added_from_its_card_goes_where_the_line_grows_least() {
+    assert_eq!(super::super::transit_station_card::best_place(&[], 5.0), 0);
+    let alongs = [100.0, 500.0, 900.0];
+    assert_eq!(super::super::transit_station_card::best_place(&alongs, 0.0), 0);
+    assert_eq!(super::super::transit_station_card::best_place(&alongs, 300.0), 1);
+    assert_eq!(super::super::transit_station_card::best_place(&alongs, 700.0), 2);
+    assert_eq!(super::super::transit_station_card::best_place(&alongs, 1200.0), 3);
 }

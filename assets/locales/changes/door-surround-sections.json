@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Casing": "Verkleidung",
+    "Transom lights": "Oberlichtfelder"
+  },
+  "es": {
+    "Casing": "Moldura",
+    "Transom lights": "Vidrios del montante"
+  },
+  "fr": {
+    "Casing": "Chambranle",
+    "Transom lights": "Vitres d'imposte"
+  },
+  "it": {
+    "Casing": "Mostra",
+    "Transom lights": "Vetri del sopraluce"
+  },
+  "ja": {
+    "Casing": "額縁",
+    "Transom lights": "欄間窓の枚数"
+  },
+  "ko": {
+    "Casing": "문틀 몰딩",
+    "Transom lights": "채광창 칸"
+  },
+  "pl": {
+    "Casing": "Opaska",
+    "Transom lights": "Szyby naświetla"
+  },
+  "pt-BR": {
+    "Casing": "Guarnição",
+    "Transom lights": "Vidros da bandeira"
+  },
+  "ru": {
+    "Casing": "Наличник",
+    "Transom lights": "Стёкла фрамуги"
+  },
+  "tr": {
+    "Casing": "Pervaz",
+    "Transom lights": "Vasistas camları"
+  },
+  "zh-Hans": {
+    "Casing": "门窗套",
+    "Transom lights": "气窗格数"
+  }
+}
