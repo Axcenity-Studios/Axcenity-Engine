@@ -74,9 +74,17 @@ fn stem(path: &str) -> String {
 }
 
 /// Where a project keeps what characters wear and are made of: clothing
-/// and body models, not things to put in a room (the beginner house walk,
-/// 2026-12-31: the only Furniture tile was the template's boxer briefs).
-const CHARACTER_FILES: &str = "assets/characters/";
+/// and body models (and the default character's body and moves), not
+/// things to put in a room (the beginner house walk, 2026-12-31: the only
+/// Furniture tile was the template's boxer briefs). Lowercase.
+const CHARACTER_FILES: [&str; 2] = ["assets/characters/", "assets/models/humanoid/"];
+
+/// What every new project has that isn't furniture either: the default
+/// character's prefab and the game menu's.
+const NOT_FURNITURE: [&str; 2] = [
+    axcenity_project::DEFAULT_CHARACTER_PREFAB_PATH,
+    axcenity_project::GAME_MENU_PREFAB,
+];
 
 /// The Furniture pieces among a project's own `files`, by section and
 /// name.
@@ -88,7 +96,15 @@ pub(in crate::app) fn furniture(files: &[AssetEntry]) -> Vec<Item> {
         .collect();
     let mut listed: Vec<Item> = files
         .iter()
-        .filter(|entry| !entry.path.to_lowercase().starts_with(CHARACTER_FILES))
+        .filter(|entry| {
+            let path = entry.path.to_lowercase();
+            !CHARACTER_FILES
+                .iter()
+                .any(|folder| path.starts_with(folder))
+                && !NOT_FURNITURE
+                    .iter()
+                    .any(|file| file.eq_ignore_ascii_case(&path))
+        })
         .filter(|entry| match entry.kind {
             AssetKind::Prefab => !is_effect(&entry.path),
             AssetKind::Model => !prefabs.contains(&stem(&entry.path)),

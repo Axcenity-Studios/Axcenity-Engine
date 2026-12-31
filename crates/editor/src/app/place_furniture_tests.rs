@@ -38,6 +38,9 @@ fn furniture_lists_the_projects_prefabs_and_models_by_folder_each_once() {
             AssetKind::Model,
             "assets/characters/human/items/boxer-briefs/BoxerBriefs.glb",
         ),
+        entry(AssetKind::Model, "assets/models/Humanoid/Humanoid.glb"),
+        entry(AssetKind::Prefab, "assets/prefabs/Character.prefab.json"),
+        entry(AssetKind::Prefab, "assets/prefabs/GameMenu.prefab.json"),
     ]);
     let names: Vec<(&str, &str)> = listed
         .iter()
