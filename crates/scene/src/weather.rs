@@ -1387,6 +1387,7 @@ impl WeatherState {
         random: &mut Random,
         surfaces: &mut Surfaces,
     ) {
+        let mut parts = axcenity_core::slow_steps::Parts::new("weather");
         let target = Target::of(world);
         let now = match self.now {
             None => Eased::settled(&target),
@@ -1495,6 +1496,7 @@ impl WeatherState {
         // anything else does.
         self.volumes = weather_volumes(world);
         self.update_splashes(world, seconds, now.rain, random, surfaces);
+        parts.lap("drops, flakes, volumes and splashes");
 
         // Update sky-visibility grid around the camera when occlusion is enabled.
         let origin = [
@@ -1542,6 +1544,11 @@ impl WeatherState {
                 Some(_) => {}
             }
             found |= filling || matches!(turn, Some(0 | 2));
+            parts.lap(match turn {
+                None => "sky grid",
+                Some(_) if filling => "sky grid, roofs only, filling",
+                Some(_) => "sky grid, roofs only",
+            });
             // What stands upwind of each cell, from its ground. The sky's
             // light under roofs alone doesn't need it.
             if weathering || windy {
@@ -1556,6 +1563,7 @@ impl WeatherState {
             } else {
                 self.shelter = None;
             }
+            parts.lap("shelter");
             if !edits.is_empty()
                 && let Some(far) = &mut self.far_grid
             {
@@ -1589,6 +1597,7 @@ impl WeatherState {
                     Some(_) => {}
                 }
             }
+            parts.lap("far grid");
         } else {
             self.far_grid = None;
             self.shelter = None;
@@ -1618,6 +1627,7 @@ impl WeatherState {
             grid,
             random,
         );
+        parts.lap("icicles, drips and leaves");
 
         // What touches the snow presses it, and old prints fill in.
         if target.footprints && now.cover > 0.05 {
@@ -1640,6 +1650,7 @@ impl WeatherState {
             self.prints.clear();
         }
         self.update_puffs(seconds);
+        parts.lap("prints and puffs");
 
         // Build GPU WeatherField when occlusion, manual masks, or prints are active.
         let prints = self.prints.prints();
@@ -1652,6 +1663,7 @@ impl WeatherState {
         } else {
             self.field = None;
         }
+        parts.lap("field");
     }
 
     /// Whether rain and snow fall at `position` by the WeatherVolumes'

@@ -1786,7 +1786,9 @@ impl ScenePipeline {
         };
         cpu.lap(CpuSection::Materials);
         self.upload_new(list, &draws, &uses);
+        let mut pages = super::cpu_timer::SlowParts::new("uploads");
         self.upload_cluster_pages(&cluster_pages);
+        pages.lap("cluster pages");
         cpu.lap(CpuSection::Uploads);
         // What the camera can see, or the frozen view's while it's set.
         let camera_view = Frustum::of(match &self.frozen_view {
@@ -4546,8 +4548,10 @@ impl ScenePipeline {
     }
 
     pub(super) fn upload_new(&mut self, list: &DrawList, draws: &[Draw], uses: &FrameUses) {
+        let mut parts = super::cpu_timer::SlowParts::new("uploads");
         let frame = self.frame;
         let arrived = self.finish_background_uploads();
+        parts.lap("background uploads arrived");
         // Skirts made on a worker join their meshes: the indices again, the
         // skirt's after them (the mesh's own are the same, so nothing built
         // from the old buffer is out of date).
@@ -4571,6 +4575,7 @@ impl ScenePipeline {
             }
             super::gpu::add_ledges(&self.device, &self.mesh_bytes, gpu, &made.ledges);
         }
+        parts.lap("skirts");
         // Terrain chunks and painted terrain water meshes are small and rebuilt
         // live as the camera moves or the user paints: each goes up right away,
         // like terrain weights. Left to the background upload thread, a chunk
@@ -4647,10 +4652,12 @@ impl ScenePipeline {
                 }
             }
         }
+        parts.lap("meshes");
         // Each surface shader once, not each draw's item read again.
         for &shader in &uses.surface_shaders {
             self.prepare_surface_shader(shader);
         }
+        parts.lap("surface shaders");
         // The ground under each terrain's grass, before its chunks bind it.
         self.terrain.grass.prepare(
             (&self.device, &self.queue),
@@ -4659,6 +4666,7 @@ impl ScenePipeline {
             list.season.uniform(list.weather.snow),
             frame,
         );
+        parts.lap("grass");
         for item in &list.items {
             if let Some(surface) = &item.material.terrain {
                 for weights in &surface.weights {
@@ -4699,6 +4707,7 @@ impl ScenePipeline {
                 self.note_texture(source, frame, false);
             }
         }
+        parts.lap("terrain and items' textures");
         // Each material's textures are noted once. The list's own items
         // are done above: this is for what's in its groups.
         for (key, &first) in uses.materials.iter().zip(&uses.first_draw) {
@@ -4729,6 +4738,7 @@ impl ScenePipeline {
         {
             self.note_texture(source, frame, false);
         }
+        parts.lap("other textures");
         // What isn't being drawn makes room first (while it's kept at all:
         // renderer/undrawn.rs), then what is drawn loses levels.
         let mut replaced = self.free_undrawn_textures();
@@ -4746,6 +4756,7 @@ impl ScenePipeline {
             self.sprites.forget(|key| !replaced.contains(&key));
             self.decal_pass.forget(|key| !replaced.contains(&key));
         }
+        parts.lap("texture budget");
         for (key, &first) in uses.materials.iter().zip(&uses.first_draw) {
             let key = *key;
             if key == MaterialKey::default() {
@@ -4784,6 +4795,7 @@ impl ScenePipeline {
                 }
             }
         }
+        parts.lap("materials");
     }
 
     /// Appends the quads of the UI images in `ui[range]`, and of its turned

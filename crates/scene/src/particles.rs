@@ -615,12 +615,15 @@ impl Particles {
         } else {
             0.0
         };
+        let mut parts = axcenity_core::slow_steps::Parts::new("particles");
         self.weather
             .update(world, seconds, &mut self.random, surfaces);
+        parts.lap("weather");
         self.splashes.update(world, seconds);
         self.wheels.update(world, seconds, surfaces);
         self.breaks.update(world, seconds);
         self.touches.update(world, seconds);
+        parts.lap("splashes, wheels, breaks and touches");
         let live: Vec<Live> = emitters(world)
             .map(|(id, instance)| {
                 let subs = subs_of(world, instance);
@@ -786,6 +789,7 @@ impl Particles {
             }
         }
         collisions::fire(self, world, events);
+        parts.lap("emitters");
     }
 
     /// With `Lighting.GroundFromWorld` on, says in `list` what the ground

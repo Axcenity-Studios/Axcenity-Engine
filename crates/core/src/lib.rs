@@ -48,6 +48,7 @@ mod revisions;
 pub mod rope;
 pub mod schema;
 mod sequence;
+pub mod slow_steps;
 pub mod sound;
 pub mod spline;
 pub mod streaming;

@@ -209,11 +209,5 @@ mod format_pins;
 /// step, drawing section and garment cloth start that takes longer than
 /// this many milliseconds is printed, to name what a stutter is.
 pub fn slow_steps_ms() -> Option<f64> {
-    static LIMIT: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
-    *LIMIT.get_or_init(|| {
-        std::env::var("AXCENITY_SLOW_STEPS")
-            .ok()
-            .and_then(|ms| ms.trim().parse::<f64>().ok())
-            .filter(|ms| *ms >= 0.0)
-    })
+    axcenity_core::slow_steps::limit_ms()
 }
