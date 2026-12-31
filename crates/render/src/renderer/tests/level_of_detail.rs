@@ -151,6 +151,59 @@ fn a_far_model_draws_fewer_triangles_and_switches_back_up_as_the_camera_nears() 
 }
 
 #[test]
+fn a_camera_cut_switches_levels_at_once_without_fading() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = renderer(&device, &queue, 32);
+    let near = square_at(2.0, 1);
+    let far = square_at(distance_for(LOD_SCREEN_SIZES[1] * 0.5), 1);
+    // Asked for: the square is far off in the next shot of a movie.
+    assert_eq!(settled(&mut renderer, &near), Detailed::triangles(0));
+    renderer.forget_history();
+    renderer.render(&far).unwrap();
+    assert_eq!(renderer.stats().items_drawn, 1);
+    assert_eq!(renderer.stats().triangles, Detailed::triangles(2));
+    // By itself: the camera jumps 40 units back from the square, as at a
+    // respawn.
+    assert_eq!(settled(&mut renderer, &near), Detailed::triangles(0));
+    let mut jumped = square_at(2.0, 1);
+    jumped.camera.position.z += 40.0;
+    jumped.camera.look_at.z += 40.0;
+    renderer.render(&jumped).unwrap();
+    assert_eq!(renderer.stats().items_drawn, 1);
+    assert_eq!(renderer.stats().triangles, Detailed::triangles(2));
+    // A camera that only moves on still cross-fades: both levels draw.
+    let mut nearer = square_at(2.0, 1);
+    for z in 1..=20 {
+        nearer.camera.position.z = 2.0 * z as f32;
+        nearer.camera.look_at.z = nearer.camera.position.z - 1.0;
+        renderer.render(&nearer).unwrap();
+        if renderer.stats().items_drawn == 2 {
+            return;
+        }
+    }
+    panic!("moving away never cross-faded");
+}
+
+/// Only a jump or a turn no hand makes is a cut: turning 80 degrees in a
+/// frame (a fast flick at 10 frames a second), zooming (the field of view
+/// alone) and moving 20 units in a frame (a fast car) aren't.
+#[test]
+fn a_fast_turn_a_zoom_or_moving_on_is_no_cut() {
+    use crate::renderer::scene::camera_cut;
+    let ahead = glam::Vec3::NEG_Z;
+    let at = glam::Vec3::new(5.0, 2.0, 3.0);
+    let turned = |degrees: f32| glam::Quat::from_rotation_y(degrees.to_radians()) * ahead;
+    assert!(!camera_cut((at, ahead), (at, turned(80.0))));
+    assert!(!camera_cut((at, ahead), (at, ahead)), "a zoom");
+    assert!(!camera_cut((at, ahead), (at + glam::Vec3::X * 20.0, ahead)));
+    assert!(camera_cut((at, ahead), (at, turned(120.0))));
+    assert!(camera_cut((at, ahead), (at + glam::Vec3::X * 40.0, ahead)));
+}
+
+#[test]
 fn a_detail_bias_keeps_finer_levels_farther() {
     // Weapons POC E6 (L-POC-5): a held pistol was drawn at its second
     // simpler copy at the default third-person camera.

@@ -334,6 +334,23 @@ struct Part<'a> {
 }
 
 impl LodStates {
+    /// The camera has cut to somewhere else: each item takes its level
+    /// for the new view at once, as one just shown does, instead of
+    /// fading into it over [`FADE_FRAMES`] from the old view's.
+    pub(super) fn cut(&mut self) {
+        let forget = |state: &mut LodState| {
+            state.last_drawn = 0;
+            state.fading_from = None;
+        };
+        for state in self.states.values_mut() {
+            forget(state.get_mut().unwrap_or_else(PoisonError::into_inner));
+        }
+        for group in self.groups.values_mut() {
+            let group = group.get_mut().unwrap_or_else(PoisonError::into_inner);
+            group.states.iter_mut().flatten().for_each(forget);
+        }
+    }
+
     /// The level the item with this [`DrawItem::id`] was last drawn at (the
     /// one coming in, while it cross-fades), if it has levels.
     pub(super) fn level_of(&self, id: u64) -> Option<usize> {
