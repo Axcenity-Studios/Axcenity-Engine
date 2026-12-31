@@ -1159,3 +1159,283 @@ fn on_a_plain_part_a_level_crossing_stands_on_its_own_bank() {
         assert!(collides, "{case}: the bank doesn't collide");
     }
 }
+
+#[test]
+fn a_level_crossing_stands_a_signal_with_its_gate_for_the_lanes_coming_in_each_way() {
+    for preset in [PathPreset::Railway, PathPreset::DoubleTrack] {
+        for degrees in [90.0_f32, 60.0, 30.5] {
+            let (world, assets, _generators, track, street) = street_at(preset, degrees);
+            let case = format!("{preset:?} at {degrees}°");
+            let nearest_rail = rail::rail_offsets(&settings(&world, track))
+                .into_iter()
+                .flatten()
+                .fold(0.0_f64, |most, x| most.max(x.abs())) as f32;
+            let u = |m: f32| m / 0.35;
+            let street_settings = settings(&world, street);
+            let half = street_settings.width / 2.0;
+            let (sin, cos) = degrees.to_radians().sin_cos();
+            // Right of the street's middle line (it runs toward +Z).
+            let across = |p: Vec3| -p.x * sin + p.z * cos;
+            // One signal each side of the track (the track is along X).
+            let feet = corners(&world, &assets, street, "CrossingSignalFoundations");
+            for side in [1.0_f32, -1.0] {
+                let mine: Vec<Vec3> = feet.iter().copied().filter(|p| p.z * side > 0.0).collect();
+                assert!(!mine.is_empty(), "{case}: no signal on side {side}");
+                // Back from the nearest rail between the ramps and the stop
+                // line, off the road on the right of the lanes coming in.
+                let near = mine.iter().fold(f32::MAX, |n, p| n.min(p.z.abs()));
+                let far = mine.iter().fold(0.0_f32, |n, p| n.max(p.z.abs()));
+                assert!(
+                    near > nearest_rail + u(3.4),
+                    "{case}: mast {near} near the track"
+                );
+                assert!(
+                    far < nearest_rail + u(4.6),
+                    "{case}: mast {far} past the stop line"
+                );
+                for p in &mine {
+                    assert!(across(*p).abs() > half, "{case}: mast on the road at {p}");
+                    // On the right of the lanes coming toward the track
+                    // from this side.
+                    assert!(across(*p) * side < 0.0, "{case}: mast on the left at {p}");
+                }
+                // Its gate stands raised by its mast, reaching (lowered) to
+                // just short of the road's middle.
+                let foot = mine.iter().fold(f32::MIN, |m, p| m.max(p.y)) - u(0.15);
+                let middle = mine.iter().fold(Vec3::ZERO, |m, p| m + *p) / mine.len() as f32;
+                let arm: Vec<Vec3> = ["CrossingGateRed", "CrossingGateWhite"]
+                    .iter()
+                    .flat_map(|name| corners(&world, &assets, street, name))
+                    .filter(|p| p.z * side > 0.0)
+                    .collect();
+                assert!(!arm.is_empty(), "{case}: no gate on side {side}");
+                for p in &arm {
+                    assert!(
+                        across(*p).abs() > half - 0.01,
+                        "{case}: a raised gate over the road at {p}"
+                    );
+                }
+                let top = arm.iter().fold(f32::MIN, |m, p| m.max(p.y));
+                let long = (top - foot) * 0.35 - 1.2 - 0.1;
+                let wanted = across(middle).abs() * 0.35 - 0.3 - 0.3;
+                assert!(
+                    (long - wanted).abs() < 0.25,
+                    "{case}: arm {long} m, the middle {wanted} m off"
+                );
+            }
+            // Its lamps dark with no train.
+            assert!(
+                lamps_lit(&world, street).iter().all(|(_, lit)| !lit),
+                "{case}: lamps lit with no train"
+            );
+        }
+    }
+}
+
+/// Each lamp lit of the road `path`'s level crossings (its `Flashes`: 0 or
+/// 1 for each of a pair, 2 steady) and whether it's shown.
+fn lamps_lit(world: &World, path: InstanceId) -> Vec<(u8, bool)> {
+    world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&id| world.get(id))
+        .filter_map(|part| {
+            let flashes = part.attribute("Flashes")?.as_number()? as u8;
+            let shown = part.property("Transparency")?.as_number()? < 0.5;
+            Some((flashes, shown))
+        })
+        .collect()
+}
+
+/// The parts of the road `path` called `name` as they're turned now:
+/// each one's turn (degrees) and its corners.
+fn turned(world: &World, assets: &Assets, path: InstanceId, name: &str) -> Vec<(f32, Vec<Vec3>)> {
+    world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&id| world.get(id))
+        .filter(|part| part.name() == name)
+        .map(|part| {
+            let vector = |name: &str| crate::v3(part.property(name).unwrap().as_vector3().unwrap());
+            let (size, at) = (vector("Size"), vector("Position"));
+            let turn = crate::rotation_from_orientation(vector("Orientation"));
+            let mesh = part
+                .property("MeshId")
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let model = assets.model_blocking(&mesh).unwrap();
+            let points = model
+                .primitives
+                .iter()
+                .flat_map(|p| p.positions.clone())
+                .map(|p| at + turn * (Vec3::from(p) * size))
+                .collect();
+            (
+                turn.angle_between(glam::Quat::IDENTITY).to_degrees(),
+                points,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_level_crossing_s_lamps_flash_and_its_gates_come_down_as_a_train_comes_and_go_up_after() {
+    use crate::crossing_gates::{GATE_DELAY, GATE_LOWERS, GATE_RISES};
+    for degrees in [90.0_f32, 60.0] {
+        let case = format!("at {degrees}°");
+        let mut world = World::new();
+        let assets = Assets::new(std::env::temp_dir());
+        let track = railway(
+            &mut world,
+            PathPreset::Railway,
+            "Ground",
+            &[(-700.0, 0.0, 0.0), (400.0, 0.0, 0.0)],
+        );
+        let rail_top = rail::rail_top(&settings(&world, track)) as f32;
+        let y = rail_top - crate::paths::SURFACE_RISE - rail_crossings::UNDER_PANELS;
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let street = railway(
+            &mut world,
+            PathPreset::Street,
+            "Ground",
+            &[(-90.0 * cos, y, -90.0 * sin), (90.0 * cos, y, 90.0 * sin)],
+        );
+        let half = settings(&world, street).width / 2.0;
+        let across = |p: Vec3| -p.x * sin + p.z * cos;
+        let train = world.create(ClassName::Train).unwrap();
+        world.set_parent(train, Some(world.workspace())).unwrap();
+        set(
+            &mut world,
+            train,
+            "Position",
+            Value::Vector3(Vector3::new(-600.0, 0.0, 0.0)),
+        );
+        let mut generators = Generators::default();
+        let problems = generators.update(&mut world, &assets);
+        assert!(problems.is_empty(), "{case}: {problems:?}");
+        // While editing, with the train standing still, all's raised and
+        // dark.
+        generators.run_trains(&mut world, 1000.0, false, true);
+        let gates = |world: &World| {
+            let mut arms = turned(world, &assets, street, "CrossingGateRed");
+            arms.extend(turned(world, &assets, street, "CrossingGateWhite"));
+            arms
+        };
+        assert_eq!(gates(&world).len(), 4, "{case}: two gates of two stripes");
+        assert!(gates(&world).iter().all(|(turn, _)| *turn < 0.01), "{case}");
+        assert!(
+            lamps_lit(&world, street).iter().all(|(_, lit)| !lit),
+            "{case}"
+        );
+        let (mut first_lit, mut first_lowering) = (None, None);
+        let (mut flashes, mut was) = (0, None);
+        let (mut on_road, mut left_at) = (false, None);
+        let mut checked_up = false;
+        let step = 0.25;
+        let mut t = 0.0;
+        while t < 120.0 && !checked_up {
+            generators.run_trains(&mut world, 1000.0 + t, true, true);
+            let cars = car_middles(&world, train);
+            assert!(!cars.is_empty(), "{case}: no cars");
+            // The road reaches this far either way along the track, and
+            // a car half its spacing past its middle.
+            let road_along = half / sin + 1.0;
+            let car_half = match cars.as_slice() {
+                [a, b, ..] => (a.x - b.x).abs() / 2.0,
+                _ => 30.0,
+            };
+            let (back, front) = cars
+                .iter()
+                .fold((f32::MAX, f32::MIN), |(l, h), c| (l.min(c.x), h.max(c.x)));
+            let nearest = (back - car_half).max(-front - car_half).max(0.0);
+            let on = nearest < road_along;
+            let lamps = lamps_lit(&world, street);
+            let lit = lamps.iter().any(|(_, lit)| *lit);
+            let arms = gates(&world);
+            let lowest = arms.iter().fold(0.0_f32, |m, (turn, _)| m.max(*turn));
+            if lit && first_lit.is_none() {
+                first_lit = Some(t);
+                assert!(
+                    cars.iter().all(|c| c.x < -road_along),
+                    "{case}: lit only at {t} s"
+                );
+            }
+            if lowest > 0.5 && first_lowering.is_none() {
+                first_lowering = Some(t);
+            }
+            if lit {
+                // A pair's lamps in turn, the steady ones on.
+                let side = |k: u8| {
+                    lamps
+                        .iter()
+                        .filter(|(f, _)| *f == k)
+                        .map(|(_, l)| *l)
+                        .collect::<Vec<_>>()
+                };
+                let (one, other, steady) = (side(0), side(1), side(2));
+                assert!(!one.is_empty() && !steady.is_empty(), "{case}");
+                assert!(
+                    one.iter().all(|&l| l == one[0]) && other.iter().all(|&l| l != one[0]),
+                    "{case}: pair at {t} s"
+                );
+                assert!(
+                    steady.iter().all(|&l| l),
+                    "{case}: steady lamp out at {t} s"
+                );
+                if was.is_some_and(|w| w != one[0]) {
+                    flashes += 1;
+                }
+                was = Some(one[0]);
+            }
+            if on {
+                on_road = true;
+                // Down across the lanes coming in by the time it's here.
+                assert!(lit, "{case}: dark with the train on the road at {t} s");
+                for (turn, points) in &arms {
+                    assert!(
+                        (turn - 90.0).abs() < 0.5,
+                        "{case}: a gate at {turn}° at {t} s"
+                    );
+                    let reach = points.iter().fold(f32::MAX, |n, p| n.min(across(*p).abs()));
+                    assert!(
+                        reach < 1.6,
+                        "{case}: a gate down short of the middle by {reach}"
+                    );
+                    let (low, high) = points
+                        .iter()
+                        .fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p.y), h.max(p.y)));
+                    assert!(high - low < 0.6 / 0.35, "{case}: a gate down not level");
+                }
+            } else if on_road && left_at.is_none() {
+                left_at = Some(t);
+            }
+            if let Some(left) = left_at
+                && t > left + GATE_RISES + 1.0
+            {
+                // Gone by and far off: up again and dark.
+                assert!(
+                    arms.iter().all(|(turn, _)| *turn < 0.01),
+                    "{case}: a gate still down at {t} s"
+                );
+                assert!(!lit, "{case}: lamps lit after the train at {t} s");
+                checked_up = true;
+            }
+            t += step;
+        }
+        assert!(on_road && checked_up, "{case}: the train came by and went");
+        let (lit, lowering) = (first_lit.unwrap(), first_lowering.unwrap());
+        // The gates wait for the lamps, then take their time.
+        assert!(
+            lowering - lit >= GATE_DELAY - step,
+            "{case}: lowering {lowering} s, lit {lit} s"
+        );
+        assert!(flashes >= 4, "{case}: the lamps flashed {flashes} times");
+        let _ = GATE_LOWERS;
+    }
+}

@@ -548,6 +548,22 @@ fn level_crossing_pieces(
         "CrossingBank",
         solid("CrossingBank", &laid.bank, Material::Sand, BANK_GRASS, true),
     ));
+    // Each signal, from the street kit's: what stands still (its gate's
+    // arm and its lamps lit move: `crossing_gates`).
+    for signal in &laid.signals {
+        let place = crate::street_kit::shapes::Place::upright(signal.foot, signal.toward_road);
+        let kit = crate::street_kit::railroad::crossing_signal_rig(signal.arm);
+        for part in kit.parts {
+            let body = place.body(&part.body);
+            match out.iter_mut().find(|(name, _)| *name == part.name) {
+                Some((_, piece)) => crate::street_kit::shapes::add(&mut piece.body, body),
+                None => out.push((
+                    part.name,
+                    solid(part.name, &body, part.material, part.color, part.collides),
+                )),
+            }
+        }
+    }
     out.retain(|(_, piece)| !piece.body.indices.is_empty());
     out
 }
@@ -2589,6 +2605,13 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         results.extend(add_result(world, id, piece.name, properties));
         models.push(model_id);
     }
+    results.extend(crate::crossing_gates::stand(
+        world,
+        assets,
+        id,
+        &level_crossings.signals,
+        &mut models,
+    ));
     if let Some(props) = &props {
         results.extend(road_props::add_lights(
             world, id, &path, props, &line, closed, &cuts,

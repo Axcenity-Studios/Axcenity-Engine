@@ -542,6 +542,34 @@ impl Trains {
             .collect()
     }
 
+    /// Where each train shown is, for what it passes (a level crossing's
+    /// signals): its cars' middles in order along it, and how far each
+    /// car reaches either side of its middle (units).
+    pub(crate) fn whereabouts(&self, world: &World) -> Vec<(InstanceId, Vec<DVec3>, f64)> {
+        self.rigs
+            .iter()
+            .filter(|(_, rig)| rig.shown.is_some())
+            .map(|(&id, rig)| {
+                let middles = rig
+                    .cars
+                    .iter()
+                    .filter_map(|car| {
+                        let part = world.get(car.part)?;
+                        let at = part.property("Position").and_then(Value::as_vector3)?;
+                        let o = part.property("Orientation").and_then(Value::as_vector3)?;
+                        let turn =
+                            crate::rotation_from_orientation(Vec3::new(o.x, o.y, o.z)).as_dquat();
+                        Some(
+                            DVec3::new(f64::from(at.x), f64::from(at.y), f64::from(at.z))
+                                - turn * car.center.as_dvec3(),
+                        )
+                    })
+                    .collect();
+                (id, middles, rig.spacing / 2.0)
+            })
+            .collect()
+    }
+
     /// Puts each Train's cars where they are `now` (seconds of the shared
     /// clock): with `playing` each runs from when it set off, and with
     /// `leads` (the device running the game) one not yet set off sets off

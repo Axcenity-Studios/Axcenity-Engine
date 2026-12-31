@@ -33,7 +33,7 @@ const ASPHALT: Color3 = Color3::new(0.36, 0.36, 0.35);
 const ALUMINIUM: Color3 = Color3::new(0.7, 0.71, 0.72);
 const BLACK: Color3 = Color3::new(0.03, 0.03, 0.03);
 const LENS_DARK: Color3 = Color3::new(0.35, 0.04, 0.03);
-const LENS_LIT: Color3 = Color3::new(1.0, 0.08, 0.04);
+pub(crate) const LENS_LIT: Color3 = Color3::new(1.0, 0.08, 0.04);
 const WHITE: Color3 = Color3::new(0.92, 0.92, 0.9);
 const GATE_RED: Color3 = Color3::new(0.78, 0.08, 0.06);
 const CONCRETE: Color3 = Color3::new(0.66, 0.65, 0.62);
@@ -373,6 +373,22 @@ pub fn rail_crossing() -> Fixture {
 /// A 12-inch flashing lamp centred on `centre`, facing `toward` (±Z):
 /// its black background 0.6 m across, the housing, the red lens and a
 /// hood over it.
+/// A lamp's lens lit: as [`lamp`]'s, 3 mm out in front of it, so it
+/// covers the dark one when shown.
+fn lit_lens(centre: DVec3, toward: f64, lit: &mut Body) {
+    let out = DVec3::Z * toward;
+    shapes::add(
+        lit,
+        lathe(
+            (centre + out * 0.115) / 0.35,
+            out,
+            &[(0.0, m(0.15)), (m(0.012), m(0.14)), (m(0.02), m(0.0))],
+            20,
+            false,
+        ),
+    );
+}
+
 fn lamp(centre: DVec3, toward: f64, black: &mut Body, lenses: &mut Body) {
     let out = DVec3::Z * toward;
     shapes::add(
@@ -468,7 +484,48 @@ fn crossbuck(centre: DVec3, metal: &mut Body, parts: &mut Vec<Part>) {
 /// (one pair to each way along the road), and the gate mechanism with
 /// its arm, 5.5 m across the road toward +X, raised or lowered.
 fn crossing_signal(down: bool) -> Fixture {
+    crossing_signal_reaching(down, 5.5)
+}
+
+/// The flashing-light signal, its gate's arm `reach` metres long (from its
+/// pivot), raised or `down` across the road with its lamps lit: as a level
+/// crossing stands one for the lanes coming in
+/// ([`rail_crossings`](crate::rail_crossings)).
+pub(crate) fn crossing_signal_reaching(down: bool, reach: f64) -> Fixture {
+    let rig = signal_rig(down, reach);
+    let mut parts = rig.parts;
+    for part in rig.arm {
+        put(&mut parts, part);
+    }
+    fixture(parts)
+}
+
+/// A level crossing's flashing-light signal in two: what stands still
+/// (`parts`: the mast, its crossbuck, bell and lamps, dark) and its gate's
+/// arm (`arm`: its stripes, counterweights and lamps, dark), which turns
+/// about `pivot` (units, in the kit's space) round its Z, raised (along
+/// +Y) to lowered (along +X); and the lamps lit, laid over the dark ones:
+/// the mast's, each pair (`lit`: at -X, at +X, each facing both ways)
+/// and the arm's (`arm_lit`: the two that flash in turn, then the steady
+/// one at its tip).
+pub(crate) struct SignalRig {
+    pub parts: Vec<Part>,
+    pub arm: Vec<Part>,
+    pub lit: [Body; 2],
+    pub arm_lit: [Body; 3],
+    pub pivot: DVec3,
+}
+
+/// The signal of [`crossing_signal_reaching`] as a [`SignalRig`], its arm
+/// raised.
+pub(crate) fn crossing_signal_rig(reach: f64) -> SignalRig {
+    signal_rig(false, reach)
+}
+
+fn signal_rig(down: bool, reach: f64) -> SignalRig {
     let mut parts = Vec::new();
+    let mut lit = [Body::default(), Body::default()];
+    let mut arm_lit = [Body::default(), Body::default(), Body::default()];
     let mut metal = Body::default();
     put(
         &mut parts,
@@ -526,13 +583,10 @@ fn crossing_signal(down: bool) -> Fixture {
         ),
     );
     for toward in [-1.0, 1.0] {
-        for x in [-0.4, 0.4] {
-            lamp(
-                DVec3::new(x, arm_y, toward * 0.06),
-                toward,
-                &mut black,
-                &mut lenses,
-            );
+        for (side, x) in [-0.4, 0.4].into_iter().enumerate() {
+            let centre = DVec3::new(x, arm_y, toward * 0.06);
+            lamp(centre, toward, &mut black, &mut lenses);
+            lit_lens(centre, toward, &mut lit[side]);
         }
     }
     // The gate mechanism on the road side of the mast.
@@ -559,7 +613,6 @@ fn crossing_signal(down: bool) -> Fixture {
     );
     let along = if down { DVec3::X } else { DVec3::Y };
     let across = if down { DVec3::Y } else { -DVec3::X };
-    let reach: f64 = 5.5;
     let mut red = Body::default();
     let mut arm_white = Body::default();
     let stripe = 0.4;
@@ -612,10 +665,11 @@ fn crossing_signal(down: bool) -> Fixture {
     }
     // Three lamps along the arm's top, the one at its tip steady.
     let mut arm_lenses = Body::default();
-    for t in [1.6, 3.6, reach - 0.15] {
+    let mut arm_black = Body::default();
+    for (k, t) in [1.6, 3.6, reach - 0.15].into_iter().enumerate() {
         let c = pivot + along * t + across * 0.08;
         shapes::add(
-            &mut black,
+            &mut arm_black,
             lathe(
                 c / 0.35,
                 -DVec3::Z,
@@ -628,6 +682,16 @@ fn crossing_signal(down: bool) -> Fixture {
             &mut arm_lenses,
             lathe(
                 (c - DVec3::Z * 0.08) / 0.35,
+                -DVec3::Z,
+                &[(0.0, m(0.05)), (m(0.01), m(0.0))],
+                12,
+                false,
+            ),
+        );
+        shapes::add(
+            &mut arm_lit[k],
+            lathe(
+                (c - DVec3::Z * 0.083) / 0.35,
                 -DVec3::Z,
                 &[(0.0, m(0.05)), (m(0.01), m(0.0))],
                 12,
@@ -651,17 +715,32 @@ fn crossing_signal(down: bool) -> Fixture {
         Part::new("CrossingSignalBlack", black, Material::Plastic, BLACK),
     );
     put(&mut parts, lens(lenses));
-    put(&mut parts, lens(arm_lenses));
+    let mut arm = Vec::new();
     put(
-        &mut parts,
+        &mut arm,
+        Part::new("CrossingGateLampBacks", arm_black, Material::Plastic, BLACK),
+    );
+    let arm_lens = if down {
+        Part::new("CrossingGateLampsLit", arm_lenses, Material::Neon, LENS_LIT)
+    } else {
+        Part::new(
+            "CrossingGateLamps",
+            arm_lenses,
+            Material::SmoothPlastic,
+            LENS_DARK,
+        )
+    };
+    put(&mut arm, arm_lens);
+    put(
+        &mut arm,
         Part::new("CrossingGateRed", red, Material::Plastic, GATE_RED),
     );
     put(
-        &mut parts,
+        &mut arm,
         Part::new("CrossingGateWhite", arm_white, Material::Plastic, WHITE),
     );
     put(
-        &mut parts,
+        &mut arm,
         Part::new(
             "CrossingGateWeights",
             weights,
@@ -669,7 +748,13 @@ fn crossing_signal(down: bool) -> Fixture {
             Color3::new(0.3, 0.3, 0.3),
         ),
     );
-    fixture(parts)
+    SignalRig {
+        parts,
+        arm,
+        lit,
+        arm_lit,
+        pivot: pivot / 0.35,
+    }
 }
 
 /// The flashing-light signal with its gate raised and its lamps dark.
