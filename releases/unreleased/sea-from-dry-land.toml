@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Make a sea along one side of a terrain with the Coast tool"
+details = "On a terrain with no water yet, the Coast tool is no longer greyed out. Click where the sea should meet the land: the land on one side is lowered and filled as sea, with a beach, cliff or quay along the line, in one undo step. A dashed outline shows the sea's side before you finish, and Put the sea on the other side swaps it. Fill the low ground now tells you what it would cover that you made, such as painted ponds, rivers and trees, and when it would put most of the land under water it offers a sea along one side first. Each step of the Terrain Studio also keeps its own brush size, so the Lake brush no longer starts as big as the Raise brush was."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

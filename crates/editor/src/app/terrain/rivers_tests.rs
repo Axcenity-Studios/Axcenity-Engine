@@ -262,6 +262,44 @@ fn filling_a_plain_with_a_hill_on_it_puts_the_plain_under_water() {
     std::fs::remove_dir_all(folder).unwrap();
 }
 
+/// Fill the low ground's preview counts what it would put under water that
+/// was made: a part standing on the plain, not one on the hill (2026-12-30
+/// beginner's walk: it drowned a lake, a river, a path and a lawn).
+#[test]
+fn fill_the_low_grounds_preview_says_what_it_would_drown() {
+    let (mut app, terrain, folder) = app_with_slope("fill-drowns");
+    let data = app.world.terrain_mut(terrain).unwrap();
+    let (size_x, size_z) = data.size();
+    let heights = data.heights_mut_in(axcenity_core::SampleRect::new(0, 0, size_x, size_z));
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let (dx, dz) = (x as f32 - 64.0, z as f32 - 64.0);
+            heights[z * size_x + x] = (0.3 - (dx * dx + dz * dz).sqrt() / 60.0).max(0.0);
+        }
+    }
+    let workspace = app.world.workspace();
+    for (x, z) in [(-100.0, -100.0), (0.0, 0.0)] {
+        let point = ground_point(&app, terrain, x, z);
+        let part = app.world.create(ClassName::Part).unwrap();
+        app.world.set_parent(part, Some(workspace)).unwrap();
+        app.world
+            .set_property(
+                part,
+                "Position",
+                Value::Vector3(axcenity_core::Vector3::new(point.x, point.y + 1.0, point.z)),
+            )
+            .unwrap();
+    }
+    app.terrain_action(TerrainAction::FillLowGround(terrain));
+    let preview = app.terrain.fill_preview.expect("a preview");
+    assert_eq!(
+        preview.drowns.pieces, 1,
+        "the part on the plain, not the hill's"
+    );
+    assert_eq!(preview.drowns.water, 0);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
 /// On a plain with small bumps, Fill the low ground doesn't stop in among
 /// them, a film of water with the bumps out of it (it drew as a wide white
 /// rim with dark blots in it, 2026-12-29): it goes over the plain.
