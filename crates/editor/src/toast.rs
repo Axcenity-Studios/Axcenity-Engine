@@ -99,6 +99,10 @@ pub enum OfferAction {
     /// Take away the health bar the first Damage Zone or Enemy Fighter
     /// brought (`app/player_health_bar.rs`).
     UndoHealthBar { hud: axcenity_core::InstanceId },
+    /// Make the Win or Lose `result` win by knocking out the enemies,
+    /// offered when it goes in counting the coins in a world that has
+    /// enemies too (`app/game_result.rs`).
+    WinByEnemies { result: axcenity_core::InstanceId },
 }
 
 /// What was clicked on the toasts this frame.

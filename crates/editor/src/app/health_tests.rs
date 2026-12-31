@@ -36,10 +36,19 @@ fn inserted_health_bars_follow_the_nearest_health_with_no_script() {
     // A Health goes into the Model of the selected part.
     let health = inserted(&mut app, Insertable::Health, Some(body));
     assert_eq!(app.world.get(health).unwrap().parent(), Some(character));
-    // A zone around the character, with nothing selected.
+    // A zone, with nothing selected: it lands clear of the character, so
+    // it's moved round it.
     app.selected = None;
     let zone = inserted(&mut app, Insertable::DamageZone, None);
     assert_eq!(app.world.get(zone).unwrap().class(), ClassName::DamageZone);
+    let around = app
+        .world
+        .get(body)
+        .unwrap()
+        .property("Position")
+        .cloned()
+        .unwrap();
+    app.world.set_property(zone, "Position", around).unwrap();
     // The first Damage Zone brings the player's own bar, as its own step;
     // Undo takes just the bar away.
     assert_eq!(app.history.undo_label(), Some("Add a health bar"));

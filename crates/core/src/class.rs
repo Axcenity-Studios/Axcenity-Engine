@@ -2825,7 +2825,8 @@ impl ClassName {
                 ("TextColor", Value::Color3(Color3::new(1.0, 0.86, 0.35))),
                 ("TextSize", Value::Number(24.0)),
                 ("TextTransparency", Value::Number(0.0)),
-                ("TextScaled", Value::Bool(false)),
+                // Long words (a goal message) shrink to fit the box.
+                ("TextScaled", Value::Bool(true)),
                 ("RichText", Value::Bool(false)),
                 ("Visible", Value::Bool(true)),
                 ("Interactable", Value::Bool(true)),

@@ -419,7 +419,8 @@ impl EditorApp {
             // The described human character when the project's library
             // has the base (refinement R10, OPEN-22).
             let character = if self.add_default_humanoid() {
-                self.default_game_character(position, &name)
+                let shirt = enemy.then_some(axcenity_avatar::looks::ENEMY_COLOUR);
+                self.default_game_character(position, &name, shirt)
             } else {
                 let state_machine = self.character_state_machine();
                 tree::character(&mut self.world, position, &state_machine)
@@ -831,12 +832,18 @@ impl EditorApp {
         let tidy = |value: f32| (self.snap.units(value) * 1000.0).round() / 1000.0 + 0.0;
         let size = axcenity_render::glam::Vec3::new(size.x, size.y, size.z);
         let at = crate::spawning::center(spot, size, tidy);
-        // A piece of play (a SpawnPoint, a Damage Zone) goes on open
-        // ground, and nothing lands on a spawn pad, where players start:
-        // each steps aside onto the nearest open ground (the game jobs
-        // walk, 2026-12-30: all three landed on the new project's pad).
+        // A piece of play (a SpawnPoint, a Damage Zone, a coin) goes on
+        // open ground, and nothing lands on a spawn pad, where players
+        // start: each steps aside onto the nearest open ground (the game
+        // jobs walk, 2026-12-30: all three landed on the new project's
+        // pad; the first-game walk: a coin half in the template's block).
         let class = instance.class();
-        let on_its_own = matches!(class, ClassName::SpawnLocation | ClassName::DamageZone);
+        let coin = instance.children().iter().any(|&child| {
+            self.world
+                .get(child)
+                .is_some_and(|child| child.class() == ClassName::Pickup)
+        });
+        let on_its_own = coin || matches!(class, ClassName::SpawnLocation | ClassName::DamageZone);
         let beside = (!spot.floating
             && (on_its_own || crate::spawning::on_a_spawn_pad(&self.world, at, size)))
         .then(|| {
