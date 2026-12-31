@@ -1070,12 +1070,45 @@ impl Humanoids {
             eased_vel.z += (raw_vel.z - eased_vel.z) * alpha;
         }
         let eased_vel = *eased_vel;
+        // As fast for a body of the clips' build: legs made shorter
+        // (`BodyHeight`, `LegLength`) cover less ground in a stride of the
+        // same clip, so that body walks as the clips do a little faster,
+        // with quicker, shorter steps, and its feet keep up (2026-12-30).
+        let legs = pieces
+            .animator
+            .and_then(|id| world.get(id))
+            .and_then(|animator| animator.parent())
+            .and_then(|body| axcenity_anim::BodyShape::read(world, body))
+            .map_or(1.0, |shape| {
+                shape.get("BodyHeight") * shape.get("LegLength")
+            });
+        // On a slope, quicker and so shorter steps: at the same pace
+        // people's steps are about as long up 10° as on the flat and some
+        // 5 to 10% shorter up 15 to 20° and down any slope (Silverman et
+        // al. 2012), while the clip's steps, as long across the ground
+        // as on the flat, came out 9% longer along a 20° slope, the back
+        // leg stretched far behind (2026-12-31).
+        let grounded = pieces
+            .controller
+            .is_none_or(|controller| controllers.in_air(controller).is_none());
+        let across = eased_vel.x.hypot(eased_vel.z);
+        let grade = if grounded && across > 1.0 {
+            eased_vel.y / across
+        } else {
+            0.0
+        };
+        let quicker = if grade > 0.0 {
+            1.0 + SLOPE_UP_QUICKER * (grade - SLOPE_UP_FROM).max(0.0)
+        } else {
+            1.0 + SLOPE_DOWN_QUICKER * -grade
+        };
+        let paced = eased * quicker.min(SLOPE_MOST_QUICKER) / legs.max(0.25);
         if let Some(live) = pieces.animator.and_then(|id| world.animator_mut(id))
             && let Some(axcenity_core::Parameter::Number(value)) =
                 live.parameters.get_mut(SPEED_PARAMETER)
-            && (*value - f64::from(eased)).abs() > 1e-4
+            && (*value - f64::from(paced)).abs() > 1e-4
         {
-            *value = f64::from(eased);
+            *value = f64::from(paced);
         }
         // Where the controller means to go, for the Animator's predicted
         // path (MM2), unless a script set its own.
@@ -1578,8 +1611,23 @@ const VAULT_BLEND: f64 = 0.08;
 /// How far from straight ahead (radians, 35°) a character may be going
 /// for a stop to brake: strafing or turning, it just stands.
 const STOP_AHEAD: f32 = 35.0 * std::f32::consts::PI / 180.0;
-/// The Animator Number parameter a Humanoid keeps at how fast it walks.
+/// The Animator Number parameter a Humanoid keeps at how fast it walks,
+/// for a body of the clips' build: over its legs' length factor
+/// (`BodyHeight` times `LegLength`), so a shorter body's blend tree plays
+/// its strides as fast as its feet go over the ground, and quicker on a
+/// slope, where people take shorter steps.
 pub const SPEED_PARAMETER: &str = "Speed";
+/// How much quicker the steps go up a slope for each unit of its grade
+/// (rise over run) past [`SLOPE_UP_FROM`]: 6% quicker up 10°, 20% up 20°.
+const SLOPE_UP_QUICKER: f32 = 0.75;
+/// The grade (rise over run) up to which the steps go as on the flat:
+/// about 6°, since up 5° people's steps are as long or longer.
+const SLOPE_UP_FROM: f32 = 0.1;
+/// How much quicker the steps go down a slope for each unit of its grade:
+/// 8% down 10°, 16% down 20°.
+const SLOPE_DOWN_QUICKER: f32 = 0.45;
+/// The quickest a slope makes the steps: 30% quicker.
+const SLOPE_MOST_QUICKER: f32 = 1.3;
 /// How long `Speed` takes to come most of the way (63%) to a new speed, in
 /// seconds: a tenth, so a blend tree eases from walk to run as the
 /// character speeds up, without lagging its feet.

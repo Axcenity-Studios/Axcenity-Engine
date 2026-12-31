@@ -53,7 +53,7 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
     ("RightFootSocket", "RightFoot"),
 ];
 
-/// Its 113 starter animations (`HumanoidAnimations.glb`): the 84 takes of
+/// Its 114 starter animations (`HumanoidAnimations.glb`): the 84 takes of
 /// Quaternius's Universal Animation Library (CC0), baked onto this
 /// skeleton (`assets/characters/human/mocap.py`), its walk and jog again
 /// with root motion, a natural jump, fall and landing made from its own
@@ -62,7 +62,7 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
 /// the stops from a jog (`jog_stop.py`), a vault at a run (`vault.py`,
 /// 2026-12-29), a roll out of a high landing (`land_roll.py`), hanging
 /// from a ledge, going along it (`hang.py`) and pulling up from it
-/// (`pull_up.py`), a boxer's stance and guard (`fight_stance.py`), punches
+/// (`pull_up.py`), a brisk walk (`brisk_walk.py`, 2026-12-30), a boxer's stance and guard (`fight_stance.py`), punches
 /// (`punches.py`), and a shoulder charge and a fall onto the back
 /// (`body_blows.py`) and getting up from it with the hands in, a boxer struck (`hit_reactions.py`,
 /// `contact_reactions.py`), and the stance eased between exchanges (`stance_breath.py`).
@@ -129,6 +129,11 @@ const SPRINT_SPEED: f64 = 8.25;
 const CROUCH_WALK_SPEED: f64 = 0.75;
 /// The library's own walk, metres a second (`Stroll`, below).
 const STROLL_SPEED: f64 = 0.97;
+/// The brisk walk's, the Natural preset's `WalkSpeed` (5 units a second;
+/// `brisk_walk.py`), and the speed the walk turns into a jog from, units
+/// a second (about 2.1 m a second, as a person's does).
+const BRISK_WALK_SPEED: f64 = 1.75;
+const JOG_FROM: f64 = 6.0;
 /// Units per metre, as a `f64` for the speeds below.
 const STUDS: f64 = axcenity_core::units::UNITS_PER_METRE;
 
@@ -141,7 +146,7 @@ const STUDS: f64 = axcenity_core::units::UNITS_PER_METRE;
 /// every other take of the file, so each can be played by name. A state
 /// whose take doesn't loop says where it goes when the take has played
 /// ([`End`]).
-const STATES: [State; 113] = {
+const STATES: [State; 114] = {
     use End::*;
     const fn s(name: &'static str, take: &'static str, speed: f64, end: End) -> State {
         State {
@@ -198,6 +203,9 @@ const STATES: [State; 113] = {
         s("HitReact", "HitReact", 1.0, ReturnsToIdle),
         // The library's other takes (`mocap.TAKES`), each under its name.
         s("Stroll", "Walk", 1.0, Loops),
+        // A walker's pace (2026-12-30): the library's walk taken up to
+        // 1.75 m a second, 120 steps a minute (`brisk_walk.py`).
+        t("BriskWalk", Loops),
         t("StrollBack", Loops),
         t("WalkFormal", Loops),
         t("WalkCarry", Loops),
@@ -502,8 +510,11 @@ pub fn default_humanoid_animation_files() -> Vec<(String, String)> {
 /// take, at its own 2.8 units a second) through Walk's take at `WalkSpeed`
 /// (16) to Run's at `RunSpeed` (32), each played as fast as its state is,
 /// so the strides keep up with the ground at every speed between and the
-/// character eases from a walk into a run (2026-11-26). All three put the
-/// left foot forward at the start of their cycle, so they mix in step.
+/// character eases from a walk into a run (2026-11-26). Going forward,
+/// the brisk walk comes between: at `WalkSpeed` 5 (the Natural preset's)
+/// it walks at a walker's pace, and the jog comes in only from `JOG_FROM`
+/// (2026-12-30). All of them put the left foot forward at the start of
+/// their cycle, so they mix in step.
 /// `WalkBack` is the same tree of the backward takes (`stroll`, `walk`
 /// and `run`: the states whose clips it mixes; there is no backward run).
 fn locomotion(stroll: &str, walk: &str, run: Option<&str>) -> serde_json::Value {
@@ -519,8 +530,18 @@ fn locomotion(stroll: &str, walk: &str, run: Option<&str>) -> serde_json::Value 
         // feet don't slide at a creep (2026-12-25).
         serde_json::json!({ "clip": clip(stroll), "threshold": 0.5 * STROLL_SPEED * STUDS, "speed": 0.5 }),
         serde_json::json!({ "clip": clip(stroll), "threshold": STROLL_SPEED * STUDS }),
-        serde_json::json!({ "clip": clip(walk), "threshold": 16.0, "speed": speed(walk) }),
     ];
+    // Going forward, a walker's pace and then a jog only from `JOG_FROM`:
+    // with only the stroll to mix with the jog, a walk at 5 units a
+    // second was a slow jog, both feet off the ground in every step
+    // (2026-12-30).
+    if run.is_some() {
+        let brisk = BRISK_WALK_SPEED * STUDS;
+        children.push(serde_json::json!({ "clip": clip("BriskWalk"), "threshold": brisk }));
+        children.push(serde_json::json!({ "clip": clip("BriskWalk"), "threshold": JOG_FROM, "speed": JOG_FROM / brisk }));
+    }
+    children
+        .push(serde_json::json!({ "clip": clip(walk), "threshold": 16.0, "speed": speed(walk) }));
     if let Some(run) = run {
         children
             .push(serde_json::json!({ "clip": clip(run), "threshold": 32.0, "speed": speed(run) }));
@@ -758,9 +779,13 @@ mod tests {
         let thresholds: Vec<f64> = tree.children.iter().map(|c| c.threshold).collect();
         assert!((thresholds[0] - 1.385).abs() < 0.01, "{thresholds:?}");
         assert!((thresholds[1] - 2.77).abs() < 0.01, "{thresholds:?}");
-        assert_eq!(thresholds[2..], [16.0, 32.0]);
+        // A walker's pace at 5 units a second, the jog mixed in only from 6.
+        assert!((thresholds[2] - 5.0).abs() < 0.01, "{thresholds:?}");
+        assert_eq!(thresholds[3..], [6.0, 16.0, 32.0]);
+        assert!(tree.children[2].clip.ends_with("/BriskWalk.anim.json"));
+        assert!((tree.children[3].speed - 1.2).abs() < 0.01);
         assert_eq!(tree.children[0].speed, 0.5);
-        assert!(tree.children[3].speed > tree.children[2].speed);
+        assert!(tree.children[5].speed > tree.children[4].speed);
         // CrouchWalk keeps its steps on the ground at any crouched pace.
         let Motion::BlendTree(crouched) = &machine.state("CrouchWalk").unwrap().motion else {
             panic!("CrouchWalk is a blend tree");
@@ -778,7 +803,7 @@ mod tests {
         );
         // Every take of the file can be played by a state, but the
         // versions with root motion (clips of a creator's own).
-        assert_eq!(takes.len(), 115);
+        assert_eq!(takes.len(), 116);
         let played: std::collections::BTreeSet<&str> =
             STATES.iter().map(|state| state.take).collect();
         let unplayed: Vec<&str> = takes
@@ -1186,6 +1211,7 @@ mod tests {
             "Slide",
             "Vault",
             "LandRoll",
+            "BriskWalk",
             "Hang",
             "ShimmyLeft",
             "ShimmyRight",
@@ -1969,6 +1995,81 @@ mod tests {
         );
         let off = place(&start, "Head").distance(place(&end, "Head"));
         assert!(off < 0.01, "start and end {off:.3} m apart");
+    }
+
+    #[test]
+    fn the_brisk_walk_strides_and_never_leaves_the_ground() {
+        // A walker's pace at 1.75 m a second (`brisk_walk.py`): two steps
+        // a second, one foot always down, the hips rising and falling 4
+        // to 5 cm, each foot on the ground going back as fast as the body
+        // goes on.
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let take = takes.iter().find(|take| take.name == "BriskWalk").unwrap();
+        assert!((take.duration - 1.0).abs() < 0.02, "{}", take.duration);
+        let binding = take.bind(rig);
+        let steps = 60;
+        let frames: Vec<_> = (0..steps)
+            .map(|step| {
+                let mut pose = rig.rest_pose();
+                take.sample(
+                    take.duration * step as f32 / steps as f32,
+                    &binding,
+                    rig,
+                    &mut pose,
+                );
+                let world = rig.world(&pose);
+                let at = |name: &str| world[rig.bone(name).unwrap()].w_axis.truncate().to_array();
+                [
+                    at("Hips"),
+                    at("LeftFoot"),
+                    at("LeftToes"),
+                    at("RightFoot"),
+                    at("RightToes"),
+                ]
+            })
+            .collect();
+        let lowest = |k: usize| frames.iter().map(|f| f[k][1]).fold(f32::MAX, f32::min);
+        let (ankle, ball) = (lowest(1).min(lowest(3)), lowest(2).min(lowest(4)));
+        // How high a foot is off the ground: its heel or its ball, the lower.
+        let up = |f: &[[f32; 3]; 5], side: usize| {
+            (f[1 + 2 * side][1] - ankle).min(f[2 + 2 * side][1] - ball)
+        };
+        let both_up = frames
+            .iter()
+            .map(|f| up(f, 0).min(up(f, 1)))
+            .fold(0.0f32, f32::max);
+        assert!(both_up < 0.02, "both feet {both_up:.3} m off the ground");
+        let hips: Vec<f32> = frames.iter().map(|f| f[0][1]).collect();
+        let bob = hips.iter().copied().fold(f32::MIN, f32::max)
+            - hips.iter().copied().fold(f32::MAX, f32::min);
+        assert!((0.035..0.055).contains(&bob), "hips bob {bob:.3} m");
+        // The foot that is down slides back under the body at its speed.
+        let dt = take.duration / steps as f32;
+        let mut speeds: Vec<f32> = (1..steps)
+            .filter_map(|k| {
+                let side = usize::from(up(&frames[k], 1) < up(&frames[k], 0));
+                let was = usize::from(up(&frames[k - 1], 1) < up(&frames[k - 1], 0));
+                (side == was && up(&frames[k], side) < 0.01)
+                    .then(|| (frames[k - 1][2 + 2 * side][2] - frames[k][2 + 2 * side][2]) / dt)
+            })
+            .collect();
+        speeds.sort_by(f32::total_cmp);
+        let speed = speeds[speeds.len() / 2];
+        assert!(
+            (1.55..1.95).contains(&speed),
+            "a planted foot goes back {speed:.2} m/s"
+        );
     }
 
     #[test]
