@@ -762,6 +762,56 @@ fn a_rule_with_a_shore_width_keeps_round_the_waters_edge() {
     assert!(wet.iter().all(|&(distance, _)| distance < 8.0));
 }
 
+/// A rule of painted water only (the Lake brush's bank plants) rings a
+/// pond but not the terrain's own water, so a sea made later gets no
+/// reeds (2026-12-30 review).
+#[test]
+fn a_rule_of_painted_water_only_keeps_off_the_sea_and_its_shore() {
+    let mut world = World::new();
+    // Low ground (10 units) toward -X rising to 30 between samples 30 and
+    // 50; the sea at 20 meets it at sample 40, world X -48.
+    let land = terrain(&mut world, |x, _| {
+        0.1 + 0.2 * ((x as f32 - 30.0) / 20.0).clamp(0.0, 1.0)
+    });
+    set(&mut world, land, "Water", Value::Bool(true));
+    set(&mut world, land, "WaterLevel", Value::Number(20.0));
+    // A pond 5 units deep over samples 80 to 99 (world 32 to 70).
+    {
+        let mut data = (**world.terrain(land).unwrap()).clone();
+        let rect = data.bounds();
+        let water = data.water_mut_in(rect);
+        for z in 80..100 {
+            for x in 80..100 {
+                water[z * 129 + x] = 0.35;
+            }
+        }
+        world.set_terrain(land, Arc::new(data));
+    }
+    let reeds = rule(&mut world, land, "plant:Bush", 2.0);
+    set(&mut world, reeds, "ShoreWidth", Value::Number(6.0));
+    set(&mut world, reeds, "Underwater", Value::Bool(true));
+    let mut scatter = TerrainScatter::default();
+    scatter.update(&mut world);
+    let by_sea = |world: &World| {
+        generated(world, land)
+            .iter()
+            .filter(|i| xz(world, land, i).x < -30.0)
+            .count()
+    };
+    let by_pond = |world: &World| {
+        generated(world, land)
+            .iter()
+            .filter(|i| xz(world, land, i).x > 20.0)
+            .count()
+    };
+    assert!(by_sea(&world) > 50, "{} by the sea", by_sea(&world));
+    assert!(by_pond(&world) > 50, "{} by the pond", by_pond(&world));
+    set(&mut world, reeds, "PaintedWaterOnly", Value::Bool(true));
+    scatter.update(&mut world);
+    assert_eq!(by_sea(&world), 0);
+    assert!(by_pond(&world) > 50, "{} by the pond", by_pond(&world));
+}
+
 #[test]
 fn a_plant_taken_away_by_hand_stays_gone_and_its_neighbours_stay_put() {
     let mut world = World::new();

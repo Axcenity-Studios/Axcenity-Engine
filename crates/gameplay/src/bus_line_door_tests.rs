@@ -142,3 +142,60 @@ fn a_line_buses_front_doors_swing_fully_open_while_it_stands_at_a_stop() {
         assert!(back < 0.05, "leaf {k} still {back} units out as it leaves");
     }
 }
+
+/// At every stop of its round, the bus's front door leaf swings out
+/// beside the bus: its Mechanism's hinge started where the line made the
+/// bus, not where the bus was built (an open door stood about 35 m from
+/// its bus, 2026-12-30).
+#[test]
+fn a_line_buses_door_leaves_stay_on_the_bus_at_every_stop() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let line = street_and_line(&mut world);
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    let found = axcenity_procedural::transit::line_route(&world, line);
+    let settings = axcenity_procedural::transit::LineSettings::of(&world, line).unwrap();
+    let route = found.route.unwrap();
+    let table =
+        axcenity_procedural::transit::timetable::LineTimetable::new(&route, &settings).unwrap();
+    let bus = axcenity_core::spline::made_children(&world, line)
+        .into_iter()
+        .find(|&id| world.get(id).unwrap().name() == "Bus 1")
+        .expect("a bus");
+    let body = world.find_first_child(bus, "Body").unwrap();
+    let leaf = world
+        .descendants_iter(bus)
+        .find(|&id| {
+            world
+                .get(id)
+                .is_some_and(|i| i.name() == "FrontDoorFore" && i.property("Position").is_some())
+        })
+        .unwrap();
+    let apart = |world: &World| {
+        let (a, b) = (position(world, leaf), position(world, body));
+        ((a.x - b.x).powi(2) + (a.z - b.z).powi(2)).sqrt()
+    };
+    // The bus is 12 m long: its front door is within 8 m of its middle.
+    let near = 8.0 / 0.35;
+    let start: f64 = 1_798_000_000.0;
+    let t0 = start - f64::rem_euclid(start, table.period);
+    let calls: Vec<(usize, usize, f64, f64)> = table.stop_times().collect();
+    assert!(calls.len() >= 4, "two stops each way: {calls:?}");
+    let mut mover = crate::mechanism::mover();
+    let mut t = t0 - 2.0;
+    for (k, &(_, _, arrive, _)) in calls.iter().enumerate() {
+        for (when, open) in [(0.5, "shut"), (4.0, "open")] {
+            while t < t0 + arrive + when {
+                t += FRAME;
+                generators.run_transit(&mut world, t, true);
+                mover(&mut world, t);
+            }
+            let d = apart(&world);
+            assert!(
+                d < near,
+                "stop {k}, {open}: the leaf is {d} units from the bus's middle"
+            );
+        }
+    }
+}

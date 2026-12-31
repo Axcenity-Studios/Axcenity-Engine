@@ -60,7 +60,7 @@ const UNDER_FASCIA: f32 = 0.05;
 /// and how far each side of the pipe it reaches.
 const STRAP: (f32, f32) = (0.06, 0.03);
 /// Units past the corner of the walls that a downspout comes down.
-const SPOUT_IN: f32 = 0.5;
+pub(super) const SPOUT_IN: f32 = 0.5;
 /// Units above the ground a downspout's mouth is (its middle): the mouth's
 /// lowest edge 0.2 (about 7 cm) over the splash block's channel. The
 /// mouth is cut square across the pipe, which leaves the wall at 45°, so
@@ -153,7 +153,7 @@ impl EaveFrame<'_> {
                 top: self.top,
                 base: self.base,
                 pitch: (self.foot_rise / speed.max(1e-3)).atan(),
-                porch: false,
+                porch: None,
                 keep_out: self.keep_out,
             };
             eaves.blocks(out, plan, roof);
@@ -173,9 +173,9 @@ pub(super) struct Eaves<'a> {
     pub top: f32,
     pub base: f32,
     pub pitch: f32,
-    /// A porch roof's eave (`porches.rs`): its downspouts come down past
-    /// the ends of its deck, a little in from the eave's ends.
-    pub porch: bool,
+    /// A porch roof's eave (`porches.rs`): where its downspouts come
+    /// down, past the ends of its deck. `None` for a building's roof.
+    pub porch: Option<PorchSpouts>,
     /// For each edge in `ends` that isn't a gable but another run's eave
     /// (a slope of another speed beside this run's, a saltbox's back),
     /// how far that eave reaches past its wall: this run meets it on a
@@ -185,6 +185,37 @@ pub(super) struct Eaves<'a> {
     /// What comes up through the roof, which the eaves stop short of
     /// ([`EaveFrame::keep_out`]). Empty where there's none.
     pub keep_out: &'a [Vec<Vec2>],
+}
+
+/// Where a porch roof's eave brings its downspouts down: `inset` in from
+/// each end of its gutter, and `back` farther in than a wall's downspout
+/// comes, past the line its eave runs along. A shed porch's come down the
+/// outer side of its end posts, so they don't stand free in front of the
+/// house ([`super::porches`]).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct PorchSpouts {
+    pub inset: f32,
+    pub back: f32,
+}
+
+impl PorchSpouts {
+    /// Past each end of a pitched porch roof's gutter, a little in.
+    pub const IN_FROM_ENDS: PorchSpouts = PorchSpouts {
+        inset: SPOUT_IN,
+        back: 0.0,
+    };
+
+    /// Down the outer side of a shed porch's end posts (`width` square,
+    /// their outsides at the deck's ends), clear of their bases, when its
+    /// eave reaches `side` past them: its middle halfway back across
+    /// the post.
+    pub fn beside_posts(side: f32, width: f32) -> PorchSpouts {
+        let clear = SPOUT.0 / 2.0 + 0.03 + width * (super::structure::FLARE - 1.0) / 2.0;
+        PorchSpouts {
+            inset: (side - clear).max(0.0),
+            back: OFF_WALL + width / 2.0,
+        }
+    }
 }
 
 /// A run of eaves along the plan (anticlockwise, round to the start if
@@ -415,7 +446,7 @@ impl Eaves<'_> {
         let fascia = sweeps::profile_of(Moulding::Fascia);
         let gutter = gutter_profile();
         let lift = |p: Vec2, y: f32| Vec3::new(p.x, y, p.y);
-        let porch_roofs = if self.porch {
+        let porch_roofs = if self.porch.is_some() {
             Vec::new()
         } else {
             super::porches::roofed(plan)
@@ -612,12 +643,9 @@ impl Eaves<'_> {
                 // Past the walls' corner: the eaves reach on past it by the
                 // overhang (where it meets another run's eave, by that
                 // one's), the gutter by the fascia too.
-                let insides = meets.map(|meet| {
-                    if self.porch {
-                        SPOUT_IN
-                    } else {
-                        meet.map_or(self.overhang, |m| m.reach) + FASCIA + SPOUT_IN
-                    }
+                let insides = meets.map(|meet| match self.porch {
+                    Some(spouts) => spouts.inset,
+                    None => meet.map_or(self.overhang, |m| m.reach) + FASCIA + SPOUT_IN,
                 });
                 // One downspout where two runs meet: the one coming in to
                 // the corner has it.
@@ -637,12 +665,15 @@ impl Eaves<'_> {
                     // house, else the plan's ground) and kicked out and down
                     // from the wall at 45° over the splash block.
                     let middle = at + out_dir * (GUTTER.0 / 2.0);
-                    let wall = at - out_dir * (FASCIA + self.overhang - OFF_WALL);
+                    let back_by = self.porch.map_or(0.0, |spouts| spouts.back);
+                    let wall = at - out_dir * (FASCIA + self.overhang - OFF_WALL + back_by);
                     let bottom = rim - GUTTER.1;
                     let under = self.top - FASCIA_DEPTH - UNDER_FASCIA - SPOUT.0 / 2.0;
                     let back = middle.distance(wall);
                     // Over a porch's roof, it stops on that roof.
-                    let porch_roof = (!self.porch)
+                    let porch_roof = self
+                        .porch
+                        .is_none()
                         .then(|| porch_roofs.iter().find_map(|porch| porch.roof_over(wall)))
                         .flatten();
                     let drop = under.min(bottom - 0.3);

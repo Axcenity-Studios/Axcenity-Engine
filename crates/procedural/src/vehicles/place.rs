@@ -397,6 +397,19 @@ pub fn build(world: &mut World, vehicle: &Vehicle, folder: &str, at: Vector3) ->
             ],
         );
     }
+    // The headlamps' beams, kept on the body as it moves (an offset on
+    // it, not on its top), casting no shadows so a street of cars costs
+    // little to light.
+    for light in &vehicle.lights {
+        let (class, mut properties) =
+            crate::road_props::light_properties(light, |p| units_of(p - body_middle), |d| d);
+        properties.extend([
+            ("SitsOnPart", Value::Bool(false)),
+            ("Shadows", Value::Bool(false)),
+            ("ConeSoftness", Value::Number(0.8)),
+        ]);
+        make(world, class, "Headlight", body, properties);
+    }
     // The signs: flat parts welded on, for a script to show a route on.
     for sign in &vehicle.signs {
         let part = make(

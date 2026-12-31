@@ -395,3 +395,29 @@ fn a_station_click_off_the_track_says_to_click_on_a_track() {
         app.toasts.texts()
     );
 }
+
+/// Ride it puts the rider on the first platform looking across at the
+/// track, so the train coming in is in sight (the camera looked the same
+/// way on every line, and a rider faced the fence, 2026-12-30).
+#[test]
+fn ride_it_stands_the_rider_on_the_platform_facing_the_track() {
+    let end = 1600.0 / 0.35;
+    let mut app = adding_on_a_track(end, "ride-facing");
+    app.add_transit_stop(Vec3::new(end * 0.2, 0.0, 0.0))
+        .expect("station 1");
+    app.add_transit_stop(Vec3::new(end * 0.8, 0.0, 0.0))
+        .expect("station 2");
+    app.refresh_transit_view();
+    let (spot, look) = app.ride_spot().expect("a place to stand");
+    let (at, way, _) = app.first_platform().expect("a first stop");
+    // The track runs along x: the spot is 4.5 m off the train's own
+    // track to one side, looking straight back across at it.
+    let across = spot.z - at.z as f32;
+    assert!((across.abs() - 4.5 / 0.35).abs() < 0.1, "{spot} {at}");
+    assert!(way.x.abs() > 0.99, "{way}");
+    assert!(
+        look.z * across < 0.0 && look.x.abs() < 0.01,
+        "{spot} {look}"
+    );
+    assert!((look.length() - 1.0).abs() < 1e-3);
+}

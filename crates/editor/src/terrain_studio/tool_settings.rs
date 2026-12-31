@@ -134,7 +134,7 @@ impl TerrainStudio {
         self.flatten_height = height;
     }
 
-    /// The Water brush: where its surface rests.
+    /// The Water brush: dug into the ground, or where its surface rests.
     pub(super) fn water_brush_settings(
         &mut self,
         ui: &mut egui::Ui,
@@ -145,38 +145,56 @@ impl TerrainStudio {
         let mut from_stroke = self.water_from_stroke;
         let mut depth = self.water_depth;
         let mut level = self.water_level;
+        let mut dig = self.water_dig;
+        let mut pond = self.pond_depth;
         let start = TerrainStudio::default();
         self.brush_settings(
             ui,
             Some(&mut |ui: &mut egui::Ui| {
-                let mut surface = (from_stroke, depth, level);
-                if field_reset(
-                    ui,
-                    tr("Level"),
-                    &mut surface,
-                    (start.water_from_stroke, start.water_depth, start.water_level),
-                )
-                .changed()
-                {
-                    (from_stroke, depth, level) = surface;
-                }
-                ui.vertical(|ui| {
-                    ui.checkbox(&mut from_stroke, tr("Above where the stroke starts"))
-                        .on_hover_text(tr("Start the stroke at the bottom of a hollow and the water rises the depth above it."));
-                    if from_stroke {
-                        ui.add(
-                            egui::DragValue::new(&mut depth)
-                                .speed(0.1)
-                                .range(0.0..=256.0)
-                                .suffix(" units deep"),
-                        )
-                        .on_hover_text(tr("How far above where the stroke starts the water's surface rests."));
-                    } else {
-                        ui.add(egui::DragValue::new(&mut level).speed(0.25).suffix(" Y"))
-                            .on_hover_text(tr("The world height of the water's surface. Alt+click the ground to pick it."));
-                    }
-                });
+                field_reset(ui, tr("Dig it out"), &mut dig, start.water_dig);
+                to_edge(ui, |ui| ui.checkbox(&mut dig, tr("Dig the pond into the ground")))
+                    .on_hover_text(tr("Digs a pond under the brush with its water just under the ground where the stroke starts, so the water meets a sloping bank. Untick to pour water at a set height into a hollow that's already there."));
                 ui.end_row();
+                if dig {
+                    field_reset(ui, tr("Depth"), &mut pond, start.pond_depth);
+                    ui.add(
+                        egui::DragValue::new(&mut pond)
+                            .speed(0.1)
+                            .range(0.1..=64.0)
+                            .suffix(" units deep"),
+                    )
+                    .on_hover_text(tr("How far under its water the middle of the pond is dug."));
+                    ui.end_row();
+                } else {
+                    let mut surface = (from_stroke, depth, level);
+                    if field_reset(
+                        ui,
+                        tr("Level"),
+                        &mut surface,
+                        (start.water_from_stroke, start.water_depth, start.water_level),
+                    )
+                    .changed()
+                    {
+                        (from_stroke, depth, level) = surface;
+                    }
+                    ui.vertical(|ui| {
+                        ui.checkbox(&mut from_stroke, tr("Above where the stroke starts"))
+                            .on_hover_text(tr("Start the stroke at the bottom of a hollow and the water rises the depth above it."));
+                        if from_stroke {
+                            ui.add(
+                                egui::DragValue::new(&mut depth)
+                                    .speed(0.1)
+                                    .range(0.0..=256.0)
+                                    .suffix(" units deep"),
+                            )
+                            .on_hover_text(tr("How far above where the stroke starts the water's surface rests."));
+                        } else {
+                            ui.add(egui::DragValue::new(&mut level).speed(0.25).suffix(" Y"))
+                                .on_hover_text(tr("The world height of the water's surface. Alt+click the ground to pick it."));
+                        }
+                    });
+                    ui.end_row();
+                }
                 TerrainStudio::plant_banks_row(ui, world, terrain, &mut plant);
             }),
         );
@@ -184,6 +202,8 @@ impl TerrainStudio {
         self.water_from_stroke = from_stroke;
         self.water_depth = depth;
         self.water_level = level;
+        self.water_dig = dig;
+        self.pond_depth = pond;
     }
 
     pub(super) fn sculpt_settings(&mut self, ui: &mut egui::Ui) {

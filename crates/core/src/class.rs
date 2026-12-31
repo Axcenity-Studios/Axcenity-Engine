@@ -2825,7 +2825,8 @@ impl ClassName {
                 ("TextColor", Value::Color3(Color3::new(1.0, 0.86, 0.35))),
                 ("TextSize", Value::Number(24.0)),
                 ("TextTransparency", Value::Number(0.0)),
-                ("TextScaled", Value::Bool(false)),
+                // Long words (a goal message) shrink to fit the box.
+                ("TextScaled", Value::Bool(true)),
                 ("RichText", Value::Bool(false)),
                 ("Visible", Value::Bool(true)),
                 ("Interactable", Value::Bool(true)),
@@ -4089,6 +4090,10 @@ impl ClassName {
                 // Units from a water's edge, either side, that it keeps
                 // within (reeds round a pond); 0 for anywhere.
                 ("ShoreWidth", Value::Number(0.0)),
+                // Whether only painted water (ponds, lakes, rivers) counts
+                // for it, not the terrain's own (a sea): it keeps off the
+                // sea and its shore is a pond's.
+                ("PaintedWaterOnly", Value::Bool(false)),
                 // Each is turned round its up a random number of degrees
                 // between these and scaled between these.
                 ("RotationRange", Value::Vector2(Vector2::new(0.0, 360.0))),

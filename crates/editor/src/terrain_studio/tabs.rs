@@ -55,6 +55,9 @@ const LAND: [TerrainTool; 12] = [
 /// How many of Land's tools the Scene View's bar shows as buttons; the
 /// rest are under its More.
 pub const LAND_IN_BAR: usize = 6;
+/// The Lake brush's size the first time it's held: a pond about 16 units
+/// (5.6 m) across where it's clicked, dragged out from there.
+pub const LAKE_BRUSH: f32 = 8.0;
 
 const GROUND: [TerrainTool; 2] = [TerrainTool::Paint, TerrainTool::Auto];
 const PLANTS: [TerrainTool; 1] = [TerrainTool::Grass];
@@ -170,8 +173,36 @@ impl TerrainStudio {
             self.grade.start = None;
             self.river.points.clear();
             self.coast.points.clear();
+            self.swap_brush_size(self.tool, tool);
         }
         self.tool = tool;
+    }
+
+    /// Each step keeps its own brush size: a brush picked in another step
+    /// than the last one held starts at the size it had there (the step's
+    /// own default the first time: [`LAKE_BRUSH`] for the Lake), and the
+    /// last one's is kept for it (2026-12-30 beginner's walk: the Lake
+    /// brush took Raise's 28-unit size, so the first lake came out 55
+    /// units across). Before any brush is held the size is Land's.
+    fn swap_brush_size(&mut self, from: Option<TerrainTool>, to: Option<TerrainTool>) {
+        let step =
+            |tool: Option<TerrainTool>| tool.filter(|tool| tool.is_brush()).map(StudioTab::of);
+        let slot = |tab: StudioTab| StudioTab::ALL.iter().position(|&t| t == tab).unwrap_or(0);
+        if let Some(tab) = step(from) {
+            self.last_brush_step = tab;
+        }
+        let Some(tab) = step(to) else {
+            return;
+        };
+        if tab == self.last_brush_step {
+            return;
+        }
+        self.brush_sizes[slot(self.last_brush_step)] = Some(self.brush.radius);
+        self.brush.radius = self.brush_sizes[slot(tab)].unwrap_or(match tab {
+            StudioTab::Water => LAKE_BRUSH,
+            _ => Brush::default().radius,
+        });
+        self.last_brush_step = tab;
     }
 
     /// Shows `tab` with no tool held, so its own buttons show (Paint the

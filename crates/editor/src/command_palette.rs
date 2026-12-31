@@ -829,7 +829,9 @@ pub fn rank(
 /// their order. Otherwise each row is scored by [`fuzzy_score`] on its
 /// title or aliases or, scoring less, on its detail and title together and
 /// then on what it does; recent rows and some categories
-/// ([`Category::weight`]) get a little more.
+/// ([`Category::weight`]) get a little more. For three letters or more,
+/// once a row says the query (in its title, aliases, detail or what it
+/// does), rows that only hold its letters in order are left out.
 fn rank_counted(
     buckets: &[&[Entry]],
     query: &str,
@@ -873,7 +875,17 @@ fn rank_counted(
     }
     let lower_query = query.to_lowercase();
     let describe = lower_query.chars().filter(|c| !c.is_whitespace()).count() >= 3;
-    let mut scored: Vec<(i32, Hit)> = Vec::new();
+    // Rows that say the query, not only hold its letters in order: once
+    // one does, the rest go (the first-game walk, 2026-12-30: "coin" listed
+    // ten "COnstraINt Tool" rows after Insert Coin).
+    let says = |entry: &Entry| {
+        let has = |text: &str| text.to_lowercase().contains(&lower_query);
+        has(&entry.title)
+            || entry.aliases.iter().any(|name| has(name))
+            || has(&entry.detail)
+            || words_in(&lower_query, &entry.description)
+    };
+    let mut found: Vec<(i32, Hit, Category, bool)> = Vec::new();
     for (hit, entry) in rows {
         // The title a little over an alias, so "road" finds Road before
         // what only lists road among its words.
@@ -897,12 +909,23 @@ fn rank_counted(
         let Some(score) = score else {
             continue;
         };
-        count(entry.category);
-        if scope.is_some_and(|scope| scope != entry.category) {
-            continue;
-        }
         let bonus = recency(entry).map_or(0, |at| 30 - at.min(29) as i32);
-        scored.push((score + bonus + entry.category.weight(), hit));
+        found.push((
+            score + bonus + entry.category.weight(),
+            hit,
+            entry.category,
+            describe && says(entry),
+        ));
+    }
+    if found.iter().any(|&(_, _, _, said)| said) {
+        found.retain(|&(_, _, _, said)| said);
+    }
+    let mut scored: Vec<(i32, Hit)> = Vec::new();
+    for (score, hit, category, _) in found {
+        count(category);
+        if scope.is_none_or(|scope| scope == category) {
+            scored.push((score, hit));
+        }
     }
     scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
     (scored.into_iter().map(|(_, hit)| hit).collect(), counts)

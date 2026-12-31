@@ -113,11 +113,13 @@ pub struct Sim {
     pub climate: axcenity_core::climate::ClimateSim,
 }
 
-/// The game's Animators: feet find the ground, and IKControls that reach
-/// into a held Tool are solved after the Tools are placed (E2).
+/// The game's Animators: feet find the ground, IKControls that reach
+/// into a held Tool are solved after the Tools are placed (E2), and
+/// garments' cloth is made off the frame.
 fn game_animators() -> Animators {
     let mut animators = Animators::with_ground(axcenity_character::foot_ground);
     animators.set_defer_held_ik(true);
+    animators.set_cloth_made_in_background(true);
     animators
 }
 

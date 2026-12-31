@@ -900,3 +900,49 @@ fn the_ground_past_where_grass_ends_takes_on_its_colour() {
         "no brighter than the soil: {covered} (bare {bare})"
     );
 }
+
+/// Near the camera, the ground between a sparse grass's clumps takes the
+/// grass's colour (`GRASS_NEAR_COVER` in terrain.wgsl), greener than the
+/// bare soil it was until 2026-12-29 (a Lowland Forest's grass stood on
+/// soil, Paul's picture), and no darker mat.
+#[test]
+fn the_ground_between_tufts_near_by_is_grass_coloured_not_bare_soil() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let near = |terrain: u64| {
+        let mut list = daylight(Vec3::new(0.0, 4.0, 0.0), Vec3::new(0.0, 0.0, -12.0));
+        list.grass.push(GrassField {
+            id: 6,
+            terrain,
+            ground: flat_ground(6, 40.0, |_, _| 1.0),
+            look: GrassLook {
+                density: 2.0,
+                clumping: 0.65,
+                clump_size: 5.0,
+                ..GrassLook::default()
+            },
+        });
+        list
+    };
+    let size = (128, 96);
+    let green = |c: Vec3| c.y / c.element_sum().max(1.0);
+    let ground = |terrain: u64| {
+        let list = near(terrain);
+        let pixels = draw(&device, &queue, &list, size);
+        let colour = ground_colour(&list, &pixels, size, (5.0, 16.0));
+        eprintln!("terrain {terrain}: {colour:.1}");
+        colour
+    };
+    let bare = ground(0);
+    let carpeted = ground(77);
+    assert!(
+        green(carpeted) > green(bare) + 0.015,
+        "between the tufts: {carpeted} (bare {bare})"
+    );
+    assert!(
+        carpeted.element_sum() > 0.85 * bare.element_sum(),
+        "no dark mat: {carpeted} (bare {bare})"
+    );
+}

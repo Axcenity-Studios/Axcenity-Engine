@@ -1,0 +1,35 @@
+{
+  "de": {
+    "Click to shape the ground to fit: it cuts up to {cut} deep and banks up to {bank} high.": "Klicken, um das Gelände passend zu formen: bis zu {cut} tief abgetragen und bis zu {bank} hoch aufgeschüttet."
+  },
+  "es": {
+    "Click to shape the ground to fit: it cuts up to {cut} deep and banks up to {bank} high.": "Haz clic para dar forma al terreno: excava hasta {cut} de profundidad y rellena hasta {bank} de altura."
+  },
+  "fr": {
+    "Click to shape the ground to fit: it cuts up to {cut} deep and banks up to {bank} high.": "Cliquez pour modeler le terrain : déblai jusqu'à {cut} de profondeur, remblai jusqu'à {bank} de hauteur."
+  },
+  "it": {
+    "Click to shape the ground to fit: it cuts up to {cut} deep and banks up to {bank} high.": "Fai clic per modellare il terreno: scava fino a {cut} di profondità e riempie fino a {bank} di altezza."
+  },
+  "ja": {
+    "Click to shape the ground to fit: it cuts up to {cut} deep and banks up to {bank} high.": "クリックで地形を合わせて整えます: 最大 {cut} の深さまで切り、最大 {bank} の高さまで盛ります。"
+  },
+  "ko": {
+    "Click to shape the ground to fit: it cuts up to {cut} deep and banks up to {bank} high.": "클릭하면 지형을 맞게 다듬습니다: 최대 {cut} 깊이로 깎고 최대 {bank} 높이로 쌓습니다."
+  },
+  "pl": {
+    "Click to shape the ground to fit: it cuts up to {cut} deep and banks up to {bank} high.": "Kliknij, aby ukształtować teren: wykop do {cut} głębokości, nasyp do {bank} wysokości."
+  },
+  "pt-BR": {
+    "Click to shape the ground to fit: it cuts up to {cut} deep and banks up to {bank} high.": "Clique para moldar o terreno: corta até {cut} de profundidade e aterra até {bank} de altura."
+  },
+  "ru": {
+    "Click to shape the ground to fit: it cuts up to {cut} deep and banks up to {bank} high.": "Щёлкните, чтобы подогнать рельеф: срез до {cut} в глубину, подсыпка до {bank} в высоту."
+  },
+  "tr": {
+    "Click to shape the ground to fit: it cuts up to {cut} deep and banks up to {bank} high.": "Araziyi uyacak şekilde biçimlendirmek için tıklayın: en çok {cut} derinliğe kazar, en çok {bank} yüksekliğe doldurur."
+  },
+  "zh-Hans": {
+    "Click to shape the ground to fit: it cuts up to {cut} deep and banks up to {bank} high.": "点击以整形地面：最多挖深 {cut}，最多填高 {bank}。"
+  }
+}
