@@ -226,7 +226,9 @@ fn a_hair_card_stays_smooth_under_taa_when_it_changes_pace() {
             renderer.render(&at(frame)).unwrap();
             grains.push(grain(&renderer.read_pixels()));
         }
-        let steady = grains[18..24].iter().sum::<f32>() / 6.0;
+        // The grainiest of the frames keeping its pace: a frame's grain
+        // varies by a quarter as the cut-outs' noise steps.
+        let steady = grains[16..24].iter().copied().fold(0.0, f32::max);
         let changed = grains[24..27].iter().copied().fold(0.0, f32::max);
         eprintln!(
             "{name}: grain keeping its pace {steady:.2}, after it sped up {changed:.2}: {:?}",
@@ -236,7 +238,7 @@ fn a_hair_card_stays_smooth_under_taa_when_it_changes_pace() {
                 .collect::<Vec<_>>()
         );
         assert!(
-            changed < steady * 1.25,
+            changed < steady * 1.2,
             "{name}: the card went grainy as it sped up ({changed:.2} against {steady:.2})"
         );
     }

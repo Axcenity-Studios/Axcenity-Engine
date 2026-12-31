@@ -1071,3 +1071,240 @@ fn forgetting_history_draws_the_frame_after_a_camera_jump_as_a_first_frame() {
         "forgotten, it's drawn as a first frame"
     );
 }
+
+/// What starts and stops leaves no more ghost than before: a figure breaking
+/// into a run and stopping dead, a hand waved back and forth, a car pulling
+/// away, and a gust through a plant's leaves, all dark against a bright wall
+/// with fine detail (TAA keeps a flat wall's colour whatever it does with
+/// history). Away from where the moving thing is now (3 pixels round it,
+/// where the edges' smoothing differs), a ghost is a pixel more than 16
+/// levels from the wall alone as TAA settles on it; how far each frame is
+/// from the same frame drawn with no history (anti-aliasing off) is summed
+/// too. Leaving a surface's own change of pace out of what drops history
+/// (`own_change` in temporal.wgsl) must not let more through. With
+/// `AXCENITY_GHOST_PICTURES` set to a folder, each frame of both is written
+/// there as raw RGBA (`<name>-<frame>-taa.rgba`, `-alone.rgba`).
+#[test]
+fn taa_leaves_no_ghost_where_things_start_and_stop() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let dark = [0.08; 3];
+    // A bright wall with fine detail, as TAA keeps a flat one's colour
+    // anyway: checks of light and lighter grey about 4 pixels across.
+    let checks = super::card_set::Made::shared(0x6405_7a11, 64, |x, y| {
+        let value = if (x + y).is_multiple_of(2) { 245 } else { 140 };
+        [value, value, value, 255]
+    });
+    let bright_wall = || {
+        let mut wall = card(
+            [1.0; 3],
+            Vec3::new(0.0, 0.0, -10.0),
+            Vec3::new(30.0, 30.0, 0.1),
+            1,
+        );
+        wall.material.base_color_texture = Some(checks.clone());
+        wall
+    };
+    // How far it has gone by `frame`, by its speed each frame.
+    let gone = |speeds: &[f32], frame: u32| -> f32 { speeds[..frame as usize].iter().sum() };
+    let frames = 24u32;
+    // Still, then quickly to a run (about 9 pixels a frame), then stopping dead.
+    let run: Vec<f32> = (0..frames)
+        .map(|frame| match frame {
+            0..8 => 0.0,
+            8 => 0.08,
+            9 => 0.2,
+            10..16 => 0.3,
+            _ => 0.0,
+        })
+        .collect();
+    // Back and forth, turning every four frames (about 5 pixels a frame).
+    let wave: Vec<f32> = (0..frames)
+        .map(|frame| {
+            if frame < 4 {
+                0.0
+            } else if (frame / 4) % 2 == 0 {
+                0.17
+            } else {
+                -0.17
+            }
+        })
+        .collect();
+    // Still, then pulling away faster each frame (to about 14 pixels a frame).
+    let car: Vec<f32> = (0..frames)
+        .map(|frame| {
+            if frame < 8 {
+                0.0
+            } else {
+                (0.1 * (frame - 7) as f32).min(0.75)
+            }
+        })
+        .collect();
+    let posed_figure = |x: f32, offset: f32| {
+        // A posed mesh that also moves by its transform, as a character does.
+        let mut item = square(0, Some(skin(1, Vec3::new(offset - 30.0, 0.0, 0.0))));
+        item.transform = Mat4::from_translation(Vec3::new(x, 0.0, 0.0)) * item.transform;
+        item.id = 2;
+        item.material.shading = Shading::Unlit;
+        item.material.emissive = [0.0; 3];
+        item.material.base_color = dark;
+        item
+    };
+    type Scene<'a> = Box<dyn Fn(u32) -> DrawList + 'a>;
+    let scenes: Vec<(&str, Scene)> = vec![
+        (
+            "run",
+            Box::new(|frame| {
+                let x = gone(&run, frame) - 1.4;
+                list_of(vec![bright_wall(), posed_figure(x * 0.5, x * 0.5)])
+            }),
+        ),
+        (
+            "wave",
+            Box::new(|frame| {
+                let x = gone(&wave, frame) - 0.3;
+                list_of(vec![bright_wall(), posed_figure(0.0, x)])
+            }),
+        ),
+        (
+            "car",
+            Box::new(|frame| {
+                let x = gone(&car, frame) - 3.5;
+                list_of(vec![
+                    bright_wall(),
+                    card(dark, Vec3::new(x, 0.0, -5.0), Vec3::new(1.6, 0.8, 0.1), 2),
+                ])
+            }),
+        ),
+        (
+            "gust",
+            Box::new(|frame| {
+                let mut plant = card(
+                    [0.1, 0.25, 0.1],
+                    Vec3::new(0.0, 0.0, -5.0),
+                    Vec3::new(0.6, 3.0, 0.1),
+                    2,
+                );
+                plant.sway = Some(crate::Sway {
+                    base: -1.5,
+                    height: 3.0,
+                    strength: 1.0,
+                    flutter: 0.0,
+                });
+                let mut list = list_of(vec![bright_wall(), plant]);
+                // Calm, a gust, calm again.
+                let gusting = (8..15).contains(&frame);
+                list.wind = Vec3::new(if gusting { 24.0 } else { 0.0 }, 0.0, 0.0);
+                list.time = frame as f32 / 30.0;
+                list
+            }),
+        ),
+    ];
+    let pictures = std::env::var_os("AXCENITY_GHOST_PICTURES").map(std::path::PathBuf::from);
+    // The wall alone as TAA settles on it: what each frame should show
+    // where nothing is or was in front of it.
+    let mut settling = renderer(
+        &device,
+        &queue,
+        &settings(AntiAliasing::Taa, MotionBlurQuality::Off),
+    );
+    let mut settled = Vec::new();
+    for _ in 0..48 {
+        settled = draw(&mut settling, &list_of(vec![bright_wall()]));
+    }
+    // The wall alone, to tell where the moving thing is.
+    let wall_alone = draw(
+        &mut renderer(
+            &device,
+            &queue,
+            &settings(AntiAliasing::Off, MotionBlurQuality::Off),
+        ),
+        &list_of(vec![bright_wall()]),
+    );
+    let mut worst = Vec::new();
+    for (name, scene) in &scenes {
+        let mut taa = renderer(
+            &device,
+            &queue,
+            &settings(AntiAliasing::Taa, MotionBlurQuality::Off),
+        );
+        let mut alone = renderer(
+            &device,
+            &queue,
+            &settings(AntiAliasing::Off, MotionBlurQuality::Off),
+        );
+        let mut ghosts = Vec::new();
+        let mut levels = Vec::new();
+        for frame in 0..frames {
+            let list = scene(frame);
+            let ours = draw(&mut taa, &list);
+            let theirs = draw(&mut alone, &list);
+            if let Some(folder) = &pictures {
+                std::fs::write(folder.join(format!("{name}-{frame:02}-taa.rgba")), &ours).unwrap();
+                std::fs::write(
+                    folder.join(format!("{name}-{frame:02}-alone.rgba")),
+                    &theirs,
+                )
+                .unwrap();
+            }
+            // Where it is now: off the wall alone in the frame alone, 3
+            // pixels wider each way.
+            let covered: Vec<bool> = (0..SIZE * SIZE)
+                .map(|at| {
+                    let (x, y) = (at % SIZE, at / SIZE);
+                    let (a, b) = (pixel(&theirs, x, y), pixel(&wall_alone, x, y));
+                    (0..3).any(|c| a[c].abs_diff(b[c]) > 8)
+                })
+                .collect();
+            let near = |x: u32, y: u32| {
+                (y.saturating_sub(3)..=(y + 3).min(SIZE - 1)).any(|y| {
+                    (x.saturating_sub(3)..=(x + 3).min(SIZE - 1))
+                        .any(|x| covered[(y * SIZE + x) as usize])
+                })
+            };
+            let mut count = 0u32;
+            let mut sum = 0u32;
+            for y in 0..SIZE {
+                for x in 0..SIZE {
+                    if near(x, y) {
+                        continue;
+                    }
+                    let ours = pixel(&ours, x, y);
+                    let off =
+                        |other: [u8; 3]| (0..3).map(|c| ours[c].abs_diff(other[c])).max().unwrap();
+                    sum += u32::from(off(pixel(&theirs, x, y)));
+                    count += u32::from(off(pixel(&settled, x, y)) > 16);
+                }
+            }
+            ghosts.push(count);
+            levels.push(sum);
+        }
+        // The first frames have no history to leave a ghost with.
+        let most = ghosts[2..].iter().copied().max().unwrap();
+        let total: u32 = ghosts[2..].iter().sum();
+        let summed: u32 = levels[2..].iter().sum();
+        eprintln!(
+            "{name}: ghost pixels a frame {ghosts:?}; most {most}, all {total}, levels from the frames alone {summed}"
+        );
+        worst.push((*name, total));
+    }
+    // The ghost pixels over all frames with the rule as it was before a
+    // surface's own change of pace was left out (`AXCENITY_TAA_PROBE=steady`,
+    // 2026-12-31: run 106, wave 159, car 73, gust 200, the same now), mostly
+    // the thin trail any moving edge leaves for a frame or two: no more than
+    // a tenth more than that.
+    for (name, total) in worst {
+        let before = match name {
+            "run" => 106,
+            "wave" => 159,
+            "car" => 73,
+            _ => 200,
+        };
+        assert!(
+            total * 10 <= before * 11,
+            "{name}: {total} ghost pixels against {before} before"
+        );
+    }
+}

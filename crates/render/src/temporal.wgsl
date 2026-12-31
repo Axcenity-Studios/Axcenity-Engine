@@ -130,7 +130,7 @@ fn camera_change(at: vec2<i32>, depth: f32) -> vec2<f32> {
 // frame (`fs_motion` in shader.wgsl). `AXCENITY_TAA_PROBE=steady` takes
 // only the camera's, at the nearest surface `at` and `depth`, as until
 // 2026-12-30; `jumpy` neither, as until 2026-11-26.
-fn own_change(motion_there: vec4<f32>, at: vec2<i32>, depth: f32) -> vec2<f32> {
+fn own_change(motion_here: vec4<f32>, at: vec2<i32>, depth: f32) -> vec2<f32> {
     let probe = u32(temporal.noise.y);
     if (probe & TAA_PROBE_JUMPY) != 0u {
         return vec2<f32>(0.0);
@@ -138,7 +138,7 @@ fn own_change(motion_there: vec4<f32>, at: vec2<i32>, depth: f32) -> vec2<f32> {
     if (probe & TAA_PROBE_STEADY) != 0u {
         return camera_change(at, depth);
     }
-    return motion_there.zw;
+    return motion_here.zw;
 }
 
 fn to_ycocg(c: vec3<f32>) -> vec3<f32> {
@@ -203,8 +203,7 @@ fn fs_taa(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     if (probe & TAA_PROBE_OWN) != 0u {
         nearest = pixel;
     }
-    let motion_there = textureLoad(motion, nearest, 0);
-    let moved = motion_there.xy;
+    let moved = textureLoad(motion, nearest, 0).xy;
     let uv = (position.xy) * temporal.size.zw;
     let was = uv - moved;
     if any(was < vec2<f32>(0.0)) || any(was > vec2<f32>(1.0)) {
@@ -216,7 +215,12 @@ fn fs_taa(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     // is not such a difference.
     let previous_pixel = clamp(vec2<i32>(was * temporal.size.xy), vec2<i32>(0), last);
     let moved_before = textureLoad(previous_motion, previous_pixel, 0).xy;
-    let change = moved - moved_before - own_change(motion_there, nearest, nearest_depth);
+    // The change of pace excused is the pixel's own surface's, not the
+    // nearest one's round it: a pixel just uncovered behind a part that
+    // speeds up takes the part's motion from the nearest, but its history
+    // was the part's, so it must still be dropped.
+    let change = moved - moved_before
+        - own_change(textureLoad(motion, pixel, 0), nearest, nearest_depth);
     let difference = length(change * temporal.size.xy);
     let kept = 1.0 - saturate((difference - 0.5) / 1.5);
     // Read through the spline, as the upscaling path reads it: between
@@ -326,15 +330,16 @@ fn fs_taau(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     if temporal.settings.x == 0.0 {
         return vec4<f32>(current, 1.0);
     }
-    let motion_there = textureLoad(motion, nearest, 0);
-    let moved = motion_there.xy;
+    let moved = textureLoad(motion, nearest, 0).xy;
     let was = uv - moved;
     if any(was < vec2<f32>(0.0)) || any(was > vec2<f32>(1.0)) {
         return vec4<f32>(current, 1.0);
     }
     let previous_pixel = clamp(vec2<i32>(was * temporal.size.xy), vec2<i32>(0), last);
     let moved_before = textureLoad(previous_motion, previous_pixel, 0).xy;
-    let change = moved - moved_before - own_change(motion_there, nearest, nearest_depth);
+    // The pixel's own surface's change of pace, as in fs_taa.
+    let change = moved - moved_before
+        - own_change(textureLoad(motion, clamp(base, vec2<i32>(0), last), 0), nearest, nearest_depth);
     let difference = length(change * temporal.size.xy);
     let kept = 1.0 - saturate((difference - 0.5) / 1.5);
     let past = from_ycocg(clamp(to_ycocg(history_at(was)), low, high));
