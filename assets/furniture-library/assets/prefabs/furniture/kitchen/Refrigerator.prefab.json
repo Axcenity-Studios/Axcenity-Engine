@@ -1,0 +1,158 @@
+{
+  "format_version": 1,
+  "instances": [
+    {
+      "class": "Model",
+      "name": "Refrigerator",
+      "children": [
+        {
+          "class": "MeshPart",
+          "name": "Refrigerator",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/Refrigerator.glb#Body",
+            "Position": [
+              0.0,
+              2.5614,
+              0.1071
+            ],
+            "Size": [
+              2.5857,
+              5.1229,
+              2.2286
+            ]
+          }
+        },
+        {
+          "class": "MeshPart",
+          "name": "DoorLeft",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/Refrigerator.glb#DoorLeft",
+            "Position": [
+              0.6493,
+              3.55,
+              -0.9
+            ],
+            "Size": [
+              1.2871,
+              2.9571,
+              0.6429
+            ]
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Hinge",
+              "properties": {
+                "Position": [
+                  0.6436,
+                  0.0,
+                  0.0529
+                ],
+                "Orientation": [
+                  0,
+                  0,
+                  90
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Hinge",
+                "OpenAmount": -110,
+                "OpenTime": 0.9,
+                "Pivot": [
+                  "Refrigerator",
+                  "DoorLeft",
+                  "Hinge"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "DoorRight",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/Refrigerator.glb#DoorRight",
+            "Position": [
+              -0.6493,
+              3.55,
+              -0.9
+            ],
+            "Size": [
+              1.2871,
+              2.9571,
+              0.6429
+            ]
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Hinge",
+              "properties": {
+                "Position": [
+                  -0.6436,
+                  0.0,
+                  0.0529
+                ],
+                "Orientation": [
+                  0,
+                  0,
+                  90
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Hinge",
+                "OpenAmount": 110,
+                "OpenTime": 0.9,
+                "Pivot": [
+                  "Refrigerator",
+                  "DoorRight",
+                  "Hinge"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "Freezer",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/Refrigerator.glb#Freezer",
+            "Position": [
+              0.0,
+              1.1,
+              -0.1929
+            ],
+            "Size": [
+              2.5743,
+              1.7714,
+              2.0286
+            ]
+          },
+          "children": [
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Slide",
+                "OpenAmount": 1.429,
+                "OpenTime": 0.8
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

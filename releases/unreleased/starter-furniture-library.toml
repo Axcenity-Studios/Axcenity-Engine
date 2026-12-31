@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "The Place panel's Furniture lists the engine's starter furniture in every project"
+details = "Sixteen pieces of starter furniture (a dining table and chairs, a sideboard, an armchair, a coffee table, kitchen cabinets with a sink, a range and a fridge, a bathroom vanity, toilet, bathtub and shower, a pendant and a vanity light) show in Place ▸ Furniture beside the project's own, by room and with pictures, and in the Assets panel as the Starter furniture library. Picking one copies it into the project, so its ghost stands on the floor at its real size and goes back against the nearest wall like the project's own pieces."
+features = ["editor.asset-browser", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

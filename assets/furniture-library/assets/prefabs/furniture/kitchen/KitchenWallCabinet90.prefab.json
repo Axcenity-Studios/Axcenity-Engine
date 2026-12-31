@@ -1,0 +1,199 @@
+{
+  "format_version": 1,
+  "instances": [
+    {
+      "class": "Model",
+      "name": "KitchenWallCabinet90",
+      "children": [
+        {
+          "class": "MeshPart",
+          "name": "KitchenWallCabinet90",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/KitchenWallCabinet90.glb#Body",
+            "Position": [
+              0.0,
+              -0.0,
+              -0.52
+            ],
+            "Size": [
+              2.8,
+              2.3714,
+              1.04
+            ]
+          },
+          "attributes": {
+            "Mat_Paint_tint": {
+              "Color3": [
+                0.74,
+                0.77,
+                0.72
+              ]
+            }
+          }
+        },
+        {
+          "class": "MeshPart",
+          "name": "Bulb",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/KitchenWallCabinet90.glb#Bulb",
+            "Position": [
+              0.0,
+              -1.085,
+              -0.7
+            ],
+            "Size": [
+              2.2286,
+              0.0271,
+              0.0629
+            ],
+            "CanCollide": false
+          },
+          "children": [
+            {
+              "class": "RectLight",
+              "name": "Light",
+              "properties": {
+                "Shadows": true,
+                "ShadowStart": 0.05,
+                "Brightness": 1.2,
+                "Range": 10,
+                "Color": [
+                  1.0,
+                  0.9,
+                  0.78
+                ],
+                "Width": 2.2,
+                "Height": 0.06,
+                "Direction": [
+                  0,
+                  -1,
+                  0
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "DoorLeft",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/KitchenWallCabinet90.glb#DoorLeft",
+            "Position": [
+              0.5621,
+              -0.0714,
+              -1.0131
+            ],
+            "Size": [
+              1.11,
+              2.0057,
+              0.1749
+            ]
+          },
+          "attributes": {
+            "Mat_Paint_tint": {
+              "Color3": [
+                0.74,
+                0.77,
+                0.72
+              ]
+            }
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Hinge",
+              "properties": {
+                "Position": [
+                  0.555,
+                  0.0,
+                  0.0874
+                ],
+                "Orientation": [
+                  0,
+                  0,
+                  90
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Hinge",
+                "OpenAmount": -105,
+                "OpenTime": 0.7,
+                "Pivot": [
+                  "KitchenWallCabinet90",
+                  "DoorLeft",
+                  "Hinge"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "DoorRight",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/KitchenWallCabinet90.glb#DoorRight",
+            "Position": [
+              -0.5621,
+              -0.0714,
+              -1.0131
+            ],
+            "Size": [
+              1.11,
+              2.0057,
+              0.1749
+            ]
+          },
+          "attributes": {
+            "Mat_Paint_tint": {
+              "Color3": [
+                0.74,
+                0.77,
+                0.72
+              ]
+            }
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Hinge",
+              "properties": {
+                "Position": [
+                  -0.555,
+                  0.0,
+                  0.0874
+                ],
+                "Orientation": [
+                  0,
+                  0,
+                  90
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Hinge",
+                "OpenAmount": 105,
+                "OpenTime": 0.7,
+                "Pivot": [
+                  "KitchenWallCabinet90",
+                  "DoorRight",
+                  "Hinge"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

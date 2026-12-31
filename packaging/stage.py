@@ -12,6 +12,12 @@ the editor looks for it beside itself and copies it into its own data folder.
 The stylized package is also built into the editor; the realistic one's model
 is too big to be.
 
+`assets/furniture-library/` is the starter furniture the Place panel's
+Furniture group lists in every project (an asset library laid out like a
+project, its files under its own `assets/`): the editor looks for it beside
+itself and copies a piece into a project when it's used. Only its `assets/`
+folder is staged.
+
 `samples/` holds the engine's sample projects that Learn and the
 Documentation name (a tutorial's sample, a page's `samples:` list, a link to
 `crates/samples/projects/<name>`): an installed editor opens them from there
@@ -45,6 +51,7 @@ import fetch_luau_lsp
 
 ROOT = Path(__file__).resolve().parents[1]
 CHARACTERS = ROOT / "assets" / "characters"
+FURNITURE = ROOT / "assets" / "furniture-library"
 SAMPLES = ROOT / "crates" / "samples" / "projects"
 TUTORIALS = ROOT / "crates" / "editor" / "src" / "start" / "learn" / "tutorials.rs"
 DOCUMENTATION = ROOT / "documentation"
@@ -114,6 +121,17 @@ def stage_character_library(out: Path) -> None:
     for relative in character_library_files():
         target = out / "assets" / "characters" / relative
         copy_file(CHARACTERS / relative, target)
+
+
+def stage_furniture_library(out: Path, root: Path = FURNITURE) -> int:
+    """Copies the starter furniture library's `assets/` folder into the
+    payload's `assets/furniture-library/assets/`. Returns how many files
+    it copied."""
+    files = [path for path in sorted((root / "assets").rglob("*")) if path.is_file()]
+    for path in files:
+        relative = path.relative_to(root)
+        copy_file(path, out / "assets" / "furniture-library" / relative)
+    return len(files)
 
 
 def learn_sample_names(
@@ -215,6 +233,7 @@ def stage(args: argparse.Namespace) -> None:
         fetch_luau_lsp.fetch(args.os, out / "tools", arch)
 
     stage_character_library(out)
+    stage_furniture_library(out)
     staged = stage_samples(out)
     print(f"staged {len(staged)} samples for Learn")
     shutil.copy2(ROOT / "LICENSE", out / "LICENSE")

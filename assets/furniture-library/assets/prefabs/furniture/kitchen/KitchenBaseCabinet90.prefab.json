@@ -1,0 +1,232 @@
+{
+  "format_version": 1,
+  "instances": [
+    {
+      "class": "Model",
+      "name": "KitchenBaseCabinet90",
+      "children": [
+        {
+          "class": "MeshPart",
+          "name": "KitchenBaseCabinet90",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/KitchenBaseCabinet90.glb#Body",
+            "Position": [
+              0.0,
+              1.44,
+              0.036
+            ],
+            "Size": [
+              2.5714,
+              2.88,
+              1.8143
+            ]
+          },
+          "attributes": {
+            "Mat_Paint_tint": {
+              "Color3": [
+                0.74,
+                0.77,
+                0.72
+              ]
+            }
+          }
+        },
+        {
+          "class": "MeshPart",
+          "name": "DoorLeft",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/KitchenBaseCabinet90.glb#DoorLeft",
+            "Position": [
+              0.5621,
+              1.1543,
+              -0.8557
+            ],
+            "Size": [
+              1.11,
+              1.5543,
+              0.1749
+            ]
+          },
+          "attributes": {
+            "Mat_Paint_tint": {
+              "Color3": [
+                0.74,
+                0.77,
+                0.72
+              ]
+            }
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Hinge",
+              "properties": {
+                "Position": [
+                  0.555,
+                  0.0,
+                  0.0874
+                ],
+                "Orientation": [
+                  0,
+                  0,
+                  90
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Hinge",
+                "OpenAmount": -105,
+                "OpenTime": 0.7,
+                "Pivot": [
+                  "KitchenBaseCabinet90",
+                  "DoorLeft",
+                  "Hinge"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "DoorRight",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/KitchenBaseCabinet90.glb#DoorRight",
+            "Position": [
+              -0.5621,
+              1.1543,
+              -0.8557
+            ],
+            "Size": [
+              1.11,
+              1.5543,
+              0.1749
+            ]
+          },
+          "attributes": {
+            "Mat_Paint_tint": {
+              "Color3": [
+                0.74,
+                0.77,
+                0.72
+              ]
+            }
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Hinge",
+              "properties": {
+                "Position": [
+                  -0.555,
+                  0.0,
+                  0.0874
+                ],
+                "Orientation": [
+                  0,
+                  0,
+                  90
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Hinge",
+                "OpenAmount": 105,
+                "OpenTime": 0.7,
+                "Pivot": [
+                  "KitchenBaseCabinet90",
+                  "DoorRight",
+                  "Hinge"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "DrawerLeft",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/KitchenBaseCabinet90.glb#DrawerLeft",
+            "Position": [
+              0.5821,
+              2.2086,
+              -0.1804
+            ],
+            "Size": [
+              1.07,
+              0.4057,
+              1.3957
+            ]
+          },
+          "attributes": {
+            "Mat_Paint_tint": {
+              "Color3": [
+                0.74,
+                0.77,
+                0.72
+              ]
+            }
+          },
+          "children": [
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Slide",
+                "OpenAmount": 1.086,
+                "OpenTime": 0.5
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "DrawerRight",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/KitchenBaseCabinet90.glb#DrawerRight",
+            "Position": [
+              -0.5821,
+              2.2086,
+              -0.1804
+            ],
+            "Size": [
+              1.07,
+              0.4057,
+              1.3957
+            ]
+          },
+          "attributes": {
+            "Mat_Paint_tint": {
+              "Color3": [
+                0.74,
+                0.77,
+                0.72
+              ]
+            }
+          },
+          "children": [
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Slide",
+                "OpenAmount": 1.086,
+                "OpenTime": 0.5
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

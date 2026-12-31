@@ -19,6 +19,8 @@ a credit can't be left out or go stale:
     manifest `source` (author, licence, page) and the `CREDITS.md` tables
     (pack), MakeHuman's skins and the body's parts;
   * the starter animations: `assets/characters/human/mocap.py`'s `TAKES`;
+  * the starter furniture: `assets/furniture-library/sources.json`, model
+    by model, and `FURNITURE_PHOTOS` below;
   * the sample projects: every texture set whose `.texture.json` names a
     `source`, and `SAMPLE_MODELS` below.
 
@@ -64,6 +66,7 @@ IVY = ASSETS / "ivy" / "textures"
 HEDGES = ASSETS / "hedges" / "textures"
 FINISHES = ASSETS / "finishes"
 ARCHITECTURE = ASSETS / "architecture"
+FURNITURE = ASSETS / "furniture-library"
 ROADS = ASSETS / "roads" / "textures"
 RAIL = ASSETS / "rail" / "textures"
 VEHICLES = ASSETS / "vehicles" / "textures"
@@ -162,6 +165,18 @@ DEBRIS_MAPS = {
     "basalt": ("Dark Rock 02", "dark_rock_02", "Amal Kumar"),
     "riverstone": ("Rock Surface", "rock_surface", "Amal Kumar"),
     "moss": ("Moss Wood", "moss_wood", "Rob Tuytel"),
+}
+
+# The Poly Haven photo sets the starter furniture's models use
+# (`assets/furniture-library/sources.json` names them per model): id,
+# title and authors.
+FURNITURE_PHOTOS = {
+    "oak_veneer_01": ("Oak Veneer 01", "Jenelle van Heerden"),
+    "white_oak_veneer": ("White Oak Veneer", "Jenelle van Heerden"),
+    "rough_wood": ("Rough Wood", "Rob Tuytel"),
+    "fine_grained_wood": ("Fine Grained Wood", "Rob Tuytel"),
+    "marble_01": ("Marble 01", "Rob Tuytel"),
+    "fabric_pattern_05": ("Fabric Pattern 05", "Rob Tuytel"),
 }
 
 # The built-in part materials' photographed maps (`assets/surfaces/`, baked
@@ -893,6 +908,38 @@ def architecture(credited: set[str], problems: Problems) -> list[str]:
     return out
 
 
+def furniture(credited: set[str], problems: Problems) -> list[str]:
+    models = [path for path in tracked(FURNITURE) if path.endswith(".glb")]
+    if not models:
+        return []
+    out = heading("Starter furniture")
+    out.append(
+        fill(
+            "assets/furniture-library/ (the furniture the editor's Place panel "
+            "offers every project) was modelled for Axcenity Engine from scratch "
+            "by script; most of its textures are drawn by those scripts too. "
+            "These Poly Haven (https://polyhaven.com) photo sets are baked into "
+            f"some of its models, each capped at 512 px. Licence of every set: {CC0}."
+        )
+    )
+    sources = json.loads((FURNITURE / "sources.json").read_text(encoding="utf-8"))["models"]
+    used: dict[str, list[str]] = defaultdict(list)
+    for path in models:
+        relative = path.removeprefix(rel(FURNITURE) + "/")
+        problems.need(relative in sources, f"`{path}` isn't in assets/furniture-library/sources.json")
+        if relative not in sources:
+            continue
+        credited.add(path)
+        for photo in sources[relative]["photos"]:
+            problems.need(photo in FURNITURE_PHOTOS, f"`{path}`: add {photo!r} to FURNITURE_PHOTOS")
+            used[photo].append(Path(path).stem)
+    for photo, (title, authors) in FURNITURE_PHOTOS.items():
+        if photo in used:
+            pieces = ", ".join(sorted(used[photo]))
+            out.append(item(f"{title} by {authors} (https://polyhaven.com/a/{photo}): {pieces}."))
+    return out
+
+
 def vehicles(credited: set[str], problems: Problems) -> list[str]:
     out = heading("Vehicle cabin photographs")
     out.append(
@@ -1257,6 +1304,7 @@ def generate() -> tuple[str, Problems]:
         hedges(credited, problems),
         finishes(credited, problems),
         architecture(credited, problems),
+        furniture(credited, problems),
         wear_decals(credited, problems),
         roads(credited, problems),
         rail(credited, problems),

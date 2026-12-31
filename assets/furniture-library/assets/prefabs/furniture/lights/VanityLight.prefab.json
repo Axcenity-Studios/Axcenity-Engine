@@ -1,0 +1,66 @@
+{
+  "format_version": 1,
+  "instances": [
+    {
+      "class": "Model",
+      "name": "VanityLight",
+      "children": [
+        {
+          "class": "MeshPart",
+          "name": "VanityLight",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/lights/VanityLight.glb#Body",
+            "Position": [
+              0.0,
+              0.15,
+              -0.1843
+            ],
+            "Size": [
+              1.8057,
+              0.3657,
+              0.3686
+            ]
+          }
+        },
+        {
+          "class": "MeshPart",
+          "name": "Bulb",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/lights/VanityLight.glb#Bulb",
+            "Position": [
+              0.0,
+              -0.1757,
+              -0.3229
+            ],
+            "Size": [
+              1.7486,
+              0.3143,
+              0.3771
+            ],
+            "CanCollide": false
+          },
+          "children": [
+            {
+              "class": "PointLight",
+              "name": "Light",
+              "properties": {
+                "Shadows": true,
+                "ShadowStart": 0.15,
+                "Brightness": 1.0,
+                "Range": 10,
+                "Color": [
+                  1.0,
+                  0.92,
+                  0.8
+                ],
+                "Lumens": 1200
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

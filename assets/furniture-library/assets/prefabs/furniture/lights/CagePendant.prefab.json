@@ -1,0 +1,65 @@
+{
+  "format_version": 1,
+  "instances": [
+    {
+      "class": "Model",
+      "name": "CagePendant",
+      "children": [
+        {
+          "class": "MeshPart",
+          "name": "CagePendant",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/lights/CagePendant.glb#Body",
+            "Position": [
+              0.0,
+              -1.1727,
+              0.0
+            ],
+            "Size": [
+              0.466,
+              2.3453,
+              0.466
+            ]
+          }
+        },
+        {
+          "class": "MeshPart",
+          "name": "Bulb",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/lights/CagePendant.glb#Bulb",
+            "Position": [
+              0.0,
+              -1.9929,
+              0.0
+            ],
+            "Size": [
+              0.1829,
+              0.4143,
+              0.1829
+            ],
+            "CanCollide": false
+          },
+          "children": [
+            {
+              "class": "PointLight",
+              "name": "Light",
+              "properties": {
+                "Shadows": true,
+                "ShadowStart": 0.3,
+                "Brightness": 1.5,
+                "Range": 18,
+                "Color": [
+                  1.0,
+                  0.78,
+                  0.5
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

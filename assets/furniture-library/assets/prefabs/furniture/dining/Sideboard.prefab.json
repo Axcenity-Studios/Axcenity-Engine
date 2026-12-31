@@ -1,0 +1,287 @@
+{
+  "format_version": 1,
+  "instances": [
+    {
+      "class": "Model",
+      "name": "Sideboard",
+      "children": [
+        {
+          "class": "MeshPart",
+          "name": "Sideboard",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/dining/Sideboard.glb#Body",
+            "Position": [
+              0.0,
+              1.1429,
+              0.04
+            ],
+            "Size": [
+              4.3714,
+              2.2857,
+              1.3843
+            ]
+          }
+        },
+        {
+          "class": "MeshPart",
+          "name": "DoorALeft",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/dining/Sideboard.glb#DoorALeft",
+            "Position": [
+              -0.5464,
+              1.0957,
+              -0.6607
+            ],
+            "Size": [
+              0.9671,
+              1.2771,
+              0.1429
+            ]
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Hinge",
+              "properties": {
+                "Position": [
+                  0.4836,
+                  0.0,
+                  0.0714
+                ],
+                "Orientation": [
+                  0,
+                  0,
+                  90
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Hinge",
+                "OpenAmount": -105,
+                "OpenTime": 0.7,
+                "Pivot": [
+                  "Sideboard",
+                  "DoorALeft",
+                  "Hinge"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "DoorARight",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/dining/Sideboard.glb#DoorARight",
+            "Position": [
+              -1.525,
+              1.0957,
+              -0.6607
+            ],
+            "Size": [
+              0.9671,
+              1.2771,
+              0.1429
+            ]
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Hinge",
+              "properties": {
+                "Position": [
+                  -0.4836,
+                  0.0,
+                  0.0714
+                ],
+                "Orientation": [
+                  0,
+                  0,
+                  90
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Hinge",
+                "OpenAmount": 105,
+                "OpenTime": 0.7,
+                "Pivot": [
+                  "Sideboard",
+                  "DoorARight",
+                  "Hinge"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "DoorBLeft",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/dining/Sideboard.glb#DoorBLeft",
+            "Position": [
+              1.525,
+              1.0957,
+              -0.6607
+            ],
+            "Size": [
+              0.9671,
+              1.2771,
+              0.1429
+            ]
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Hinge",
+              "properties": {
+                "Position": [
+                  0.4836,
+                  0.0,
+                  0.0714
+                ],
+                "Orientation": [
+                  0,
+                  0,
+                  90
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Hinge",
+                "OpenAmount": -105,
+                "OpenTime": 0.7,
+                "Pivot": [
+                  "Sideboard",
+                  "DoorBLeft",
+                  "Hinge"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "DoorBRight",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/dining/Sideboard.glb#DoorBRight",
+            "Position": [
+              0.5464,
+              1.0957,
+              -0.6607
+            ],
+            "Size": [
+              0.9671,
+              1.2771,
+              0.1429
+            ]
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Hinge",
+              "properties": {
+                "Position": [
+                  -0.4836,
+                  0.0,
+                  0.0714
+                ],
+                "Orientation": [
+                  0,
+                  0,
+                  90
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Hinge",
+                "OpenAmount": 105,
+                "OpenTime": 0.7,
+                "Pivot": [
+                  "Sideboard",
+                  "DoorBRight",
+                  "Hinge"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "DrawerLeft",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/dining/Sideboard.glb#DrawerLeft",
+            "Position": [
+              1.0357,
+              2.0129,
+              -0.1179
+            ],
+            "Size": [
+              1.9457,
+              0.3743,
+              1.2286
+            ]
+          },
+          "children": [
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Slide",
+                "OpenAmount": 0.914,
+                "OpenTime": 0.5
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "DrawerRight",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/dining/Sideboard.glb#DrawerRight",
+            "Position": [
+              -1.0357,
+              2.0129,
+              -0.1179
+            ],
+            "Size": [
+              1.9457,
+              0.3743,
+              1.2286
+            ]
+          },
+          "children": [
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Slide",
+                "OpenAmount": 0.914,
+                "OpenTime": 0.5
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

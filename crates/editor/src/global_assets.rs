@@ -120,7 +120,8 @@ pub fn needed_files(folder: &Path, path: &str) -> Vec<String> {
 }
 
 /// The project files the JSON file at `path` names: any string that is a
-/// path under `assets/`, and a glTF's `uri`s (next to it). Not JSON, none.
+/// path under `assets/` (one object of a model, `file.glb#Object`, names
+/// its file), and a glTF's `uri`s (next to it). Not JSON, none.
 fn references(folder: &Path, path: &str) -> Vec<String> {
     let lower = path.to_lowercase();
     if !lower.ends_with(".json") && !lower.ends_with(".gltf") {
@@ -140,7 +141,7 @@ fn references(folder: &Path, path: &str) -> Vec<String> {
         .filter_map(|(key, text)| {
             let text = text.replace('\\', "/");
             if text.starts_with("assets/") {
-                Some(text)
+                Some(crate::asset_browser::objects::file_of(&text).to_owned())
             } else if key == Some("uri") && !text.starts_with("data:") && !beside.is_empty() {
                 Some(format!("{beside}/{text}"))
             } else {
@@ -310,6 +311,36 @@ mod tests {
         assert!(!library.join("assets/models").exists(), "empty folders go");
         assert!(first.join(model).is_file() && second.join(model).is_file());
         for folder in [first, library, second] {
+            std::fs::remove_dir_all(folder).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_prefab_of_a_models_objects_brings_that_model() {
+        let library = folder_with(
+            "objects-library",
+            &[
+                (
+                    "assets/prefabs/furniture/kitchen/Sink.prefab.json",
+                    r#"{"parts": ["assets/models/furniture/kitchen/Sink.glb#Body",
+                                  "assets/models/furniture/kitchen/Sink.glb#Door"]}"#,
+                ),
+                ("assets/models/furniture/kitchen/Sink.glb", "model"),
+            ],
+        );
+        let project = folder_with("objects-project", &[]);
+        let prefab = "assets/prefabs/furniture/kitchen/Sink.prefab.json";
+        assert_eq!(
+            needed_files(&library, prefab),
+            ["assets/models/furniture/kitchen/Sink.glb", prefab]
+        );
+        assert_eq!(use_in(&library, &project, prefab), Ok(2));
+        assert!(
+            project
+                .join("assets/models/furniture/kitchen/Sink.glb")
+                .is_file()
+        );
+        for folder in [library, project] {
             std::fs::remove_dir_all(folder).unwrap();
         }
     }

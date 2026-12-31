@@ -79,6 +79,37 @@ pub fn downloaded(root: &Path) -> Vec<(Library, PathBuf)> {
         .collect()
 }
 
+/// Where the engine keeps its own library of starter furniture, under
+/// the engine's `assets` folder. It's laid out like the downloaded ones (its
+/// files under its own `assets/`, such as
+/// `assets/models/furniture/kitchen/Sink.glb`), so its pieces are copied
+/// into a project at those paths when they're used.
+pub const STARTER_FURNITURE_FOLDER: &str = "assets/furniture-library";
+
+/// The engine's starter furniture library: looked for in the engine source
+/// the program was built from, then in the working folder, then beside
+/// the program and in each folder above it (an installed engine keeps its
+/// `assets` next to the program). `None` when there's none, or nothing in it.
+pub fn starter_furniture() -> Option<PathBuf> {
+    let mut roots = Vec::new();
+    // `CARGO_MANIFEST_DIR` is `<workspace>/crates/editor` at build time.
+    if let Some(workspace) = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2)
+        && workspace.join("crates/editor/Cargo.toml").is_file()
+    {
+        roots.push(workspace.to_path_buf());
+    }
+    if let Ok(folder) = std::env::current_dir() {
+        roots.push(folder);
+    }
+    if let Ok(program) = std::env::current_exe() {
+        roots.extend(program.ancestors().skip(1).map(Path::to_path_buf));
+    }
+    roots
+        .into_iter()
+        .map(|root| root.join(STARTER_FURNITURE_FOLDER))
+        .find(|folder| folder.join("assets").is_dir())
+}
+
 /// `text` as an address `git clone` takes, or why it can't be used.
 /// `owner/name` means that repository on GitHub. An address carrying a
 /// user name or password (`https://name:token@host/…`) is refused: the

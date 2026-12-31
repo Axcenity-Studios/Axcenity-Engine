@@ -1,0 +1,162 @@
+{
+  "about": "Each model's real size in metres (width, height, depth, front at -Z) and the Poly Haven photo sets (CC0) baked into it, by id. Everything else in a model, its mesh and its other textures, was made for Axcenity Engine by script.",
+  "models": {
+    "assets/models/furniture/living-room/Armchair.glb": {
+      "size_m": [
+        0.989,
+        0.984,
+        0.902
+      ],
+      "photos": [
+        "fabric_pattern_05",
+        "oak_veneer_01"
+      ]
+    },
+    "assets/models/furniture/bathroom/BathroomVanity.glb": {
+      "size_m": [
+        0.79,
+        1.113,
+        0.608
+      ],
+      "photos": [
+        "fine_grained_wood",
+        "marble_01",
+        "white_oak_veneer"
+      ]
+    },
+    "assets/models/furniture/lights/CagePendant.glb": {
+      "size_m": [
+        0.163,
+        0.821,
+        0.163
+      ],
+      "photos": []
+    },
+    "assets/models/furniture/living-room/CoffeeTable.glb": {
+      "size_m": [
+        1.2,
+        0.451,
+        0.62
+      ],
+      "photos": [
+        "oak_veneer_01"
+      ]
+    },
+    "assets/models/furniture/dining/DiningChair.glb": {
+      "size_m": [
+        0.446,
+        0.961,
+        0.512
+      ],
+      "photos": [
+        "fabric_pattern_05",
+        "oak_veneer_01",
+        "rough_wood"
+      ]
+    },
+    "assets/models/furniture/dining/DiningTable.glb": {
+      "size_m": [
+        1.5,
+        0.761,
+        0.9
+      ],
+      "photos": [
+        "oak_veneer_01",
+        "rough_wood"
+      ]
+    },
+    "assets/models/furniture/bathroom/FreestandingBathtub.glb": {
+      "size_m": [
+        1.951,
+        1.056,
+        0.796
+      ],
+      "photos": [
+        "fine_grained_wood"
+      ]
+    },
+    "assets/models/furniture/kitchen/KitchenBaseCabinet90.glb": {
+      "size_m": [
+        0.9,
+        1.008,
+        0.66
+      ],
+      "photos": [
+        "fine_grained_wood",
+        "white_oak_veneer"
+      ]
+    },
+    "assets/models/furniture/kitchen/KitchenRange.glb": {
+      "size_m": [
+        0.76,
+        1.07,
+        0.746
+      ],
+      "photos": []
+    },
+    "assets/models/furniture/kitchen/KitchenSinkBase.glb": {
+      "size_m": [
+        0.912,
+        1.38,
+        0.666
+      ],
+      "photos": [
+        "fine_grained_wood",
+        "white_oak_veneer"
+      ]
+    },
+    "assets/models/furniture/kitchen/KitchenWallCabinet90.glb": {
+      "size_m": [
+        0.98,
+        0.83,
+        0.385
+      ],
+      "photos": [
+        "fine_grained_wood",
+        "white_oak_veneer"
+      ]
+    },
+    "assets/models/furniture/kitchen/Refrigerator.glb": {
+      "size_m": [
+        0.905,
+        1.793,
+        0.855
+      ],
+      "photos": []
+    },
+    "assets/models/furniture/bathroom/ShowerEnclosure.glb": {
+      "size_m": [
+        0.933,
+        2.1,
+        0.984
+      ],
+      "photos": []
+    },
+    "assets/models/furniture/dining/Sideboard.glb": {
+      "size_m": [
+        1.53,
+        0.8,
+        0.512
+      ],
+      "photos": [
+        "oak_veneer_01"
+      ]
+    },
+    "assets/models/furniture/bathroom/Toilet.glb": {
+      "size_m": [
+        0.505,
+        0.786,
+        0.72
+      ],
+      "photos": []
+    },
+    "assets/models/furniture/lights/VanityLight.glb": {
+      "size_m": [
+        0.632,
+        0.233,
+        0.179
+      ],
+      "photos": []
+    }
+  }
+}

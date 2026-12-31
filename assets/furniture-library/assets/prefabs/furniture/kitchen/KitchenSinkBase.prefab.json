@@ -1,0 +1,174 @@
+{
+  "format_version": 1,
+  "instances": [
+    {
+      "class": "Model",
+      "name": "KitchenSinkBase",
+      "children": [
+        {
+          "class": "MeshPart",
+          "name": "KitchenSinkBase",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/KitchenSinkBase.glb#Body",
+            "Position": [
+              0.0,
+              1.9712,
+              0.0274
+            ],
+            "Size": [
+              2.6057,
+              3.9424,
+              1.8486
+            ]
+          },
+          "attributes": {
+            "Mat_Paint_tint": {
+              "Color3": [
+                0.74,
+                0.77,
+                0.72
+              ]
+            }
+          }
+        },
+        {
+          "class": "MeshPart",
+          "name": "DoorLeft",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/KitchenSinkBase.glb#DoorLeft",
+            "Position": [
+              0.5621,
+              1.1543,
+              -0.8643
+            ],
+            "Size": [
+              1.11,
+              1.5543,
+              0.1749
+            ]
+          },
+          "attributes": {
+            "Mat_Paint_tint": {
+              "Color3": [
+                0.74,
+                0.77,
+                0.72
+              ]
+            }
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Hinge",
+              "properties": {
+                "Position": [
+                  0.555,
+                  0.0,
+                  0.0874
+                ],
+                "Orientation": [
+                  0,
+                  0,
+                  90
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Hinge",
+                "OpenAmount": -105,
+                "OpenTime": 0.7,
+                "Pivot": [
+                  "KitchenSinkBase",
+                  "DoorLeft",
+                  "Hinge"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "DoorRight",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/KitchenSinkBase.glb#DoorRight",
+            "Position": [
+              -0.5621,
+              1.1543,
+              -0.8643
+            ],
+            "Size": [
+              1.11,
+              1.5543,
+              0.1749
+            ]
+          },
+          "attributes": {
+            "Mat_Paint_tint": {
+              "Color3": [
+                0.74,
+                0.77,
+                0.72
+              ]
+            }
+          },
+          "children": [
+            {
+              "class": "Attachment",
+              "name": "Hinge",
+              "properties": {
+                "Position": [
+                  -0.555,
+                  0.0,
+                  0.0874
+                ],
+                "Orientation": [
+                  0,
+                  0,
+                  90
+                ]
+              }
+            },
+            {
+              "class": "Mechanism",
+              "name": "Mechanism",
+              "properties": {
+                "Motion": "MechanismMotion.Hinge",
+                "OpenAmount": 105,
+                "OpenTime": 0.7,
+                "Pivot": [
+                  "KitchenSinkBase",
+                  "DoorRight",
+                  "Hinge"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "MeshPart",
+          "name": "Handle",
+          "properties": {
+            "Anchored": true,
+            "MeshId": "assets/models/furniture/kitchen/KitchenSinkBase.glb#Handle",
+            "Position": [
+              0.1271,
+              2.8769,
+              0.7621
+            ],
+            "Size": [
+              0.1227,
+              0.1823,
+              0.2494
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

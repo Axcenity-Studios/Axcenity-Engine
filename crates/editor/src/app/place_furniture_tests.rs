@@ -20,6 +20,25 @@ fn entry(kind: AssetKind, path: &str) -> AssetEntry {
 }
 
 #[test]
+fn a_pieces_label_is_its_file_name_in_words() {
+    for (path, label) in [
+        (
+            "assets/prefabs/furniture/kitchen/KitchenBaseCabinet90.prefab.json",
+            "Kitchen base cabinet 90",
+        ),
+        (
+            "assets/models/furniture/lights/CagePendant.glb",
+            "Cage pendant",
+        ),
+        ("assets/models/Bed.glb", "Bed"),
+        ("assets/models/living/TV stand.glb", "TV stand"),
+        ("assets/models/living/wall_clock.glb", "wall clock"),
+    ] {
+        assert_eq!(super::place_furniture::label_of(path), label);
+    }
+}
+
+#[test]
 fn furniture_lists_the_projects_prefabs_and_models_by_folder_each_once() {
     let listed = furniture(&[
         entry(AssetKind::Model, "assets/models/fixtures/kitchen/Sink.glb"),
@@ -31,6 +50,10 @@ fn furniture_lists_the_projects_prefabs_and_models_by_folder_each_once() {
             AssetKind::Model,
             "assets/models/architecture/bedroom/Bed.glb",
         ),
+        entry(
+            AssetKind::Prefab,
+            "assets/prefabs/furniture/living-room/Armchair.prefab.json",
+        ),
         entry(AssetKind::Prefab, "assets/effects/Sparks.prefab.json"),
         entry(AssetKind::Audio, "assets/audio/Door.ogg"),
     ]);
@@ -38,7 +61,14 @@ fn furniture_lists_the_projects_prefabs_and_models_by_folder_each_once() {
         .iter()
         .map(|item| (item.section, item.label))
         .collect();
-    assert_eq!(names, [("Bedroom", "Bed"), ("Kitchen", "Sink")]);
+    assert_eq!(
+        names,
+        [
+            ("Bedroom", "Bed"),
+            ("Kitchen", "Sink"),
+            ("Living room", "Armchair")
+        ]
+    );
     assert!(
         listed
             .iter()
@@ -139,6 +169,116 @@ fn in_the_open_a_furniture_ghost_faces_the_camera() {
     let want = super::place_browser::yaw_facing(camera - pose.foot);
     let off = (pose.yaw - want).rem_euclid(360.0);
     assert!(off.min(360.0 - off) <= 7.6, "{pose:?} vs {want}");
+}
+
+/// A starter furniture library holding the bed `bed_prefab` makes, at
+/// `assets/prefabs/furniture/bedroom/Bed.prefab.json`, and the project
+/// without it: the engine's starter pieces before one is used.
+fn starter_bed(app: &mut EditorApp, test: &str) -> (std::path::PathBuf, String) {
+    let saved = bed_prefab(app, None, 3.15);
+    let project = app.project_folder().unwrap();
+    let library = std::env::temp_dir().join(format!("axcenity-{test}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&library);
+    let path = "assets/prefabs/furniture/bedroom/Bed.prefab.json".to_owned();
+    std::fs::create_dir_all(library.join("assets/prefabs/furniture/bedroom")).unwrap();
+    std::fs::rename(project.join(&saved), library.join(&path)).unwrap();
+    (library, path)
+}
+
+#[test]
+fn starter_furniture_is_listed_by_room_and_copied_in_when_its_armed_then_goes_against_the_wall() {
+    let mut app = opened("furniture-starter");
+    floor_and_wall(&mut app);
+    let (library, path) = starter_bed(&mut app, "furniture-starter");
+    let project = app.project_folder().unwrap();
+    app.set_starter_furniture(Some(library.clone()));
+    app.asset_browser.refresh();
+    app.refresh_furniture();
+    app.place.shelf = Shelf::Category(Category::Furniture);
+    let bed = app
+        .place
+        .shown()
+        .iter()
+        .flat_map(|(_, items)| items)
+        .find(|item| item.label == "Bed")
+        .copied()
+        .expect("the starter bed is listed");
+    assert_eq!(bed.section, "Bedroom", "by the room it's for");
+    assert!(!project.join(&path).exists(), "listing copies nothing");
+
+    app.arm_piece(bed.piece);
+    point_at(&mut app, AT + Vec3::X * 8.0);
+    app.update_place_ghost();
+    assert!(project.join(&path).is_file(), "armed, it's copied in");
+    assert!(app.viewport.ghost.ghost().is_some());
+    let ctx = egui::Context::default();
+    app.place_armed_piece(&ctx);
+    let placed = app.selected.expect("what was placed is selected");
+    let (min, max) = super::assets::bounds(&app.world, &[placed]).unwrap();
+    assert!((min.y - AT.y).abs() < 0.01, "on the floor: {min}");
+    assert!(
+        (max.x - (AT.x + 10.0)).abs() < 0.01,
+        "its back on the wall's face: {max}"
+    );
+    assert!(
+        // 4 wide; 6 long with the headboard's 0.3 behind it, turned to the wall.
+        (max.z - min.z - 4.0).abs() < 0.01 && (max.x - min.x - 6.3).abs() < 0.01,
+        "at the size it was made: {min} {max}"
+    );
+    assert_eq!(app.history.undo_label(), Some("Place Bed"));
+
+    // Now the project's own, it's listed once.
+    app.asset_browser.refresh();
+    app.refresh_furniture();
+    let beds = app
+        .place
+        .furniture
+        .iter()
+        .filter(|item| item.label == "Bed")
+        .count();
+    assert_eq!(beds, 1);
+    let _ = std::fs::remove_dir_all(library);
+}
+
+#[test]
+fn every_piece_of_the_engines_starter_furniture_is_listed_and_makes_a_ghost_at_its_real_size() {
+    let mut app = opened("furniture-starter-shipped");
+    let library =
+        crate::asset_libraries::starter_furniture().expect("the engine's starter furniture");
+    app.set_starter_furniture(Some(library.clone()));
+    app.asset_browser.refresh();
+    app.refresh_furniture();
+    let pieces: Vec<_> = app.place.furniture.clone();
+    let sections: std::collections::BTreeSet<&str> =
+        pieces.iter().map(|item| item.section).collect();
+    assert_eq!(
+        sections.into_iter().collect::<Vec<_>>(),
+        ["Bathroom", "Dining", "Kitchen", "Lights", "Living room"]
+    );
+    assert_eq!(pieces.len(), 16, "{pieces:?}");
+    let sources: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(library.join("sources.json")).unwrap())
+            .unwrap();
+    for item in pieces {
+        let path = super::place_furniture::path_of(item.piece).unwrap();
+        assert!(path.ends_with(".prefab.json"), "{path}: each is a prefab");
+        let (_, standing) = app
+            .furniture_look(path)
+            .unwrap_or_else(|| panic!("{path} makes a ghost: {:?}", app.output.lines()));
+        // Its size in metres, as the library's record says (1 unit = 0.35 m).
+        let name = item.label;
+        let model = path
+            .replace("assets/prefabs/", "assets/models/")
+            .replace(".prefab.json", ".glb");
+        let height = sources["models"][&model]["size_m"][1].as_f64().unwrap() as f32 / 0.35;
+        let (min, max) = standing.body.bounds();
+        assert!(
+            ((max.y - min.y) - height).abs() < 0.05,
+            "{name} stands {} units tall, made {height}",
+            max.y - min.y
+        );
+        assert!(min.y.abs() < 0.01, "{name} stands on its own floor: {min}");
+    }
 }
 
 #[test]
