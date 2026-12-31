@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Switch players from the Play bar"
+details = "With two or more players in Play, each player's name is a button beside Play, on every tab: one click shows that player's game and gives it the keys and mouse."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

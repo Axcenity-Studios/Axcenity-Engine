@@ -1,0 +1,35 @@
+{
+  "de": {
+    "See and control {name}'s game": "Das Spiel von {name} sehen und steuern"
+  },
+  "es": {
+    "See and control {name}'s game": "Ver y controlar la partida de {name}"
+  },
+  "fr": {
+    "See and control {name}'s game": "Voir et contrôler la partie de {name}"
+  },
+  "it": {
+    "See and control {name}'s game": "Vedi e controlla la partita di {name}"
+  },
+  "ja": {
+    "See and control {name}'s game": "{name} のゲームを見て操作する"
+  },
+  "ko": {
+    "See and control {name}'s game": "{name}의 게임을 보고 조작하기"
+  },
+  "pl": {
+    "See and control {name}'s game": "Zobacz grę gracza {name} i nią steruj"
+  },
+  "pt-BR": {
+    "See and control {name}'s game": "Ver e controlar o jogo de {name}"
+  },
+  "ru": {
+    "See and control {name}'s game": "Смотреть и управлять игрой {name}"
+  },
+  "tr": {
+    "See and control {name}'s game": "{name} oyununu gör ve kontrol et"
+  },
+  "zh-Hans": {
+    "See and control {name}'s game": "查看并控制 {name} 的游戏"
+  }
+}

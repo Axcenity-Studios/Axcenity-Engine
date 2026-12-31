@@ -3695,6 +3695,8 @@ mod plant_selection_tests;
 #[cfg(test)]
 mod play_tests;
 #[cfg(test)]
+mod play_bar_switch_tests;
+#[cfg(test)]
 mod plugin_api3_tests;
 #[cfg(test)]
 mod plugin_tests;
