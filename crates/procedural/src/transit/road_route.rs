@@ -37,8 +37,10 @@ const MEET_RISE: f64 = u(2.0);
 /// What turning onto another road costs a run, units, so it keeps to one
 /// road when two ways are about as long.
 const TURN_COST: f64 = u(5.0);
-/// What turning round at a dead end costs.
-const TURN_ROUND_COST: f64 = u(30.0);
+/// What turning round at a dead end costs: so much that a bus drives
+/// round a block (or any way round there is, under 2 km longer) rather
+/// than back into a dead end to turn.
+const TURN_ROUND_COST: f64 = u(2_000.0);
 /// What turning round on the spot elsewhere costs: only at the end of a
 /// turn-back line, and only where the roads give no way round.
 const SPIN_COST: f64 = u(100_000.0);

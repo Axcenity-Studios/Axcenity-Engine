@@ -70,6 +70,9 @@ pub struct LineView {
     /// On a rail line, what a click at the track spot under the pointer
     /// would do (the app works it out from [`LineToolInput::track_spot`]).
     pub ghost: Option<StationGhost>,
+    /// The route the line would take the other way at its ends, while the
+    /// pointer is on Loop or Turn back (`app/transit_ends.rs`).
+    pub preview: Vec<Vec<Vec3>>,
     /// Said by the pointer off any track, in place of what Add stops says
     /// (a station being moved: `app/transit_station_card.rs`).
     pub hint: Option<String>,
@@ -348,6 +351,20 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &LineToolInput, vi
             Stroke::new(6.0, Color32::from_black_alpha(140)),
         ));
         painter.add(egui::Shape::line(points, Stroke::new(3.5, view.color)));
+    }
+    // The way it would go looping (or turning back): white dashes over it.
+    for leg in &view.preview {
+        let points: Vec<egui::Pos2> = leg.iter().filter_map(|&p| screen.point(p + lift)).collect();
+        painter.add(egui::Shape::line(
+            points.clone(),
+            Stroke::new(5.0, Color32::from_black_alpha(140)),
+        ));
+        painter.add(egui::Shape::dashed_line(
+            &points,
+            Stroke::new(3.0, Color32::WHITE),
+            10.0,
+            6.0,
+        ));
     }
     // Each crossover: dashed white over the line, a turn-back mark at its
     // middle, and what it is when the pointer is near the mark.

@@ -126,6 +126,14 @@ fn a_bus_line_makes_city_buses_posed_by_the_line_with_its_headsigns() {
             attribute(&world, bus, "DoorsOpen"),
             Value::String("None".into())
         );
+        // A rider is offered a seat, never the wheel: the line drives it.
+        let prompts: Vec<String> = world
+            .all_below(bus, |class| class == ClassName::ProximityPrompt)
+            .into_iter()
+            .map(|p| world.get(p).unwrap().name().to_owned())
+            .collect();
+        assert!(!prompts.iter().any(|p| p == "DrivePrompt"), "{prompts:?}");
+        assert!(prompts.iter().any(|p| p == "SitPrompt"), "{prompts:?}");
         let body = world.find_first_child(bus, "Body").expect("a City Bus");
         assert_eq!(
             world.get(body).unwrap().property("Anchored"),
@@ -297,6 +305,7 @@ fn each_stop_has_its_other_side_across_the_road_and_buses_call_at_one_each_way()
         let at = position(&world, stop);
         let at = glam::DVec3::new(at.x.into(), at.y.into(), at.z.into());
         let (here, there) = crate::transit::kerb_spots(&world, at).expect("by the street");
+        let there = there.expect("room across the road");
         assert!(here.z > 0.0 && there.z < 0.0, "across: {here} {there}");
         assert!(
             (there.x - here.x - 20.0 / 0.35).abs() < 1.0,
@@ -334,4 +343,88 @@ fn each_stop_has_its_other_side_across_the_road_and_buses_call_at_one_each_way()
     };
     assert_eq!(called(0), [0, 1], "out along +X at the +Z kerb");
     assert_eq!(called(1), [3, 2], "back at the -Z kerb");
+}
+
+/// A town street from `a` to `b` (x, z), named `name` if any.
+fn named_street(world: &mut World, a: (f32, f32), b: (f32, f32), name: &str) {
+    let spline = world.create(ClassName::Spline).unwrap();
+    world.set_parent(spline, Some(world.workspace())).unwrap();
+    for (x, z) in [a, b] {
+        let point = world.create(ClassName::SplinePoint).unwrap();
+        set(
+            world,
+            point,
+            "Position",
+            Value::Vector3(Vector3::new(x, 0.0, z)),
+        );
+        world.set_parent(point, Some(spline)).unwrap();
+    }
+    let path = world.create(ClassName::TerrainPath).unwrap();
+    world.set_parent(path, Some(spline)).unwrap();
+    for (key, value) in PathPreset::Street.properties() {
+        set(world, path, key, value);
+    }
+    set(world, path, "StreetName", Value::String(name.to_owned()));
+}
+
+#[test]
+fn a_loop_round_a_block_shows_circle_via_its_street_and_says_the_next_stop() {
+    let mut world = World::new();
+    named_street(&mut world, (-150.0, 0.0), (750.0, 0.0), "");
+    named_street(&mut world, (600.0, -150.0), (600.0, 750.0), "Market Street");
+    named_street(&mut world, (-150.0, 600.0), (750.0, 600.0), "");
+    named_street(&mut world, (0.0, -150.0), (0.0, 750.0), "");
+    let line = world.create(ClassName::TransitLine).unwrap();
+    world.set_parent(line, Some(world.workspace())).unwrap();
+    set(
+        &mut world,
+        line,
+        "LineName",
+        Value::String("Route 40".to_owned()),
+    );
+    set(&mut world, line, "Badge", Value::String("40".to_owned()));
+    let enum_item = |enum_name: &str, item: &str| {
+        Value::EnumItem(EnumItem {
+            enum_name: enum_name.to_owned(),
+            item: item.to_owned(),
+        })
+    };
+    set(&mut world, line, "Mode", enum_item("TransitMode", "Bus"));
+    set(
+        &mut world,
+        line,
+        "Ends",
+        enum_item("TransitLineEnds", "Loop"),
+    );
+    for (x, z, name) in [
+        (300.0, 15.0, "Mill Lane"),
+        (585.0, 300.0, "Harbor Point"),
+        (300.0, 585.0, "Quarry Road"),
+        (15.0, 300.0, "Fern Park"),
+    ] {
+        let stop = world.create(ClassName::TransitStop).unwrap();
+        world.set_parent(stop, Some(line)).unwrap();
+        set(
+            &mut world,
+            stop,
+            "Position",
+            Value::Vector3(Vector3::new(x, 0.0, z)),
+        );
+        set(&mut world, stop, "StopName", Value::String(name.to_owned()));
+    }
+    let found = line_route(&world, line);
+    assert!(found.problems.is_empty(), "{:?}", found.problems);
+    assert_eq!(found.stops[1].street, "Market Street");
+    let lines = super::all_lines(&world);
+    let route = found.route.as_ref().unwrap();
+    let going = super::destinations(&lines[0], route);
+    assert_eq!(going, ["Circle via Market Street"], "the headsign");
+    let words = crate::transit::announce::all_words(&world);
+    assert!(
+        words
+            .iter()
+            .any(|w| w == "Route 40, Circle via Market Street. Next stop: Harbor Point."),
+        "{words:?}"
+    );
+    assert!(!words.iter().any(|w| w.contains("Loop via")), "{words:?}");
 }

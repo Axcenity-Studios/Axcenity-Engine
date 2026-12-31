@@ -57,6 +57,7 @@ fn street_and_line(world: &mut World) -> InstanceId {
     for (x, name) in [(200.0, "Mill Lane"), (600.0, "Quarry Road")] {
         let (here, there) =
             axcenity_procedural::transit::kerb_spots(world, DVec3::new(x, 0.0, 30.0)).unwrap();
+        let there = there.expect("room across the road");
         let v = |p: DVec3| Value::Vector3(Vector3::new(p.x as f32, p.y as f32, p.z as f32));
         let stop = world.create(ClassName::TransitStop).unwrap();
         let other = world.create(ClassName::TransitStop).unwrap();

@@ -705,6 +705,7 @@ impl EditorApp {
         let settings = line.and_then(|l| LineSettings::of(&self.world, l));
         let bus = settings.as_ref().is_some_and(|s| !s.mode.on_rails());
         let railways = self.ways(bus);
+        let looped = settings.as_ref().is_some_and(|s| s.looped);
         // A bus line counts its calls: each stop and its other side are one.
         let stops = if bus {
             let ids: Vec<InstanceId> = found.stops.iter().map(|s| s.id).collect();
@@ -936,6 +937,16 @@ impl EditorApp {
                 let stop = &found.stops[*k];
                 ui.horizontal(|ui| {
                     ui.label(format!("{}", row + 1));
+                    // A stop standing on a crossing, or in the road (a
+                    // street drawn past it since): it runs, but says so.
+                    if let Some(note) = found
+                        .notes
+                        .iter()
+                        .find(|n| n.stop.is_some_and(|s| ids.contains(&s)))
+                    {
+                        ui.colored_label(theme::palette(ui.ctx()).warning, icons::WARNING)
+                            .tip(&note.text);
+                    }
                     let mut name = stop.name.clone();
                     let edit = ui
                         .add(egui::TextEdit::singleline(&mut name).desired_width(140.0))
@@ -961,6 +972,29 @@ impl EditorApp {
                         remove = Some(ids.clone());
                     }
                 });
+                // Out and back with one side only (no room across the
+                // road clear of a crossing, or taken off).
+                if bus && !looped && ids.len() == 1 {
+                    ui.label(
+                        egui::RichText::new(tr("↳ One side only: buses both ways stop here."))
+                            .small()
+                            .weak(),
+                    );
+                }
+            }
+            if bus
+                && rows.len() >= 2
+                && let Some(line) = line
+            {
+                self.ends_choice(ui, line, playing);
+            }
+            for note in &found.notes {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(&note.text).color(theme::palette(ui.ctx()).warning),
+                    )
+                    .wrap(),
+                );
             }
             // A track with no room for the next station says so, with the
             // way to make room, rather than "click again" to be refused.

@@ -78,6 +78,7 @@ fn street_and_line(world: &mut World) -> InstanceId {
             axcenity_render::glam::DVec3::new(x, 0.0, 30.0),
         );
         let (here, there) = at.expect("by the street");
+        let there = there.expect("room across the road");
         let v = |p: axcenity_render::glam::DVec3| {
             Value::Vector3(Vector3::new(p.x as f32, p.y as f32, p.z as f32))
         };
