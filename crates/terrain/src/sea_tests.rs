@@ -49,17 +49,24 @@ fn the_sea_goes_on_the_side_by_the_nearer_edge_and_never_raises_the_ground() {
     // Under the water just past the line, deep further out; the land
     // side as it was, past the line's ends too (it's carried on).
     let y = |x: f32, z: f32| ground(&data, &placement, x, z);
+    // A bank down from the line, not a step: no fall of more than 1 unit
+    // between samples 2 apart.
+    for x in (62..62 + SHORE_BANK as i32).step_by(2) {
+        let (a, b) = (y(x as f32, -100.0), y(x as f32 + 2.0, -100.0));
+        assert!(a - b < 1.0, "{a} then {b} at x {x}");
+    }
+    let past = 62.0 + SHORE_BANK + 2.0;
     assert!(
-        y(64.0, 0.0) < sea.water - SHORE_DEPTH + 0.1,
+        y(past, 0.0) < sea.water - SHORE_DEPTH + 0.1,
         "{}",
-        y(64.0, 0.0)
+        y(past, 0.0)
     );
     assert!(
-        (y(120.0, 0.0) - (sea.water - SEA_DEPTH)).abs() < 0.05,
+        (y(126.0, 0.0) - (sea.water - SEA_DEPTH)).abs() < 0.05,
         "{}",
-        y(120.0, 0.0)
+        y(126.0, 0.0)
     );
-    assert!((y(120.0, 110.0) - (sea.water - SEA_DEPTH)).abs() < 0.05);
+    assert!((y(126.0, 110.0) - (sea.water - SEA_DEPTH)).abs() < 0.05);
     assert!((y(50.0, 0.0)).abs() < 1e-3);
     assert!((y(40.0, -120.0)).abs() < 1e-3);
 }
