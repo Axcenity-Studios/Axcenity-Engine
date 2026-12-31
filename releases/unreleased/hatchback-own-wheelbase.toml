@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "The Hatchback at a compact's size, with a rounder tail"
+details = "The built-in Hatchback now has a compact's 2.65 m wheelbase and is 4.4 m long, so it no longer reads as a low estate car. Its tail is rounder: a lip over the back window, wide tail lamps with a clear reversing part that sit on a crease across the tailgate, a bumper that stands out below it with the number plate in a proper recess, and a black lower band that sweeps up round the corners to the rear wheels. Its fog lamps sit in rounded pockets and its grille has a thinner frame. Hatchbacks already in a project keep their size: a newer design's files go beside the old ones instead of replacing them."
+features = ["physics.vehicles"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -15,9 +15,11 @@
 //!
 //! Each **device** shows the Screen to its own player (`step`): the
 //! Label named `Result` says `WinText` to the winner, who won to everyone
-//! else, and `LoseText` to a player who lost; the Button named
-//! `PlayAgain` says `ButtonText` (hidden without `PlayAgain`). While it
-//! shows, the player is held still (`holds_input`).
+//! else (or `WinText` to everyone still playing when they found a
+//! Counter's coins together), and `LoseText` to a player who lost; the
+//! Button named `PlayAgain` says `ButtonText` (hidden without
+//! `PlayAgain`). While it shows, the player is held still
+//! (`holds_input`).
 //!
 //! **Play again** (a click or tap on the button, Enter, a controller's A
 //! or Start) asks the server. Once the round is over the server starts the
@@ -47,6 +49,18 @@ use crate::pickups::{characters, player_touching, players};
 
 /// What a device asks the server when its player presses Play again.
 pub const PLAY_AGAIN_REQUEST: &str = "GameResultPlayAgain";
+
+/// Whether `result` was won by a Counter's goal the players reached
+/// together ([`crate::pickups::found_together`]): then every player who
+/// didn't lose sees `WinText`, not who won.
+fn won_together(world: &World, result: InstanceId) -> bool {
+    instance(world, result, "Winner").is_some()
+        && item(world, result, "WinWhen") == "CounterGoal"
+        && crate::pickups::counters(world).into_iter().any(|counter| {
+            instance(world, counter, "ReachedBy").is_some()
+                && crate::pickups::found_together(world, counter)
+        })
+}
 
 /// What the server tells a player's device when they've lost.
 pub const LOST_MESSAGE: &str = "GameResultLost";
@@ -661,8 +675,11 @@ impl GameSystem for GameResultSystem {
                     state.press();
                 }
                 let showing = winner.is_some() || state.lost_here;
-                let won = winner.is_some() && winner == player;
+                // Coins found together: everyone still playing won.
+                let together = !state.lost_here && won_together(&world, result);
+                let won = winner.is_some() && (winner == player || together);
                 let heading = match winner {
+                    Some(_) if together => text(&world, result, "WinText").to_owned(),
                     Some(winner) if Some(winner) == player => {
                         text(&world, result, "WinText").to_owned()
                     }

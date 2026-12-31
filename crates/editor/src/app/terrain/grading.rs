@@ -79,7 +79,7 @@ impl GradeTool {
 
 /// `units` as a label shows it: to a tenth of the length unit shown (a
 /// whole millimetre), not the 3 decimals a box keeps.
-pub(super) fn length_label(units: f32) -> String {
+pub(in crate::app) fn length_label(units: f32) -> String {
     use axcenity_editor_kit::lengths;
     let per = lengths::shown().in_units();
     let tenths = if lengths::shown() == axcenity_core::units::LengthUnit::Millimetres {
@@ -390,7 +390,7 @@ pub(super) fn grade_ghost(
 /// it crosses. So the dashed line is where the new slopes meet the land,
 /// near on the side where the ground is already close to the design and
 /// far where it isn't. On the ground, a little above it.
-pub(super) fn reach_line(
+pub(in crate::app) fn reach_line(
     around: &[Vec3],
     planned: &GradePlan,
     reach: f32,

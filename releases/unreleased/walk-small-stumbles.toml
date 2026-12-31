@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Quieter search and no surprise stylesheet tabs"
+details = "Searching \"coin\" no longer lists ten Constraint Tool rows after Insert Coin: once a row says what you typed, rows that only hold its letters in order are left out. Adding a coin, a Damage Zone or a title screen still makes its stylesheet but no longer opens it in a code tab."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

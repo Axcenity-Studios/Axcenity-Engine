@@ -450,6 +450,9 @@ pub enum SplineAction {
     FinishRoute,
     /// The route shown is built.
     BuildRoute,
+    /// The route shown too steep is shown again on the ground shaped to
+    /// fit it.
+    ShapeRouteGround,
     /// The route shown goes, unbuilt.
     CancelRoute,
     /// A stretch's own button along the road: `act` on the stretches
@@ -471,6 +474,19 @@ pub struct RouteView {
     /// A track's route bending tighter than its line's speed takes: the
     /// speed (km/h) trains slow to on it.
     pub slower: Option<f32>,
+    /// A route too steep: shaping the ground to fit, offered or shown,
+    /// with how deep it cuts and how high it banks; or why it can't help.
+    pub shape: Option<Result<RouteShape, String>>,
+}
+
+/// Shaping the ground to fit a route (`app/road_route_ground.rs`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RouteShape {
+    /// Shown on the ground shaped, not only offered.
+    pub shaped: bool,
+    /// The deepest cut and the highest bank, as lengths shown.
+    pub cut: String,
+    pub bank: String,
 }
 
 /// What a button along the road does to its stretch.
@@ -608,6 +624,9 @@ pub struct ViewportScene<'a> {
     /// clicks: always in Play; while editing, with Viewport > Game UI on or
     /// an element of a Screen selected (`EditorApp::game_ui_shown`).
     pub game_ui: bool,
+    /// While editing, the one Screen drawn with one of its elements
+    /// selected (`EditorApp::game_screen_alone`); `None` draws them all.
+    pub game_screen_alone: Option<InstanceId>,
     /// Whether the view cube is drawn in the corner while editing.
     pub view_cube: bool,
     /// Whether the wind dial (the Workspace's `GlobalWind`, to see and
@@ -662,6 +681,9 @@ pub struct ViewportScene<'a> {
     pub terrain_brush: Option<TerrainBrush>,
     /// What the Terrain Studio's tool will make, before the click.
     pub terrain_ghost: Option<&'a TerrainGhost>,
+    /// Ground another tool would shape, shown with no brush on: a route's
+    /// earthwork while it's shaped to fit (`app/road_route_ground.rs`).
+    pub ground_ghost: Option<&'a TerrainGhost>,
     /// The Constraint tool, when it's on: the left button picks part
     /// surfaces instead of selecting or dragging. Holds the first surface
     /// once it's picked, to mark it.
@@ -2142,6 +2164,7 @@ impl Viewport {
             console,
             light_cones,
             game_ui,
+            game_screen_alone,
             view_cube: show_cube,
             wind_dial: show_wind_dial,
             ray_badge: show_ray_badge,
@@ -2162,6 +2185,7 @@ impl Viewport {
             playing: game_playing,
             terrain_brush,
             terrain_ghost,
+            ground_ghost,
             constraint_pick,
             measure: measuring,
             light_place,
@@ -2347,6 +2371,13 @@ impl Viewport {
                 input.pointer.primary_down(),
             )
         });
+        // While editing, the Scene's bar covers the top of the view, so the
+        // game's Screens are laid out below it (a HUD's Menu button and coin
+        // counter would hide under it), and with an element of a Screen
+        // selected only that Screen is drawn.
+        let covered = if game_playing { 0.0 } else { top_inset * pixels_per_point };
+        self.ui.set_covered_edges([covered, 0.0, 0.0, 0.0]);
+        self.ui.set_only(game_screen_alone.filter(|_| !game_playing));
         if tool.is_none()
             && game_ui
             && let Some(at) = pointer_pixels
@@ -3322,6 +3353,9 @@ impl Viewport {
         if let Some(ghost) = terrain_ghost.filter(|_| brush.is_some()) {
             let at = ui.input(|input| input.pointer.latest_pos());
             overlays::paint_terrain_ghost(&ui.painter_at(rect), &screen, ghost, at);
+        }
+        if let Some(ghost) = ground_ghost {
+            overlays::paint_terrain_ghost(&ui.painter_at(rect), &screen, ghost, None);
         }
         // Handles only show with a tool, so not during Play, but the
         // outline always does.

@@ -625,6 +625,24 @@ impl Controllers {
         true
     }
 
+    /// Turns the camera of the character that takes input to look along
+    /// `(dx, dz)` across the ground, as a game putting the player somewhere
+    /// does (the editor's Ride it faces the track). False when there's
+    /// none, or no way given.
+    pub fn look_along(&mut self, world: &World, dx: f32, dz: f32) -> bool {
+        let Some(id) = self.active_of(world) else {
+            return false;
+        };
+        if dx.hypot(dz) < 1e-6 {
+            return false;
+        }
+        let kind = Eye::of(world, id).unwrap_or(Eye::Follow);
+        let orbit = self.orbits.entry(id).or_insert_with(|| Orbit::start(kind));
+        // The camera looks along (-sin yaw, -cos yaw) (`look::pose_camera`).
+        orbit.yaw = (-dx).atan2(-dz);
+        true
+    }
+
     /// Whether another device moves the character `id` controls.
     pub(crate) fn moved_elsewhere(&self, world: &World, id: InstanceId) -> bool {
         !self.others.is_empty()

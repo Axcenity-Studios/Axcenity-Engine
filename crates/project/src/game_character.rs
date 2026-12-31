@@ -33,12 +33,7 @@ pub const DEFAULT_GAME_BASE: &str = axcenity_avatar::DEFAULT_BASE;
 /// What the default game character wears over its base's default items,
 /// where the library has them: MakeHuman's navy shirt and dark jeans (one
 /// outfit until 2026-12-23), its brown shoes and a short hairstyle.
-pub const DEFAULT_GAME_OUTFIT: [&str; 4] = [
-    "makehuman/male-casualsuit01-shirt",
-    "makehuman/male-casualsuit01-jeans",
-    "makehuman/shoes01",
-    "makehuman/hair-short02",
-];
+pub const DEFAULT_GAME_OUTFIT: [&str; 4] = axcenity_avatar::looks::DEFAULT_OUTFIT;
 
 /// The name of the description kept in a described character's Humanoid.
 pub const KEPT_DESCRIPTION: &str = "AvatarLook";
@@ -89,7 +84,15 @@ pub fn add_game_character_library(
     if let Some(shipped) = shipped {
         let (library, _, _) = Library::read(shipped);
         if let Some(description) = game_character_description(&library) {
-            add_character_packages_for(project, shipped, &[&description])?;
+            // The plain top too, which tells players and enemies apart
+            // (`axcenity_avatar::looks`).
+            let mut told_apart = description.clone();
+            axcenity_avatar::looks::wear_plain_top(
+                &mut told_apart,
+                &library,
+                axcenity_avatar::looks::ENEMY_COLOUR,
+            );
+            add_character_packages_for(project, shipped, &[&description, &told_apart])?;
         }
     }
     Ok(Library::read(&project.join(LIBRARY_FOLDER)).0)

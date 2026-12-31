@@ -1,0 +1,4 @@
+---
+date: 2026-12-31
+---
+- **No pinpricks in car paint, a clean tip on the rear band** (coordinator's review of the hatchback's corner): `shell::lining`'s return strip, meant to give a window opening's edge some thickness, also ran from the outer skin wherever the cabin lining simply ended behind paint (below the side windows, behind the rear quarter); its edge met the skin edge on and showed through as a dotted line of single dark pixels. It now starts `RETURN_LIP` (a fifth of the lining's depth) under the skin, on every car built on `shell::lining` (sedan, hatchback). The rear bumper's black band on the hatchback body began in the cells that fan out of the point where the rear arch's cut squeezes the side's rows together, so its tip met the paint at a point of many corners and left a ragged piece; it now starts at the first station where it has height (`band_open`).

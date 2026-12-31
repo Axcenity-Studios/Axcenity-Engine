@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Game screens stay out of the way while building"
+details = "Selecting one Screen's settings, such as Win or Lose, no longer brings the title screen's card over the Scene: only the Screen you selected is drawn. While editing, the game's Screens are laid out below the Scene bar, so a Menu button or coin counter at the top no longer hides under it."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

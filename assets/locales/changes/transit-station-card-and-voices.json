@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Add to {line}": "Zu {line} hinzufügen",
+    "Installing it lets characters speak their lines and the announcer read each station out loud: a {size} download.": "Damit sprechen Figuren ihre Sätze und die Ansage liest jeden Bahnhof laut vor: {size} Download.",
+    "No line stops here yet.": "Hier hält noch keine Linie.",
+    "{line}'s trains stop here too, in order along the track.": "Auch die Züge von {line} halten hier, in der Reihenfolge entlang des Gleises.",
+    "{name} is already here. Click further along the track for a new station.": "{name} ist schon hier. Klicke weiter entlang des Gleises für einen neuen Bahnhof."
+  },
+  "es": {
+    "Add to {line}": "Añadir a {line}",
+    "Installing it lets characters speak their lines and the announcer read each station out loud: a {size} download.": "Al instalarla, los personajes dicen sus frases y el anunciador lee cada estación en voz alta: {size} de descarga.",
+    "No line stops here yet.": "Aún no para ninguna línea aquí.",
+    "{line}'s trains stop here too, in order along the track.": "Los trenes de {line} también paran aquí, en orden a lo largo de la vía.",
+    "{name} is already here. Click further along the track for a new station.": "{name} ya está aquí. Haz clic más adelante en la vía para una estación nueva."
+  },
+  "fr": {
+    "Add to {line}": "Ajouter à {line}",
+    "Installing it lets characters speak their lines and the announcer read each station out loud: a {size} download.": "Une fois installée, les personnages disent leurs répliques et l'annonceur lit chaque gare à voix haute : {size} à télécharger.",
+    "No line stops here yet.": "Aucune ligne ne s'arrête encore ici.",
+    "{line}'s trains stop here too, in order along the track.": "Les trains de {line} s'arrêtent aussi ici, dans l'ordre le long de la voie.",
+    "{name} is already here. Click further along the track for a new station.": "{name} est déjà ici. Cliquez plus loin sur la voie pour une nouvelle gare."
+  },
+  "it": {
+    "Add to {line}": "Aggiungi a {line}",
+    "Installing it lets characters speak their lines and the announcer read each station out loud: a {size} download.": "Installandola, i personaggi dicono le loro battute e l'annunciatore legge ad alta voce ogni stazione: {size} da scaricare.",
+    "No line stops here yet.": "Qui non ferma ancora nessuna linea.",
+    "{line}'s trains stop here too, in order along the track.": "Anche i treni di {line} fermano qui, in ordine lungo il binario.",
+    "{name} is already here. Click further along the track for a new station.": "{name} è già qui. Fai clic più avanti lungo il binario per una nuova stazione."
+  },
+  "ja": {
+    "Add to {line}": "{line} に追加",
+    "Installing it lets characters speak their lines and the announcer read each station out loud: a {size} download.": "入れると、キャラクターがセリフを話し、案内放送が各駅を読み上げます。ダウンロード {size}。",
+    "No line stops here yet.": "まだどの路線も停まりません。",
+    "{line}'s trains stop here too, in order along the track.": "{line} の列車もここに停まります。線路に沿った順番です。",
+    "{name} is already here. Click further along the track for a new station.": "{name} はすでにここにあります。新しい駅は線路のもっと先をクリックしてください。"
+  },
+  "ko": {
+    "Add to {line}": "{line}에 추가",
+    "Installing it lets characters speak their lines and the announcer read each station out loud: a {size} download.": "설치하면 캐릭터가 대사를 말하고 안내 방송이 각 역을 소리 내어 읽습니다. {size} 내려받기.",
+    "No line stops here yet.": "아직 여기에 서는 노선이 없습니다.",
+    "{line}'s trains stop here too, in order along the track.": "{line}의 열차도 선로를 따라 순서대로 여기에 섭니다.",
+    "{name} is already here. Click further along the track for a new station.": "{name}이(가) 이미 여기에 있습니다. 새 역은 선로를 따라 더 먼 곳을 클릭하세요."
+  },
+  "pl": {
+    "Add to {line}": "Dodaj do {line}",
+    "Installing it lets characters speak their lines and the announcer read each station out loud: a {size} download.": "Po instalacji postacie mówią swoje kwestie, a zapowiedzi czytają na głos każdą stację: {size} do pobrania.",
+    "No line stops here yet.": "Żadna linia się tu jeszcze nie zatrzymuje.",
+    "{line}'s trains stop here too, in order along the track.": "Pociągi {line} też się tu zatrzymują, po kolei wzdłuż toru.",
+    "{name} is already here. Click further along the track for a new station.": "{name} już tu jest. Kliknij dalej wzdłuż toru, aby dodać nową stację."
+  },
+  "pt-BR": {
+    "Add to {line}": "Adicionar a {line}",
+    "Installing it lets characters speak their lines and the announcer read each station out loud: a {size} download.": "Instalada, ela faz os personagens dizerem suas falas e o anunciador ler cada estação em voz alta: {size} para baixar.",
+    "No line stops here yet.": "Nenhuma linha para aqui ainda.",
+    "{line}'s trains stop here too, in order along the track.": "Os trens de {line} também param aqui, em ordem ao longo da via.",
+    "{name} is already here. Click further along the track for a new station.": "{name} já está aqui. Clique mais adiante na via para uma nova estação."
+  },
+  "ru": {
+    "Add to {line}": "Добавить в {line}",
+    "Installing it lets characters speak their lines and the announcer read each station out loud: a {size} download.": "С ним персонажи произносят свои реплики, а диктор вслух объявляет каждую станцию: {size} для загрузки.",
+    "No line stops here yet.": "Здесь пока не останавливается ни одна линия.",
+    "{line}'s trains stop here too, in order along the track.": "Поезда {line} тоже останавливаются здесь, по порядку вдоль пути.",
+    "{name} is already here. Click further along the track for a new station.": "{name} уже здесь. Щёлкните дальше по пути, чтобы поставить новую станцию."
+  },
+  "tr": {
+    "Add to {line}": "{line} hattına ekle",
+    "Installing it lets characters speak their lines and the announcer read each station out loud: a {size} download.": "Kurulunca karakterler repliklerini söyler ve anons her istasyonu sesli okur: {size} indirme.",
+    "No line stops here yet.": "Burada henüz hiçbir hat durmuyor.",
+    "{line}'s trains stop here too, in order along the track.": "{line} trenleri de ray boyunca sırayla burada durur.",
+    "{name} is already here. Click further along the track for a new station.": "{name} zaten burada. Yeni bir istasyon için hat boyunca daha ileriye tıklayın."
+  },
+  "zh-Hans": {
+    "Add to {line}": "添加到 {line}",
+    "Installing it lets characters speak their lines and the announcer read each station out loud: a {size} download.": "安装后，角色会说出台词，广播会大声报出每一站：下载 {size}。",
+    "No line stops here yet.": "还没有线路停靠这里。",
+    "{line}'s trains stop here too, in order along the track.": "{line} 的列车也停靠这里，按沿轨道的顺序。",
+    "{name} is already here. Click further along the track for a new station.": "{name} 已经在这里了。请沿轨道再往前点击，放置新车站。"
+  }
+}

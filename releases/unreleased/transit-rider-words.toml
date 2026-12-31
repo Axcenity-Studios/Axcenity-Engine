@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Metro announcements match where the train is"
+details = "A train at side platforms on a double track no longer says its doors open on both sides: they open, and it says so, on the side of its own track. On a short hop between stations the next station's name is no longer said the moment the doors close, but on the way there. A platform speaker for a train arriving across the way says it is on the other platform."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Keep the coins": "Münzen behalten",
+    "Players win by collecting the coins.": "Spieler gewinnen, indem sie die Münzen sammeln.",
+    "Players win by knocking out the enemies. Win or Lose's You Win When changes it back.": "Spieler gewinnen, indem sie die Gegner ausschalten. „Du gewinnst, wenn“ in Sieg oder Niederlage stellt es zurück.",
+    "Win by beating the enemies": "Durch Besiegen der Gegner gewinnen",
+    "Win or Lose: a player wins by collecting the coins (the Counter's goal), and loses when their health runs out. Then Play again starts the game over.": "Sieg oder Niederlage: Ein Spieler gewinnt, indem er die Münzen sammelt (das Ziel des Zählers), und verliert, wenn seine Gesundheit aufgebraucht ist. Dann beginnt Nochmal spielen das Spiel neu."
+  },
+  "es": {
+    "Keep the coins": "Mantener las monedas",
+    "Players win by collecting the coins.": "Los jugadores ganan al recoger las monedas.",
+    "Players win by knocking out the enemies. Win or Lose's You Win When changes it back.": "Los jugadores ganan al noquear a los enemigos. «Ganas cuando» de Ganar o perder lo vuelve a cambiar.",
+    "Win by beating the enemies": "Ganar venciendo a los enemigos",
+    "Win or Lose: a player wins by collecting the coins (the Counter's goal), and loses when their health runs out. Then Play again starts the game over.": "Ganar o perder: un jugador gana al recoger las monedas (la meta del contador) y pierde cuando se le acaba la salud. Luego Jugar de nuevo vuelve a empezar el juego."
+  },
+  "fr": {
+    "Keep the coins": "Garder les pièces",
+    "Players win by collecting the coins.": "Les joueurs gagnent en ramassant les pièces.",
+    "Players win by knocking out the enemies. Win or Lose's You Win When changes it back.": "Les joueurs gagnent en mettant les ennemis K.-O. « Vous gagnez quand » de Victoire ou défaite permet de revenir en arrière.",
+    "Win by beating the enemies": "Gagner en battant les ennemis",
+    "Win or Lose: a player wins by collecting the coins (the Counter's goal), and loses when their health runs out. Then Play again starts the game over.": "Victoire ou défaite : un joueur gagne en ramassant les pièces (l'objectif du compteur) et perd quand sa santé est épuisée. Rejouer recommence alors la partie."
+  },
+  "it": {
+    "Keep the coins": "Tieni le monete",
+    "Players win by collecting the coins.": "I giocatori vincono raccogliendo le monete.",
+    "Players win by knocking out the enemies. Win or Lose's You Win When changes it back.": "I giocatori vincono mettendo KO i nemici. «Vinci quando» di Vittoria o sconfitta lo riporta indietro.",
+    "Win by beating the enemies": "Vinci battendo i nemici",
+    "Win or Lose: a player wins by collecting the coins (the Counter's goal), and loses when their health runs out. Then Play again starts the game over.": "Vittoria o sconfitta: un giocatore vince raccogliendo le monete (l'obiettivo del contatore) e perde quando la sua salute si esaurisce. Poi Gioca ancora fa ricominciare la partita."
+  },
+  "ja": {
+    "Keep the coins": "コインのままにする",
+    "Players win by collecting the coins.": "プレイヤーはコインを集めると勝ちます。",
+    "Players win by knocking out the enemies. Win or Lose's You Win When changes it back.": "プレイヤーは敵をノックアウトすると勝ちます。勝ち負けの「勝ちになる条件」で元に戻せます。",
+    "Win by beating the enemies": "敵を倒して勝つ",
+    "Win or Lose: a player wins by collecting the coins (the Counter's goal), and loses when their health runs out. Then Play again starts the game over.": "勝ち負け: プレイヤーはコインを集める (カウンターのゴール) と勝ち、体力が尽きると負けます。その後「もう一度プレイ」でゲームを最初からやり直します。"
+  },
+  "ko": {
+    "Keep the coins": "코인으로 유지",
+    "Players win by collecting the coins.": "플레이어는 코인을 모으면 이깁니다.",
+    "Players win by knocking out the enemies. Win or Lose's You Win When changes it back.": "플레이어는 적을 쓰러뜨리면 이깁니다. 승리 또는 패배의 '이기는 조건'에서 되돌릴 수 있습니다.",
+    "Win by beating the enemies": "적을 물리쳐서 이기기",
+    "Win or Lose: a player wins by collecting the coins (the Counter's goal), and loses when their health runs out. Then Play again starts the game over.": "승리 또는 패배: 플레이어는 코인을 모으면 (카운터의 목표) 이기고 체력이 다하면 집니다. 그런 다음 다시 하기로 게임을 처음부터 다시 시작합니다."
+  },
+  "pl": {
+    "Keep the coins": "Zostaw monety",
+    "Players win by collecting the coins.": "Gracze wygrywają, zbierając monety.",
+    "Players win by knocking out the enemies. Win or Lose's You Win When changes it back.": "Gracze wygrywają, nokautując wrogów. „Wygrywasz, gdy” w Wygrana lub przegrana zmienia to z powrotem.",
+    "Win by beating the enemies": "Wygrywaj, pokonując wrogów",
+    "Win or Lose: a player wins by collecting the coins (the Counter's goal), and loses when their health runs out. Then Play again starts the game over.": "Wygrana lub przegrana: gracz wygrywa, zbierając monety (cel licznika), a przegrywa, gdy skończy mu się zdrowie. Potem Zagraj ponownie zaczyna grę od nowa."
+  },
+  "pt-BR": {
+    "Keep the coins": "Manter as moedas",
+    "Players win by collecting the coins.": "Os jogadores vencem coletando as moedas.",
+    "Players win by knocking out the enemies. Win or Lose's You Win When changes it back.": "Os jogadores vencem nocauteando os inimigos. \"Você vence quando\" em Vitória ou derrota volta atrás.",
+    "Win by beating the enemies": "Vencer derrotando os inimigos",
+    "Win or Lose: a player wins by collecting the coins (the Counter's goal), and loses when their health runs out. Then Play again starts the game over.": "Vitória ou derrota: um jogador vence coletando as moedas (a meta do contador) e perde quando a saúde acaba. Depois, Jogar de novo recomeça o jogo."
+  },
+  "ru": {
+    "Keep the coins": "Оставить монеты",
+    "Players win by collecting the coins.": "Игроки побеждают, собрав монеты.",
+    "Players win by knocking out the enemies. Win or Lose's You Win When changes it back.": "Игроки побеждают, отправив врагов в нокаут. «Вы побеждаете, когда» в «Победа или поражение» вернёт как было.",
+    "Win by beating the enemies": "Побеждать, одолев врагов",
+    "Win or Lose: a player wins by collecting the coins (the Counter's goal), and loses when their health runs out. Then Play again starts the game over.": "Победа или поражение: игрок побеждает, собрав монеты (цель счётчика), и проигрывает, когда у него кончается здоровье. Затем «Играть снова» начинает игру заново."
+  },
+  "tr": {
+    "Keep the coins": "Paralarla kalsın",
+    "Players win by collecting the coins.": "Oyuncular paraları toplayarak kazanır.",
+    "Players win by knocking out the enemies. Win or Lose's You Win When changes it back.": "Oyuncular düşmanları nakavt ederek kazanır. Kazan ya da Kaybet'teki \"Kazandığın durum\" bunu geri değiştirir.",
+    "Win by beating the enemies": "Düşmanları yenerek kazan",
+    "Win or Lose: a player wins by collecting the coins (the Counter's goal), and loses when their health runs out. Then Play again starts the game over.": "Kazan ya da Kaybet: bir oyuncu paraları toplayarak (sayacın hedefi) kazanır, sağlığı bitince kaybeder. Sonra Yeniden oyna oyunu baştan başlatır."
+  },
+  "zh-Hans": {
+    "Keep the coins": "保持收集硬币",
+    "Players win by collecting the coins.": "玩家收集硬币即获胜。",
+    "Players win by knocking out the enemies. Win or Lose's You Win When changes it back.": "玩家击倒敌人即获胜。输赢的“获胜条件”可以改回来。",
+    "Win by beating the enemies": "改为击败敌人获胜",
+    "Win or Lose: a player wins by collecting the coins (the Counter's goal), and loses when their health runs out. Then Play again starts the game over.": "输赢：玩家收集硬币（计数器的目标）即获胜，生命值耗尽即失败。然后“再玩一次”会重新开始游戏。"
+  }
+}

@@ -431,6 +431,64 @@ fn a_game_on_a_phone_keeps_a_device_safe_screen_gui_clear_of_its_camera_cut_out(
 }
 
 #[test]
+fn every_screen_gui_keeps_below_the_edges_its_host_covers() {
+    // The editor's Scene bar over the top of a game being built: a HUD's
+    // Menu button and a centred counter at the top go below it, and a
+    // ScreenGui laid out alone does too.
+    let mut world = World::new();
+    let gui = screen_gui(&mut world);
+    let menu = element(
+        &mut world,
+        gui,
+        ClassName::TextButton,
+        "Menu",
+        [16.0, 16.0, 100.0, 40.0],
+    );
+    let counter = element(&mut world, gui, ClassName::TextLabel, "Counter", [0.0; 4]);
+    world
+        .set_property(
+            counter,
+            "Position",
+            Value::UDim2(UDim2::new(0.5, -60.0, 0.0, 8.0)),
+        )
+        .unwrap();
+    world
+        .set_property(
+            counter,
+            "Size",
+            Value::UDim2(UDim2::new(0.0, 120.0, 0.0, 40.0)),
+        )
+        .unwrap();
+    let input = UiInput::default();
+    let at = |ui: &mut UiInteraction, world: &World, id| {
+        let layout = ui.layout(world, (1280, 720), &[], input, None, 0.0);
+        let rect = layout.element(id).unwrap().rect;
+        (rect.x, rect.y)
+    };
+    let mut ui = UiInteraction::default();
+    assert_eq!(at(&mut ui, &world, menu), (16.0, 16.0));
+    let bar = 48.0;
+    ui.set_covered_edges([bar, 0.0, 0.0, 0.0]);
+    assert_eq!(at(&mut ui, &world, menu), (16.0, bar + 16.0));
+    assert_eq!(at(&mut ui, &world, counter), (580.0, bar + 8.0));
+    // Whatever its ScreenInsets says.
+    world
+        .set_property(
+            gui,
+            "ScreenInsets",
+            Value::String("DeviceSafeInsets".into()),
+        )
+        .unwrap();
+    assert_eq!(at(&mut ui, &world, menu), (16.0, bar + 16.0));
+    // Alone, as when its element is selected.
+    ui.set_only(Some(gui));
+    assert_eq!(at(&mut ui, &world, menu), (16.0, bar + 16.0));
+    // Nothing covered: back at the top.
+    ui.set_covered_edges([0.0; 4]);
+    assert_eq!(at(&mut ui, &world, menu), (16.0, 16.0));
+}
+
+#[test]
 fn the_designer_can_hide_elements_pick_pages_and_show_only_an_enabled_screen_gui() {
     let mut world = World::new();
     let gui = screen_gui(&mut world);

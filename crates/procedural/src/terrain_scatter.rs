@@ -96,6 +96,11 @@ pub struct Rule {
     /// Units from a water's edge, on either side, it keeps within
     /// (`ShoreWidth`); 0 for anywhere.
     pub shore: f32,
+    /// Whether only painted water counts for it (`PaintedWaterOnly`):
+    /// ponds, lakes and rivers, not the terrain's own water (a sea). It
+    /// keeps off ground under the terrain's water, and its shore is a
+    /// painted water's, so a pond's reeds don't line a sea made later.
+    pub painted_only: bool,
     pub rotation: Vec2,
     pub scale: Vec2,
     pub collide: bool,
@@ -192,6 +197,7 @@ impl Rule {
             underwater: instance.property("Underwater") == Some(&Value::Bool(true)),
             floats: instance.property("Floats") == Some(&Value::Bool(true)),
             shore: number("ShoreWidth", 0.0).clamp(0.0, MAX_SHORE_WIDTH),
+            painted_only: instance.property("PaintedWaterOnly") == Some(&Value::Bool(true)),
             rotation: pair("RotationRange", Vec2::new(0.0, 360.0)),
             scale: pair("ScaleRange", Vec2::new(0.85, 1.15)),
             collide: instance.property("CanCollide") == Some(&Value::Bool(true)),
@@ -431,7 +437,7 @@ pub fn chunk(rules: &[Rule], ground: &Ground, cx: usize, cz: usize) -> Vec<Folia
                     // A floating spot is lifted (a negative sink) to the
                     // water's surface.
                     sink: if rule.floats {
-                        -water_depth(ground, at / cell).unwrap_or(0.0)
+                        -water_depth(ground, at / cell, true).unwrap_or(0.0)
                     } else {
                         rule.sink * spot.scale
                     },
@@ -586,15 +592,15 @@ impl Spots {
 
 /// Units of water over the ground at `grid` (samples from the terrain's
 /// corner), the deeper of the terrain's own and the cell's painted water,
-/// or `None` if it's dry.
-fn water_depth(ground: &Ground, grid: Vec2) -> Option<f32> {
+/// or `None` if it's dry; only the painted water's without `flood`.
+fn water_depth(ground: &Ground, grid: Vec2, flood: bool) -> Option<f32> {
     let data = ground.data;
     let placement = &ground.placement;
     let floor = placement.world_y(data.height_at(grid.x, grid.y));
     let painted = data
         .water_at(grid.x.max(0.0) as usize, grid.y.max(0.0) as usize)
         .map(|level| placement.world_y(level));
-    let top = match (ground.water, painted) {
+    let top = match (ground.water.filter(|_| flood), painted) {
         (Some(a), Some(b)) => a.max(b),
         (a, b) => a.or(b)?,
     };
@@ -621,7 +627,14 @@ fn suitability(rule: &Rule, ground: &Ground, at: Vec2, clumps: &Noise) -> f32 {
         return 0.0;
     }
     let height = data.height_at(grid.x, grid.y);
-    let wet = water_depth(ground, grid).is_some();
+    // A rule of painted water only keeps off the terrain's own (a sea).
+    let flooded = ground
+        .water
+        .is_some_and(|level| level > placement.world_y(data.height_at(grid.x, grid.y)));
+    if rule.painted_only && flooded {
+        return 0.0;
+    }
+    let wet = water_depth(ground, grid, !rule.painted_only).is_some();
     if (rule.floats && !wet) || (wet && !rule.underwater && !rule.floats) {
         return 0.0;
     }
@@ -659,7 +672,7 @@ fn suitability(rule: &Rule, ground: &Ground, at: Vec2, clumps: &Noise) -> f32 {
     }
     // Last, as it's the dearest: the edge of the water within ShoreWidth.
     if rule.shore > 0.0 && fit > 0.0 {
-        fit *= shore_fit(ground, grid, wet, rule.shore);
+        fit *= shore_fit(ground, grid, wet, rule.shore, !rule.painted_only);
     }
     fit
 }
@@ -667,8 +680,8 @@ fn suitability(rule: &Rule, ground: &Ground, at: Vec2, clumps: &Noise) -> f32 {
 /// 1 at a water's edge, thinning to 0 at `width` units from it, on either
 /// side: the distance from `grid` to the nearest sample whose wetness
 /// differs from `wet`, found ring by ring outwards so a spot near the
-/// edge stops early.
-fn shore_fit(ground: &Ground, grid: Vec2, wet: bool, width: f32) -> f32 {
+/// edge stops early. The terrain's own water counts only with `flood`.
+fn shore_fit(ground: &Ground, grid: Vec2, wet: bool, width: f32, flood: bool) -> f32 {
     let (size_x, size_z) = ground.data.size();
     let cell = ground.placement.cell_size(ground.data);
     let reach = (width / cell.min_element()).ceil() as i64;
@@ -685,7 +698,7 @@ fn shore_fit(ground: &Ground, grid: Vec2, wet: bool, width: f32) -> f32 {
                     continue;
                 }
                 let sample = Vec2::new(x as f32, z as f32);
-                if water_depth(ground, sample).is_some() != wet {
+                if water_depth(ground, sample, flood).is_some() != wet {
                     nearest = nearest.min(((sample - grid) * cell).length());
                 }
             }

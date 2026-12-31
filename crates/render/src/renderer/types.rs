@@ -735,6 +735,11 @@ impl GpuMesh {
 }
 
 /// A mesh uploaded to the GPU.
+/// Shadow casters with IDs as a frame placed them, by ID and mesh: their
+/// instance's model, and the frame they last moved
+/// (`ScenePipeline::caster_places`).
+pub(super) type CasterPlaces = rustc_hash::FxHashMap<(u64, MeshKey), ([[f32; 4]; 4], Option<u64>)>;
+
 pub(super) struct GpuMesh {
     pub(super) vertices: wgpu::Buffer,
     pub(super) indices: wgpu::Buffer,
@@ -750,6 +755,10 @@ pub(super) struct GpuMesh {
     pub(super) index_format: wgpu::IndexFormat,
     /// The caller's [`MeshSource::version`] these vertices are of.
     pub(super) version: u64,
+    /// The frame its corners were last written over with a new version
+    /// (cloth, a rope: `gpu::update_custom_mesh`), `None` if never. Its
+    /// casters count as moving for a while after (`lamp_shadows::BENT_FOR`).
+    pub(super) bent_at: Option<u64>,
     /// The box its corners span, for culling.
     pub(super) bounds: Bounds,
     /// Its corners' joints and weights, for an animated mesh.
@@ -1516,6 +1525,20 @@ pub(super) struct ScenePipeline {
     /// `AXCENITY_NO_SUN_SHADOW_KEEP` asks otherwise. Tests that count what
     /// the cascades draw frame by frame turn it off.
     pub(super) keep_still_cascades: bool,
+    /// What each sun cascade's layer was last drawn from, while the map
+    /// holds it (`lamp_shadows::plan_sun`).
+    pub(super) sun_kept: [Option<super::lamp_shadows::SunKept>; SHADOW_CASCADES],
+    /// Each sun cascade's view when it was last drawn, for
+    /// `RenderStats::sun_cascades_moved`.
+    pub(super) sun_matrices: [Option<glam::Mat4>; SHADOW_CASCADES],
+    /// Each shadow caster with an ID as last frame placed it, by its ID and
+    /// mesh, and the frame it last moved (`None` not since it came): one
+    /// that moves (a car, a door, a falling crate) counts as moving for
+    /// `lamp_shadows::BENT_FOR` frames after (`lighting::Movers::lately`).
+    pub(super) caster_places: CasterPlaces,
+    /// Sets a part of a shadow map's layer back to the far depth
+    /// (`gpu::create_shadow_clear_pipeline`).
+    pub(super) shadow_clear_pipeline: wgpu::RenderPipeline,
     /// How many shadow casters the last frame planned, whose far cascades
     /// take turns when it's many (see `ScenePipeline::schedule_cascades`).
     pub(super) casters_planned: usize,
@@ -1941,6 +1964,10 @@ pub(super) struct FrameCounts {
     pub(super) lamp_shadow_draws: u32,
     pub(super) lamp_views_kept: u32,
     pub(super) sun_cascades_kept: u32,
+    pub(super) sun_cascades_in_part: u32,
+    pub(super) sun_cascades_too_wide: u32,
+    pub(super) sun_cascades_moved: u32,
+    pub(super) sun_moving_percent: [u32; SHADOW_CASCADES],
 }
 
 /// Turned UI text: glyphon only draws text upright, so each turned text is
