@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Shape the ground to fit a route that's too steep"
+details = "A route finished between two road or track ends that climbs steeper than its kind allows now offers Shape the ground to fit on its card, saying first how deep the cut and how high the bank would get. The route is shown again on the shaped ground, and Build this route lays the road and the earthwork in one undo step. Deleting the road gives the ground back. Where shaping can't help, the card says why."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

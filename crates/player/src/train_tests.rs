@@ -433,6 +433,89 @@ fn the_saloon_lights_and_the_leading_headlights_shine_from_inside_the_moving_tra
     assert!(way.x > 0.95 && way.y < 0.0, "{way:?}");
 }
 
+#[test]
+fn a_person_walks_up_a_platforms_end_ramp_from_the_ground() {
+    // The rider walk, 2026-12-30: from street level there was no way onto
+    // a platform. From the ground past each end, along the platform, a
+    // person walks up its ramp and onto it.
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = railway(&mut world);
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let settings = axcenity_procedural::paths::PathSettings::of(world.get(path).unwrap()).unwrap();
+    let rail_top = axcenity_procedural::rail::rail_top(&settings) as f32;
+    let platform = rail_top + 0.76 / 0.35;
+    // 100 m long in the line's middle, its ramps 1 in 8.
+    let end = 50.0 / 0.35 + platform * 8.0;
+    for (side, way) in [(1.0f32, -1.0f32), (-1.0, 1.0)] {
+        // Two metres back from the edge, on the ground 5 m past the ramp's foot.
+        let z = side * (1.65 + 2.0) / 0.35;
+        let start = Vector3::new(-way * (end + 5.0 / 0.35), 2.6, z);
+        let mut world = world.clone();
+        let body = character_of(&mut world, start, person());
+        let mut characters = Controllers::default();
+        let walk = MoveInput {
+            left: way < 0.0,
+            right: way > 0.0,
+            ..MoveInput::default()
+        };
+        for _ in 0..(60 * 12) {
+            characters.step(&mut world, &assets, walk, FRAME);
+        }
+        let at = position(&world, body);
+        let feet = at.y - 2.5;
+        assert!(
+            (feet - platform).abs() < 0.3 && at.x.abs() < 50.0 / 0.35,
+            "side {side}: walked from {start:?} to {at:?}, feet {feet} (the platform's at {platform})"
+        );
+    }
+}
+
+#[test]
+fn a_person_walks_up_a_platforms_steps_from_the_street_behind_it() {
+    // The rider walk, 2026-12-30: walking straight at a platform from the
+    // street behind it, the platform's back wall stopped them. Each
+    // platform has steps up through a gap in its back fence.
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = railway(&mut world);
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let settings = axcenity_procedural::paths::PathSettings::of(world.get(path).unwrap()).unwrap();
+    let line = [
+        axcenity_render::glam::DVec3::new(-1500.0, 0.0, 0.0),
+        axcenity_render::glam::DVec3::new(1500.0, 0.0, 0.0),
+    ];
+    let ways = axcenity_procedural::rail::station_ways_in(&settings, &line, false);
+    assert_eq!(ways.len(), 2, "{ways:?}");
+    for way in ways {
+        // From the ground 5 m out from the steps' foot, straight at them.
+        let foot = way.foot + way.down * (5.0 / 0.35);
+        let start = Vector3::new(foot.x as f32, 2.6, foot.z as f32);
+        let mut world = world.clone();
+        let body = character_of(&mut world, start, person());
+        let mut characters = Controllers::default();
+        let walk = walking(-way.top.z as f32);
+        // Until they're 2 m in from the platform's back.
+        let inside = way.top.z.abs() as f32 - 2.0 / 0.35;
+        for _ in 0..(60 * 8) {
+            characters.step(&mut world, &assets, walk, FRAME);
+            if position(&world, body).z.abs() < inside {
+                break;
+            }
+        }
+        let at = position(&world, body);
+        let feet = at.y - 2.5;
+        let platform = way.top.y as f32;
+        assert!(
+            (feet - platform).abs() < 0.3 && at.z.abs() < inside,
+            "platform {}: walked from {start:?} to {at:?}, feet {feet} (the platform's at {platform})",
+            way.platform
+        );
+    }
+}
+
 /// A railway along `points`, set up as `preset`.
 fn track(world: &mut World, preset: PathPreset, points: &[(f32, f32, f32)]) -> InstanceId {
     let spline = world.create(ClassName::Spline).unwrap();

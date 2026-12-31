@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "animation"
+title = "No more stutter when a character's clothes come back in reach of the camera"
+details = "A character's clothes are simulated as cloth only near the camera. Each time they came back in reach, as when you walked away from your character and back, their cloth was made again during the frame, and the game froze for up to 70 ms, then about 18 ms more a moment later when the cloth was tied to the skin. The cloth is now made on a thread of its own, two garments at a time, and the garment is drawn as it is until it's ready, a frame or a few later, starting where the body is, so it doesn't jump. Clothes that go out of reach keep their cloth (the 16 that left last, about 0.3 MB each), so coming back costs nothing."
+features = []
+fixes = []
+introduces_issues = []
+prs = [2241]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

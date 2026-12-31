@@ -203,8 +203,18 @@ fn corners(grid: &Grid, i: usize, j: usize) -> [DVec3; 4] {
 /// stations `i` and `i + 1` and rows `j` and `j + 1` is, `None` for an
 /// opening.
 pub fn skin(grid: &Grid, region: impl Fn(usize, usize) -> Option<Region>) -> Mesh {
+    skin_with(grid, &normals(grid), region)
+}
+
+/// [`skin`] with the grid's normals given: a grid that's one patch of a
+/// surface, whose points along its edges are shared with the next
+/// patch, takes them from the whole surface, or its edges shade apart.
+pub fn skin_with(
+    grid: &Grid,
+    normals: &[DVec3],
+    region: impl Fn(usize, usize) -> Option<Region>,
+) -> Mesh {
     let (s, r) = (grid.stations, grid.rows);
-    let normals = normals(grid);
     let cells: Vec<Option<Region>> = (0..s - 1)
         .flat_map(|i| (0..r - 1).map(move |j| (i, j)))
         .map(|(i, j)| region(i, j))

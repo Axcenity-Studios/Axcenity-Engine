@@ -95,6 +95,7 @@ impl EditorApp {
                 }
             }
             SplineAction::BuildRoute => self.build_route(),
+            SplineAction::ShapeRouteGround => self.shape_route_ground(),
             SplineAction::CancelRoute => self.cancel_route(),
             SplineAction::JoinTracks => {
                 if let Some(join) = self.track_join_offer() {
