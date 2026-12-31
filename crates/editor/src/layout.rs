@@ -508,6 +508,9 @@ pub struct Layout {
     /// Panes asked to open while `self.dock` was borrowed; opened as soon as
     /// `restore_dock` puts the real dock back.
     pending_open: Vec<Pane>,
+    /// Room asked for while `self.dock` was borrowed ([`Self::give_height`]),
+    /// given once the queued panes are open.
+    pending_room: Vec<(Pane, f32)>,
     /// The panes in the dock while it's borrowed, so [`Self::is_open`]
     /// still finds them as the panes in it are drawn.
     borrowed_panes: Vec<Pane>,
@@ -551,6 +554,7 @@ impl Default for Layout {
             replaced: false,
             dock_borrowed: false,
             pending_open: Vec::new(),
+            pending_room: Vec::new(),
             borrowed_panes: Vec::new(),
             menus: HashMap::new(),
             folded: None,
@@ -580,6 +584,9 @@ impl Layout {
         let opened = !queued.is_empty();
         for pane in queued {
             self.open(pane);
+        }
+        for (pane, share) in std::mem::take(&mut self.pending_room) {
+            self.give_height(pane, share);
         }
         match self.pending_fold.take() {
             Some(true) => return self.fold() || opened,
@@ -687,6 +694,32 @@ impl Layout {
             self.drop_empty_windows();
         } else {
             self.open(pane);
+        }
+    }
+
+    /// Gives docked `pane` at least `share` of the height it splits with
+    /// the panel above or below it (the Place panel over the Terrain Studio
+    /// in Properties: by default it had only a sliver of its tiles' tops).
+    /// Nothing when it isn't docked in the main window or isn't stacked
+    /// with another panel.
+    pub fn give_height(&mut self, pane: Pane, share: f32) {
+        if self.dock_borrowed {
+            self.pending_room.push((pane, share));
+            return;
+        }
+        let Some((node, _)) = self.dock.find_main_surface_tab(&pane) else {
+            return;
+        };
+        let Some(parent) = node.parent() else {
+            return;
+        };
+        let top = node.is_left();
+        if let egui_dock::Node::Vertical(split) = &mut self.dock.main_surface_mut()[parent] {
+            split.fraction = if top {
+                split.fraction.max(share)
+            } else {
+                split.fraction.min(1.0 - share)
+            };
         }
     }
 
@@ -1351,6 +1384,30 @@ mod tests {
         let dock = layout.take_dock();
         assert!(!layout.is_open(Pane::Sequencer));
         layout.restore_dock(dock);
+    }
+
+    /// The Place panel opened over Properties (the Terrain Studio's
+    /// "Plant a tree or bush") gets the room it's given, also when asked
+    /// while the dock is drawn, and never less than it had.
+    #[test]
+    fn a_panel_given_height_gets_that_share_of_its_column() {
+        let share = |layout: &Layout| {
+            let (node, _) = layout.dock.find_main_surface_tab(&Pane::Place).unwrap();
+            match &layout.dock.main_surface()[node.parent().unwrap()] {
+                egui_dock::Node::Vertical(split) => (split.fraction, node.is_left()),
+                _ => panic!("not stacked"),
+            }
+        };
+        let mut layout = Layout::default();
+        layout.open(Pane::Place);
+        let (before, top) = share(&layout);
+        assert!(top && before < 0.5, "over Properties, small: {before}");
+        let dock = layout.take_dock();
+        layout.give_height(Pane::Place, 0.6);
+        layout.restore_dock(dock);
+        assert!((share(&layout).0 - 0.6).abs() < 1e-6);
+        layout.give_height(Pane::Place, 0.3);
+        assert!((share(&layout).0 - 0.6).abs() < 1e-6, "kept its room");
     }
 
     /// A new editor opens on the Scene alone, with the Explorer and

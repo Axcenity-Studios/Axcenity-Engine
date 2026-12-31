@@ -1019,6 +1019,72 @@ fn a_plants_tile_stands_a_tree_of_its_species_where_clicked() {
     );
 }
 
+/// A tree's tile says how tall it grows (trees are placed at their real
+/// size), its ghost is that tall, and the ground under the mouse is found
+/// through the crown of a tree already there (the beginner's walk: a click
+/// by a tree planted the next on its crown).
+#[test]
+fn a_tree_is_planted_through_another_trees_crown_at_the_height_its_tile_says() {
+    use super::super::place_plants::{TreeHeights, height_label, tree_height};
+    use axcenity_procedural::tree::{Preset, TreeRecipe};
+    let oak = tree_height(None, Preset::Oak);
+    assert!(oak > 50.0, "an Oak at its real size: {oak} units");
+    assert!(tree_height(None, Preset::Boxwood) < oak / 4.0);
+    assert!(height_label(oak).ends_with('m'), "{}", height_label(oak));
+    let folder = super::super::tests::copy_of_example("touched", "place-panel-crown");
+    let foot = Vec3::new(-8.0, 0.0, 14.0);
+    let mut app = with_floor_pointing_at(EditorApp::new(Some(&folder)), foot);
+    let ctx = egui::Context::default();
+    app.arm_piece("tree:Boxwood");
+    app.update_place_ghost();
+    app.place_armed_piece(&ctx);
+    let [first] = app.selection[..] else {
+        panic!("the first tree is placed");
+    };
+    // The same spot again, the mouse over the first one's crown.
+    app.viewport.ghost.clear();
+    app.update_place_ghost();
+    assert!(
+        app.viewport.ghost.ghost().is_some(),
+        "a stand-in under the mouse"
+    );
+    let (_, _, tall) = app.placing.as_ref().unwrap().look.as_ref().unwrap();
+    let tall = *tall;
+    let boxwood = tree_height(Some(&folder), Preset::Boxwood);
+    assert!(
+        (tall - boxwood).abs() < boxwood * 0.15,
+        "the ghost as tall as the tree: {tall} for {boxwood}"
+    );
+    app.place_armed_piece(&ctx);
+    let [second] = app.selection[..] else {
+        panic!("the second tree is placed");
+    };
+    assert_ne!(first, second);
+    let get = |name| app.world.get(second).unwrap().property(name).cloned();
+    let (Some(Value::Vector3(at)), Some(Value::Vector3(size))) = (get("Position"), get("Size"))
+    else {
+        panic!("placed");
+    };
+    assert!(
+        (at.y - size.y / 2.0).abs() < 1e-3,
+        "on the floor, not on the first one's crown: {at:?}"
+    );
+    // A recipe the project has (made shorter in Tree Studio) is what its
+    // tile says.
+    let mut recipe = TreeRecipe::preset(Preset::Oak);
+    recipe.set_height(20.0);
+    let trees = folder.join(crate::tree_studio::TREES_FOLDER);
+    std::fs::create_dir_all(&trees).unwrap();
+    std::fs::write(
+        trees.join(format!("{}.axtree", Preset::Oak.file_stem())),
+        recipe.to_json(),
+    )
+    .unwrap();
+    let mut heights = TreeHeights::default();
+    assert!((heights.of(Some(&folder), Preset::Oak) - 20.0).abs() < 0.01);
+    assert!((heights.of(None, Preset::Oak) - oak).abs() < 0.01);
+}
+
 #[test]
 fn a_garden_plants_tile_stands_the_plant_where_clicked() {
     let folder = super::super::tests::copy_of_example("touched", "place-panel-garden");

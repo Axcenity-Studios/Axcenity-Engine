@@ -2,10 +2,13 @@
 //! species Insert ▸ Nature grows (`tree::Preset`), by kind (trees, shrubs,
 //! palms and desert plants), with the Tree Studio gallery's picture of the
 //! tree it starts as (`tree_studio/gallery.rs`, drawn once on a thread and
-//! cached). Armed, a blueprint stand-in of its size class stands on the
-//! ground under the mouse (the tree is only grown when it's placed); a
-//! click grows its model into the project the first time, as Insert's
-//! does, and stands the tree there ([`EditorApp::put_tree`]).
+//! cached) and how tall it grows on it ([`tree_height`], its recipe's
+//! height: trees are placed at their real size, an Oak 23 m). Armed, a
+//! blueprint stand-in that tall stands on the ground under the mouse (the
+//! tree is only grown when it's placed), and the ground is found through
+//! the crowns of the trees already there; a click grows its model into
+//! the project the first time, as Insert's does, and stands the tree
+//! there ([`EditorApp::put_tree`]).
 //!
 //! Under Garden plants, the built-in bed perennials (`assets/plants/`,
 //! drawn by its `bake.py`): lavender, hostas, fountain grass. Armed, the
@@ -22,7 +25,7 @@ use std::sync::OnceLock;
 
 use axcenity_locale::tr_key;
 use axcenity_procedural::hedge::{HedgeLook, Topiary};
-use axcenity_procedural::tree::Preset;
+use axcenity_procedural::tree::{Preset, TreeRecipe};
 use axcenity_render::glam::DVec3;
 
 use super::trees::tree_files;
@@ -517,14 +520,78 @@ pub(in crate::app) fn section_of(preset: Preset) -> &'static str {
     }
 }
 
-/// How tall a species' stand-in ghost is, units: about a grown tree's or
-/// a shrub's (its real size is only known once it's grown).
-pub(in crate::app) fn stand_in_height(preset: Preset) -> f32 {
-    if section_of(preset) == "Shrubs" {
-        4.0
-    } else {
-        18.0
+/// About how tall `preset` stands once placed, in units: its recipe's
+/// height (`TreeRecipe::height`, its trunk's length; limbs reach a little
+/// higher or lower). The project's own recipe when it has one, as that is
+/// what's grown (it may have been made shorter in Tree Studio), else the
+/// built-in one.
+pub(in crate::app) fn tree_height(project: Option<&std::path::Path>, preset: Preset) -> f32 {
+    project
+        .and_then(|project| std::fs::read_to_string(recipe_path(project, preset)).ok())
+        .and_then(|text| TreeRecipe::from_json(&text).ok())
+        .unwrap_or_else(|| TreeRecipe::preset(preset))
+        .height()
+}
+
+/// Where `project` keeps `preset`'s recipe.
+fn recipe_path(project: &std::path::Path, preset: Preset) -> std::path::PathBuf {
+    project
+        .join(crate::tree_studio::TREES_FOLDER)
+        .join(format!("{}.axtree", preset.file_stem()))
+}
+
+/// A tree's height on its Plants tile: in metres while lengths show in
+/// units (a beginner knows how tall 23 m is, not 66 units), to a tenth
+/// under 10 m, else whole.
+pub(in crate::app) fn height_label(units: f32) -> String {
+    use axcenity_core::units::{LengthUnit, format_length};
+    let unit = match axcenity_editor_kit::lengths::shown() {
+        LengthUnit::Units => LengthUnit::Metres,
+        unit => unit,
+    };
+    let per = unit.in_units();
+    let shown = f64::from(units) / per;
+    let step = if shown < 10.0 { 0.1 } else { 1.0 };
+    format_length(((shown / step).round() * step).max(step) * per, unit)
+}
+
+/// The heights of the species shown, kept until their recipe in the
+/// project changes (looked at again each time a tile is drawn: one file
+/// time each).
+#[derive(Default)]
+pub(in crate::app) struct TreeHeights {
+    known: std::collections::HashMap<Preset, (Option<std::time::SystemTime>, f32)>,
+}
+
+impl TreeHeights {
+    /// [`tree_height`], read again only when the project's recipe of it
+    /// was written since.
+    pub(in crate::app) fn of(&mut self, project: Option<&std::path::Path>, preset: Preset) -> f32 {
+        let written = project.and_then(|project| {
+            std::fs::metadata(recipe_path(project, preset))
+                .and_then(|m| m.modified())
+                .ok()
+        });
+        match self.known.get(&preset) {
+            Some(&(was, height)) if was == written => height,
+            _ => {
+                let height = tree_height(project, preset);
+                self.known.insert(preset, (written, height));
+                height
+            }
+        }
     }
+}
+
+/// Whether `id` is a tree grown in Tree Studio (a MeshPart of a model in
+/// the project's trees folder): the armed piece's ground is found through
+/// its crown.
+pub(in crate::app) fn is_tree(world: &World, id: InstanceId) -> bool {
+    world
+        .get(id)
+        .and_then(|instance| instance.property("MeshId"))
+        .and_then(Value::as_str)
+        .is_some_and(crate::tree_studio::is_tree_model)
 }
 
 impl EditorApp {

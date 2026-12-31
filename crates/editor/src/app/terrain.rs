@@ -70,6 +70,10 @@ pub(super) use rivers::RiverView;
 pub(in crate::app) use strokes::stroke_active;
 use strokes::*;
 
+/// The share of its column's height the Place panel is given when the
+/// Terrain Studio's "Plant a tree or bush" opens it over the studio.
+const PLACE_ROOM: f32 = 0.6;
+
 /// How long generator settings must stay still before a new preview is made.
 const LIVE_PREVIEW_DELAY: f64 = 0.35;
 /// Held still, a stroke stamps again this often (seconds).
@@ -496,9 +500,14 @@ impl EditorApp {
             TerrainAction::DeletePlants => {
                 self.delete_plants();
             }
-            TerrainAction::PlantOne => self.open_place(Some(
-                super::place_browser::Shelf::Category(super::place_browser::Category::Plants),
-            )),
+            TerrainAction::PlantOne => {
+                self.open_place(Some(super::place_browser::Shelf::Category(
+                    super::place_browser::Category::Plants,
+                )));
+                // Room for a row or two of its tiles over the Terrain
+                // Studio's.
+                self.layout.give_height(Pane::Place, PLACE_ROOM);
+            }
             TerrainAction::PaintPlants => self.open_scatter(),
             TerrainAction::FillLowGround(terrain) => self.fill_low_ground(terrain),
             TerrainAction::KeepFill => self.keep_fill(),

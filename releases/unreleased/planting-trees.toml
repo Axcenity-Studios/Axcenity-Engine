@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Planting a tree shows its height, a ghost of its size, and lands on the ground under other trees"
+details = "Plant a tree or bush in the Terrain Studio now shows the Place panel's tree cards in full instead of squeezed above the studio. Each tree card shows how tall the tree grows, the ghost under the mouse is that tall, and a click near a tree plants the next one on the ground under its crown, not on top of it."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
