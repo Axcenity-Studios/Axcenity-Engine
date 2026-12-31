@@ -154,6 +154,19 @@ pub struct Ledge {
     pub depth: Option<f32>,
     /// Where a vault comes down: the ground beyond the obstacle.
     pub land: Option<Vector3>,
+    /// The share of the move after which the hands let go of it, where the
+    /// move sets its own (a step over holds on until the other foot is
+    /// down beyond); `None` keeps the kind's own.
+    pub let_go: Option<f32>,
+    /// How far onto the top from the edge the hands go, units, where the
+    /// move sets it (a step over's hand goes most of the way across, so it
+    /// can stay on the top as the body goes past); `None` keeps the hold's
+    /// own, just past the edge.
+    pub hand_in: Option<f32>,
+    /// How far it is across the top from the edge to the far side, units,
+    /// where the far side was found (however deep: [`Ledge::depth`] only
+    /// says so for one too thin to stand on).
+    pub across: Option<f32>,
 }
 
 /// One character's movement this frame ([`MoveKind`] and how far into it).

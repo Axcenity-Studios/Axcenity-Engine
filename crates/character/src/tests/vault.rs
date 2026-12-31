@@ -143,10 +143,10 @@ fn a_vault_needs_a_run_a_low_thin_wall_and_a_clear_way_over() {
         vaults(|world, _| wall(world, TOP, 0.4), running()),
         (true, false)
     );
-    // Walked at, it mantles as before.
+    // Walked at, it steps over (2026-12-31).
     assert_eq!(
         vaults(|world, _| wall(world, TOP, 0.4), forward()),
-        (false, true)
+        (true, false)
     );
     // Without MantleHeight it's a wall.
     let off = |world: &mut World, controller| {
@@ -154,9 +154,14 @@ fn a_vault_needs_a_run_a_low_thin_wall_and_a_clear_way_over() {
         set(world, controller, "MantleHeight", 0.0);
     };
     assert_eq!(vaults(off, running()), (false, false));
-    // Higher than 0.62 of its height (3.1): mantled.
+    // Higher than 0.62 of its height (3.1) at a run: stepped over, up to
+    // 0.75 of it (3.75); higher, mantled.
     assert_eq!(
         vaults(|world, _| wall(world, 3.5, 0.4), running()),
+        (true, false)
+    );
+    assert_eq!(
+        vaults(|world, _| wall(world, 4.0, 0.4), forward()),
         (false, true)
     );
     // Deep enough to stand on: mantled onto.
@@ -237,4 +242,110 @@ fn a_vaulters_steps_taken_again_from_its_state_end_the_same() {
     let again = controllers.state(&world, controller).unwrap();
     assert!(first.matches(&again), "{first:?} {again:?}");
     assert!((first_at.z - pos(&world, body).z).abs() < 1e-3);
+}
+
+/// Walking at a box knee to chest high and up to half its height deep, it
+/// steps over in one movement (2026-12-31): hardly rising until the
+/// leading foot is on the top (the other still on the ground), then up
+/// onto it (its box about a fifth of its height under the top), a little
+/// lower while the other leg swings over, then down beyond, quickening,
+/// and walking on, its take keyed where the leading foot is.
+#[test]
+fn walking_at_a_box_it_steps_over_it() {
+    for (height, depth) in [(1.3, 1.5), (2.4, 1.5), (2.8, 1.9), (3.7, 2.4), (2.4, 0.4)] {
+        let (mut world, controller, body) = before_a_wall(height, depth);
+        // The default character's walk (1.75 m/s).
+        set(&mut world, controller, "WalkSpeed", 5.0);
+        let mut controllers = Controllers::default();
+        run(&mut world, &mut controllers, MoveInput::default(), 5);
+        let (mut started, mut highest, mut frames) = (None, 0.0_f32, 0);
+        let (mut phases, mut down) = (Vec::new(), Vec::new());
+        let mut on_top = None;
+        for _ in 0..360 {
+            run(&mut world, &mut controllers, forward(), 1);
+            assert!(
+                controllers.hold(controller).is_none(),
+                "{height} {depth}: it never mantles"
+            );
+            if controllers.vaulting(controller) {
+                assert!(controllers.stepping_over(controller));
+                frames += 1;
+                let z = pos(&world, body).z;
+                started.get_or_insert(z);
+                let feet = feet(&world, body);
+                highest = highest.max(feet);
+                let frame = controllers.movement(controller).unwrap();
+                assert_eq!(frame.kind, MoveKind::Vault);
+                let phase = frame.phase.unwrap();
+                if on_top.is_none() && phase >= crate::vault::STEP_ON_PHASE {
+                    on_top = Some((z, feet));
+                }
+                if (crate::vault::STEP_OFF_PHASE..crate::vault::STEP_DOWN_PHASE).contains(&phase) {
+                    down.push(feet);
+                }
+                phases.push(phase);
+            }
+        }
+        let started = started.unwrap_or_else(|| panic!("{height} {depth}: it stepped over"));
+        // It starts about half its height out from the face, and is highest
+        // a quarter of its height under the top (or just off the ground over
+        // a low one), as the leading foot is on the top.
+        assert!(
+            (started - FACE - crate::vault::STEP_REACH * 5.0).abs() < 0.3,
+            "{height} {depth}: from {started}"
+        );
+        let crest = (height - crate::vault::STEP_UNDER * 5.0).max(0.1);
+        assert!(
+            (highest - crest).abs() < 0.05,
+            "{height} {depth}: {highest} vs {crest}"
+        );
+        // As the leading foot goes on, the hips no more than 0.45 of its
+        // height under the top: up only a little from the ground for a box up to
+        // about hip high.
+        let early = (height - 0.45 * 5.0).clamp(0.1, crest);
+        let (z, feet_on) = on_top.unwrap();
+        assert!(
+            (feet_on - early).abs() < 0.12,
+            "{height} {depth}: {feet_on} vs {early}"
+        );
+        // Coming down beyond, quicker in its second half.
+        let half = down.len() / 2;
+        assert!(
+            down[half] - down[down.len() - 1] > (down[0] - down[half]) * 1.3,
+            "{height} {depth}: {down:?}"
+        );
+        // The leading foot (a quarter of its height ahead) on the top.
+        let foot = z - 0.27 * 5.0;
+        assert!(
+            foot < FACE && foot > FACE - depth,
+            "{height} {depth}: foot at {foot}"
+        );
+        assert!(
+            phases.windows(2).all(|pair| pair[1] >= pair[0]),
+            "{phases:?}"
+        );
+        assert!(
+            phases[0] < 0.05 && *phases.last().unwrap() > 0.95,
+            "{phases:?}"
+        );
+        // Over at the pace it walks (about a second), down beyond, walking
+        // on.
+        let seconds = frames as f32 * FRAME;
+        assert!(
+            seconds > 0.8 && seconds < 1.7,
+            "{height} {depth}: {seconds} s"
+        );
+        assert!(feet(&world, body).abs() < 1e-3, "{height} {depth}");
+        assert!(pos(&world, body).z < FACE - depth - 1.0);
+        assert!(controllers.take_landings().is_empty());
+    }
+}
+
+/// Deeper than half its height, it climbs onto the top as before.
+#[test]
+fn a_box_too_deep_to_step_over_is_climbed_onto() {
+    assert_eq!(
+        vaults(|world, _| wall(world, TOP, 2.8), forward()),
+        (false, true)
+    );
 }

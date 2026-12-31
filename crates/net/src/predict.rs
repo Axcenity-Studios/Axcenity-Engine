@@ -196,7 +196,7 @@ pub struct Moved {
     pub run_slide: Option<[f32; 2]>,
     /// While it vaults a wall at a run, the course it's on
     /// (`axcenity_character::vault::Vault::to_array`).
-    pub vault: Option<[f32; 10]>,
+    pub vault: Option<[f32; 18]>,
     /// While it takes a landing from high up, a roll or a hard landing
     /// (`axcenity_character::landing::Recovery::to_array`).
     pub landing: Option<[f32; 4]>,

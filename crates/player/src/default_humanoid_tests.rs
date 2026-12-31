@@ -71,7 +71,7 @@ fn the_default_humanoid_skeleton_maps_every_role_with_no_problems() {
     // versions, and the ones made from its own (`DEFAULT_HUMANOID_ANIMATIONS`;
     // the last three: `BoxingBlocked` and `BoxingHitBody` from
     // `contact_reactions.py`, `FightStanceEasy` from `stance_breath.py`).
-    assert_eq!(takes.len(), 116);
+    assert_eq!(takes.len(), 117);
     for take in takes.iter() {
         let problems = check_pair(&take.skeleton, bones, &assets.rig_definitions());
         assert!(problems.is_empty(), "{}: {problems:?}", take.name);
@@ -1716,6 +1716,197 @@ fn running_at_a_hip_high_wall_vaults_it_one_hand_on_the_top() {
     game.frames(10, jog);
     let now = game.world.animator(animator).unwrap().current_state.clone();
     assert!(matches!(now.as_str(), "Walk" | "Run"), "then {now}");
+    game.no_errors();
+}
+
+/// Stepping over a box at a walk (2026-12-31): a new project's player
+/// walking at a box 0.83 m high and 0.52 m deep (a motion capture's, as a
+/// reference) steps over it with the `StepVault` take: the left foot on
+/// the top, the right hand on it just past the near edge, the hips about
+/// half a metre over it, no joint in the box, and walks on. With its feet
+/// placed on the ground, as a player's are: placed again on the top, the
+/// foot stepped onto it went the top's height higher.
+#[test]
+fn walking_at_a_box_steps_over_it_a_foot_and_a_hand_on_the_top() {
+    let mut game = Game::new("step-over");
+    game.animators = Animators::with_ground(axcenity_character::foot_ground);
+    let ground = game
+        .world
+        .find_first_child(game.world.workspace(), "Ground")
+        .unwrap();
+    game.world
+        .set_property(
+            ground,
+            "Size",
+            Value::Vector3(axcenity_core::Vector3::new(600.0, 1.0, 600.0)),
+        )
+        .unwrap();
+    let floor = game.vector(ground, "Position").y + 0.5;
+    // 2.36 high and 1.5 deep, its near face 20 ahead.
+    let (top, near, far) = (floor + 2.357, -20.0_f32, -21.5_f32);
+    let wall = game.world.create(ClassName::Part).unwrap();
+    for (name, value) in [
+        ("Anchored", Value::Bool(true)),
+        (
+            "Size",
+            Value::Vector3(axcenity_core::Vector3::new(20.0, 2.357, 1.5)),
+        ),
+        (
+            "Position",
+            Value::Vector3(axcenity_core::Vector3::new(0.0, floor + 1.1785, -20.75)),
+        ),
+    ] {
+        game.world.set_property(wall, name, value).unwrap();
+    }
+    game.world
+        .set_parent(wall, Some(game.world.workspace()))
+        .unwrap();
+    game.frames(30, MoveInput::default());
+    let character = game.character();
+    let body = game.world.find_first_child(character, "Body").unwrap();
+    let animator = game.world.find_first_child(body, "Animator").unwrap();
+    let controller = game
+        .world
+        .find_first_child(character, "ThirdPersonController")
+        .unwrap();
+    let joints = [
+        "Hips",
+        "LeftUpperLeg",
+        "RightUpperLeg",
+        "LeftLowerLeg",
+        "RightLowerLeg",
+        "LeftFoot",
+        "RightFoot",
+        "LeftToes",
+        "RightToes",
+        "LeftHand",
+        "RightHand",
+    ];
+    let (mut frames, mut seen) = (0, Vec::new());
+    let (mut foot_on, mut hand_on, mut hips) = (0, 0, 0.0_f32);
+    let (mut deepest, mut deepest_at) = (0.0_f32, ("", 0.0_f32));
+    // The frames nothing carries it (no foot on the ground or the top, no
+    // hand on the top), and the hips' height from pushing off the top to
+    // the right foot coming down beyond.
+    let (mut unsupported, mut drop, mut landed) = (Vec::new(), Vec::new(), false);
+    // 5 units a second: at the box in about 3.5 s, over it by 4.8.
+    for _ in 0..320 {
+        game.frames(1, walk());
+        if !game.characters.vaulting(controller) {
+            continue;
+        }
+        assert!(game.characters.stepping_over(controller));
+        frames += 1;
+        let now = game.world.animator(animator).unwrap().current_state.clone();
+        if seen.last() != Some(&now) {
+            seen.push(now);
+        }
+        // On what's under it: the toes within 4 cm, the tips of the toes
+        // (5 cm on along the foot) within 2, or the ankle within 11 (about 2
+        // cm under a foot flat on it); a hand's wrist within 10. The left
+        // foot rolls up onto the tips of its toes as the body goes down off
+        // the top.
+        let under = |at: Vec3| {
+            if (far..near).contains(&at.z) {
+                top
+            } else {
+                floor
+            }
+        };
+        let on = |name: &str, within: f32| {
+            let at = bone_world(&game, body, MODEL, name);
+            at.y - under(at) < within / 0.35
+        };
+        let tip_on = |side: &str| {
+            let (ankle, toes) = (
+                bone_world(&game, body, MODEL, &format!("{side}Foot")),
+                bone_world(&game, body, MODEL, &format!("{side}Toes")),
+            );
+            let tip = toes + (toes - ankle).normalize_or_zero() * (0.05 / 0.35);
+            tip.y - under(tip) < 0.02 / 0.35
+        };
+        let feet = ["Left", "Right"].map(|side| {
+            on(&format!("{side}Toes"), 0.04) || on(&format!("{side}Foot"), 0.11) || tip_on(side)
+        });
+        let hand = {
+            let at = bone_world(&game, body, MODEL, "RightHand");
+            (far..near + 0.15).contains(&at.z) && at.y - top < 0.1 / 0.35
+        };
+        let phase = game
+            .characters
+            .movement(controller)
+            .and_then(|frame| frame.phase)
+            .unwrap_or(0.0);
+        if !feet.contains(&true) && !hand {
+            unsupported.push(phase);
+        }
+        if phase >= axcenity_character::vault::STEP_OFF_PHASE && !landed {
+            landed = feet[1] && !drop.is_empty();
+            if !landed {
+                drop.push(bone_world(&game, body, MODEL, "Hips").y);
+            }
+        }
+        for name in joints {
+            let at = bone_world(&game, body, MODEL, name);
+            let inside = (top - at.y).min(near - at.z).min(at.z - far);
+            if inside > deepest {
+                (deepest, deepest_at) = (inside, (name, phase));
+            }
+            let over = (far..near).contains(&at.z);
+            // The ankle's joint and the wrist's sit about 9 and 6 cm over
+            // what the sole and the palm are on.
+            if name == "LeftFoot" && over && at.y - top < 0.12 / 0.35 {
+                foot_on += 1;
+            }
+            if name == "RightHand" && over && at.y - top < 0.1 / 0.35 {
+                hand_on += 1;
+            }
+            if name == "Hips" {
+                hips = hips.max(at.y - top);
+            }
+        }
+    }
+    // About 1.2 s at the Natural walk (1.75 m/s).
+    assert!(
+        (65..80).contains(&frames),
+        "stepped over for {frames} frames"
+    );
+    assert_eq!(seen, ["StepVault"]);
+    assert!(foot_on >= 15, "the left foot on the top {foot_on} frames");
+    assert!(hand_on >= 10, "the right hand on the top {hand_on} frames");
+    assert!(
+        (0.4..0.6).contains(&(hips * 0.35)),
+        "the hips {:.2} m over the top",
+        hips * 0.35
+    );
+    assert!(
+        deepest <= 0.0,
+        "{} {deepest} into the box at phase {}",
+        deepest_at.0,
+        deepest_at.1
+    );
+    // Always on a foot or the hand: the back foot pushes on the ground
+    // until the leading one is on the top, the hand stays on it until the
+    // right foot is down beyond.
+    assert!(
+        unsupported.is_empty(),
+        "nothing carries it at phases {unsupported:?}"
+    );
+    // Coming down it quickens: the second half of the drop faster than
+    // the first.
+    let half = drop.len() / 2;
+    assert!(half >= 4, "{drop:?}");
+    let (first, second) = (drop[0] - drop[half], drop[half] - drop[drop.len() - 1]);
+    assert!(
+        second > first * 1.3,
+        "came down {first} then {second}: {drop:?}"
+    );
+    // Over it and walking on.
+    let at = game.vector(body, "Position");
+    assert!(at.z < far - 2.0, "{at:?}");
+    game.frames(10, walk());
+    let now = game.world.animator(animator).unwrap().current_state.clone();
+    assert_eq!(now, "Walk");
     game.no_errors();
 }
 

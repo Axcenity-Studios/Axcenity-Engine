@@ -242,6 +242,9 @@ fn hold(
         height: edge.y,
         depth: None,
         land: None,
+        let_go: None,
+        hand_in: None,
+        across: None,
     };
     world.animator_mut(animator).unwrap().movement = Some(MoveFrame {
         kind,

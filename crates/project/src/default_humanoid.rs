@@ -62,7 +62,8 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
 /// the stops from a jog (`jog_stop.py`), a vault at a run (`vault.py`,
 /// 2026-12-29), a roll out of a high landing (`land_roll.py`), hanging
 /// from a ledge, going along it (`hang.py`) and pulling up from it
-/// (`pull_up.py`), a brisk walk (`brisk_walk.py`, 2026-12-30), a boxer's stance and guard (`fight_stance.py`), punches
+/// (`pull_up.py`), a brisk walk (`brisk_walk.py`, 2026-12-30), stepping
+/// over a box at a walk (`step_vault.py`, 2026-12-31), a boxer's stance and guard (`fight_stance.py`), punches
 /// (`punches.py`), and a shoulder charge and a fall onto the back
 /// (`body_blows.py`) and getting up from it with the hands in, a boxer struck (`hit_reactions.py`,
 /// `contact_reactions.py`), and the stance eased between exchanges (`stance_breath.py`).
@@ -146,7 +147,7 @@ const STUDS: f64 = axcenity_core::units::UNITS_PER_METRE;
 /// every other take of the file, so each can be played by name. A state
 /// whose take doesn't loop says where it goes when the take has played
 /// ([`End`]).
-const STATES: [State; 114] = {
+const STATES: [State; 115] = {
     use End::*;
     const fn s(name: &'static str, take: &'static str, speed: f64, end: End) -> State {
         State {
@@ -179,6 +180,10 @@ const STATES: [State; 114] = {
         // Over a wall at a run (2026-12-29): a speed vault, one hand on
         // the top, for the controller's course over it (`vault.py`).
         s("Vault", "Vault", 1.0, ReturnsToIdle),
+        // Over a box at a walk (2026-12-31): a foot onto the top, a hand
+        // beside it and the other leg through, played along the
+        // controller's course (`step_vault.py`).
+        s("StepVault", "StepVault", 1.0, ReturnsToIdle),
         // Down from high up at a run (`HardLandingHeight`, `LandingRoll`):
         // the legs take the fall and it rolls on and up into the jog
         // (`land_roll.py`, 2026-12-29).
@@ -803,7 +808,7 @@ mod tests {
         );
         // Every take of the file can be played by a state, but the
         // versions with root motion (clips of a creator's own).
-        assert_eq!(takes.len(), 116);
+        assert_eq!(takes.len(), 117);
         let played: std::collections::BTreeSet<&str> =
             STATES.iter().map(|state| state.take).collect();
         let unplayed: Vec<&str> = takes
@@ -1210,6 +1215,7 @@ mod tests {
             "SlideStart",
             "Slide",
             "Vault",
+            "StepVault",
             "LandRoll",
             "BriskWalk",
             "Hang",
@@ -1312,6 +1318,60 @@ mod tests {
             right.y < hips.y,
             "the right hand under the hips: {right} {hips}"
         );
+    }
+
+    /// Stepping over at a walk (`step_vault.py`, 2026-12-31) lasts the
+    /// controller's course over its 0.9 m by 0.5 m box at 1.75 m a second
+    /// (1.23 s; the controller plays it by how far along it is), starts on
+    /// the brisk walk where its right foot comes down and ends on it where
+    /// its left does, so it walks on; on the top, the left foot is there
+    /// (0.35 m over the course's box, its bottom), the right swings over
+    /// higher and the right hand is down by the hips.
+    #[test]
+    fn stepping_over_puts_a_foot_on_the_top_and_swings_the_other_over() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let take = |name: &str| takes.iter().find(|take| take.name == name).unwrap();
+        let posed = |name: &str, at: f32| {
+            let take = take(name);
+            let mut pose = rig.rest_pose();
+            take.sample(at, &take.bind(rig), rig, &mut pose);
+            pose
+        };
+        let place = |pose: &axcenity_assets::Pose, name: &str| {
+            rig.world(pose)[rig.bone(name).unwrap()].w_axis.truncate()
+        };
+        let step = take("StepVault");
+        assert!((step.duration - 1.23).abs() < 0.01, "{}", step.duration);
+        let walk = take("BriskWalk").duration;
+        for (at, on) in [(0.0, 0.5 * walk), (step.duration, 0.0)] {
+            let (ours, theirs) = (posed("StepVault", at), posed("BriskWalk", on));
+            for name in ["LeftFoot", "RightFoot", "LeftHand", "RightHand", "Head"] {
+                let off = place(&ours, name).distance(place(&theirs, name));
+                assert!(off < 0.03, "{name} at {at} s is {off:.3} m off the walk's");
+            }
+        }
+        let ground = place(&posed("Idle", 0.0), "LeftFoot").y;
+        let over = posed("StepVault", 0.68);
+        let (left, right) = (place(&over, "LeftFoot"), place(&over, "RightFoot"));
+        assert!(
+            (0.3..0.45).contains(&(left.y - ground)),
+            "the left foot {:.2} m up",
+            left.y - ground
+        );
+        assert!(right.y > left.y + 0.08, "the right over it: {right} {left}");
+        let (hand, hips) = (place(&over, "RightHand"), place(&over, "Hips"));
+        assert!(hips.y - hand.y > 0.3, "the right hand down: {hand} {hips}");
     }
 
     /// The roll out of a high landing (`land_roll.py`, 2026-12-29) starts

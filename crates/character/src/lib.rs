@@ -1435,7 +1435,7 @@ impl Controllers {
             .falls
             .get(&id)
             .and_then(|fall| fall.vault)
-            .map_or(0.0, |vault| vault.speed * vault::UP);
+            .map_or(0.0, |vault| vault.speed * vault.on);
         let tracked = moves::next(&seen, &last, &body, velocity, dt, |hold| {
             moves::find_ledge(world, assets, &body, hold, ahead)
         });
@@ -1627,6 +1627,15 @@ impl Controllers {
     /// (`vault.rs`).
     pub fn vaulting(&self, id: InstanceId) -> bool {
         self.falls.get(&id).is_some_and(|fall| fall.vault.is_some())
+    }
+
+    /// Whether the character `id` drives is stepping over something at a
+    /// walk (`vault.rs`): a vault, but not the run's.
+    pub fn stepping_over(&self, id: InstanceId) -> bool {
+        self.falls
+            .get(&id)
+            .and_then(|fall| fall.vault)
+            .is_some_and(|vault| vault.steps)
     }
 
     /// Whether the character `id` drives is sliding down a steep slope

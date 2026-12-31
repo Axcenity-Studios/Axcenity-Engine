@@ -521,11 +521,12 @@ impl Moving {
             return None;
         }
         let ledge = frame.ledge?;
-        let let_go = match frame.kind {
+        // A move that sets its own (a step over) lets go there.
+        let let_go = ledge.let_go.unwrap_or(match frame.kind {
             MoveKind::Vault => VAULT_LET_GO,
             MoveKind::Mantle | MoveKind::ClimbUp => CLIMB_LET_GO,
             _ => f32::INFINITY,
-        };
+        });
         (frame.phase.unwrap_or(0.0) < let_go).then_some(ledge)
     }
 }
@@ -688,7 +689,7 @@ fn on_ledge(
         // Whichever way along the edge is this hand's side.
         let side = if along.dot(out) >= 0.0 { along } else { -along };
         let at = Vec3::new(edge.x, ledge.top, edge.z) + side * (apart * 0.5)
-            - normal * (reach * LEDGE_IN)
+            - normal * ledge.hand_in.unwrap_or(reach * LEDGE_IN)
             + Vec3::Y * (reach * PALM_OFF);
         return at.is_finite().then_some(Contact {
             at,

@@ -111,7 +111,10 @@ fn moves_and_answers_survive_the_wire() {
         kick: [4.0, -1.0],
         slide: [0.5, 2.0],
         run_slide: Some([-6.0, 1.5]),
-        vault: Some([0.6, -0.8, -0.6, 0.8, 12.0, 0.0, 3.0, 1.7, 0.0, 0.3]),
+        vault: Some([
+            0.6, -0.8, -0.6, 0.8, 12.0, 0.0, 3.0, 1.7, 0.0, 0.0, 0.0, 0.0, 0.3, 0.22, 0.42, 0.64,
+            0.64, 0.0,
+        ]),
         landing: Some([1.0, 0.25, 0.0, -12.0]),
     };
     assert_eq!(Moved::from_bytes(&moved.to_bytes()), Some(moved));
@@ -131,7 +134,10 @@ fn moves_and_answers_survive_the_wire() {
     // A vault at a run goes too, its course whole.
     assert_eq!(
         state.climb.vault.map(|vault| vault.to_array()),
-        Some([0.6, -0.8, -0.6, 0.8, 12.0, 0.0, 3.0, 1.7, 0.0, 0.3])
+        Some([
+            0.6, -0.8, -0.6, 0.8, 12.0, 0.0, 3.0, 1.7, 0.0, 0.0, 0.0, 0.0, 0.3, 0.22, 0.42, 0.64,
+            0.64, 0.0
+        ])
     );
     // And a roll out of a high landing.
     assert_eq!(
