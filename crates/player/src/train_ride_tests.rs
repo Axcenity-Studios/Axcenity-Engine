@@ -1,5 +1,6 @@
-//! Riding a line's metro from its first station past its last: two riders,
-//! one standing in the aisle and one by the window where the seats are,
+//! Riding a line's metro, and a regional train, from its first station
+//! past its last: riders standing in the aisle and by the window where the
+//! seats are,
 //! stay aboard as it sets off, takes a curve, climbs a slope, stops and
 //! runs on past the last station to turn back. The trains run by the
 //! clock, so some frames here come late (the clock jumps seconds between
@@ -106,7 +107,14 @@ fn in_car(world: &World, car: InstanceId, at: Vector3) -> (f32, f32, f32) {
 
 #[test]
 fn a_rider_standing_in_the_aisle_stays_aboard_a_metro_past_its_last_station() {
-    ride(3.0, 0.0, "standing in the aisle");
+    ride("Metro", 3.0, 0.0, "standing in the aisle");
+}
+
+/// The same ride on a regional train, whose longer cars swing further
+/// round the curve.
+#[test]
+fn a_rider_standing_in_the_aisle_stays_aboard_a_regional_train_past_its_last_station() {
+    ride("Train", 3.0, 0.0, "standing in a regional train's aisle");
 }
 
 /// Trains have no seat to sit on yet (their seats are drawn, not solid),
@@ -115,15 +123,15 @@ fn a_rider_standing_in_the_aisle_stays_aboard_a_metro_past_its_last_station() {
 /// round further than one in the aisle).
 #[test]
 fn a_rider_by_the_window_at_the_seats_stays_aboard_a_metro_past_its_last_station() {
-    ride(-10.0, 3.0, "by the window at the seats");
+    ride("Metro", -10.0, 3.0, "by the window at the seats");
 }
 
-/// Rides the line's first train with one rider put `along` and `across`
+/// Rides the first train of a line of `mode` (a TransitMode) with one rider put `along` and `across`
 /// its first car (units, in the car's own frame; the one that runs past
 /// the last station's middle as it stands there) from the first station
 /// past the last and back in, asserting they keep their place in the car
 /// all the way.
-fn ride(along: f32, across: f32, what: &str) {
+fn ride(mode: &str, along: f32, across: f32, what: &str) {
     let mut world = World::new();
     let assets = Assets::new(std::env::temp_dir());
     let ground = world.create(ClassName::Part).unwrap();
@@ -167,6 +175,11 @@ fn ride(along: f32, across: f32, what: &str) {
         Value::String("Copper Line".into()),
     );
     set(&mut world, line, "Cars", Value::Number(3.0));
+    let mode = EnumItem {
+        enum_name: "TransitMode".into(),
+        item: mode.into(),
+    };
+    set(&mut world, line, "Mode", Value::EnumItem(mode));
     let first = Vector3::new(-300.0, 0.0, 20.0);
     let last = Vector3::new(500.0, 12.0, -515.0);
     for at in [first, last] {
