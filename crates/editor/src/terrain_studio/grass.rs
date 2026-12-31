@@ -65,8 +65,8 @@ pub const GRASS_PRESETS: [GrassPreset; 8] = [
         // A watered lawn's green in photos of mown lawns, deeper and less
         // yellow than a meadow's.
         colors: &[
-            ("RootColor", [0.2, 0.3, 0.1]),
-            ("TipColor", [0.4, 0.54, 0.19]),
+            ("RootColor", [0.14, 0.26, 0.07]),
+            ("TipColor", [0.31, 0.49, 0.15]),
         ],
     },
     GrassPreset {

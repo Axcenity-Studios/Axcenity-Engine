@@ -5970,7 +5970,9 @@ const MEADOW_DEAD: f32 = 0.5;
 // `footprint`, the ground a pixel spans (the geometric mean of its sides,
 // so the grain stays round rather than smearing into streaks at a grazing
 // view; 0 for the blades, which take it a tuft at a time). The road assets
-// thread's lawn round 2, 2026-12-29, the coordinator's look target.
+// thread's lawn round 2, 2026-12-29, the coordinator's look target; all
+// fainter in the painted Lawn's round 3, 2026-12-31, as a watered lawn is an
+// even deeper green (they read as large soft yellow-green blotches).
 fn lawn_look(place: vec2<f32>, footprint: f32) -> vec4<f32> {
     let meadow = meadow_patches(place / LAWN_PATCH_SCALE);
     let dry = max(meadow.x, 0.0);
@@ -5978,21 +5980,21 @@ fn lawn_look(place: vec2<f32>, footprint: f32) -> vec4<f32> {
     let clover = smoothstep(0.66, 0.78, meadow_noise(place / 5.0, 11u));
     let fine = 1.0 - smoothstep(0.3 * 0.45, 1.2 * 0.45, footprint);
     let coarse = 1.0 - smoothstep(0.3 * 1.3, 1.2 * 1.3, footprint);
-    let grain = 1.0 + 0.35 * fine * (meadow_noise(place / 0.45, 12u) - 0.5)
-        + 0.25 * coarse * (meadow_noise(place / 1.3, 13u) - 0.5);
+    let grain = 1.0 + 0.16 * fine * (meadow_noise(place / 0.45, 12u) - 0.5)
+        + 0.1 * coarse * (meadow_noise(place / 1.3, 13u) - 0.5);
     let tint = mix(vec3<f32>(1.0), LAWN_DRY, dry) * mix(vec3<f32>(1.0), LAWN_DAMP, damp)
         * mix(vec3<f32>(1.0), LAWN_CLOVER, clover) * grain;
     return vec4<f32>(tint, dry * (1.0 - clover));
 }
 const LAWN_PATCH_SCALE: f32 = 0.6;
-const LAWN_DRY: vec3<f32> = vec3<f32>(1.1, 1.03, 0.8);
-const LAWN_DAMP: vec3<f32> = vec3<f32>(0.84, 0.9, 0.88);
-const LAWN_CLOVER: vec3<f32> = vec3<f32>(0.8, 0.92, 0.95);
+const LAWN_DRY: vec3<f32> = vec3<f32>(1.04, 1.01, 0.92);
+const LAWN_DAMP: vec3<f32> = vec3<f32>(0.93, 0.96, 0.95);
+const LAWN_CLOVER: vec3<f32> = vec3<f32>(0.9, 0.96, 0.98);
 // The straw a lawn's tips go toward where it's dry (linear) and how far
 // (x); and how far its ground goes toward `LAWN_GROUND_STRAW` times its
 // colour (y).
 const LAWN_STRAW: vec3<f32> = vec3<f32>(0.34, 0.27, 0.095);
-const LAWN_STRAW_SHARE: vec2<f32> = vec2<f32>(0.25, 0.125);
+const LAWN_STRAW_SHARE: vec2<f32> = vec2<f32>(0.1, 0.05);
 const LAWN_GROUND_STRAW: vec3<f32> = vec3<f32>(1.12, 1.0, 0.72);
 
 // Smooth value noise from 0 to 1, one bump per unit, its own for each

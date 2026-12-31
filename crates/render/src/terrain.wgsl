@@ -715,7 +715,7 @@ const LAWN_WIDTH: f32 = 0.012;
 // The dark between blades, a blade's foot and its tip, and the average
 // of them all over a lawn (worked out by sampling).
 const LAWN_SHADES: vec4<f32> = vec4<f32>(0.45, 0.75, 1.3, 0.75);
-const LAWN_PATCHES: f32 = 0.1;
+const LAWN_PATCHES: f32 = 0.04;
 const LAWN_STRIPES: f32 = 0.12;
 
 fn lawn_pcg(v: u32) -> u32 {
@@ -734,20 +734,8 @@ fn lawn_hash(cell: vec2<i32>, k: u32) -> vec4<f32> {
     return out;
 }
 
-// Smooth value noise from 0 to 1, one bump per unit, that keeps its
-// detail far from the world's middle (`value_noise`'s sine hash doesn't).
-fn lawn_noise(p: vec2<f32>) -> f32 {
-    let i = vec2<i32>(floor(p));
-    let f = fract(p);
-    let u = f * f * (3.0 - 2.0 * f);
-    let a = lawn_hash(i, 40u).x;
-    let b = lawn_hash(i + vec2<i32>(1, 0), 40u).x;
-    let c = lawn_hash(i + vec2<i32>(0, 1), 40u).x;
-    let d = lawn_hash(i + vec2<i32>(1, 1), 40u).x;
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
-
-fn lawn_blades(place: vec2<f32>, footprint: f32, view: vec2<f32>) -> LawnGround {
+fn lawn_blades(place: vec2<f32>, footprint: f32, side_x: vec2<f32>, side_y: vec2<f32>,
+    view: vec2<f32>) -> LawnGround {
     var out: LawnGround;
     out.shade = 1.0;
     out.tilt = vec2<f32>(0.0);
@@ -786,16 +774,9 @@ fn lawn_blades(place: vec2<f32>, footprint: f32, view: vec2<f32>) -> LawnGround 
         out.shade = mix(1.0, value / LAWN_SHADES.w, fine);
         out.tilt = tilt * 0.45 * fine;
     }
-    // Coarser speckles, the blades' tufting and the shade between, which
-    // carry on farther.
-    let speck = 1.0 - smoothstep(0.04, 0.12, footprint);
-    if speck > 0.0 {
-        out.shade *= 1.0 + 0.3 * speck * (lawn_noise(place / 0.06) - 0.5);
-    }
-    let tufting = 1.0 - smoothstep(0.12, 0.4, footprint);
-    if tufting > 0.0 {
-        out.shade *= 1.0 + 0.24 * tufting * (lawn_noise(place / 0.17 + 7.3) - 0.5);
-    }
+    // Past them, the grain of the cut blades: light tips and the dark
+    // between, about a pixel across at every distance (`lawn_grain`).
+    out.shade *= lawn_grain(place, side_x, side_y);
     // Soft patches a metre or two across.
     let drift = 0.6 * value_noise(place / 4.5 + 11.3) + 0.4 * value_noise(place / 1.8 + 5.1);
     out.shade *= 1.0 + LAWN_PATCHES * 2.0 * (drift - 0.5);
@@ -811,6 +792,83 @@ fn lawn_blades(place: vec2<f32>, footprint: f32, view: vec2<f32>) -> LawnGround 
     }
     return out;
 }
+// A lawn's grain where its blades are finer than a pixel (round 3,
+// 2026-12-31: with only soft noise there, from the editor's view a lawn
+// was blurred felt, and a photographed lawn is crisp all the way back). A
+// cut lawn's tips and the shade between them read as fine light and dark
+// about a pixel across, however far: so the grain is world-anchored value
+// noise whose cells are the size a pixel's narrow side spans there
+// (`LAWN_GRAIN_PIXELS`, never finer than `LAWN_GRAIN_CELL`, about a clump
+// of blades), going a level coarser at a time and blended between two
+// levels, as a texture's mipmaps are, so nothing pops or crawls as the
+// camera moves. Along a pixel's long side, at a glancing view, it's
+// averaged over `LAWN_GRAIN_TAPS` places (as anisotropic filtering is),
+// and the cells are no smaller than a tap's share of that side, so it
+// doesn't shimmer. Averaging and blending smooth noise out, so it's scaled
+// back up by how much they did (a texture's smaller levels sharpened):
+// the lawn keeps its grain to the horizon. `side_x` and `side_y` are the
+// ground a pixel spans across and down the screen. A coarser grain, three
+// times the size, is the blades' tufting.
+const LAWN_GRAIN_CELL: f32 = 0.035;
+const LAWN_GRAIN_PIXELS: f32 = 1.4;
+const LAWN_GRAIN_TAPS: i32 = 8;
+// How strong the fine grain and the tufting are, and the darkest and
+// lightest they make the ground.
+const LAWN_GRAIN: vec4<f32> = vec4<f32>(0.95, 0.5, 0.55, 1.5);
+
+fn grain_hash(cell: vec2<i32>, salt: u32) -> f32 {
+    let w = lawn_pcg(bitcast<u32>(cell.x) ^ lawn_pcg(bitcast<u32>(cell.y) + salt));
+    return f32(w >> 8u) / 16777216.0;
+}
+
+fn grain_noise(p: vec2<f32>, salt: u32) -> f32 {
+    let i = vec2<i32>(floor(p));
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let a = grain_hash(i, salt);
+    let b = grain_hash(i + vec2<i32>(1, 0), salt);
+    let c = grain_hash(i + vec2<i32>(0, 1), salt);
+    let d = grain_hash(i + vec2<i32>(1, 1), salt);
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+// The grain of cells at least `smallest` across, -0.5 to 0.5 or so, its
+// spread kept as a single cell's whatever it was averaged over.
+fn grain_at(place: vec2<f32>, smallest: f32, narrow: f32, long: vec2<f32>, taps: i32,
+    salt: u32) -> f32 {
+    let wanted = max(max(smallest, LAWN_GRAIN_PIXELS * narrow), length(long) / f32(taps));
+    let level = log2(wanted / smallest);
+    let low = floor(level);
+    let between = level - low;
+    var value = 0.0;
+    for (var l = 0; l < 2; l++) {
+        let cell = smallest * exp2(low + f32(l));
+        var sum = 0.0;
+        for (var i = 0; i < taps; i++) {
+            let t = (f32(i) + 0.5) / f32(taps) - 0.5;
+            sum += grain_noise((place + long * t) / cell, salt + u32(low + f32(l)) * 7919u)
+                - 0.5;
+        }
+        // Taps a cell or more apart are each their own, so the average's
+        // spread is less by the root of how many cells they span.
+        let spread = sqrt(clamp(length(long) / cell, 1.0, f32(taps)));
+        let weight = select(1.0 - between, between, l == 1);
+        value += weight * sum / f32(taps) * spread;
+    }
+    return value / sqrt((1.0 - between) * (1.0 - between) + between * between);
+}
+
+fn lawn_grain(place: vec2<f32>, side_x: vec2<f32>, side_y: vec2<f32>) -> f32 {
+    let x = length(side_x);
+    let y = length(side_y);
+    let long = select(side_y, side_x, x > y);
+    let narrow = min(x, y);
+    let fine = grain_at(place, LAWN_GRAIN_CELL, narrow, long, LAWN_GRAIN_TAPS, 71u);
+    let tufts = grain_at(place, 3.0 * LAWN_GRAIN_CELL, narrow, long, 2, 173u);
+    let shade = 1.0 + LAWN_GRAIN.x * fine + LAWN_GRAIN.y * tufts;
+    return clamp(shade, LAWN_GRAIN.z, LAWN_GRAIN.w);
+}
+
 // A mower's pass's width. Must match grass_field.wgsl's.
 const GRASS_STRIPE_WIDTH: f32 = 2.4;
 
@@ -1089,8 +1147,9 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     // How much ground a pixel spans, for a lawn's blades (`lawn_blades`).
     let footprint = length(fwidth(in.world_position.xz)) * texel_scale;
     // And the narrower of a pixel's sides there, for a lawn's grain.
-    let narrow = min(length(dpdx(in.world_position.xz)), length(dpdy(in.world_position.xz)))
-        * texel_scale;
+    let side_x = dpdx(in.world_position.xz) * texel_scale;
+    let side_y = dpdy(in.world_position.xz) * texel_scale;
+    let narrow = min(length(side_x), length(side_y));
 
     let n = normalize(in.normal);
     // The normal in the layers' space, and back: the same for a terrain,
@@ -1138,7 +1197,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         shading_normal = normalize(mix(shading_normal, n, grassed.share));
         roughness = mix(roughness, 0.9, grassed.share);
         if lawn > 0.0 {
-            let blades = lawn_blades(in.world_position.xz, footprint, to_here);
+            let blades = lawn_blades(in.world_position.xz, footprint, side_x, side_y, to_here);
             let on = lawn * grassed.share;
             base_color *= mix(1.0, blades.shade, on);
             shading_normal = normalize(shading_normal
