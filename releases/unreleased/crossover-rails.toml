@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "terrain"
+title = "Rails on the crossovers where trains turn back"
+details = "Where a line's trains cross from one track to the other after turning back at a station, the railway now lays the rails they run on: two crossover rails with switch blades at each end, a gap with a check rail where they cross the other rails, and long timbers under both tracks. Crossovers are placed where the track is level across, not on a banked curve."
+features = ["terrain.studio"]
+prs = []

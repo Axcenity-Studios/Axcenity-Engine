@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Ride it faces the track"
+details = "A train's Ride it put your character on the first platform with the camera looking the same way on every line, so you could be facing the platform's fence with the train arriving behind you. The camera now looks across at the train's track."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

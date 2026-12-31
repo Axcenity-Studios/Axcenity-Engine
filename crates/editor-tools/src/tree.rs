@@ -365,6 +365,22 @@ impl Insertable {
         )
     }
 
+    /// Whether this is a piece of play that stands in the world by itself:
+    /// a selected Model never takes one, though a Folder still does (the
+    /// first-game walk, 2026-12-30: search "lava" + Enter with the enemy
+    /// selected put the Damage Zone inside the enemy).
+    pub fn stands_alone(self) -> bool {
+        matches!(
+            self,
+            Insertable::DamageZone
+                | Insertable::Coin
+                | Insertable::EnemyFighter
+                | Insertable::Character
+                | Insertable::SpawnLocation
+                | Insertable::Checkpoint
+        )
+    }
+
     /// Ribbon ▸ Lighting ▸ Volumes: a GraphicsVolume, the effects only a
     /// volume holds, and a WeatherVolume.
     pub const VOLUMES: [Insertable; 7] = [
@@ -1690,9 +1706,23 @@ pub fn health_bar(world: &mut World, health: Option<InstanceId>) -> HealthBar {
     HealthBar { billboard, hud }
 }
 
+/// Whether `id` is a character: a Model with a Humanoid in it.
+fn is_character(world: &World, id: InstanceId) -> bool {
+    world.get(id).is_some_and(|model| {
+        model.class() == ClassName::Model
+            && model.children().iter().any(|&child| {
+                world
+                    .get(child)
+                    .is_some_and(|child| child.class() == ClassName::Humanoid)
+            })
+    })
+}
+
 /// Where a new `what` goes: into `near` if it's ReplicatedStorage or
 /// ServerStorage, or a
-/// Model or Folder in a place that's saved (see [`is_saved`]), or for an
+/// Folder, or a Model, in a place that's saved (see [`is_saved`]; a Model
+/// takes no piece of play, [`Insertable::stands_alone`], and a
+/// character's Model no part), or for an
 /// Animation, a part or a ScreenGui or frame it can animate. Otherwise a
 /// RemoteEvent (or RemoteFunction, BindableEvent or BindableFunction) goes
 /// into ReplicatedStorage (where both sides find it), and
@@ -1755,9 +1785,19 @@ pub fn insert_parent(world: &World, near: Option<InstanceId>, what: Insertable) 
         _ => world.workspace(),
     };
     near.filter(|&id| {
-        let is_group = world.get(id).is_some_and(|instance| {
-            matches!(instance.class(), ClassName::Model | ClassName::Folder)
-        });
+        // A Folder takes anything; a Model takes what isn't a piece of
+        // play, and a character's Model no new part (they would be part of
+        // its body).
+        let is_group = world
+            .get(id)
+            .is_some_and(|instance| match instance.class() {
+                ClassName::Folder => true,
+                ClassName::Model => {
+                    !what.stands_alone()
+                        && !(what.class().is_base_part() && is_character(world, id))
+                }
+                _ => false,
+            });
         let is_ui_container = is_ui_container(world, id);
         let is_sound_container = world.get(id).is_some_and(|instance| {
             instance.class().is_base_part() || instance.class() == ClassName::Model

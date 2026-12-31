@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A bus line's buses open their doors on the bus"
+details = "When a bus on a bus line stood at a stop with its doors open, its door leaves were drawn far away from the bus, so there was no door to get on by. The doors now swing open on the bus itself."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

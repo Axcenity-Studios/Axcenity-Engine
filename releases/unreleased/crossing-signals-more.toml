@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Level crossing bells, lettered crossbucks and signals behind the sidewalk"
+details = "A level crossing's signals now ring a bell, made by the engine itself, from when their lamps light until the gates are down; it is loud near the signal and fades out with distance. The crossbuck on a road's signal now reads RAILROAD CROSSING instead of showing blank white boards. Each signal stands behind the sidewalk, out of the way of people walking along it, and its gate's arm reaches just over the centre line. The stop line now stands 8 feet before the lowered gate, so a car waiting there is not under the arm. Scripts can read whether a crossing is closed from its parts' CrossingClosed attribute."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

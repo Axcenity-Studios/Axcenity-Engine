@@ -23,12 +23,16 @@
 //!
 //! At its source the river fades in, from [`SOURCE_NARROW`] of its width
 //! and shallow, over [`SOURCE_WIDTHS`] of its widths, its first
-//! [`SOURCE_DRY`] widths a damp groove with no water, as a spring starts.
-//! Where its lower end reaches water already there (painted water, or the
-//! terrain's flood), its surface comes down to that water's level over the
-//! last [`MOUTH_WIDTHS`] widths, spreading out into it, and where the
-//! flood stands as high its cells are painted at the flood's own level, so
-//! the two meet as one surface.
+//! [`SOURCE_DRY`] widths a damp groove with no water, as a spring starts
+//! (on a short river at most [`SHORT_FADE`] and [`SHORT_DRY`] of its
+//! length, so it still has a bed). Out of a lake it starts at full width
+//! and the lake's level, [`HEAD_SPREAD`] as wide at the shore. Where its
+//! lower end reaches water already there (painted water, or the terrain's
+//! flood), its surface comes down to that water's level over the last
+//! [`MOUTH_WIDTHS`] widths, spreading out into it, and where the flood
+//! stands as high its cells are painted at the flood's own level, so the
+//! two meet as one surface; ending on dry land it narrows and shallows
+//! over its last [`END_WIDTHS`] widths, running out.
 //!
 //! [`River::edge`] paints a layer (sand, gravel, mud) along the water's
 //! edge, a band from a little under the water to a little above it, wider
@@ -51,8 +55,10 @@ use crate::Placement;
 use crate::brush::{self, Operation, PaintMode};
 use crate::grade::{self, Earthwork, GradePlan, Sides};
 
-/// The channel's width at the top of its banks, by default, in units.
-pub const RIVER_WIDTH: f32 = 14.0;
+/// The channel's width at the top of its banks, by default, in units: a
+/// stream about 3 m across (2026-12-30 beginner's walk: at 14, a river
+/// drawn out of a small lake read as the lake growing an arm).
+pub const RIVER_WIDTH: f32 = 8.0;
 /// How far the bed's deepest point lies below the water, by default.
 pub const RIVER_DEPTH: f32 = 2.5;
 /// How far the water lies below the top of its banks.
@@ -74,6 +80,27 @@ pub const SOURCE_NARROW: f32 = 0.25;
 /// How many of its widths at its source are a damp groove before water
 /// shows.
 pub const SOURCE_DRY: f32 = 0.5;
+/// On a short river the spring's fade takes at most this share of its
+/// length, and its dry groove [`SHORT_DRY`]: one 12 long was all spring,
+/// a damp groove with no bed (2026-12-30 beginner's walk).
+pub const SHORT_FADE: f32 = 0.3;
+pub const SHORT_DRY: f32 = 0.1;
+/// Out of a lake it starts [`HEAD_SPREAD`] as wide, narrowing to its own
+/// width over [`HEAD_WIDTHS`] of its widths: a mouth in the lake's shore.
+/// (It spread to [`MOUTH_SPREAD`] over [`MOUTH_WIDTHS`] as at its lower
+/// end, and read as the lake's arm.)
+pub const HEAD_SPREAD: f32 = 1.25;
+pub const HEAD_WIDTHS: f32 = 1.0;
+/// Ending on dry land it narrows to [`END_NARROW`] of its width and
+/// shallows to [`END_SHALLOW`] of its depth over its last [`END_WIDTHS`]
+/// widths, a stream running out, not a round pool at full width.
+pub const END_WIDTHS: f32 = 1.5;
+pub const END_NARROW: f32 = 0.4;
+pub const END_SHALLOW: f32 = 0.3;
+/// How near water an end joins it, at least, in units (half the width as
+/// it was at 14, so an end clicked by a lake's shore still joins it on a
+/// narrower river).
+pub const JOIN_REACH: f32 = 7.0;
 /// Over how many of its widths it spreads out where it reaches water.
 pub const MOUTH_WIDTHS: f32 = 3.0;
 /// How much wider it is where it meets that water.
@@ -199,6 +226,8 @@ struct Station {
     bend: f32,
     /// Units downstream from its source.
     from_source: f32,
+    /// Its spring's damp groove: no water stands here.
+    dry: bool,
 }
 
 impl Station {
@@ -211,6 +240,7 @@ impl Station {
             depth: self.depth + (other.depth - self.depth) * t,
             bend: self.bend + (other.bend - self.bend) * t,
             from_source: self.from_source + (other.from_source - self.from_source) * t,
+            dry: if t < 0.5 { self.dry } else { other.dry },
         }
     }
 }
@@ -404,7 +434,6 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
     out.mouth = mouth;
     out.head = head;
     let base = river.sides;
-    let base_width = river.width.max(NARROWEST);
     // A flat top a cell or so wide along each bank, so blending it in
     // (`soften`) rounds it without sinking it under the water.
     let berm = placement.cell_size(data).max_element() * 1.5;
@@ -498,7 +527,7 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
             return None;
         }
         // A spring: the first stretch is a damp groove with no water.
-        if lowest_corner(x, z) >= station.water || station.from_source < SOURCE_DRY * base_width {
+        if lowest_corner(x, z) >= station.water || station.dry {
             return None;
         }
         // Where the flood stands as high, painted at the flood's level:
@@ -825,7 +854,7 @@ fn stations(
         return None;
     }
     let ground = |p: Vec2| placement.ground_y(data, p.x, p.y);
-    let reach = river.width.max(NARROWEST) * 0.5;
+    let reach = (river.width.max(NARROWEST) * 0.5).max(JOIN_REACH);
     let near = |p: Vec2| water_near(data, placement, river.flood, p, reach);
     // Which end is higher: an end in water is as high as the water.
     let height = |p: Vec2| match (near(p), ground(p)) {
@@ -868,6 +897,11 @@ fn stations(
         .collect();
     let width = river.width.max(NARROWEST);
     let depth = river.depth.max(SHALLOWEST);
+    // A short river's spring, dry groove and running out take shares of
+    // its length rather than of its width.
+    let fade = (SOURCE_WIDTHS * width).min(length * SHORT_FADE).max(1e-3);
+    let dry = (SOURCE_DRY * width).min(length * SHORT_DRY);
+    let end = (END_WIDTHS * width).min(length * SHORT_FADE).max(1e-3);
     let n = banks.len();
     let mouth = near(line[n - 1]);
     // Eased over about the river's width, which keeps it falling (an
@@ -892,22 +926,28 @@ fn stations(
             let eased = ((sums[to] - sums[from] + before + after) / (2 * ease + 1) as f64) as f32;
             let s = along[i];
             // Narrow and shallow at a spring, spreading at a mouth; out
-            // of a lake, at full width from the start and spreading there
-            // too (coordinator 2026-12-29: a river drawn into a painted
-            // lake narrowed to a thread at the shore, its source).
+            // of a lake, at full width from the start with a short mouth
+            // in its shore (coordinator 2026-12-29: a river drawn into a
+            // painted lake narrowed to a thread at the shore, its source).
             let from = if head.is_some() {
-                s + 2.0 * (SOURCE_WIDTHS + SOURCE_DRY) * width
+                s + 2.0 * (fade + dry)
             } else {
                 s
             };
-            let source = smoothstep(from / (SOURCE_WIDTHS * width));
+            let source = smoothstep(from / fade);
             // The width eases out (quickly at first, then levelling), so
             // the start is rounded; the depth eases in and out.
-            let opens = 1.0 - (1.0 - (from / (SOURCE_WIDTHS * width)).clamp(0.0, 1.0)).powi(2);
+            let opens = 1.0 - (1.0 - (from / fade).clamp(0.0, 1.0)).powi(2);
             let spread = mouth.map_or(0.0, |_| {
                 smoothstep(1.0 - (length - s) / (MOUTH_WIDTHS * width))
             });
             let outflow = head.map_or(0.0, |_| smoothstep(1.0 - s / (MOUTH_WIDTHS * width)));
+            let outlet = head.map_or(0.0, |_| smoothstep(1.0 - s / (HEAD_WIDTHS * width)));
+            // Ending on dry land, it runs out.
+            let runs_out = match mouth {
+                Some(_) => 0.0,
+                None => smoothstep(1.0 - (length - s) / end),
+            };
             let mut water = eased.min(banks[i]) - BANK;
             if let Some(mouth) = mouth {
                 // Down to the lake's own level by the time it gets there,
@@ -922,7 +962,9 @@ fn stations(
             let half = width / 2.0
                 * wander
                 * (SOURCE_NARROW + (1.0 - SOURCE_NARROW) * opens)
-                * (1.0 + (MOUTH_SPREAD - 1.0) * spread.max(outflow));
+                * (1.0 + (MOUTH_SPREAD - 1.0) * spread)
+                * (1.0 + (HEAD_SPREAD - 1.0) * outlet)
+                * (1.0 - (1.0 - END_NARROW) * runs_out);
             Station {
                 at: line[i],
                 along: (line[(i + 1).min(n - 1)] - line[i.saturating_sub(1)]).normalize_or(Vec2::X),
@@ -934,9 +976,11 @@ fn stations(
                 // step down onto a drier, deeper groove.
                 depth: depth
                     * (0.2 + 0.8 * source)
-                    * smoothstep((from - SOURCE_DRY * width) / (SOURCE_DRY * width)),
+                    * smoothstep((from - dry) / dry.max(1e-3))
+                    * (1.0 - (1.0 - END_SHALLOW) * runs_out),
                 bend: 0.0,
                 from_source: from,
+                dry: from < dry,
             }
         })
         .collect();

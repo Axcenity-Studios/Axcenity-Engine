@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Clearer station words, a station card that adds it to its line, and a Voices page that says what it installs"
+details = "When adding stations near the edge of the Scene view, the words beside the pointer ran off the screen; they now stay inside it. Add an announcer voice opens Settings, Voices, which now says its voices also read your transit lines' announcements, made by themselves once a voice is installed. With no voice installed, each Install button says what it brings and how big the download is. Clicking Insert, Station on a station with no room beside it now says a station is already there and to click further along the track. A station no line stops at offers Add to the line on its track, which puts it between the stations it lies between."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

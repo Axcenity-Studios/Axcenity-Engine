@@ -3,8 +3,9 @@
 //!
 //! - **Street trees** (`TreeGrateSpacing` apart, of `StreetTree`): the
 //!   engine's own trees, grown from a recipe the editor writes into the
-//!   project (`assets/trees/StreetMaple.axtree` and its model), young (a
-//!   200 mm trunk) and limbed up over the sidewalk. Each is a MeshPart named StreetTree that
+//!   project (`assets/trees/StreetMaple.axtree` and its model, and two
+//!   more looks of it, `StreetMaple2` and `StreetMaple3`, from other
+//!   seeds), young (a 200 mm trunk) and limbed up over the sidewalk. Each is a MeshPart named StreetTree that
 //!   doesn't collide (its hull would be its whole crown) over a trunk
 //!   ("TreeTrunks") that does. In a paver strip each stands in a cast iron
 //!   grate ([`streetscape::tree_grates`](crate::streetscape::tree_grates)):
@@ -64,20 +65,58 @@ impl StreetTree {
         }
     }
 
-    /// The name of its recipe and model files in the project's trees
-    /// folder, such as `StreetMaple`.
+    /// The name of its first look's recipe and model files in the
+    /// project's trees folder, such as `StreetMaple`.
     pub fn file_stem(self) -> String {
-        format!("Street{}", self.preset().file_stem())
+        self.look_stem(0)
     }
 
-    /// Its model's `MeshId`.
+    /// Its first look's model's `MeshId`.
     pub fn mesh_id(self) -> String {
-        format!("{TREES_FOLDER}/{}.glb", self.file_stem())
+        self.look_mesh_id(0)
+    }
+
+    /// The name of look `look`'s files (0 to [`LOOKS`] - 1): `StreetMaple`,
+    /// then `StreetMaple2`, `StreetMaple3`.
+    pub fn look_stem(self, look: u64) -> String {
+        let stem = format!("Street{}", self.preset().file_stem());
+        if look == 0 {
+            stem
+        } else {
+            format!("{stem}{}", look + 1)
+        }
+    }
+
+    /// Look `look`'s model's `MeshId`.
+    pub fn look_mesh_id(self, look: u64) -> String {
+        format!("{TREES_FOLDER}/{}.glb", self.look_stem(look))
+    }
+
+    /// The kind and look whose model `mesh_id` is, if it's a street tree's.
+    pub fn of_mesh_id(mesh_id: &str) -> Option<(StreetTree, u64)> {
+        StreetTree::ALL.into_iter().find_map(|kind| {
+            (0..LOOKS)
+                .find(|&look| kind.look_mesh_id(look) == mesh_id)
+                .map(|look| (kind, look))
+        })
+    }
+
+    /// Look `look`'s recipe: [`StreetTree::recipe`] with a seed of its
+    /// own, so a street's trees aren't all one tree.
+    pub fn look_recipe(self, look: u64) -> TreeRecipe {
+        let mut recipe = self.recipe();
+        recipe.seed = recipe.seed.wrapping_add(look);
+        recipe
     }
 
     /// The recipe its trees grow from: its kind's, young (8.5 m tall on a
-    /// trunk 200 mm across, flaring only a little at its foot) and limbed
-    /// up 2.7 m, clear over the sidewalk. A kind with a street size
+    /// trunk 200 mm across, flaring only a little at its foot), with a
+    /// young street tree's crown: taller than it is wide, widest below its
+    /// middle and a leader running up through it, as nursery-grown street
+    /// trees are (a grown one's broad dome on a young trunk read as an
+    /// umbrella on a pole). Limbed up 2.7 m, its crown a little higher, so
+    /// the leaves hanging from it end 2.4 m or more up, clear over the
+    /// sidewalk. A kind with a street size
     /// ([`TreeRecipe::street_size`]) starts from that one, so a street of
     /// them is drawn and shadowed with that size's lighter copies rather
     /// than the full-size tree's.
@@ -90,35 +129,45 @@ impl StreetTree {
         recipe.trunk.flare = recipe.trunk.flare.min(TRUNK_FLARE);
         recipe.trunk.buttress = 0.0;
         let clear = CROWN_CLEAR / TREE_HEIGHT;
-        recipe.growth.crown_base = recipe.growth.crown_base.max(clear);
+        let hang = LEAF_HANG / TREE_HEIGHT;
+        recipe.growth.crown_base = recipe.growth.crown_base.max(clear + hang);
+        recipe.growth.crown_width = recipe.growth.crown_width.min(YOUNG_CROWN_WIDTH);
+        recipe.growth.leader = recipe.growth.leader.max(YOUNG_LEADER);
+        recipe.growth.widest = YOUNG_WIDEST;
         if let Some(limbs) = recipe.levels.first_mut() {
             limbs.start = limbs.start.max(clear);
         }
         recipe
     }
 
-    /// Its model's middle (from the trunk's foot) and size, in units, as
-    /// its recipe grows it: grown once a run.
-    fn bounds(self) -> Option<Bounds> {
+    /// Look `look`'s model's middle (from the trunk's foot) and size, in
+    /// units, as its recipe grows it: grown once a run.
+    fn bounds(self, look: u64) -> Option<Bounds> {
         use std::collections::HashMap;
         use std::sync::{Mutex, OnceLock};
-        static GROWN: OnceLock<Mutex<HashMap<StreetTree, Option<Bounds>>>> = OnceLock::new();
+        type Grown = HashMap<(StreetTree, u64), Option<Bounds>>;
+        static GROWN: OnceLock<Mutex<Grown>> = OnceLock::new();
         let grown = GROWN.get_or_init(Default::default);
-        if let Some(bounds) = grown.lock().ok()?.get(&self) {
+        if let Some(bounds) = grown.lock().ok()?.get(&(self, look)) {
             return *bounds;
         }
-        let recipe = self.recipe();
+        let recipe = self.look_recipe(look);
         let bounds = tree::generate(&recipe, 0)
             .to_model(&recipe)
             .ok()
             .map(|model| (model.center, model.size));
-        grown.lock().ok()?.insert(self, bounds);
+        grown.lock().ok()?.insert((self, look), bounds);
         bounds
     }
 }
 
 /// A model's middle and size, in units.
 type Bounds = ([f32; 3], [f32; 3]);
+
+/// How many looks of each kind a street mixes: each its own recipe and
+/// model, grown from another seed, so neighbours differ in their limbs and
+/// outline and not only in how they're turned.
+pub const LOOKS: u64 = 3;
 
 /// Where a project keeps its trees' recipes and models.
 pub const TREES_FOLDER: &str = "assets/trees";
@@ -129,6 +178,16 @@ const TREE_HEIGHT: f32 = 8.5 / 0.35;
 const TRUNK_RADIUS: f32 = 0.1 / 0.35;
 const TRUNK_FLARE: f32 = 0.15;
 const CROWN_CLEAR: f32 = 2.7 / 0.35;
+/// How far a crown's lowest leaves hang below where it starts, about: its
+/// start is lifted by this over [`CROWN_CLEAR`].
+const LEAF_HANG: f32 = 0.7 / 0.35;
+/// A young street tree's crown ([`StreetTree::recipe`]): its widest
+/// half-width at most this share of its trunk (about 0.6 of its height
+/// across), its trunk carrying on as a leader at least this share of the
+/// crown, and widest this far up it.
+const YOUNG_CROWN_WIDTH: f32 = 0.18;
+const YOUNG_LEADER: f32 = 0.6;
+const YOUNG_WIDEST: f32 = 0.4;
 /// The trunk a tree collides as: a little inside its bark, up to its
 /// limbs.
 const TRUNK_COLLIDER: f64 = 0.07 / 0.35;
@@ -306,12 +365,14 @@ pub(crate) fn plan(
 }
 
 /// A street tree to stand: its trunk's foot, how far it's turned (degrees
-/// about up) and how much bigger or smaller than its model it's drawn.
+/// about up), how much bigger or smaller than its model it's drawn and
+/// which of its kind's [`LOOKS`] it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct TreeSpot {
     pub(crate) foot: DVec3,
     pub(crate) turn: f64,
     pub(crate) scale: f64,
+    pub(crate) look: u64,
 }
 
 /// Where the strip's middle is `along` units along `open`, `middle` units
@@ -328,8 +389,8 @@ fn seat_at(open: &[DVec3], along: f64, middle: f64, top: f64) -> Seat {
 
 /// The trees of `plan` in a strip `middle` units out along `open` (left
 /// below 0), on ground `top` units up, each turned and sized a little
-/// differently (by where it stands, so a road always looks the same),
-/// and their trunks' colliders into `pieces`.
+/// differently and one of [`LOOKS`] (by where it stands, so a road always
+/// looks the same), and their trunks' colliders into `pieces`.
 pub(crate) fn trees(
     open: &[DVec3],
     alongs: &[f64],
@@ -346,6 +407,7 @@ pub(crate) fn trees(
             foot: seat.top,
             turn: share(0) * 360.0,
             scale: 0.9 + share(16) * 0.2,
+            look: (hash >> 32) % LOOKS,
         });
         let round: Vec<DVec2> = (0..10)
             .map(|k| {
@@ -382,7 +444,7 @@ pub(crate) fn trees(
 /// where its middle is and its size (its model's, scaled), and its turn.
 /// None when its recipe grows no tree.
 pub(crate) fn tree_part(kind: StreetTree, spot: &TreeSpot) -> Option<(String, DVec3, DVec3, f64)> {
-    let (center, size) = kind.bounds()?;
+    let (center, size) = kind.bounds(spot.look)?;
     let turn = spot.turn.to_radians();
     let center = DVec3::new(
         f64::from(center[0]),
@@ -396,7 +458,12 @@ pub(crate) fn tree_part(kind: StreetTree, spot: &TreeSpot) -> Option<(String, DV
         -center.x * turn.sin() + center.z * turn.cos(),
     );
     let size = DVec3::new(f64::from(size[0]), f64::from(size[1]), f64::from(size[2])) * spot.scale;
-    Some((kind.mesh_id(), spot.foot + turned, size, spot.turn))
+    Some((
+        kind.look_mesh_id(spot.look),
+        spot.foot + turned,
+        size,
+        spot.turn,
+    ))
 }
 
 /// The benches of `plan` in a strip `middle` units out along `open` (left

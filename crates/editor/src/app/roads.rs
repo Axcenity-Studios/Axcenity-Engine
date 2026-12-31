@@ -289,7 +289,7 @@ pub(in crate::app) fn refresh_old_road_maps(folder: &Path) -> Vec<String> {
         replaced.push(ASPHALT_MATERIAL.to_owned());
     }
     let path = folder.join(axcenity_procedural::rail::BALLAST_MATERIAL);
-    if std::fs::read_to_string(&path).is_ok_and(|text| text == old_ballast_json())
+    if std::fs::read_to_string(&path).is_ok_and(|text| old_ballast_jsons().contains(&text))
         && std::fs::write(&path, axcenity_assets::material_json(&ballast_material())).is_ok()
     {
         replaced.push(axcenity_procedural::rail::BALLAST_MATERIAL.to_owned());
@@ -460,6 +460,18 @@ const BALLAST_MAPS: [(&str, &[u8]); 3] = [
 /// their bumps and the hollows between them deepened, so they read as
 /// loose stones and not a flat picture on the bed's sloped sides.
 fn ballast_material() -> axcenity_assets::MaterialFile {
+    let mut material = ballast_material_2026_12_30();
+    // Its copies aren't shuffled, only lighter and darker in patches: a
+    // shuffle cross-fades two copies of the photo, and where they're half
+    // and half the stones show twice, a smeared band along the bed's sides
+    // (seen from 5 m above, 2026-12-30). Stones hide their own repeats.
+    material.keep_joints_lined_up = Some(true);
+    material
+}
+
+/// The ballast's material file as it was written on 2026-12-30 (stones of
+/// their real size, its copies shuffled).
+fn ballast_material_2026_12_30() -> axcenity_assets::MaterialFile {
     let mut material = photographed_material(&BALLAST_MAPS, BALLAST_COVERS, None);
     if let Some(normal) = material.maps.normal.as_mut() {
         normal.strength = Some(BALLAST_RELIEF.0);
@@ -476,10 +488,14 @@ const BALLAST_RELIEF: (f32, f32) = (1.6, 1.4);
 /// Units one copy of the ballast photograph covers.
 pub(in crate::app) const BALLAST_COVERS: f32 = 4.0 / 0.35;
 
-/// The ballast's material file as older engines wrote it: the photo
-/// every 2 m, its stones half their real size.
-pub(in crate::app) fn old_ballast_json() -> String {
-    axcenity_assets::material_json(&photographed_material(&BALLAST_MAPS, 2.0 / 0.35, None))
+/// The ballast's material files as older engines wrote them: the photo
+/// every 2 m, its stones half their real size; and then its copies
+/// shuffled.
+pub(in crate::app) fn old_ballast_jsons() -> [String; 2] {
+    [
+        axcenity_assets::material_json(&photographed_material(&BALLAST_MAPS, 2.0 / 0.35, None)),
+        axcenity_assets::material_json(&ballast_material_2026_12_30()),
+    ]
 }
 
 /// The worn road paint's material file: its maps cover 1.2 m (3.4 units)
@@ -1360,6 +1376,8 @@ impl EditorApp {
             return None;
         }
         let before = self.world.clone();
+        // A leg too steep for the ground as it was, shaped to fit.
+        self.write_leg_shaping(points);
         let (path, spline_name, shaped) = self.lay_road(preset, points, false, true)?;
         self.history
             .record_world(&mut self.world, format!("Draw {}", preset.name()), before);
@@ -1478,6 +1496,8 @@ impl EditorApp {
             return Some(path);
         }
         let before = self.world.clone();
+        // A leg too steep for the ground as it was, shaped to fit.
+        self.write_leg_shaping(points);
         // Only longer, as each leg makes it: no ground to give back.
         let grows = old_at.len() <= drawn.len()
             && old_at.iter().zip(drawn).all(|(a, b)| a.distance(*b) < 1e-2);
@@ -1971,19 +1991,21 @@ impl EditorApp {
         }
     }
 
-    /// Writes into the project the recipe and model of each kind of street
-    /// tree a road's planting strip stands (`StreetTree`), the first time
-    /// one is used and it isn't there (a recipe edited in the Tree Studio
+    /// Writes into the project the recipe and model of each kind and look
+    /// of street tree a road's planting strip stands (`StreetTree`,
+    /// `strip_furniture::LOOKS`), the first time one is used and it isn't
+    /// there (a recipe edited in the Tree Studio
     /// is kept, and its model grown again when it's newer). Run after the
     /// generators, so the trees are drawn as soon as they're written.
     pub(super) fn install_used_street_trees(&mut self) {
-        use axcenity_procedural::strip_furniture::StreetTree;
+        use axcenity_procedural::strip_furniture::{LOOKS, StreetTree};
         let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
             return;
         };
-        // The kinds already looked for in a project, so each is looked
-        // for once.
-        static THERE: std::sync::Mutex<Option<(std::path::PathBuf, Vec<StreetTree>)>> =
+        // The kinds and looks already looked for in a project, so each is
+        // looked for once.
+        type Known = Vec<(StreetTree, u64)>;
+        static THERE: std::sync::Mutex<Option<(std::path::PathBuf, Known)>> =
             std::sync::Mutex::new(None);
         let mut there = THERE.lock().unwrap_or_else(|p| p.into_inner());
         if there.as_ref().is_none_or(|(folder, _)| *folder != project) {
@@ -1992,7 +2014,7 @@ impl EditorApp {
         let Some((_, known)) = there.as_mut() else {
             return;
         };
-        if known.len() == StreetTree::ALL.len() {
+        if known.len() as u64 == StreetTree::ALL.len() as u64 * LOOKS {
             return;
         }
         let mut used = Vec::new();
@@ -2008,24 +2030,23 @@ impl EditorApp {
                     .get(child)
                     .and_then(|part| part.property("MeshId"))
                     .and_then(Value::as_str);
-                if let Some(kind) = StreetTree::ALL
-                    .into_iter()
-                    .find(|kind| Some(kind.mesh_id().as_str()) == mesh)
-                    && !known.contains(&kind)
-                    && !used.contains(&kind)
+                if let Some(look) = mesh.and_then(StreetTree::of_mesh_id)
+                    && !known.contains(&look)
+                    && !used.contains(&look)
                 {
-                    used.push(kind);
+                    used.push(look);
                 }
             }
         }
-        for kind in used {
+        for (kind, look) in used {
             // Not tried again, whether it's written or not.
-            known.push(kind);
-            match super::trees::tree_files_named(&project, &kind.file_stem(), || kind.recipe()) {
+            known.push((kind, look));
+            let stem = kind.look_stem(look);
+            match super::trees::tree_files_named(&project, &stem, || kind.look_recipe(look)) {
                 Ok(files) => self.assets.forget(&files.mesh_id),
                 Err(error) => self.output.warning(format!(
                     "The street trees' model {} couldn't be written: {error}.",
-                    kind.mesh_id()
+                    kind.look_mesh_id(look)
                 )),
             }
         }

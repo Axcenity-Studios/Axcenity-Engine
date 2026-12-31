@@ -670,10 +670,13 @@ impl EditorApp {
         // And with a house opened for placing inside closed again.
         self.close_inside_cut();
         // An offer about the scene being edited (the health bar a Damage
-        // Zone brought) would sit over the game.
+        // Zone brought, how Win or Lose wins) would sit over the game.
         if matches!(
             self.toasts.offer.as_ref().map(|offer| offer.action),
-            Some(crate::toast::OfferAction::UndoHealthBar { .. })
+            Some(
+                crate::toast::OfferAction::UndoHealthBar { .. }
+                    | crate::toast::OfferAction::WinByEnemies { .. }
+            )
         ) {
             self.toasts.offer = None;
         }

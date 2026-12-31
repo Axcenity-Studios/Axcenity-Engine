@@ -30,6 +30,7 @@ pub mod fit;
 mod ids;
 mod item;
 mod library;
+pub mod looks;
 mod manifest;
 mod material;
 mod migrate;

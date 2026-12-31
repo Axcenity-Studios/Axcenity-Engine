@@ -3055,44 +3055,84 @@ impl TreeRecipe {
     /// beside the full-size tree.
     pub fn street_size(preset: Preset) -> Option<Self> {
         match preset {
-            Preset::Maple => {
-                let mut recipe = Self::preset(preset);
-                let (sink, leaves, tile) =
-                    (recipe.trunk.sink, recipe.leaves.size, recipe.bark.uv_tile);
-                recipe.set_height(MAPLE_STREET_HEIGHT);
-                (recipe.trunk.sink, recipe.leaves.size, recipe.bark.uv_tile) = (sink, leaves, tile);
-                // 0.38 m across at chest height.
-                recipe.trunk.radius = 0.5;
-                // Its crown starts higher up the trunk and is narrower, so
-                // its lowest leaves are 2.6 to 3.9 m up (seeds 0 to 5),
-                // clear of a van's roof and a walker's head, and it is
-                // about 10 m across, as tall as it is wide.
-                (recipe.growth.crown_base, recipe.growth.crown_width) = (0.4, 0.32);
-                // A smaller crown covered by fewer leaves. Its farther
-                // copies' budgets go down with its crown, a sixth of the
-                // full size's outline: at the full size's 12,000, 4,000 and
-                // 1,200 they drew as much leaf card area as the full-size
-                // tree's (32 layers deep instead of 7), so a street of them
-                // would cast shadows as dear as the big trees'. At these
-                // they're about as deep (10 layers and 7) and shade 98% of
-                // the ground the crown covers, for a third of the card area.
-                recipe.mesh.triangles = 60_000;
-                for (lod, triangles) in recipe.mesh.lods.iter_mut().zip([4_000, 1_500, 600]) {
-                    lod.triangles = triangles;
-                }
-                if let Some(proxy) = &mut recipe.mesh.proxy {
-                    proxy.triangles = 600;
-                }
-                Some(recipe)
-            }
+            // 0.38 m across at chest height. Its crown starts higher up the
+            // trunk and is narrower, so its lowest leaves are 2.6 to 3.9 m
+            // up (seeds 0 to 5), clear of a van's roof and a walker's head,
+            // and it is about 10 m across, as tall as it is wide.
+            Preset::Maple => Some(Self::preset(preset).street_sized(StreetSize {
+                height: MAPLE_STREET_HEIGHT,
+                radius: 0.5,
+                crown: (0.4, 0.32),
+                budgets: ([4_000, 1_500, 600], 600),
+            })),
+            Preset::Oak => Some(Self::preset(preset).street_sized(StreetSize {
+                height: OAK_STREET_HEIGHT,
+                radius: OAK_STREET_RADIUS,
+                crown: OAK_STREET_CROWN,
+                budgets: OAK_STREET_BUDGETS,
+            })),
+            Preset::Birch => Some(Self::preset(preset).street_sized(StreetSize {
+                height: BIRCH_STREET_HEIGHT,
+                radius: BIRCH_STREET_RADIUS,
+                crown: BIRCH_STREET_CROWN,
+                budgets: BIRCH_STREET_BUDGETS,
+            })),
             _ => None,
         }
     }
+
+    /// This recipe grown to `size`: its trunk `size.height` units long and
+    /// `size.radius` at its foot, its crown's base and width
+    /// (`size.crown`), and its farther copies' and stand-in's budgets
+    /// (`size.budgets`), its leaves and bark kept the size they are (a young
+    /// tree's leaves are as big as an old one's), 60,000 triangles near.
+    /// A smaller crown is covered by fewer leaves, and its farther copies'
+    /// budgets go down with it: at the full size's (12,000, 4,000 and 1,200
+    /// for the Maple) its copies drew as much leaf card area as the
+    /// full-size tree's in a crown with a sixth of its outline (32 layers
+    /// deep instead of 7), so a street of them cast shadows as dear as the
+    /// big trees'.
+    fn street_sized(mut self, size: StreetSize) -> Self {
+        let (sink, leaves, tile) = (self.trunk.sink, self.leaves.size, self.bark.uv_tile);
+        self.set_height(size.height);
+        (self.trunk.sink, self.leaves.size, self.bark.uv_tile) = (sink, leaves, tile);
+        self.trunk.radius = size.radius;
+        (self.growth.crown_base, self.growth.crown_width) = size.crown;
+        self.mesh.triangles = 60_000;
+        for (lod, triangles) in self.mesh.lods.iter_mut().zip(size.budgets.0) {
+            lod.triangles = triangles;
+        }
+        if let Some(proxy) = &mut self.mesh.proxy {
+            proxy.triangles = size.budgets.1;
+        }
+        self
+    }
+}
+
+/// A species' street size ([`TreeRecipe::street_sized`]).
+struct StreetSize {
+    height: f32,
+    radius: f32,
+    crown: (f32, f32),
+    budgets: ([u32; 3], u32),
 }
 
 /// The street-size Maple's trunk in units, for a tree 10.5 to 12.5 m tall
 /// ([`TreeRecipe::street_size`]).
 const MAPLE_STREET_HEIGHT: f32 = 29.0;
+
+/// The street-size Oak ([`TreeRecipe::street_size`]): its trunk, radius at
+/// the foot, crown base and width, and farther copies' budgets.
+const OAK_STREET_HEIGHT: f32 = 31.0;
+const OAK_STREET_RADIUS: f32 = 0.6;
+const OAK_STREET_CROWN: (f32, f32) = (0.42, 0.34);
+const OAK_STREET_BUDGETS: ([u32; 3], u32) = ([4_000, 1_800, 700], 700);
+
+/// The street-size Birch, likewise.
+const BIRCH_STREET_HEIGHT: f32 = 31.0;
+const BIRCH_STREET_RADIUS: f32 = 0.35;
+const BIRCH_STREET_CROWN: (f32, f32) = (0.44, 0.19);
+const BIRCH_STREET_BUDGETS: ([u32; 3], u32) = ([4_000, 1_800, 700], 700);
 
 /// The Maple's height in units: 20 m, an open-grown sugar maple's.
 const MAPLE_HEIGHT: f32 = 57.0;

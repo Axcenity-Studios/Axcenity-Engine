@@ -7,23 +7,37 @@
 use super::*;
 use axcenity_locale::tr;
 
-/// How a new Win or Lose wins in `world`: by knocking out the enemies
-/// when there are Enemy Fighters, by a Counter's goal when there's a
-/// Counter, else by touching a part (the Properties then ask which).
-pub(super) fn win_when_for(world: &World) -> &'static str {
-    let enemy = world.all_of(ClassName::Fighter).any(|fighter| {
+/// Whether `world` has an Enemy Fighter (a Fighter the computer controls).
+fn has_enemies(world: &World) -> bool {
+    world.all_of(ClassName::Fighter).any(|fighter| {
         matches!(
             world.get(fighter).and_then(|f| f.property("ControlledBy")),
             Some(Value::EnumItem(item)) if item.item == "Computer"
         )
-    });
-    if enemy {
-        "KnockOutEnemies"
-    } else if world.all_of(ClassName::Counter).next().is_some() {
+    })
+}
+
+/// How a new Win or Lose wins in `world`: by a Counter's goal when there's
+/// a Counter (the coins: what a coin game is about, even with enemies in
+/// it; the first-game walk, 2026-12-30), else by knocking out the enemies
+/// when there are Enemy Fighters, else by touching a part (the
+/// Properties then ask which).
+pub(super) fn win_when_for(world: &World) -> &'static str {
+    if world.all_of(ClassName::Counter).next().is_some() {
         "CounterGoal"
+    } else if has_enemies(world) {
+        "KnockOutEnemies"
     } else {
         "TouchPart"
     }
+}
+
+/// `item` of the enum GameWinWhen, as a property value.
+fn win_when_value(item: &str) -> Value {
+    Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "GameWinWhen".to_owned(),
+        item: item.to_owned(),
+    })
 }
 
 impl EditorApp {
@@ -41,16 +55,46 @@ impl EditorApp {
                  health runs out. Then Play again starts the game over.",
             ),
             "CounterGoal" => tr(
-                "Win or Lose: a player wins by reaching the Counter's goal, and loses when their \
-                 health runs out. Then Play again starts the game over.",
+                "Win or Lose: a player wins by collecting the coins (the Counter's goal), and \
+                 loses when their health runs out. Then Play again starts the game over.",
             ),
             _ => tr(
                 "Win or Lose: a player wins by touching a part, and loses when their health \
                  runs out. Pick the part (a finish line) in Properties.",
             ),
         });
-        if let Some(settings) = self.world.find_first_child(screen, "GameResult") {
+        let settings = self.world.find_first_child(screen, "GameResult");
+        // Coins and enemies both: say which wins, with the other one click
+        // away.
+        if let Some(settings) = settings
+            && win_when == "CounterGoal"
+            && has_enemies(&self.world)
+        {
+            self.toasts.offer = Some(crate::toast::Offer {
+                action: crate::toast::OfferAction::WinByEnemies { result: settings },
+                text: tr("Players win by collecting the coins.").to_owned(),
+                button: tr("Win by beating the enemies").to_owned(),
+                decline: Some(tr("Keep the coins").to_owned()),
+            });
+        }
+        if let Some(settings) = settings {
             self.select_from_viewport(Some(settings));
         }
+    }
+
+    /// The offer's "Win by beating the enemies": `result` wins by knocking
+    /// out the enemies instead, as one undo step.
+    pub(super) fn win_by_enemies(&mut self, result: InstanceId) {
+        self.toasts.offer = None;
+        if !self.world.contains(result) {
+            return;
+        }
+        self.apply(
+            result,
+            Edit::Property("WinWhen", win_when_value("KnockOutEnemies")),
+        );
+        self.toasts.success(tr(
+            "Players win by knocking out the enemies. Win or Lose's You Win When changes it back.",
+        ));
     }
 }
