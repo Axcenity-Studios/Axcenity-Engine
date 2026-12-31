@@ -1,0 +1,35 @@
+{
+  "de": {
+    "Optional voices that say characters' lines out loud in Character Studio, and read a transit line's announcements: once one is installed, they're made by themselves.": "Optionale Stimmen, die im Character Studio die Sätze der Figuren laut sprechen und die Durchsagen einer Linie vorlesen: Sobald eine installiert ist, entstehen sie von selbst."
+  },
+  "es": {
+    "Optional voices that say characters' lines out loud in Character Studio, and read a transit line's announcements: once one is installed, they're made by themselves.": "Voces opcionales que dicen en voz alta las frases de los personajes en Character Studio y leen los avisos de una línea de transporte: en cuanto hay una instalada, se crean solas."
+  },
+  "fr": {
+    "Optional voices that say characters' lines out loud in Character Studio, and read a transit line's announcements: once one is installed, they're made by themselves.": "Des voix facultatives qui disent à voix haute les répliques des personnages dans Character Studio et lisent les annonces d'une ligne de transport : dès qu'une voix est installée, elles se font toutes seules."
+  },
+  "it": {
+    "Optional voices that say characters' lines out loud in Character Studio, and read a transit line's announcements: once one is installed, they're made by themselves.": "Voci facoltative che dicono ad alta voce le battute dei personaggi in Character Studio e leggono gli annunci di una linea di trasporto: appena ne è installata una, vengono create da sole."
+  },
+  "ja": {
+    "Optional voices that say characters' lines out loud in Character Studio, and read a transit line's announcements: once one is installed, they're made by themselves.": "Character Studio でキャラクターのセリフを読み上げ、路線の案内放送も読み上げる追加の声です。声を入れると、放送は自動で作られます。"
+  },
+  "ko": {
+    "Optional voices that say characters' lines out loud in Character Studio, and read a transit line's announcements: once one is installed, they're made by themselves.": "Character Studio에서 캐릭터의 대사를 소리 내어 읽고, 노선의 안내 방송도 읽어 주는 선택형 음성입니다. 하나를 설치하면 방송은 저절로 만들어집니다."
+  },
+  "pl": {
+    "Optional voices that say characters' lines out loud in Character Studio, and read a transit line's announcements: once one is installed, they're made by themselves.": "Opcjonalne głosy, które czytają na głos kwestie postaci w Character Studio i zapowiedzi linii: gdy jeden jest zainstalowany, powstają same."
+  },
+  "pt-BR": {
+    "Optional voices that say characters' lines out loud in Character Studio, and read a transit line's announcements: once one is installed, they're made by themselves.": "Vozes opcionais que dizem em voz alta as falas dos personagens no Character Studio e leem os avisos de uma linha de transporte: assim que uma estiver instalada, eles são feitos sozinhos."
+  },
+  "ru": {
+    "Optional voices that say characters' lines out loud in Character Studio, and read a transit line's announcements: once one is installed, they're made by themselves.": "Дополнительные голоса, которые произносят вслух реплики персонажей в Character Studio и читают объявления линии: как только голос установлен, они создаются сами."
+  },
+  "tr": {
+    "Optional voices that say characters' lines out loud in Character Studio, and read a transit line's announcements: once one is installed, they're made by themselves.": "Character Studio'da karakterlerin repliklerini sesli söyleyen ve bir hattın anonslarını okuyan isteğe bağlı sesler: biri kurulunca anonslar kendiliğinden hazırlanır."
+  },
+  "zh-Hans": {
+    "Optional voices that say characters' lines out loud in Character Studio, and read a transit line's announcements: once one is installed, they're made by themselves.": "可选的语音，可在 Character Studio 中朗读角色台词，也会朗读线路的广播：装好一个语音后，广播会自动生成。"
+  }
+}

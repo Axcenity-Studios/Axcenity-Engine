@@ -158,12 +158,18 @@ impl EditorApp {
         &mut self,
         position: axcenity_core::Vector3,
         name: &str,
+        shirt: Option<axcenity_avatar::Colour>,
     ) -> InstanceId {
         let library = applier::library(&self.assets);
         let Some(mut description) = axcenity_project::game_character_description(&library) else {
             return axcenity_project::default_character(&mut self.world, position);
         };
         description.name = name.to_owned();
+        // In a plain shirt of that colour (an Enemy Fighter's red), so it
+        // isn't taken for a player (`axcenity_avatar::looks`).
+        if let Some(colour) = shirt {
+            axcenity_avatar::looks::wear_plain_top(&mut description, &library, colour);
+        }
         let character =
             axcenity_project::described_character(&mut self.world, position, &description);
         if let Err(why) =

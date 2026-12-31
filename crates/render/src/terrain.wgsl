@@ -45,8 +45,8 @@ struct GrassFar {
     // hides the ground as more of it grows.
     color: vec4<f32>,
     // x: the distance it starts to thin out at, y: where only its sparse
-    // last tufts are left, z: the share of its colour the ground takes
-    // nearer than x, w: the most of the ground it hides (it hides
+    // last tufts are left, z: how much its ground takes of the meadow's
+    // patches (`meadow_tint`), w: the most of the ground it hides (it hides
     // w * (1 - exp(-color.w * cover)) where `cover` of it grows).
     reach: vec4<f32>,
 }
@@ -616,27 +616,43 @@ fn seasoned_ground(color: vec3<f32>, place: vec2<f32>) -> vec3<f32> {
 }
 
 // The ground's colour `color` under the terrain's grass, `cover` (how much
-// of each layer grows here) and `distance` from the camera: x the colour,
-// y how much of the grass's it took. Grass is drawn only round the camera
-// and thins out farther off (grass_place.wgsl), and its blades are darker
-// and greener than most ground under them, so where it ended the ground
-// went a step lighter, a dark patch with a hard edge that moved with the
-// camera seen from up high (Overgrown Street, Paul 2026-12-24). So the
-// ground takes on the grass's colour as the grass thins out, and past
-// where it ends all of it: a field reads as grass at every distance. Near
-// the camera it takes only a little, where the blades hide it anyway,
-// unless the grass is mown to a lawn (`lawn`, 0 to 1): there the ground
-// is the lawn, its green at every distance (`lawn_blades` draws its blades
-// into it), right up to where the lawn ends, past which an uneven strip of
-// bare soil and old cuttings shows (`place` is the world X and Z).
+// of each layer grows here) and `distance` from the camera (`place` is the
+// world X and Z, `footprint` how much ground a pixel spans and `narrow` its
+// narrower side's). Grass is drawn only round the camera and thins out
+// farther off (grass_place.wgsl), and its blades are darker and greener than
+// most ground under them, so where it ended the ground went a step lighter,
+// a dark patch with a hard edge that moved with the camera seen from up high
+// (Overgrown Street, Paul 2026-12-24). So the ground takes on the grass's
+// colour as the grass thins out, and past where it ends all of it: a field
+// reads as grass at every distance. Near the camera, between its tufts,
+// the grass's colour covers some of the ground (`GRASS_NEAR_COVER`), so a
+// Lowland Forest's grass doesn't stand on bare soil (Paul's picture,
+// 2026-12-29). A floor of drawn blades and straw there, with the meadow's
+// patches in the ground's colour and the grass's shade between its tufts,
+// cost 0.3 to 0.8 ms on the PC's Ultra bench (2026-12-30) and was left out
+// (docs/rendering/grass.md). Where the grass is mown to a lawn
+// (`lawn`, 0 to 1) the ground is the lawn, its green at every distance
+// (`lawn_blades` draws its blades into it), right up to where the lawn ends,
+// past which an uneven strip of bare soil and old cuttings shows.
+struct GrassUnder {
+    color: vec3<f32>,
+    // How much of the grass's colour it took.
+    share: f32,
+}
 fn under_grass(color: vec3<f32>, cover: vec4<f32>, distance: f32, lawn: f32,
-    place: vec2<f32>) -> vec4<f32> {
+    place: vec2<f32>, footprint: f32, narrow: f32) -> GrassUnder {
     var tint = vec3<f32>(0.0);
     var share = 0.0;
     // Where the lawn's edge is, between what grows fully and none.
     let ragged = 0.6 * value_noise(place / 0.9) + 0.4 * value_noise(place / 0.23 + 3.7);
     let edge_from = GRASS_LAWN_EDGE.x + GRASS_LAWN_EDGE.y * ragged;
     var kept = 0.0;
+    // A lawn's patches, clover, grain and dry straw (`lawn_look`).
+    var mown = terrain.grass[3].color.rgb;
+    if lawn > 0.0 {
+        let look = lawn_look(place, sqrt(narrow * footprint));
+        mown *= look.rgb * mix(vec3<f32>(1.0), LAWN_GROUND_STRAW, LAWN_STRAW_SHARE.y * look.w);
+    }
     for (var i = 0u; i < 4u; i++) {
         let layer = terrain.grass[i];
         // A slot no layer fills (or the lawn's own) hides nothing.
@@ -645,11 +661,11 @@ fn under_grass(color: vec3<f32>, cover: vec4<f32>, distance: f32, lawn: f32,
         }
         let far = smoothstep(layer.reach.x, layer.reach.y, distance);
         let hides = layer.reach.w * (1.0 - exp(-layer.color.w * cover[i]));
-        let field = hides * mix(layer.reach.z, 1.0, far);
+        let field = hides * mix(GRASS_NEAR_COVER, 1.0, far);
         let lawned = smoothstep(edge_from, edge_from + GRASS_LAWN_EDGE.z, cover[i]);
         kept = max(kept, lawned);
         let s = mix(field, lawned, lawn);
-        tint += mix(layer.color.rgb, terrain.grass[3].color.rgb, lawn) * s;
+        tint += mix(layer.color.rgb, mown, lawn) * s;
         share += s;
     }
     if share > 1.0 {
@@ -662,8 +678,16 @@ fn under_grass(color: vec3<f32>, cover: vec4<f32>, distance: f32, lawn: f32,
     let grey = dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
     let soil = grey * GRASS_LAWN_SOIL * (0.8 + 0.4 * value_noise(place / 0.15));
     let own = mix(color, soil, lawn * (1.0 - kept) * 0.75);
-    return vec4<f32>(own * (1.0 - share) + tint, share);
+    var out: GrassUnder;
+    out.color = own * (1.0 - share) + tint;
+    out.share = share;
+    return out;
 }
+
+// Near the camera, the share of what the grass hides from afar that its
+// colour covers between its tufts (the rest of the ground shows).
+const GRASS_NEAR_COVER: f32 = 0.92;
+
 // A lawn's edge: where it starts (the share that grows, x, and up to y
 // more, raggedly) and how far it takes to be full (z). Below 0 it reaches
 // right up to where none grows: in places there's no strip of soil at all.
@@ -928,6 +952,67 @@ const SHORE_FOLLOW: f32 = 0.15;
 // as it was): left glossy, it shone through the water with the sun's
 // glints and the sky's reflection, edged as sharply as what it reflected.
 const SHORE_GLOSS_DEPTH: f32 = 0.15;
+// The swash (`shore_swash`): every `SURF_PERIOD` seconds a wave's water
+// runs up the shore and draws back, in time with the water's surf line
+// (`shore_surge_angle`). It runs up `SWASH_SHARE` of a shore's band, as
+// far as its waves are big (the shore field's blue: none beside a calm
+// pond, the whole of it from a terrain's default waves up), its front in
+// tongues `SWASH_LOBES` of its run long; under it the sand is a sheet of
+// water as smooth as `SWASH_ROUGHNESS`, its bumps `SWASH_LEVELS` hidden,
+// and what it leaves drains into the sand over `SWASH_DRAIN` seconds.
+const SWASH_SHARE: f32 = 0.35;
+const SWASH_LOBES: f32 = 0.45;
+const SWASH_ROUGHNESS: f32 = 0.1;
+const SWASH_DRAIN: f32 = 2.5;
+// How much of the sand's bumps the sheet hides, and how far under the
+// water's level (units) it fades out.
+const SWASH_LEVELS: f32 = 0.6;
+const SWASH_UNDER: f32 = 0.12;
+
+// How much of the swash's water lies on ground `up` of the way up its run
+// (0 at the water, 1 at its top) at `angle` in its coming and going
+// (`shore_surge_angle`): x, the sheet under it, 1 while it's over the
+// ground; y, the film it leaves, from 1 as it draws back past there to
+// nothing as it drains. Both 1 at the water and below: 2026-12-29's
+// swash started above the waterline wherever its tongues fell short and
+// left a dry strip along the water. Soft at its front, as the field's
+// height is a texel a sample and a sharp front drew its steps.
+fn shore_swash(up: f32, angle: f32) -> vec2<f32> {
+    let top = 1.0 - smoothstep(0.8, 1.0, up);
+    let come = 0.5 + 0.5 * sin(angle);
+    let sheet = smoothstep(up - 0.12, up + 0.12, come) * top;
+    // When it last fell back past `up`, from the top of its run.
+    let clamped = clamp(up, 0.0, 1.0);
+    let back = 3.14159265 - asin(2.0 * clamped - 1.0);
+    let since = fract((angle - back) / 6.2831853) * SURF_PERIOD;
+    let film = exp(-since / SWASH_DRAIN) * top;
+    let at_water = 1.0 - smoothstep(0.0, 0.15, up);
+    return vec2<f32>(max(sheet, at_water), max(max(film, sheet), at_water));
+}
+
+// `shore_field` at `uv`, blended between its four nearest texels here,
+// with its red and alpha (the squeezed height's high and low bytes,
+// renderer/terrain_shore.rs) put together into red. (The sampler's own
+// blend of 8-bit texels gave the height in steps of 3 cm, a unit across a
+// gentle beach, and edges read from it stepped from texel to texel.)
+fn shore_sample(uv: vec2<f32>) -> vec4<f32> {
+    let size = vec2<i32>(textureDimensions(shore_field, 0));
+    let at = uv * vec2<f32>(size) - 0.5;
+    let first = floor(at);
+    let f = at - first;
+    let last = size - 1;
+    let a = clamp(vec2<i32>(first), vec2<i32>(0), last);
+    let b = clamp(vec2<i32>(first) + 1, vec2<i32>(0), last);
+    let t00 = textureLoad(shore_field, a, 0);
+    let t10 = textureLoad(shore_field, vec2<i32>(b.x, a.y), 0);
+    let t01 = textureLoad(shore_field, vec2<i32>(a.x, b.y), 0);
+    let t11 = textureLoad(shore_field, b, 0);
+    let mixed = mix(mix(t00, t10, f.x), mix(t01, t11, f.x), f.y);
+    // Each texel's 16 bits are red * 255 * 256 + alpha * 255 of 65535; a
+    // blend of them is the blend of each byte.
+    let height = (mixed.r * 65280.0 + mixed.a * 255.0) / 65535.0;
+    return vec4<f32>(height, mixed.g, mixed.b, 1.0);
+}
 
 struct ShoreLook {
     base_color: vec3<f32>,
@@ -984,7 +1069,7 @@ fn terrain_shore(
         return out;
     }
     let uv = world.xz * terrain.shore_place.xy + terrain.shore_place.zw;
-    let field = textureSampleLevel(shore_field, splat_sampler, uv, 0.0);
+    let field = shore_sample(uv);
     let squeezed = clamp(2.0 * field.r - 1.0, -0.996, 0.996);
     let above = SHORE_SCALE * 0.5 * log((1.0 + squeezed) / (1.0 - squeezed));
     let away = field.g;
@@ -1013,8 +1098,29 @@ fn terrain_shore(
     // under it is as dark as soaked sand, and darkened twice there it read
     // as dark as the deep a metre out (2026-12-29).
     let aired = 1.0 - smoothstep(0.0, SHORE_GLOSS_DEPTH, -above);
+    // The swash, as big as the waves of the water here (the field's blue).
+    // (Its front in tongues: on a gentle beach a hundredth of a unit of
+    // the field's height is a unit across, and a plain front drew the
+    // texels' steps.)
+    let surf = field.b * reached;
+    var swash = vec2<f32>(0.0);
+    if surf > 0.0 {
+        let lobes = 0.7 * value_noise(p / 2.3 + vec2<f32>(3.0, 11.0))
+            + 0.3 * value_noise(p * 1.1 + vec2<f32>(23.0, 7.0)) - 0.5;
+        let run = SWASH_SHARE * width * (0.5 + 0.5 * surf) * (1.0 + 2.0 * SWASH_LOBES * lobes);
+        swash = shore_swash(above / max(run, 1e-3), shore_surge_angle(p, frame.clock.x))
+            * surf;
+        // The sheet only over the sand, never under the water's surface:
+        // there the water's own edge, faded in over its first units, shows
+        // the sand under it, and that strip mirrored as a sheet read as a
+        // grey ribbon along the shore, edged where each chunk's water
+        // starts. The film the swash leaves fades out under it as the
+        // still film does.
+        swash.x *= smoothstep(-SWASH_UNDER, 0.0, above);
+        swash.y *= aired;
+    }
     let darker = base_color * mix(1.0, WET_DARKENING, soaked)
-        * mix(1.0, WET_GATHERED_DARKENING, wet * porous * aired);
+        * mix(1.0, WET_GATHERED_DARKENING, max(wet * aired, swash.y) * porous);
     let grey = dot(darker, vec3<f32>(0.2126, 0.7152, 0.0722));
     out.base_color = max(mix(vec3<f32>(grey), darker, 1.0 + WET_SATURATION * soaked), vec3<f32>(0.0));
     // Under water, its own colour there, more of it deeper.
@@ -1029,7 +1135,11 @@ fn terrain_shore(
     // the damp one above it: damp soil is darker but still matte, and a
     // film over the whole band mirrored the sky at standing height, so a
     // wider wet bank read paler instead of darker (2026-12-30).
-    out.roughness = mix(roughness, ground_film(roughness, 0.0), filmed * aired);
+    out.roughness = mix(roughness, ground_film(roughness, 0.0), max(filmed * aired, swash.y));
+    // Under the swash's sheet the sand is a level sheet of water: smooth,
+    // and most of its bumps hidden.
+    out.roughness = mix(out.roughness, min(out.roughness, SWASH_ROUGHNESS), swash.x);
+    out.normal = normalize(mix(out.normal, n, SWASH_LEVELS * swash.x));
     shore_soaked = soaked;
     return out;
 }
@@ -1064,6 +1174,9 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     let grid_width = fwidth(grid);
     // How much ground a pixel spans, for a lawn's blades (`lawn_blades`).
     let footprint = length(fwidth(in.world_position.xz)) * texel_scale;
+    // And the narrower of a pixel's sides there, for a lawn's grain.
+    let narrow = min(length(dpdx(in.world_position.xz)), length(dpdy(in.world_position.xz)))
+        * texel_scale;
 
     let n = normalize(in.normal);
     // The normal in the layers' space, and back: the same for a terrain,
@@ -1104,15 +1217,15 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         base_color = seasoned_ground(base_color, in.world_position.xz);
         // Under grass, its colour from afar; flatter and rougher with it,
         // as grass seen from afar is.
+        let to_here = in.world_position.xz - frame.camera_position.xz;
         let grassed = under_grass(base_color, grassy, distance_to_camera, lawn,
-            in.world_position.xz);
-        base_color = grassed.rgb;
-        shading_normal = normalize(mix(shading_normal, n, grassed.w));
-        roughness = mix(roughness, 0.9, grassed.w);
+            in.world_position.xz, footprint, narrow);
+        base_color = grassed.color;
+        shading_normal = normalize(mix(shading_normal, n, grassed.share));
+        roughness = mix(roughness, 0.9, grassed.share);
         if lawn > 0.0 {
-            let blades = lawn_blades(in.world_position.xz, footprint,
-                in.world_position.xz - frame.camera_position.xz);
-            let on = lawn * grassed.w;
+            let blades = lawn_blades(in.world_position.xz, footprint, to_here);
+            let on = lawn * grassed.share;
             base_color *= mix(1.0, blades.shade, on);
             shading_normal = normalize(shading_normal
                 + (in.axis_x * blades.tilt.x + in.axis_z * blades.tilt.y) * on);

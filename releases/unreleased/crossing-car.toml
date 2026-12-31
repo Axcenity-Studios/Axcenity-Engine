@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "A sample car that stops for a closed level crossing"
+details = "The new Level Crossing sample has a self-driving car that slows down to the stop line while the crossing ahead is closed, waits for the train, and goes on once the gates are up. If the crossing closes after the car is past the line, it carries on across instead of stopping on the tracks. A level crossing's gates and lamps now also say where their lanes' stop line is (the CrossingStopLine attribute), so your own scripts can do the same."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

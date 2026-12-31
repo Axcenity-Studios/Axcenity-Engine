@@ -12,7 +12,8 @@
 //! joints, its edge painted white; behind it a 0.4 m strip of buff blister
 //! paving, then dark asphalt with a painted yellow line 1 m back. At each
 //! end a ramp down to the ground at 1 in 8. Along its back a bow-top fence
-//! of hooped bars. Over the middle 40% of a platform 40 m or longer, the
+//! of hooped bars, with a gap near the line's start where steps come up
+//! from the street behind ([`steps`]). Over the middle 40% of a platform 40 m or longer, the
 //! canopy `PlatformCanopy` names ([`canopies`]); what stands on it, from
 //! lamps and benches to a waiting shelter, a clock and its name boards, is
 //! [`furniture`]'s. The platform collides as one solid block for each
@@ -23,6 +24,7 @@ mod furniture;
 mod looks;
 mod metro;
 mod metro_furniture;
+mod steps;
 mod vault;
 
 use axcenity_core::{Color3, Material};
@@ -34,6 +36,7 @@ use crate::paths::PathSettings;
 use crate::street_kit::shapes::{self, Place};
 
 pub use canopies::Canopy;
+pub use steps::WayIn;
 
 /// What kind of station: on the surface (a main-line station's brick
 /// platforms, ramps and canopy), or a metro's, underground under a
@@ -325,15 +328,24 @@ pub(super) fn lay(
             metro_furniture::lay(platform, &clear, pieces);
         } else {
             deck(platform, pieces);
-            fence(platform, pieces);
+            let gap = steps::gap(platform);
+            fence(platform, gap, pieces);
+            if let Some(gap) = gap {
+                steps::lay(platform, gap, pieces);
+            }
             let canopy = canopies::lay(platform, path.platform_canopy, pieces);
-            furniture::lay(platform, path, canopy, pieces);
+            furniture::lay(platform, path, canopy, gap, pieces);
         }
     }
     if path.station_style == StationStyle::Underground {
         vault::lay(path, line, &cant.alongs, stretch, &sides, pieces);
     }
-    for name in ["PlatformWalls", "CanopyColumns", "CanopySteel"] {
+    for name in [
+        "PlatformWalls",
+        "PlatformSteps",
+        "CanopyColumns",
+        "CanopySteel",
+    ] {
         if let Some(piece) = pieces.iter_mut().find(|p| p.name == name) {
             piece.collides = true;
         }
@@ -410,6 +422,24 @@ pub(super) fn sign_spots(
         }
     }
     spots
+}
+
+/// The flights of steps up from the street onto `path`'s platforms along
+/// `line` (`length` units, its cant `cant`): one through the back fence of
+/// each main-line platform, near the line's start. A metro's platforms
+/// have none (their stations have their own ways in).
+pub(super) fn ways_in(path: &PathSettings, line: &[DVec3], length: f64, cant: &Cant) -> Vec<WayIn> {
+    if path.station_style.metro() {
+        return Vec::new();
+    }
+    let Some((_, sides)) = sides(path, line, length, cant) else {
+        return Vec::new();
+    };
+    sides
+        .iter()
+        .enumerate()
+        .filter_map(|(k, p)| steps::way_in(p, k, steps::gap(p)?))
+        .collect()
 }
 
 /// One of an underground station's lights: where it stands and which way
@@ -578,15 +608,37 @@ fn each_slab(from: f64, to: f64, long: f64, mut slab: impl FnMut(f64, f64)) {
     }
 }
 
-/// The bow-top fence along its back, down its ramps too: hoops of round
-/// bar between a top and bottom rail, a post at each panel's end.
-fn fence(p: &Side, pieces: &mut Vec<Piece>) {
+/// The bow-top fence along its back, down its ramps too, but for the gap
+/// `gap` (from and to along the line) where its steps from the street
+/// come up: hoops of round bar between a top and bottom rail, a post at
+/// each panel's end.
+fn fence(p: &Side, gap: Option<(f64, f64)>, pieces: &mut Vec<Piece>) {
     let mut body = Body::default();
+    let runs = match gap {
+        Some((a, b)) => vec![(p.from, a), (b, p.to)],
+        None => vec![(p.from, p.to)],
+    };
+    for (from, to) in runs {
+        fence_run(p, from, to, &mut body);
+    }
+    put(
+        pieces,
+        "PlatformFence",
+        body,
+        (Material::SmoothPlastic, FENCE_WHITE),
+    );
+}
+
+/// The fence from `from` to `to` along the line.
+fn fence_run(p: &Side, from: f64, to: f64, body: &mut Body) {
+    if to - from < u(0.2) {
+        return;
+    }
     let back = DEPTH - 0.05;
-    let count = ((p.to - p.from) / u(HOOP_PITCH)).floor().max(1.0) as usize;
-    let pitch = (p.to - p.from) / count as f64;
+    let count = ((to - from) / u(HOOP_PITCH)).floor().max(1.0) as usize;
+    let pitch = (to - from) / count as f64;
     for k in 0..count {
-        let middle = p.from + pitch * (k as f64 + 0.5);
+        let middle = from + pitch * (k as f64 + 0.5);
         let (Some(foot), Some((way, _))) = (p.point(middle, back, 0.0), p.axes(middle)) else {
             continue;
         };
@@ -600,18 +652,18 @@ fn fence(p: &Side, pieces: &mut Vec<Piece>) {
             points.push(foot + way * (r * a.cos()) + DVec3::Y * (high + r * a.sin()));
         }
         points.push(foot + way * r + DVec3::Y * low);
-        shapes::add(&mut body, shapes::tube(&points, u(0.009), 4));
+        shapes::add(body, shapes::tube(&points, u(0.009), 4));
     }
     // Its rails and posts.
-    let posts = ((p.to - p.from) / u(FENCE_POSTS)).ceil().max(1.0) as usize;
+    let posts = ((to - from) / u(FENCE_POSTS)).ceil().max(1.0) as usize;
     let mut rails: [Vec<DVec3>; 2] = Default::default();
     for i in 0..=posts {
-        let along = p.from + (p.to - p.from) * i as f64 / posts as f64;
+        let along = from + (to - from) * i as f64 / posts as f64;
         let Some(foot) = p.point(along, back, 0.0) else {
             continue;
         };
         shapes::add(
-            &mut body,
+            body,
             shapes::bar(
                 foot,
                 foot + DVec3::Y * u(FENCE_HEIGHT + 0.05),
@@ -625,14 +677,8 @@ fn fence(p: &Side, pieces: &mut Vec<Piece>) {
         rails[1].push(foot + DVec3::Y * u(FENCE_HEIGHT - HOOP - 0.05));
     }
     for rail in &rails {
-        shapes::add(&mut body, shapes::tube(rail, u(0.02), 4));
+        shapes::add(body, shapes::tube(rail, u(0.02), 4));
     }
-    put(
-        pieces,
-        "PlatformFence",
-        body,
-        (Material::SmoothPlastic, FENCE_WHITE),
-    );
 }
 
 /// One step along the platform: how far along the line, the point on it

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "People on a sailing ferry stay aboard after a slow frame"
+details = "A ferry sails by the clock, so after a slow frame it could move further in one step than a character follows, and a person on its car deck was left behind in the sea. Its hull and ramps now carry whoever stands on them however far they sailed, as a train's cars do."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

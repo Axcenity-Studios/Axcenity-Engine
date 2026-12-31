@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Ponds painted with the Lake brush have smooth, round edges"
+details = "The Lake brush now digs its pond into the ground, so the water meets a sloping bank. Seen from above, the edge is smooth and round instead of stepped, and the wet band around it follows the same line. Dig it out is on by default and sets how deep the pond is dug. Untick it to pour water at a set height into a hollow that's already there, as before. A beach's sand also no longer meets the grass in a saw-toothed edge."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

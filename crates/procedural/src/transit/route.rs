@@ -16,6 +16,8 @@
 
 use glam::DVec3;
 
+use crate::rail::crossovers::{Crossover, ease};
+
 /// How near two railways' ends must be to join, units (about 1 m).
 pub const JOIN: f64 = 1.0 / 0.35;
 /// How much higher or lower one end may be than the other and still join,
@@ -30,6 +32,11 @@ pub const CROSSOVER: f64 = 40.0 / 0.35;
 const CROSSOVER_CLEAR: f64 = 10.0 / 0.35;
 /// The shortest a crossover gets where the next station is near, units.
 const CROSSOVER_SHORTEST: f64 = 15.0 / 0.35;
+/// The most a crossover's tracks tilt across ([`LEVEL_ACROSS`]).
+const CROSSOVER_TILT: f64 = crate::rail::crossovers::LEVEL_ACROSS;
+/// How far on a crossover is looked for at a time, units, where the
+/// tracks tilt past the platform's end.
+const CROSSOVER_STEP: f64 = 2.0 / 0.35;
 
 /// One railway as a route reads it.
 #[derive(Clone, Debug)]
@@ -41,6 +48,9 @@ pub struct RailPiece {
     pub middles: Vec<f64>,
     /// How far over the line its rails' tops are, units.
     pub rail_top: f64,
+    /// How far its tracks tilt across at each point of `line` on a curve
+    /// (`rail::line_tilts`; empty: level all along).
+    pub tilts: Vec<f64>,
 }
 
 impl RailPiece {
@@ -116,6 +126,15 @@ pub struct Leg {
     /// Transit panel draws it as a turn-back, so the route line jumping
     /// tracks between stations doesn't read as a mistake (2026-12-30).
     pub crossovers: Vec<(f64, f64)>,
+    /// The same crossovers on the railways (each one's place in the
+    /// pieces), whose rails those railways lay ([`rail::crossovers`](crate::rail::crossovers)).
+    pub rail_crossovers: Vec<(usize, Crossover)>,
+    /// Where roads cross its line at level crossings: units along `line`
+    /// to the road's middle, and how far either way of there a train is
+    /// on the road ([`level_crossings_along`](crate::rail_crossings::level_crossings_along)).
+    /// A train standing at a stop just before one waits there until the
+    /// crossing's gates are down (its [`timetable`](super::timetable)).
+    pub level_crossings: Vec<(f64, f64)>,
 }
 
 /// The way a train runs a whole line: its legs one after another, then
@@ -389,6 +408,16 @@ fn doors(stop: &StopOn, offset: f64, forward: bool) -> (bool, bool) {
         } else if offset < -1e-6 {
             right = true;
         }
+    } else if left && right {
+        // Side platforms both sides of a double track: a train reaches
+        // only the one beside its own track; the other is across the
+        // other track. The rider walk (2026-12-30) heard "Doors open on
+        // both sides" on side platforms.
+        if offset > 1e-6 {
+            left = false;
+        } else if offset < -1e-6 {
+            right = false;
+        }
     }
     if forward {
         (left, right)
@@ -400,6 +429,38 @@ fn doors(stop: &StopOn, offset: f64, forward: bool) -> (bool, bool) {
 /// Whether a run ends going forward along the railway it ends on.
 fn arrives_forward(spans: &[Span]) -> bool {
     spans.last().is_some_and(|s| s.to >= s.from)
+}
+
+/// The first of `clear`, then every [`CROSSOVER_STEP`] on up to `latest`
+/// (units along `span` from its start), where a crossover `length` long
+/// would have its tracks level enough across ([`CROSSOVER_TILT`]); none
+/// level: where they tilt least (the first of those).
+fn level_from(piece: &RailPiece, span: &Span, clear: f64, latest: f64, length: f64) -> f64 {
+    if piece.tilts.is_empty() {
+        return clear;
+    }
+    let alongs = piece.alongs();
+    let way = if span.to >= span.from { 1.0 } else { -1.0 };
+    // The most its tracks tilt across a crossover starting `gone` along.
+    let tilt = |gone: f64| {
+        let (a, b) = (span.from + way * gone, span.from + way * (gone + length));
+        let (lo, hi) = (a.min(b) - CROSSOVER_STEP, a.max(b) + CROSSOVER_STEP);
+        alongs
+            .iter()
+            .zip(&piece.tilts)
+            .filter(|&(&at, _)| at >= lo && at <= hi)
+            .fold(0.0_f64, |most, (_, tilt)| most.max(tilt.abs()))
+    };
+    let (mut best, mut least) = (clear, tilt(clear));
+    let mut gone = clear;
+    while gone <= latest && least > CROSSOVER_TILT {
+        let here = tilt(gone);
+        if here < least - 1e-9 {
+            (best, least) = (gone, here);
+        }
+        gone += CROSSOVER_STEP;
+    }
+    best
 }
 
 /// One leg through `order` (indices into `stops`), each run after the
@@ -437,6 +498,19 @@ fn leg(
         let next = order.get(1).map_or(0.0, |&k| stops[k].half);
         (run - clear - next - CROSSOVER_CLEAR).clamp(CROSSOVER_SHORTEST, CROSSOVER)
     });
+    // On from there to where its tracks are level across, if they are
+    // before the next stop's platforms (a crossover on a canted curve
+    // would cross rails tilted unlike its own).
+    let clear = runs
+        .first()
+        .and_then(|spans| spans.first())
+        .map_or(clear, |span| {
+            let next = order.get(1).map_or(0.0, |&k| stops[k].half);
+            let run: f64 = runs[0].iter().map(|s| (s.to - s.from).abs()).sum();
+            let latest =
+                (run - next - CROSSOVER_CLEAR).min((span.to - span.from).abs()) - crossover;
+            level_from(&pieces[span.railway], span, clear, latest, crossover)
+        });
     let mut line: Vec<DVec3> = Vec::new();
     // Where on `line` each stop is (an index into it), with its doors.
     let mut at_stops: Vec<(usize, usize, bool, bool)> = Vec::new();
@@ -450,7 +524,12 @@ fn leg(
             track = keep_right(piece, forward);
             let first = r == 0 && k == 0;
             if first {
-                let (left, right) = doors(&stops[order[0]], track, forward);
+                // The doors of the track it stands on there: a train that
+                // turned back stands on the one it came in on, and
+                // crosses over after (2026-12-30 walk: it opened them on
+                // the other track's side, away from its platform).
+                let stood = start_track.unwrap_or(track);
+                let (left, right) = doors(&stops[order[0]], stood, forward);
                 at_stops.push((order[0], 0, left, right));
             }
             let from_track = if first {
@@ -469,8 +548,7 @@ fn leg(
                 previous = Some(at);
                 // Crossing over from the track it stood on, past the
                 // platform's end.
-                let t = ((gone - clear) / crossover).clamp(0.0, 1.0);
-                let t = t * t * (3.0 - 2.0 * t);
+                let t = ease((gone - clear) / crossover);
                 let o = from_track + (track - from_track) * t;
                 let point = at + right * o + DVec3::Y * piece.rail_top;
                 if line.last().is_none_or(|q| q.distance(point) >= 1e-3) {
@@ -499,6 +577,23 @@ fn leg(
     } else {
         Vec::new()
     };
+    // On the railway it leaves the first stop along, where the whole of
+    // it is on that one.
+    let rail_crossovers = match runs.first().and_then(|spans| spans.first()) {
+        Some(span) if crosses && (span.to - span.from).abs() >= clear + crossover => {
+            let way = if span.to >= span.from { 1.0 } else { -1.0 };
+            vec![(
+                span.railway,
+                Crossover {
+                    start: span.from + way * clear,
+                    end: span.from + way * (clear + crossover),
+                    from: start_track.unwrap_or(0.0),
+                    to: keep_right(&pieces[span.railway], way > 0.0),
+                },
+            )]
+        }
+        _ => Vec::new(),
+    };
     Ok((
         Leg {
             line,
@@ -506,6 +601,8 @@ fn leg(
             stops,
             turns: Vec::new(),
             crossovers,
+            rail_crossovers,
+            level_crossings: Vec::new(),
         },
         forward,
         track,

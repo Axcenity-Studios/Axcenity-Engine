@@ -691,6 +691,8 @@ fn leg(
         stops,
         turns,
         crossovers: Vec::new(),
+        rail_crossovers: Vec::new(),
+        level_crossings: Vec::new(),
     })
 }
 

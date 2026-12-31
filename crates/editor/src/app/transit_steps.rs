@@ -567,6 +567,24 @@ impl EditorApp {
     /// Where step 3's Play puts the camera, and what it looks at.
     pub(in crate::app) fn watch_spot(&mut self) -> Option<(Vec3, Vec3)> {
         let u = |metres: f64| metres / METRES;
+        let (at, way, platform) = self.first_platform()?;
+        let up = axcenity_render::glam::DVec3::Y;
+        let eye = at + platform * u(4.5) + up * u(2.7) - way * u(20.0);
+        let target = at + way * u(40.0) + up * u(1.5);
+        Some((eye.as_vec3(), target.as_vec3()))
+    }
+
+    /// The edited line's first stop: the train's middle there on its
+    /// track, the way it runs on, and the way across to the platform its
+    /// doors open on (seen from above, each of length one).
+    pub(in crate::app) fn first_platform(
+        &mut self,
+    ) -> Option<(
+        axcenity_render::glam::DVec3,
+        axcenity_render::glam::DVec3,
+        axcenity_render::glam::DVec3,
+    )> {
+        let u = |metres: f64| metres / METRES;
         let (_, found) = self.edited_route()?;
         let leg = found.route.as_ref()?.legs.first()?.clone();
         let stop = leg.stops.first()?.clone();
@@ -596,10 +614,7 @@ impl EditorApp {
         } else {
             1.0
         };
-        let up = axcenity_render::glam::DVec3::Y;
-        let eye = at + right * side * u(4.5) + up * u(2.7) - way * u(20.0);
-        let target = at + way * u(40.0) + up * u(1.5);
-        Some((eye.as_vec3(), target.as_vec3()))
+        Some((at, way, right * side))
     }
 
     /// When the panel's line goes from one step to the next, the Console

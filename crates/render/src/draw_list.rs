@@ -4161,8 +4161,11 @@ pub struct TerrainLayers {
 /// How each sample of a terrain lies against the terrain's nearest water
 /// (its flood and painted water): its ground's height above that water's
 /// surface (below 0 under it) and how far off the water is across the
-/// ground, both in units. Samples with no water within `reach` are
-/// [`ShoreField::DRY`] above it and `reach` off.
+/// ground, both in units, and how big that water's waves are against the
+/// shore, 0 (still: a calm pond) to 1 (a terrain's default waves and up),
+/// for the sheen its swash leaves (terrain.wgsl's `shore_swash`). Samples
+/// with no water within `reach` are [`ShoreField::DRY`] above it, `reach`
+/// off and 0.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShoreField {
     /// Changes whenever anything here does.
@@ -4174,8 +4177,9 @@ pub struct ShoreField {
     pub cell: [f32; 2],
     /// How far across the ground water is looked for, in units.
     pub reach: f32,
-    /// Row by row (X fastest): height above the water, units to it.
-    pub samples: Vec<[f32; 2]>,
+    /// Row by row (X fastest): height above the water, units to it, and
+    /// its surf.
+    pub samples: Vec<[f32; 3]>,
 }
 
 impl ShoreField {

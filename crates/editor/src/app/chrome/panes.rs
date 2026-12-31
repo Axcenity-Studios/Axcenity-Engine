@@ -13,7 +13,20 @@ impl EditorApp {
             || self
                 .selection
                 .iter()
-                .any(|&id| in_a_screen(&self.world, id))
+                .any(|&id| screen_of(&self.world, id).is_some())
+    }
+
+    /// The one Screen the Scene View draws while editing with an element of
+    /// it selected (and Viewport > Game UI off): that one alone, so
+    /// selecting the Win or Lose settings doesn't also bring the title
+    /// screen's card over the scene. `None` draws every enabled Screen.
+    pub(in crate::app) fn game_screen_alone(&self) -> Option<InstanceId> {
+        if self.playing() || self.game_ui {
+            return None;
+        }
+        self.selection
+            .iter()
+            .find_map(|&id| screen_of(&self.world, id))
     }
 
     /// The Explorer panel, then whatever was clicked or done in it.
@@ -128,6 +141,11 @@ impl EditorApp {
             self.train_card(ui);
             self.loose_train_card(ui);
             self.station_card(ui);
+        }
+        // An enemy selected: how hard it hits, how well it fights, how
+        // fast it moves and its health (`app/enemy_card.rs`).
+        if editing {
+            self.enemy_card(ui);
         }
         // A junction clicked in the Scene view: its intersection card
         // (`app/intersections.rs`), in place of "Nothing selected".
@@ -1527,6 +1545,7 @@ impl EditorApp {
         self.viewport.lift_handle = self.road_lift_handle();
         self.viewport.road_join_ends = self.road_join_ends();
         self.drop_stale_route();
+        self.update_leg_shaping();
         if let Some(wait) = self.update_road_ghost() {
             ctx.request_repaint_after(wait);
         }
@@ -1574,6 +1593,7 @@ impl EditorApp {
         .then_some(self.tool);
         let preview = self.angular_preview();
         let game_ui = self.game_ui_shown();
+        let game_screen_alone = self.game_screen_alone();
         let terrain_brush = self
             .terrain_brush_view(&ctx)
             .or_else(|| self.scatter_brush_view(&ctx));
@@ -1741,6 +1761,7 @@ impl EditorApp {
                             console: std::mem::take(&mut console),
                             light_cones: self.light_cones,
                             game_ui,
+                            game_screen_alone,
                             view_cube: self.view_cube && !game_window,
                             wind_dial: self.wind_dial && !game_window,
                             top_inset,
@@ -1789,6 +1810,10 @@ impl EditorApp {
                                 .or_else(|| self.river_view.shown(&self.terrain))
                                 .or_else(|| self.mouth_view.shown(&self.terrain))
                                 .or_else(|| self.coast_view.shown(&self.terrain)),
+                            ground_ghost: crate::app::road_route::ground_ghost_of(
+                                &self.route_preview,
+                            )
+                            .or_else(|| self.leg_shaping.ghost()),
                             constraint_pick: self
                                 .constraint_tool
                                 .as_ref()
@@ -1810,7 +1835,11 @@ impl EditorApp {
                             road_tool: match self.hedge_tool {
                                 Some(_) => Some(crate::app::hedge::hedge_drawing()),
                                 None => self.road_tool.map(|_| {
-                                    self.road_draw.drawing(&self.road_options, &self.road_lines)
+                                    let mut drawing = self
+                                        .road_draw
+                                        .drawing(&self.road_options, &self.road_lines);
+                                    drawing.shape_leg = self.leg_shaping.offered();
+                                    drawing
                                 }),
                             },
                             utility_line: self
@@ -2144,18 +2173,13 @@ fn changing_bar(ui: &mut egui::Ui, name: &str, color: egui::Color32, field: &str
     });
 }
 
-/// Whether `id` is a Screen or inside one.
-fn in_a_screen(world: &World, mut id: InstanceId) -> bool {
+/// The Screen `id` is, or is inside.
+fn screen_of(world: &World, mut id: InstanceId) -> Option<InstanceId> {
     loop {
-        let Some(instance) = world.get(id) else {
-            return false;
-        };
+        let instance = world.get(id)?;
         if instance.class() == ClassName::ScreenGui {
-            return true;
+            return Some(id);
         }
-        match instance.parent() {
-            Some(parent) => id = parent,
-            None => return false,
-        }
+        id = instance.parent()?;
     }
 }

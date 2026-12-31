@@ -65,7 +65,7 @@ pub use axcenity_editor_tools::terrain_tool::TerrainTool;
 pub use biomes::{BiomePreset, biome_of, biomes};
 #[cfg(test)]
 pub use coast::BeachGround;
-pub use coast::{CoastTool, shore_label};
+pub use coast::{CoastTool, no_sea, shore_label};
 pub use grade::{GradeShape, GradeTool, side_text};
 pub use grass::GrassPreset;
 pub use mouth::MouthTool;
@@ -78,6 +78,7 @@ pub use presets::{
 };
 pub use river::RiverTool;
 pub use scatter::{RulePreset, scatter_rules};
+
 pub use tabs::{LAND_IN_BAR, StudioTab};
 pub use water::{BankPlanting, bank_planting};
 pub use world_presets::built_in_world_presets;
@@ -155,6 +156,18 @@ pub(crate) struct FillPreview {
     pub share: f32,
     /// The terrain's Water and WaterLevel before.
     pub before: (bool, f64),
+    /// What's already made that it would put under water.
+    pub drowns: Drowned,
+}
+
+/// What a flood would put under water that someone made: painted ponds
+/// and rivers, and pieces standing on the ground (trees, rocks, parts).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Drowned {
+    /// Samples of painted water under the flood.
+    pub water: usize,
+    /// Pieces whose ground is under it.
+    pub pieces: usize,
 }
 
 /// What the app should do, from the panel.
@@ -380,6 +393,12 @@ pub struct TerrainStudio {
     /// The terrain being edited.
     pub target: Option<InstanceId>,
     pub brush: Brush,
+    /// Each step's brush size while another step's brush is held, by
+    /// [`StudioTab::ALL`]'s order (`tabs.rs` `swap_brush_size`).
+    brush_sizes: [Option<f32>; 4],
+    /// The step whose size `brush` has: the last brush held's, Land's
+    /// before any.
+    last_brush_step: StudioTab,
     pub sculpt: SculptMode,
     pub terrace_step: f32,
     pub flatten_mode: FlattenMode,
@@ -408,6 +427,11 @@ pub struct TerrainStudio {
     pub water_from_stroke: bool,
     pub water_depth: f32,
     pub water_level: f32,
+    /// Whether the Lake brush digs its pond (`pond_depth` deep, its water
+    /// `brush::pond_below` under where the stroke starts) rather than pouring
+    /// water at a set height into a hollow (`brush::dig_pond`).
+    pub water_dig: bool,
+    pub pond_depth: f32,
     /// Whether water painted or a river dug on a terrain not yet planted
     /// by the water plants its banks: reeds, sedge tufts and stones along
     /// every water's edge (`BANK_SET`, added as scatter rules once,
@@ -525,6 +549,8 @@ impl Default for TerrainStudio {
             last_selected: None,
             target: None,
             brush: Brush::default(),
+            brush_sizes: [None; 4],
+            last_brush_step: StudioTab::Land,
             sculpt: SculptMode::Hill,
             terrace_step: 4.0,
             flatten_mode: FlattenMode::Both,
@@ -543,6 +569,8 @@ impl Default for TerrainStudio {
             paint_mode: PaintMode::Blend,
             water_from_stroke: true,
             water_depth: 3.0,
+            water_dig: true,
+            pond_depth: 1.5,
             water_level: 0.0,
             plant_banks: true,
             blades: grass::PaintedBlades::default(),

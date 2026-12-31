@@ -1099,13 +1099,134 @@ pub(super) struct ViewCasters {
     /// whole casters first, then cut-outs by material.
     pub(super) groups: Vec<(CasterGroup, Range<u32>)>,
     /// How many of `groups`, from the first, hold only casters that stay
-    /// still. In a lamp's view the moving ones (posed, or swaying in the
-    /// wind: `lamp_shadows::moves`) come after them, drawn every frame over
-    /// the still ones kept (renderer/lamp_shadows.rs); in the sun's, every
-    /// group counts.
+    /// still. The moving ones (posed, or swaying in the wind or as
+    /// something pushes through: `lamp_shadows::moves`) come after them: a
+    /// lamp's view draws them every frame over its still ones kept, a sun
+    /// cascade draws again only where they are and were
+    /// (renderer/lamp_shadows.rs).
     pub(super) still_groups: usize,
     /// How many casters were left out.
     pub(super) left_out: u32,
+    /// Each instance's bounding sphere, in the order of `instances`: a
+    /// sun cascade redrawn in part keeps only the casters that reach the
+    /// part (`SunDraw::InPart`). Empty for a reflection probe's face.
+    pub(super) spheres: Vec<Sphere>,
+    /// Where something pushing through plants bends them in a sun
+    /// cascade's view ([`touched_areas`]): its still plants' shadows
+    /// change there, so it's drawn again there as round its moving
+    /// casters. Empty for a lamp's view, which draws a touched plant with
+    /// its moving casters.
+    pub(super) bent: Vec<Sphere>,
+}
+
+/// Round each of `touches` (`DrawList::plant_touches`) that reaches a
+/// swaying plant among `casters`, the sphere its plants' corners can be
+/// pushed within (shader.wgsl's `touched_plant`): corners resting within
+/// its radius and out over a soft edge of 0.1 + 0.15 of the plant's
+/// height, between a quarter unit under its bottom and a tenth over its
+/// top, moved aside and down by at most a unit each. So a character among
+/// trees bends what's within a few units of it, not the whole of each tree,
+/// whose bounding sphere (reaching as far as a push or the wind could bend
+/// it, `Sway::reach`) is most of the nearest cascade: counted moving, the
+/// trees round a standing character drew the two nearest cascades whole in
+/// Play (PR 2068).
+pub(super) fn touched_areas(casters: &[Vec<Caster>], touches: &[crate::PlantTouch]) -> Vec<Sphere> {
+    if touches.is_empty() {
+        return Vec::new();
+    }
+    // The tallest swaying plant each touch reaches, by touch.
+    let mut tallest = vec![None::<f32>; touches.len()];
+    for caster in casters.iter().flatten() {
+        let sway = caster.raw.sway;
+        if sway[2] <= 0.0 || sway[1] <= 0.0 {
+            continue;
+        }
+        for (touch, tallest) in touches.iter().zip(&mut tallest) {
+            if reaches(caster.sphere, touch) {
+                let height = 1.0 / sway[1];
+                *tallest = Some(tallest.map_or(height, |was: f32| was.max(height)));
+            }
+        }
+    }
+    (touches.iter().zip(tallest))
+        .filter_map(|(touch, tallest)| {
+            let soft = 0.1 + 0.15 * tallest?;
+            // A unit aside and down at most, and a little more for rounding.
+            let (min, max) = touch.level_bounds();
+            let grow = Vec2::splat(soft + 1.1);
+            let (min, max) = (min - grow, max + grow);
+            let low = Vec3::new(min.x, touch.bottom - 0.25 - 1.1, min.y);
+            let high = Vec3::new(max.x, touch.top + 0.1 + 0.1, max.y);
+            Some(((low + high) * 0.5, (high - low).length() * 0.5))
+        })
+        .collect()
+}
+
+/// Whether `touch` reaches a caster in `sphere`: their boxes meet.
+fn reaches((center, radius): Sphere, touch: &crate::PlantTouch) -> bool {
+    let (min, max) = touch.level_bounds();
+    let at = Vec2::new(center.x, center.z);
+    at.cmpge(min - radius).all()
+        && at.cmple(max + radius).all()
+        && center.y + radius >= touch.bottom
+        && center.y - radius <= touch.top
+}
+
+/// What makes a caster's shadow move every frame, for a shadow view to
+/// draw it apart from the still ones ([`ViewCasters::still_groups`]).
+#[derive(Clone, Copy, Default)]
+pub(super) struct Movers<'a> {
+    /// The wind blows: what sways moves with the clock.
+    pub(super) windy: bool,
+    /// What pushes through plants (`DrawList::plant_touches`): in a lamp's
+    /// view a swaying caster it reaches moves; a sun cascade draws again
+    /// where it bends them (`bent`). A character stands among plants all
+    /// through Play, so counting every plant as moving then drew the
+    /// cascades whole.
+    pub(super) touches: &'a [crate::PlantTouch],
+    /// Where `touches` bend plants ([`touched_areas`]).
+    pub(super) bent: &'a [Sphere],
+    /// Whether a caster moved lately, `None` for none: it was placed
+    /// elsewhere (a car driving, a door swinging), or its mesh's corners
+    /// were written over (cloth, a rope: `GpuMesh::bent_at`). A garment
+    /// simulated as cloth is a new mesh each frame with the same key, in
+    /// the world: counted still, it changed every cascade's fingerprint
+    /// every frame, and in Play no cascade was ever kept or drawn in part
+    /// (PR 2068).
+    pub(super) lately: Option<&'a (dyn Fn(&Caster) -> bool + Sync)>,
+}
+
+impl Movers<'_> {
+    /// Why `caster`'s shadow moves every frame in a sun cascade, `None`
+    /// if it stays still there: for `AXCENITY_SHADOW_MOVERS`
+    /// (`lamp_shadows::movers_due`).
+    pub(super) fn why(&self, caster: &Caster) -> Option<&'static str> {
+        let posed =
+            caster.raw.skin[1] != 0 && !super::foliage::at_rest_with_data(caster.raw.skin[1]);
+        if posed {
+            Some("posed")
+        } else if self.windy && caster.raw.sway[2] > 0.0 {
+            Some("swaying in the wind")
+        } else if self.lately.is_some_and(|lately| lately(caster)) {
+            Some("moved or bent lately")
+        } else {
+            None
+        }
+    }
+
+    /// Whether `caster`'s shadow moves every frame (`lamp_shadows::moves`,
+    /// or it moved lately), and in a `lamp`'s view also a swaying caster
+    /// something pushes through.
+    pub(super) fn move_it(&self, caster: &Caster, lamp: bool) -> bool {
+        super::lamp_shadows::moves(&caster.raw, self.windy)
+            || (lamp
+                && caster.raw.sway[2] > 0.0
+                && self
+                    .touches
+                    .iter()
+                    .any(|touch| reaches(caster.sphere, touch)))
+            || self.lately.is_some_and(|lately| lately(caster))
+    }
 }
 
 /// The mesh on the GPU with a full mesh's clusters, by the full mesh: it,
@@ -1124,8 +1245,9 @@ pub(super) type ClusteredMesh<'a> = &'a (dyn Fn(MeshKey) -> Option<MeshKey> + Sy
 /// A cut-out casts through its holes in a lamp's view and in the sun's
 /// first `cut_out_cascades` cascades, and whole past them, unless it's a
 /// hair card or near the end of its shadow's reach
-/// ([`CutOutCaster::every_cascade`]). A lamp's view puts the casters that
-/// move every frame last (`windy`: the wind blows, so swaying ones do).
+/// ([`CutOutCaster::every_cascade`]). Every view puts the casters that
+/// move every frame last ([`Movers`]: posed, swaying while the wind blows
+/// or something pushes through plants, or bent lately).
 /// Each view and each share of the casters is its own job for the CPU's
 /// threads.
 ///
@@ -1139,7 +1261,7 @@ pub(super) fn casters_in_views(
     casters: &[Vec<Caster>],
     views: &[ShadowView],
     cut_out_cascades: usize,
-    windy: bool,
+    movers: Movers<'_>,
     (by_map_size, clustered): (Option<FarCascadeLods<'_>>, Option<ClusteredMesh<'_>>),
 ) -> Vec<ViewCasters> {
     let share = worth_sharing(casters.iter().map(Vec::len).sum());
@@ -1201,7 +1323,7 @@ pub(super) fn casters_in_views(
             for (at, caster) in casters.iter().enumerate() {
                 let drawn = view.touches(caster.sphere).then(|| how(caster)).flatten();
                 if let Some((mesh, material, fuller)) = drawn {
-                    let moving = lamp && super::lamp_shadows::moves(&caster.raw, windy);
+                    let moving = movers.move_it(caster, lamp);
                     let key = caster_order(moving, material, mesh, first + at as u32);
                     kept.push((key, caster, fuller));
                 } else {
@@ -1220,12 +1342,14 @@ pub(super) fn casters_in_views(
         // caster's key is its own, so the order is the same every frame.
         order.sort_unstable_by_key(|(key, _, _)| *key);
         let mut instances = Vec::with_capacity(order.len());
+        let mut spheres = Vec::with_capacity(order.len());
         let mut groups: Vec<(CasterGroup, Range<u32>)> = Vec::new();
         let mut still_groups = 0;
         let mut last_kind = None;
         for (key, caster, fuller) in order {
             let copy = instances.len() as u32;
             instances.push(cast_by(caster.raw, fuller));
+            spheres.push(caster.sphere);
             let kind = key >> ORDER_PLACE_BITS;
             match groups.last_mut() {
                 Some((_, range)) if last_kind == Some(kind) => range.end = copy + 1,
@@ -1240,11 +1364,21 @@ pub(super) fn casters_in_views(
             }
             last_kind = Some(kind);
         }
+        let bent = if lamp {
+            Vec::new()
+        } else {
+            (movers.bent.iter())
+                .filter(|area| view.touches(**area))
+                .copied()
+                .collect()
+        };
         ViewCasters {
             instances: vec![instances],
             groups,
             still_groups,
             left_out,
+            spheres,
+            bent,
         }
     })
 }
@@ -1418,6 +1552,10 @@ pub(super) fn cascade_views(
         .map(|matrix| super::culling::Frustum::of(Mat4::from_cols_array_2d(matrix)))
 }
 
+/// A sun cascade's place along the sun is snapped to steps of this much of
+/// its sphere's radius ([`shadow_setup`]).
+const DEPTH_STEP: f32 = 0.25;
+
 /// The sun's views of the shadow cascades and the shadow values for the
 /// shader. Each cascade covers one slice of the view, so the nearest
 /// shadows get the most texels per unit and are the sharpest. The area of
@@ -1473,14 +1611,21 @@ pub(super) fn shadow_setup(
 
         let texel = 2.0 * radius / map.size as f32;
         let snap = |distance: f32| (distance / texel).round() * texel;
+        // Along the sun too, in steps of a quarter of the sphere (ahead of
+        // it, the range reaching one step further behind): a camera that
+        // moves a little, a character's idle sway under a following one,
+        // then keeps the same view, so a still cascade keeps its layer
+        // (renderer/lamp_shadows.rs). Depth has no texels to shimmer.
+        let step = (radius * DEPTH_STEP).max(f32::MIN_POSITIVE);
+        let along = (sphere_center.dot(toward_sun) / step).ceil() * step;
         let snapped_center = right * snap(sphere_center.dot(right))
             + up * snap(sphere_center.dot(up))
-            + toward_sun * sphere_center.dot(toward_sun);
+            + toward_sun * along;
 
         let back = radius + SHADOW_CASTER_RANGE;
         let eye = snapped_center + toward_sun * back;
         let view = rh::view::look_at_mat4(eye, snapped_center, up);
-        let (near, far_depth) = (0.1, back + radius);
+        let (near, far_depth) = (0.1, back + radius + step);
         let projection =
             rh::proj::directx::orthographic(-radius, radius, -radius, radius, near, far_depth);
         setup.cascades[index] = projection * view;
@@ -1975,6 +2120,8 @@ pub(super) fn shadow_level(size: f32) -> usize {
 /// A solid item that casts a shadow, whether or not the camera sees it.
 #[derive(Clone, Copy)]
 pub(super) struct Caster {
+    /// Its item's ID ([`DrawItem::id`], 0 for none).
+    pub(super) id: u64,
     pub(super) mesh: MeshKey,
     /// The level of detail it's drawn with in the camera's view (0 for its
     /// own mesh), and its mesh's simpler copies (`MeshSource::lod`), for
@@ -2496,6 +2643,7 @@ fn plan_part<'a>(
             let mut raw = raw;
             raw.emissive_fade[3] = draw.shadow;
             part.casters.push(Caster {
+                id: item.id,
                 mesh,
                 level: draw.level.unwrap_or(0) as u8,
                 lods: caster_lods(item),

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "Harem trousers no longer show the hip bones under the waistband"
+details = "The harem trousers lay close enough to the skin that a man's hip bones came through just under the waistband in a stride when the cloth wasn't running. They now have 8 mm of room round the hips."
+features = []
+fixes = []
+introduces_issues = []
+prs = [2223]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
