@@ -45,6 +45,7 @@ fn leg(length: f64, alongs: &[f64], first: usize) -> Leg {
         turns: Vec::new(),
         crossovers: Vec::new(),
         rail_crossovers: Vec::new(),
+        level_crossings: Vec::new(),
     }
 }
 
