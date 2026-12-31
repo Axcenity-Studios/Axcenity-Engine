@@ -1,0 +1,4 @@
+---
+date: 2026-12-31
+---
+- **The Lawn grass type grows as a real mown lawn** (`GrassLayer.Lawn`, `GrassField.reach.w`, `grass_lawn` in `grass_field.wgsl`, `terrain_grass.rs`): a layer's new `Lawn` (0 to 1) grows it as that much of a lawn wherever it grows, the same path mown grass takes (fine upright blades cut to one height, no weeds or flowers, the ground under it lawn turf), keeping the layer's own colours. The Lawn preset sets 1, `BladeHeight` 0.22 and a watered lawn's deeper green; before, it was a field's tufts, only short, and from the editor's view it read as leafy rows like a crop. Past 10 to 18 units a lawn's blades sink into its ground (`GRASS_LAWN_BLADES`, `grass_place.wgsl`): standing there, each was a dark speck on the smooth turf. An untouched old Lawn layer takes the new preset when its project opens (`OLD_GRASS_PRESETS`, which now sets colours too). `docs/rendering/grass.md`.

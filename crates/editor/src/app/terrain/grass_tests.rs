@@ -27,7 +27,8 @@ fn a_grass_preset_adds_a_selected_layer_as_one_step() {
     assert_eq!(layers.len(), 1);
     let layer = app.world.get(layers[0]).unwrap();
     assert_eq!(layer.name(), "Lawn");
-    assert_eq!(layer.property("BladeHeight"), Some(&Value::Number(0.35)));
+    assert_eq!(layer.property("BladeHeight"), Some(&Value::Number(0.22)));
+    assert_eq!(layer.property("Lawn"), Some(&Value::Number(1.0)));
     assert_eq!(app.selected, Some(layers[0]));
     assert_eq!(app.history.undo_label(), Some("Add Lawn"));
     app.undo();
@@ -282,6 +283,41 @@ fn an_untouched_old_wildflowers_takes_todays_flowers_when_opened() {
     let flowers = |layer| app.world.get(layer).unwrap().property("Flowers").cloned();
     assert_eq!(flowers(layers[0]), Some(Value::Number(0.9)));
     assert_eq!(flowers(layers[1]), Some(Value::Number(0.4)));
+    std::fs::remove_dir_all(parent).unwrap();
+}
+
+/// The Lawn grass type was a field's tufts, only short: from the editor's
+/// view it read as leafy rows like a crop. Today's grows as a mown lawn
+/// (`Lawn` 1), shorter and a watered lawn's deeper green, and an untouched
+/// old one takes it, colours too, as the project opens.
+#[test]
+fn an_untouched_old_lawn_grows_as_a_mown_lawn_when_opened() {
+    let (mut app, terrain, parent) = grass_app("old-lawn");
+    let lawn = crate::terrain_studio::grass::LAWN;
+    assert_eq!(lawn.name, "Lawn");
+    app.terrain_action(TerrainAction::AddGrass(lawn));
+    let layer = grass_layers(&app.world, terrain)[0];
+    app.world.set_name(layer, lawn.name.to_owned()).unwrap();
+    let old = [("BladeHeight", 0.35), ("Lawn", 0.0)];
+    for (name, value) in old {
+        app.world
+            .set_property(layer, name, Value::Number(value))
+            .unwrap();
+    }
+    // As the layer was made then: the layer's own colours.
+    for name in ["RootColor", "TipColor"] {
+        let grey = Value::Color3(axcenity_core::Color3::new(0.5, 0.5, 0.5));
+        app.world.set_property(layer, name, grey).unwrap();
+    }
+    assert_eq!(
+        super::refresh_old_grass_presets(&mut app.world),
+        vec!["Lawn".to_owned()]
+    );
+    let instance = app.world.get(layer).unwrap();
+    for (name, value) in lawn.properties() {
+        assert_eq!(instance.property(name), Some(&value), "{name}");
+    }
+    assert_eq!(instance.property("Lawn"), Some(&Value::Number(1.0)));
     std::fs::remove_dir_all(parent).unwrap();
 }
 

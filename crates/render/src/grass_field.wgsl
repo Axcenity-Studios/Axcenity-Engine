@@ -35,7 +35,8 @@ struct GrassField {
     // x: how much wider (a power of 2) a tuft spreads for each level the
     // tufts round it have thinned (the Grass Detail setting's,
     // `GrassDetail::reach`); y and z: the time of year's dry and fresh
-    // (`Season::uniform`, `seasoned_grass` in grass.wgsl); w: nothing yet.
+    // (`Season::uniform`, `seasoned_grass` in grass.wgsl); w: how much of
+    // it grows as a lawn wherever it grows (`GrassLayer.Lawn`).
     reach: vec4<f32>,
     // A lawn's own colours (linear; `LAWN_ROOT_COLOR` and `LAWN_TIP_COLOR`
     // in renderer/grass.rs), which grass mown to one takes; root's w: 1
@@ -184,13 +185,17 @@ fn grass_mown_in(mown: texture_2d<f32>, place: vec2<f32>) -> f32 {
 // strip, 0.6) it's the field's own tufts, only shorter.
 const GRASS_LAWN_FROM: f32 = 0.7;
 const GRASS_LAWN_FULL: f32 = 0.82;
+// From how far (units) to how far a lawn's blades sink into its ground
+// (grass_place.wgsl), 3.5 to 6.3 m: past there it's its turf.
+const GRASS_LAWN_BLADES: vec2<f32> = vec2<f32>(10.0, 18.0);
 // Tufts a lawn has in each of its grid's cells near the camera (the
 // field has one).
 const GRASS_LAWN_TUFTS: u32 = 4u;
 
-// How much of a lawn grass mown `mown` (0 to 1) is, 0 to 1.
+// How much of a lawn grass mown `mown` (0 to 1) is, 0 to 1: a layer that
+// grows as one (`GrassLayer.Lawn`, `reach.w`) is one unmown too.
 fn grass_lawn(mown: f32) -> f32 {
-    return smoothstep(GRASS_LAWN_FROM, GRASS_LAWN_FULL, mown);
+    return max(smoothstep(GRASS_LAWN_FROM, GRASS_LAWN_FULL, mown), grass_field.reach.w);
 }
 
 // How much of a lawn's close detail (its extra tufts, its finest blades)

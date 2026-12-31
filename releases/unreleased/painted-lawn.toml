@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "The Lawn grass type grows as a real mown lawn"
+details = "Painting or adding the Lawn grass type now grows a mown lawn: fine upright blades cut to one height, close and even, in a watered lawn's green, and the ground under it is lawn turf as far as you can see. It used to be short field tufts that read as rows of leafy crops from the editor's view. Any grass layer can grow as a lawn with its new Lawn setting, and an untouched old Lawn layer takes the new look when its project opens."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

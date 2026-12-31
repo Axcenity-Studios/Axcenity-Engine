@@ -190,6 +190,14 @@ GrassLayer.FlowerColor: Color
 
 The color of some of its flowers; others are white or yellow.
 
+#### Lawn
+
+```luau
+GrassLayer.Lawn: number
+```
+
+0 to 1: how much of it grows as a mown lawn wherever it grows: fine upright blades cut to one height (BladeHeight), close and even, no weeds, flowers or seed heads. The Lawn grass kind sets 1. 0 by default.
+
 #### MowingStripes
 
 ```luau

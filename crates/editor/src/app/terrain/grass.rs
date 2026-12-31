@@ -81,11 +81,28 @@ const OLD_GRASS_PRESETS: &[(&[(&str, f64)], &GrassPreset)] = &[
         ],
         &crate::terrain_studio::grass::WILDFLOWERS,
     ),
+    (
+        // Until 2026-12-31: a field's tufts, only short, where a mown lawn
+        // was asked for (leafy rows like a crop from the editor's view).
+        &[
+            ("BladeHeight", 0.35),
+            ("Density", 30.0),
+            ("Clumping", 0.1),
+            ("Lean", 0.2),
+            ("Dryness", 0.05),
+            ("ColorVariation", 0.3),
+            ("Weeds", 0.05),
+            ("Flowers", 0.0),
+            ("SeedHeads", 0.0),
+            ("DeadBrush", 0.0),
+        ],
+        &crate::terrain_studio::grass::LAWN,
+    ),
 ];
 
 /// Gives every GrassLayer in `world` still set as an older version of a
-/// preset made it (`OLD_GRASS_PRESETS`) that preset's numbers today, when
-/// a project opens. Returns the layers' names, one for each it changed.
+/// preset made it (`OLD_GRASS_PRESETS`) that preset's numbers and colours
+/// today, when a project opens. Returns the layers' names, one for each it changed.
 pub(in crate::app) fn refresh_old_grass_presets(world: &mut World) -> Vec<String> {
     let layers: Vec<InstanceId> = world
         .descendants(world.root())
@@ -115,10 +132,10 @@ pub(in crate::app) fn refresh_old_grass_presets(world: &mut World) -> Vec<String
         else {
             continue;
         };
-        for &(name, value) in preset.numbers {
+        for (name, value) in preset.properties() {
             world
-                .set_property(layer, name, Value::Number(value))
-                .expect("a grass preset sets only GrassLayer numbers");
+                .set_property(layer, name, value)
+                .expect("a grass preset sets only GrassLayer properties");
         }
         changed.push(preset.name.to_owned());
     }

@@ -5200,6 +5200,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::GrassLayer,
+        "Lawn",
+        "0 to 1: how much of it grows as a mown lawn wherever it grows: fine upright blades cut to one height (BladeHeight), close and even, no weeds, flowers or seed heads. The Lawn grass kind sets 1. 0 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
         "MowingStripes",
         "Where the grass is mown short enough to be a lawn, whether the mower's passes show as stripes of lighter and darker green. Off by default.",
     ),
