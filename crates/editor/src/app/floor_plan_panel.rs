@@ -984,6 +984,8 @@ impl EditorApp {
                         asks.go_floor = Some(*floor);
                     }
                 }
+                ui.checkbox(&mut self.viewport.plan.every_floor, "Walls on every floor")
+                    .tip("Dragging an outside wall moves it on every floor it lines up with, so the house stays one shape. Off: only the floor being edited changes.");
             });
         }
         let to_review = self.clearances.as_ref().map(|cache| cache.to_review());

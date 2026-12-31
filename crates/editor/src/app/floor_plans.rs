@@ -332,9 +332,11 @@ impl EditorApp {
                 closed,
             } => self.add_plan_walls(plan, &corners, closed),
             PlanAction::SetEnds(moves) => {
-                let mut edits = Vec::new();
+                let moves = self.with_other_floors(moves);
+                let mut edits = self.kept_in_place(&moves);
+                let ends = moves.len();
                 wall_end_edits(&mut edits, moves);
-                let label = if edits.len() > 1 {
+                let label = if ends > 1 {
                     "Move Corner"
                 } else {
                     "Move Wall End"
@@ -343,7 +345,8 @@ impl EditorApp {
                 self.generate_frame();
             }
             PlanAction::MoveRoomWall(moves) => {
-                let mut edits = Vec::new();
+                let moves = self.with_other_floors(moves);
+                let mut edits = self.kept_in_place(&moves);
                 wall_end_edits(&mut edits, moves);
                 self.change_many(Field::Property("Start"), "Move Room Wall".to_owned(), edits);
                 self.generate_frame();
