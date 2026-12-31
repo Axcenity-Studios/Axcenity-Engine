@@ -1065,7 +1065,9 @@ impl EditorApp {
                         .insert(path.clone(), source.to_owned());
                 }
                 self.refresh_stylesheet(&path, source);
-                self.tabs.open_in_background(&path, source);
+                // No tab: nobody asked for a code file (the first-game walk,
+                // 2026-12-30: game-screens.css opened with the first coin,
+                // health-bar.css with the enemy).
                 Some(history::TextChange {
                     path,
                     before: None,
