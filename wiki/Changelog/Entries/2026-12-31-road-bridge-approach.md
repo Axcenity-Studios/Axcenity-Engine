@@ -1,0 +1,4 @@
+---
+date: 2026-12-31
+---
+- **A road too steep to bridge a street says how far back it must start, and a click starts it there** (`editor` `viewport/road.rs` `Approach`, `RoadToolInput::offered_start`, `app/road_ghost.rs`): in the second town block walk a Road begun 38 m from a street and raised to bridge it was refused, "Too steep: 19%, the most is 12%", and nothing said how far off it had to begin. The card now says it (`rise / steepest`), and on the first leg, with ground behind the start, a click moves the start that far back and places the point; the ghost shows the road from there. Card lengths are to a tenth in the editor's unit, metres with plain Units (`tenths`), where the walk read a bare "20.5". The ghost's bridge concrete and panels are written into the project before it's drawn (`roads::write_bridge_look` from `project_materials::write_named`), which removes the walk's three "Could not load the material" errors. `docs/architecture/splines.md`.

@@ -967,6 +967,21 @@ static BRIDGE_LOOKS: [BridgeLook; 6] = [
     ),
 ];
 
+/// Writes the bridge look `file` names into the project at `folder`
+/// when it's one ([`BRIDGE_LOOKS`]) and isn't there: for a ghost's
+/// bridge, drawn in a world of its own before any road lays one (the
+/// second town block walk, 2026-12-30: three "Could not load the
+/// material" errors for a bridge's concrete and panels).
+pub(super) fn write_bridge_look(folder: &Path, file: &str) -> Option<std::io::Result<()>> {
+    let (file, maps, metres, shade) = BRIDGE_LOOKS.iter().find(|(f, ..)| *f == file)?;
+    Some(write_photographed(
+        folder,
+        maps,
+        file,
+        &bridge_material(maps, *metres, *shade),
+    ))
+}
+
 /// A bridge look's material file: its photo covering `metres` on a
 /// structure's texture coordinates
 /// ([`TEXTURE_UNITS`](axcenity_procedural::structures::TEXTURE_UNITS) a

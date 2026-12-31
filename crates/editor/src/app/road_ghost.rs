@@ -89,7 +89,12 @@ impl EditorApp {
                 }
             }
         }
-        let blocked = self.viewport.road_tool.blocked;
+        // A longer approach offered: the road as a click lays it, which fits.
+        let blocked = self
+            .viewport
+            .road_tool
+            .blocked
+            .filter(|_| self.viewport.road_tool.offered_start().is_none());
         let laying = self.ghost_carries_on(preset, &line);
         let mut hasher = DefaultHasher::new();
         // To a centimetre: a mouse that hardly moved lays the same road.

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "A road too steep to bridge a street says how far back to start it, and a click does it"
+details = "A road raised to bridge a street but begun too near it was refused as too steep, with nothing said about how far off it had to begin. The card now says how far away it must start, in the editor's unit, and a click starts it that far back along the road when there's ground there. A later leg too steep says how far its point must be. The card's lengths read in metres, or the unit chosen, to a tenth, and a bridge's concrete and panels no longer give three errors in the Console while it's shown."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

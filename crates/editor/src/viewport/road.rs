@@ -197,10 +197,17 @@ fn whole(units: f64) -> String {
 }
 
 /// `units` (a length in world units) in the chosen unit, to a tenth of
-/// one: `2.8 m`, not `2.796 m`, as a card has no room for more.
+/// one: `2.8 m`, not `2.796 m`, as a card has no room for more. With
+/// plain Units chosen, metres, as `whole` does: the second town block
+/// walk (2026-12-30) read a bridge's clearance as a bare "20.5".
 fn tenths(units: f64) -> String {
-    let unit = axcenity_editor_kit::lengths::shown().in_units();
-    axcenity_editor_kit::lengths::text((units / unit * 10.0).round() / 10.0 * unit)
+    use axcenity_core::units::LengthUnit;
+    let unit = match axcenity_editor_kit::lengths::shown() {
+        LengthUnit::Units => LengthUnit::Metres,
+        unit => unit,
+    };
+    let step = unit.in_units();
+    axcenity_core::units::format_length((units / step * 10.0).round() / 10.0 * step, unit)
 }
 
 impl Blocked {
@@ -525,6 +532,110 @@ pub struct RoadToolInput {
     /// Pressed and dragged up or down: the next point's height is being
     /// dragged, where it goes held still.
     lifting: Option<Lifting>,
+    /// The first leg too steep: how far back it would have to start, and
+    /// where a click moves the start to ([`Approach`]).
+    pub approach: Option<Approach>,
+    /// Whether the first point was put on a road (its end, a point or its
+    /// middle): it can't be moved back for a longer approach.
+    start_on_road: bool,
+}
+
+/// A first leg too steep for the road to climb (or come down): it needs
+/// `run` units across the ground from the next point to where the road
+/// starts, and a click moves the start to `start`, `more` units farther
+/// back along the leg on the ground there, where there's room. The second
+/// town block walk (2026-12-30): a bridge over a street begun 38 m off was
+/// refused, "Too steep: 19%, the most is 12%", with nothing said about how
+/// far off it had to begin.
+/// On a later leg (`first` false) the next point is what has to go
+/// farther from the last.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Approach {
+    pub run: f32,
+    pub start: Option<Vec3>,
+    pub more: f32,
+    pub first: bool,
+    /// Whether there was ground behind the start to look at.
+    pub room: bool,
+}
+
+impl Approach {
+    /// The card's line: how far away the road must start, and what a
+    /// click does about it.
+    pub fn text(self) -> String {
+        use axcenity_locale::tr_args;
+        let run = tenths(f64::from(self.run));
+        match (self.first, self.start) {
+            (true, Some(_)) => tr_args(
+                "It must start {run} from here: click to start it {more} farther back",
+                &[("run", &run), ("more", &tenths(f64::from(self.more)))],
+            ),
+            (true, None) if !self.room => tr_args(
+                "It must start {run} from here, and there's no room for that behind it",
+                &[("run", &run)],
+            ),
+            (true, None) => tr_args("It must start {run} from here", &[("run", &run)]),
+            (false, _) => tr_args(
+                "This point must be {run} from the last one",
+                &[("run", &run)],
+            ),
+        }
+    }
+}
+
+/// How far back a first leg from `start` to `hover`, too steep as it is,
+/// has to start, and where on the ground the start can go for that
+/// ([`Approach`]): along the leg away from `hover`, if there's ground there
+/// (not past the edge) and the leg from it fits. `free` is false when the
+/// start can't move (it's on a road).
+fn approach(
+    world: &World,
+    start: Vec3,
+    hover: Vec3,
+    limits: RoadLimits,
+    roads: &[NearbyRoad],
+    free: bool,
+) -> Option<Approach> {
+    let most = limits.steepest;
+    let flat = Vec2::new(hover.x - start.x, hover.z - start.z);
+    let way = flat.try_normalize().filter(|_| most > 0.0)?;
+    let tip = Vec2::new(hover.x, hover.z);
+    let mut run = (hover.y - start.y).abs() / most;
+    let mut found = None;
+    if free {
+        // The ground there may be higher or lower: look again from it.
+        for _ in 0..6 {
+            let spot = tip - way * (run * 1.02 + 0.1);
+            let down = axcenity_scene::Ray {
+                origin: Vec3::new(spot.x, hover.y.max(start.y) + 500.0, spot.y),
+                direction: Vec3::NEG_Y,
+            };
+            let Some((at, on)) = surface_point(world, down) else {
+                break;
+            };
+            if !on && has_ground(world) {
+                break;
+            }
+            let need = (hover.y - at.y).abs() / most;
+            if Vec2::new(hover.x - at.x, hover.z - at.z).length() >= need {
+                run = need;
+                found = Some(at);
+                break;
+            }
+            run = need;
+        }
+    }
+    let start_at = found.filter(|&at| {
+        blocked(&[at], hover, limits).is_none()
+            && shape_blocked(&[at], &[hover], limits, roads).is_none()
+    });
+    Some(Approach {
+        run,
+        start: start_at,
+        more: start_at.map_or(0.0, |at| Vec2::new(at.x - start.x, at.z - start.z).length()),
+        first: true,
+        room: !free || found.is_some(),
+    })
 }
 
 /// The next point's height being dragged while drawing: it goes at `foot`
@@ -541,6 +652,12 @@ impl RoadToolInput {
     /// Forgets the road being drawn.
     pub fn stop(&mut self) {
         *self = Self::default();
+    }
+
+    /// Where a click moves the start to for a longer approach, when the
+    /// first leg is too steep and there's room behind it ([`Approach`]).
+    pub fn offered_start(&self) -> Option<Vec3> {
+        self.approach.and_then(|approach| approach.start)
     }
 
     /// Until the first click, drawing starts at the end carried on from,
@@ -714,6 +831,18 @@ impl RoadToolInput {
             close = false;
             again = false;
         }
+        // Too steep from where it starts, with room behind: the start goes
+        // back far enough, as the card said a click would.
+        if let Some(Approach {
+            start: Some(start), ..
+        }) = self.approach.filter(|_| !again && !close)
+            && matches!(self.blocked, Some(Blocked::Steep { .. }))
+            && let [first] = self.points.as_mut_slice()
+        {
+            *first = start;
+            self.blocked = None;
+            self.approach = None;
+        }
         if let Some(why) = self.blocked.filter(|_| !again) {
             return Some(RoadAction::Refused(why));
         }
@@ -745,6 +874,9 @@ impl RoadToolInput {
                 self.bend = None;
             }
             _ => {
+                if self.points.is_empty() {
+                    self.start_on_road = self.snapped.is_some_and(Snapped::joins);
+                }
                 self.points.push(at);
                 self.exit = None;
             }
@@ -804,6 +936,12 @@ impl RoadToolInput {
             return Vec::new();
         };
         let mut line = self.points.clone();
+        // Started farther back for a longer approach, as a click would.
+        if let Some(start) = self.offered_start()
+            && let [first] = line.as_mut_slice()
+        {
+            *first = start;
+        }
         match self.bend {
             Some(bend) => line.extend(self.curve_to(world, bend, hover)),
             None => {
@@ -912,6 +1050,28 @@ impl RoadToolInput {
             }
             self.why_not(world, hover, &drawing)
         });
+        // Too steep from where it starts: how far back it must start, and
+        // a start there to move to.
+        let drawn = self.bend.is_none() && matches!(self.mode, DrawMode::Line | DrawMode::Curve);
+        self.approach = match (self.blocked, self.hover, self.points.as_slice()) {
+            (Some(Blocked::Steep { most, .. }), Some(hover), points) if drawn && most > 0.0 => {
+                match points {
+                    &[start] => {
+                        let free = !self.start_on_road && self.carry_on.is_none();
+                        approach(world, start, hover, drawing.limits, drawing.roads, free)
+                    }
+                    &[.., last] => Some(Approach {
+                        run: (hover.y - last.y).abs() / most,
+                        start: None,
+                        more: 0.0,
+                        first: false,
+                        room: true,
+                    }),
+                    [] => None,
+                }
+            }
+            _ => None,
+        };
         // Under the next point: what's there, the ground or a road's deck.
         let base = match placed {
             Some((at, Some(kind))) if kind.joins() => at.y,
@@ -1583,7 +1743,9 @@ pub fn paint(
         return;
     };
     let text = card_text(input, last, hover);
-    paint_card(painter, at, text, input.blocked.is_some());
+    // With a longer approach offered, the click lays it: not refused.
+    let refused = input.blocked.is_some() && input.offered_start().is_none();
+    paint_card(painter, at, text, refused);
 }
 
 /// Whether the leg `way` from the last point runs straight on from the
@@ -1603,7 +1765,7 @@ pub fn raise_text(raise: f64) -> String {
     if raise == 0.0 {
         return tr("On the ground").to_owned();
     }
-    let length = axcenity_editor_kit::lengths::text(raise.abs());
+    let length = tenths(raise.abs());
     if raise > 0.0 {
         tr_args("+{length} over the ground", &[("length", &length)])
     } else {
@@ -2007,7 +2169,7 @@ fn paint_card(painter: &egui::Painter, at: egui::Pos2, text: String, red: bool) 
 pub fn card_text(input: &RoadToolInput, last: Vec3, hover: Vec3) -> String {
     let leg = (Vec2::new(last.x, last.z), Vec2::new(hover.x, hover.z));
     let mut text = if input.typed.is_empty() {
-        axcenity_editor_kit::lengths::text(f64::from(leg.0.distance(leg.1)))
+        tenths(f64::from(leg.0.distance(leg.1)))
     } else {
         typed_line::label(&input.typed, leg, reference(&input.points))
     };
@@ -2018,6 +2180,10 @@ pub fn card_text(input: &RoadToolInput, last: Vec3, hover: Vec3) -> String {
     if let Some(blocked) = input.blocked {
         text.push('\n');
         text.push_str(&blocked.text());
+    }
+    if let Some(approach) = input.approach {
+        text.push('\n');
+        text.push_str(&approach.text());
     }
     if let Some(meeting) = input.meeting {
         text.push('\n');
@@ -2076,6 +2242,97 @@ mod tests {
             input.place(&world, at(3.5), true, 15.0, reach, &drawing),
             (at(3.5), None)
         );
+    }
+
+    /// The second town block walk (2026-12-30): a road to bridge a street,
+    /// begun 38 m off and raised 20 units over it, was refused as too steep
+    /// and nothing said how far off it had to begin. The card says how far,
+    /// and a click starts it that far back on the ground; with no ground
+    /// there it says there's no room; a later leg says how far its point
+    /// must be.
+    #[test]
+    fn a_first_leg_too_steep_says_how_far_back_it_must_start_and_a_click_starts_it_there() {
+        use axcenity_core::{Value, Vector3};
+        let land = |half: f32| {
+            let mut world = World::new();
+            let workspace = world.workspace();
+            let part = world.create(ClassName::Part).unwrap();
+            world.set_parent(part, Some(workspace)).unwrap();
+            for (name, value) in [
+                ("Position", Vector3::new(0.0, -1.0, 0.0)),
+                ("Size", Vector3::new(half * 2.0, 2.0, 1000.0)),
+            ] {
+                world
+                    .set_property(part, name, Value::Vector3(value))
+                    .unwrap();
+            }
+            // A terrain far off: the world has ground, so the plane past
+            // the land isn't it.
+            let terrain = world.create(ClassName::Terrain).unwrap();
+            world.set_parent(terrain, Some(workspace)).unwrap();
+            for (name, value) in [
+                ("Position", Vector3::new(5000.0, 0.0, 0.0)),
+                ("Size", Vector3::new(100.0, 10.0, 100.0)),
+            ] {
+                world
+                    .set_property(terrain, name, Value::Vector3(value))
+                    .unwrap();
+            }
+            let data = axcenity_core::TerrainData::flat(33, 33, 0.5).unwrap();
+            world.set_terrain(terrain, std::sync::Arc::new(data));
+            world
+        };
+        let limits = RoadLimits {
+            width: 8.0,
+            steepest: 0.12,
+            tightest: 0.0,
+        };
+        let (start, hover) = (Vec3::ZERO, Vec3::new(110.0, 20.0, 0.0));
+        let world = land(500.0);
+        let found = approach(&world, start, hover, limits, &[], true).expect("too steep");
+        assert!((found.run - 20.0 / 0.12).abs() < 0.5, "{found:?}");
+        let moved = found.start.expect("room behind");
+        assert!(moved.x < -50.0 && moved.y.abs() < 0.01, "{moved}");
+        assert!((found.more + moved.x).abs() < 0.01, "{found:?}");
+        assert!(
+            found.text().contains("click to start it"),
+            "{}",
+            found.text()
+        );
+        // The click moves the start back and places the point.
+        let drawing = RoadDrawing {
+            limits,
+            mode: DrawMode::Line,
+            snaps: RoadSnaps::default(),
+            block: 100.0,
+            roads: &[],
+            lay_as_you_go: true,
+            carry_on_ends: &[],
+            carry_on_words: "",
+            track: false,
+            raise: Some(20.0),
+        };
+        let mut input = RoadToolInput {
+            points: vec![start],
+            hover: Some(hover),
+            blocked: blocked(&[start], hover, limits),
+            approach: Some(found),
+            ..RoadToolInput::default()
+        };
+        assert!(matches!(input.blocked, Some(Blocked::Steep { .. })));
+        assert_eq!(input.would_lay(&world), vec![moved, hover], "the ghost too");
+        let refused = input.click_line(&world, hover, false, &drawing);
+        assert!(refused.is_none(), "{refused:?}");
+        assert_eq!(input.points, vec![moved, hover]);
+        assert!(blocked(&input.points[..1], hover, limits).is_none());
+        // Ground only 40 units behind the start: no room.
+        let short = approach(&land(40.0), start, hover, limits, &[], true).expect("too steep");
+        assert_eq!(short.start, None);
+        assert!(short.text().contains("no room"), "{}", short.text());
+        // Started on a road: only how far.
+        let held = approach(&world, start, hover, limits, &[], false).expect("too steep");
+        assert_eq!(held.start, None);
+        assert!(!held.text().contains("no room"), "{}", held.text());
     }
 
     /// Paul 2026-12-29 ("I want to extend the train track"), and the
@@ -2559,7 +2816,9 @@ mod tests {
             );
             let lines: Vec<&str> = card.lines().collect();
             assert_eq!(lines.len(), 3, "{card}");
-            assert_eq!(lines[0], "20", "{card}");
+            // Plain Units read as metres (the second town block walk,
+            // 2026-12-30, read a bare "110.643").
+            assert_eq!(lines[0], "7 m", "{card}");
             assert_eq!(lines[1], "Slope 15% up (1:7)");
             assert_eq!(lines[2], "Too steep: 15%, the most is 10%");
         }
