@@ -282,3 +282,74 @@ fn a_picked_streets_width_and_crosswalks_lead_and_footpath_is_among_the_first_ki
     assert!(shown(&texts, "More kinds"));
     assert!(!shown(&texts, "Boardwalk"), "folded: {texts:?}");
 }
+
+/// A kind tile picked while the road just drawn is still selected by the
+/// drawing sets the next road and leaves that one be; a road clicked on
+/// purpose takes it, and one undo brings its old kind back (the town block
+/// walk, 2026-12-30: picking Footpath for a side path turned the Road just
+/// drawn into a 4 m path).
+#[test]
+fn a_kind_tile_changes_a_road_picked_on_purpose_but_not_the_one_just_drawn() {
+    let mut panel = Panel::new();
+    let terrain = super::road_edit_buttons_tests::ground(&mut panel.app);
+    let on = |app: &EditorApp, x: f32| {
+        axcenity_render::glam::Vec3::new(
+            x,
+            super::roads_tests::ground_at(app, terrain, x, 0.0),
+            0.0,
+        )
+    };
+    let line = [on(&panel.app, -60.0), on(&panel.app, 60.0)];
+    let path = panel
+        .app
+        .draw_road(PathPreset::Road, &line)
+        .expect("a road");
+    panel.app.history.seal();
+    let width = |app: &EditorApp| {
+        app.world
+            .get(path)
+            .and_then(|road| road.property("Width").cloned())
+    };
+    let road_width = width(&panel.app);
+    let tile = |texts: &[(String, egui::Pos2)], name: &str| {
+        texts
+            .iter()
+            .find(|(text, _)| text == name)
+            .map(|(_, at)| *at + egui::vec2(4.0, 4.0))
+            .unwrap_or_else(|| panic!("{name}: {texts:?}"))
+    };
+    let texts = panel.frame(Vec::new());
+    panel.click(tile(&texts, "Footpath"));
+    assert_eq!(
+        panel.app.road_tool,
+        Some(PathPreset::Footpath),
+        "the next road"
+    );
+    assert_eq!(
+        width(&panel.app),
+        road_width,
+        "the road just drawn kept its kind"
+    );
+    assert!(
+        panel
+            .app
+            .toasts
+            .texts()
+            .iter()
+            .any(|text| text.starts_with("The next road you draw is a Footpath.")),
+        "{:?}",
+        panel.app.toasts.texts()
+    );
+    // Clicked on purpose, it takes the kind picked.
+    panel.app.select_from_viewport(Some(path));
+    let texts = panel.frame(Vec::new());
+    panel.click(tile(&texts, "Street"));
+    assert_ne!(width(&panel.app), road_width, "made a Street");
+    panel.app.history.seal();
+    panel.app.undo();
+    assert_eq!(
+        width(&panel.app),
+        road_width,
+        "one undo brings the Road back"
+    );
+}

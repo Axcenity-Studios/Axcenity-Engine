@@ -1344,6 +1344,7 @@ impl EditorApp {
         );
         self.generate_frame();
         self.select_from_viewport(Some(path));
+        self.drawn_selected = Some(path);
         self.output.info(tr_args(
             "Drew {name}, a roundabout. Roads you draw to its ring give way to it; drag its \
              points to change it.",
@@ -1365,6 +1366,7 @@ impl EditorApp {
             .record_world(&mut self.world, format!("Draw {}", preset.name()), before);
         self.generate_frame();
         self.select_from_viewport(Some(path));
+        self.drawn_selected = Some(path);
         let length: f32 = points.windows(2).map(|p| p[0].distance(p[1])).sum();
         let length = road_length_text(f64::from(length));
         let template = if shaped {
@@ -1721,6 +1723,7 @@ impl EditorApp {
         );
         self.generate_frame();
         self.select_from_viewport(paths.first().copied());
+        self.drawn_selected = paths.first().copied();
         self.output.info(tr_args(
             "Drew a grid of {count} roads ({kind}). Each is its own road: drag its points, or pick \
              another kind in its Properties.",
