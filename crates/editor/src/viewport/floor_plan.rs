@@ -2389,7 +2389,21 @@ impl PlanInput {
                 else {
                     return (None, true);
                 };
-                let Some(ground) = on_ground(plan, screen.ray(pointer)) else {
+                // Where the mouse is at the height of the opening's dot, so
+                // it follows the mouse: on the ground, a press on a door's
+                // dot met it far behind the wall, and the door went three
+                // times as far as the mouse (the beginner house walk,
+                // 2026-12-31).
+                let level = opening_marker(plan, opening).map(|dot| dot.y);
+                let ray = screen.ray(pointer);
+                let found = match level {
+                    Some(y) if ray.direction.y.abs() > 1e-4 => {
+                        let t = (y - ray.origin.y) / ray.direction.y;
+                        (t > 0.0 && t < 5000.0).then(|| plan.to_plan(ray.at(t)))
+                    }
+                    _ => on_ground(plan, ray),
+                };
+                let Some(ground) = found else {
                     return (None, true);
                 };
                 let along = (ground - wall.start).dot(wall.direction());
@@ -5063,8 +5077,9 @@ mod tests {
                 panic!("{opening:?}: {made:?}");
             };
             assert_eq!(moved, opening);
-            // Along to the left (snapped to what it lines up with).
-            assert!(now < offset - 0.1, "{opening:?} to {now}");
+            // Along to the left with the mouse, 2 units (give or take the
+            // snap to what it lines up with), not further.
+            assert!((now - (offset - 2.0)).abs() < 0.6, "{opening:?} to {now}");
         }
         // Past the wall's end it stops there, and says why.
         let mut input = PlanInput::default();
