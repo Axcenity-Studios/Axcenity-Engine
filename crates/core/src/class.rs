@@ -4329,6 +4329,10 @@ impl ClassName {
                 ("BikeLanes", enum_item("TerrainPathBikeLane", "None")),
                 ("BikeLaneGreen", Value::Bool(false)),
                 ("BikeLaneJunctions", Value::Bool(true)),
+                // A 2.4 m parking lane inside each gutter, its spaces
+                // ticked every 6.1 m (parking_lanes); the travel lanes
+                // share what's left, each at least 3 m.
+                ("ParkingLanes", Value::Bool(false)),
                 // What stands in a Buffered lane's buffer: None,
                 // FlexPosts, Armadillos or CurbBlocks.
                 (

@@ -505,7 +505,13 @@ pub fn show(
                     // a long scroll past the kinds, and never found.
                     let traffic = current.is_none_or(crate::app::carries_traffic);
                     let most_used: &[&'static str] = if traffic {
-                        &["Width", "LanesEachWay", "SidewalkWidth", "Crosswalks"]
+                        &[
+                            "Width",
+                            "LanesEachWay",
+                            "SidewalkWidth",
+                            "Crosswalks",
+                            "ParkingLanes",
+                        ]
                     } else {
                         &["Width"]
                     };

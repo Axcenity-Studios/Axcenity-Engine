@@ -366,6 +366,14 @@ TerrainPath.BikeLaneJunctions: boolean
 
 Whether the bike lanes carry on through junctions as dotted lines (600 mm of paint, 1.8 m gaps), with dashes of green between them when `BikeLaneGreen` is on, where cars cross them. On by default.
 
+#### ParkingLanes
+
+```luau
+TerrainPath.ParkingLanes: boolean
+```
+
+Whether the road has a 2.4 m parking lane inside each gutter, where cars park along the curb: a solid white line sets it off from the travel lanes (the edge line, where the road has one) and a tick from that line to the curb marks each 6.1 m space. They stop 6 m short of a junction. Any bike lanes go inside them, and the travel lanes share what's left, each at least 3 m wide; a road too narrow for that has none. Off by default; the editor's switch widens the road by both lanes.
+
 #### BikeLaneSeparator
 
 ```luau

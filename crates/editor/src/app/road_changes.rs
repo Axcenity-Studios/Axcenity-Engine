@@ -178,6 +178,7 @@ fn same_ground(a: &PathSettings, b: &PathSettings) -> bool {
     b.manholes = a.manholes;
     b.storm_drains = a.storm_drains;
     b.bike_lane_green = a.bike_lane_green;
+    b.parking_lanes = a.parking_lanes;
     b.bike_lane_junctions = a.bike_lane_junctions;
     b.rail_rust = a.rail_rust;
     b.station_name.clone_from(&a.station_name);

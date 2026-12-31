@@ -129,6 +129,8 @@ impl EditorApp {
         }
         let edit =
             super::street_kit::separate_poles_on_edit(shown(&self.world, &self.play), id, edit);
+        let edit =
+            super::road_panel::parking_lanes_on_edit(shown(&self.world, &self.play), id, edit);
         let Some(instance) = shown(&self.world, &self.play).get(id) else {
             return;
         };

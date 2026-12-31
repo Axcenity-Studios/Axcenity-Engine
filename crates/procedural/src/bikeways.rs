@@ -161,15 +161,15 @@ pub(crate) fn green(path: &PathSettings, lay: Layout) -> Option<(f64, f64)> {
 /// A frame on one side's lane of `run`, at `rider` units from where its
 /// riders come in: X out from the road's line (the rider's right), Z the
 /// way they go, its top `top` over the line.
-struct Lane<'a> {
+pub(crate) struct Lane<'a> {
     run: &'a [DVec3],
-    length: f64,
+    pub(crate) length: f64,
     left: bool,
     top: f64,
 }
 
 impl Lane<'_> {
-    fn new(run: &[DVec3], left: bool, top: f64) -> Lane<'_> {
+    pub(crate) fn new(run: &[DVec3], left: bool, top: f64) -> Lane<'_> {
         let length = run.windows(2).map(|w| flat(w[0], w[1])).sum();
         Lane {
             run,
@@ -197,7 +197,7 @@ impl Lane<'_> {
 
     /// A flat strip of paint from `x0` to `x1` out from the line, `r0` to
     /// `r1` from the riders' start, following the line.
-    fn strip(&self, (r0, r1): (f64, f64), (x0, x1): (f64, f64), into: &mut Body) {
+    pub(crate) fn strip(&self, (r0, r1): (f64, f64), (x0, x1): (f64, f64), into: &mut Body) {
         let (r0, r1) = (r0.max(0.0), r1.min(self.length));
         if r1 - r0 < 0.02 {
             return;

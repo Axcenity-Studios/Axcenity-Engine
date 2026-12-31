@@ -353,3 +353,62 @@ fn a_kind_tile_changes_a_road_picked_on_purpose_but_not_the_one_just_drawn() {
         "one undo brings the Road back"
     );
 }
+
+/// The town block walk (2026-12-30) looked for a parking lane and found
+/// none. A street's Parking lanes switch, in Properties or for the next
+/// road, widens it by both lanes in the same step, so its travel lanes
+/// keep their width; one undo takes both back.
+#[test]
+fn parking_lanes_are_one_switch_that_widens_the_street_by_both() {
+    use axcenity_procedural::parking_lanes::PARKING_LANE;
+    let mut app = EditorApp::new(None);
+    let terrain = super::road_edit_buttons_tests::ground(&mut app);
+    let on = |app: &EditorApp, x: f32| {
+        axcenity_render::glam::Vec3::new(
+            x,
+            super::roads_tests::ground_at(app, terrain, x, 0.0),
+            0.0,
+        )
+    };
+    let line = [on(&app, -60.0), on(&app, 60.0)];
+    let path = app.draw_road(PathPreset::Street, &line).expect("a street");
+    app.history.seal();
+    let get = |app: &EditorApp, name: &str| {
+        app.world
+            .get(path)
+            .and_then(|road| road.property(name).cloned())
+    };
+    let width = get(&app, "Width").and_then(|w| w.as_number()).unwrap();
+    app.apply(path, Edit::Property("ParkingLanes", Value::Bool(true)));
+    app.history.seal();
+    assert_eq!(get(&app, "ParkingLanes"), Some(Value::Bool(true)));
+    let wider = get(&app, "Width").and_then(|w| w.as_number()).unwrap();
+    assert!(
+        (wider - width - 2.0 * PARKING_LANE).abs() < 0.1,
+        "{width} -> {wider}"
+    );
+    app.undo();
+    assert_eq!(get(&app, "ParkingLanes"), Some(Value::Bool(false)));
+    assert_eq!(get(&app, "Width").and_then(|w| w.as_number()), Some(width));
+    // The next road's switch in the Roads panel does the same: its
+    // toggle is at the end of the row, so click along it from the right.
+    let mut panel = Panel::new();
+    let width = panel.app.road_options.width;
+    let texts = panel.frame(Vec::new());
+    let (_, at) = texts
+        .iter()
+        .find(|(text, _)| text == "Parking lanes")
+        .unwrap_or_else(|| panic!("{texts:?}"))
+        .clone();
+    let mut x = WIDTH - 8.0;
+    while !panel.app.road_options.parking_lanes && x > 8.0 {
+        panel.click(egui::pos2(x, at.y));
+        x -= 8.0;
+    }
+    assert!(panel.app.road_options.parking_lanes, "switched on");
+    let wider = panel.app.road_options.width;
+    assert!(
+        (wider - width - 2.0 * PARKING_LANE).abs() < 0.1,
+        "{width} -> {wider}"
+    );
+}

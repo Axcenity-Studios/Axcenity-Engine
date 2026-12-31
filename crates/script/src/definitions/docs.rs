@@ -4765,6 +4765,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "ParkingLanes",
+        "Whether the road has a 2.4 m parking lane inside each gutter, where cars park along the curb: a solid white line sets it off from the travel lanes (the edge line, where the road has one) and a tick from that line to the curb marks each 6.1 m space. They stop 6 m short of a junction. Any bike lanes go inside them, and the travel lanes share what's left, each at least 3 m wide; a road too narrow for that has none. Off by default; the editor's switch widens the road by both lanes.",
+    ),
+    (
+        ClassName::TerrainPath,
         "BikeLaneSeparator",
         "What stands down the middle of a `Buffered` bike lane's buffer to keep cars out of the lane: `Enum.TerrainPathBikeSeparator.None` (the default: paint only), `FlexPosts` (white flexible posts 1.2 m tall with three reflective bands and a domed cap on rubber bases, every 6 m; they bend when hit), `Armadillos` (black rubber humps 600 mm long and 100 mm high with yellow reflective inserts on both sloped ends, every 2.4 m) or `CurbBlocks` (precast concrete blocks 1.8 m long and 150 mm high with a yellow reflector on the end traffic reaches first, 900 mm apart). They stop 15 m short of a junction, where the lane's lines turn dotted, so turning cars can cross. Armadillos and curb blocks collide.",
     ),

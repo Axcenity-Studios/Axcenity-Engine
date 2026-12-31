@@ -32,7 +32,7 @@
 use axcenity_core::spline::SplineCurve;
 use axcenity_core::{Color3, InstanceId, World};
 
-use crate::paths::{GUTTER, Line, PathSettings, Surface};
+use crate::paths::{Line, PathSettings, Surface};
 /// White road paint, as the road lays it.
 pub use crate::roads::WHITE_PAINT;
 use crate::roads::{EDGE_LINE_IN, LINE_WIDTH, MEDIAN_LINE, bike_layout};
@@ -379,8 +379,7 @@ pub fn lines(path: &PathSettings) -> Vec<RoadLine> {
     if matches!(path.surface, Surface::None | Surface::Track) {
         return Vec::new();
     }
-    let half = f64::from(path.width) / 2.0;
-    let usable = half - if path.curbs { f64::from(GUTTER) } else { 0.0 };
+    let usable = crate::roads::curb_side(path);
     if usable <= LINE_WIDTH {
         return Vec::new();
     }

@@ -228,8 +228,11 @@ pub mod signals;
 pub use signals::clock as signal_clock;
 pub use signals::shift_clock as shift_signal_clock;
 pub mod bikeways;
+pub mod parking_lanes;
 #[cfg(test)]
 mod bikeways_tests;
+#[cfg(test)]
+mod parking_lanes_tests;
 #[cfg(test)]
 mod signals_tests;
 pub mod signs;

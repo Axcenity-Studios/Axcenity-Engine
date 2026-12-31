@@ -262,13 +262,20 @@ pub(crate) fn painted_lines(path: &PathSettings) -> Vec<(f64, bool, Color3, bool
         .collect()
 }
 
+/// Units out from `path`'s line its lanes (and lines) may reach on each
+/// side: to the gutter (or its edge), less any parking lane
+/// ([`parking_lanes::room`](crate::parking_lanes::room)).
+pub(crate) fn curb_side(path: &PathSettings) -> f64 {
+    let usable = f64::from(path.width) / 2.0 - if path.curbs { f64::from(GUTTER) } else { 0.0 };
+    usable - crate::parking_lanes::room(path, usable)
+}
+
 /// Units from the line to the middle of each lane going one way, from
 /// the middle of the road out (the same both ways): the lanes between
 /// the centre line (or the median's lines) and the edge line (or a bike
 /// lane), as [`painted_lines`] divides them.
 pub(crate) fn lane_centres(path: &PathSettings) -> Vec<f64> {
-    let half = f64::from(path.width) / 2.0;
-    let usable = half - if path.curbs { f64::from(GUTTER) } else { 0.0 };
+    let usable = curb_side(path);
     let inner = if path.median { MEDIAN_LINE } else { 0.0 };
     let edge = if path.edge_lines {
         usable - EDGE_LINE_IN
@@ -289,8 +296,7 @@ pub(crate) fn lane_centres(path: &PathSettings) -> Vec<f64> {
 /// Where `path`'s bike lanes lie (alike each side), if it has them and
 /// room for them ([`bikeways::layout`]).
 pub(crate) fn bike_layout(path: &PathSettings) -> Option<bikeways::Layout> {
-    let half = f64::from(path.width) / 2.0;
-    let usable = half - if path.curbs { f64::from(GUTTER) } else { 0.0 };
+    let usable = curb_side(path);
     let inner = if path.median { MEDIAN_LINE } else { 0.0 };
     let edge =
         (path.edge_lines && usable - EDGE_LINE_IN > LINE_WIDTH).then_some(usable - EDGE_LINE_IN);
@@ -316,8 +322,7 @@ pub(crate) fn lane_middles(path: &PathSettings) -> (Vec<f32>, f32) {
     if matches!(path.surface, Surface::None | Surface::Track) {
         return (Vec::new(), 0.0);
     }
-    let half = f64::from(path.width) / 2.0;
-    let usable = half - if path.curbs { f64::from(GUTTER) } else { 0.0 };
+    let usable = curb_side(path);
     let inner = if path.median { MEDIAN_LINE } else { 0.0 };
     let edge = if path.edge_lines {
         usable - EDGE_LINE_IN
@@ -1045,6 +1050,33 @@ fn pieces(
                         break;
                     }
                 }
+            }
+        }
+    }
+    // Parking lanes: their line and a tick at each space, flat paint,
+    // stopping where the edge line does, short of each junction.
+    let curb = f64::from(path.width) / 2.0 - if path.curbs { f64::from(GUTTER) } else { 0.0 };
+    if crate::parking_lanes::room(path, curb) > 0.0 {
+        let marks_top = top + PAINT_RISE;
+        for side in 0..2 {
+            let left = side == 1;
+            let stretches = if closed {
+                vec![(0.0, length)]
+            } else {
+                kept(length, &[&cuts.paint, &cuts.edge[side]])
+            };
+            for (a, b) in stretches {
+                let run = if closed {
+                    line.to_vec()
+                } else {
+                    cut(&open, a, b)
+                };
+                if run.len() < 2 {
+                    continue;
+                }
+                let meets = [!closed && a > 0.05, !closed && b < length - 0.05];
+                let marks = crate::parking_lanes::marks(path, curb, &run, meets, left, marks_top);
+                put_paint(&mut pieces, "ParkingMarks", marks, WHITE_PAINT);
             }
         }
     }
@@ -2884,12 +2916,13 @@ impl<'a> Crown<'a> {
     const FADE: f64 = 10.0;
 
     /// The paint, which is cut where the surface bends so it bends too.
-    const PAINT: [&'static str; 5] = [
+    const PAINT: [&'static str; 6] = [
         "CenterLine",
         "WhiteLines",
         "Crosswalks",
         "BikeLanePaint",
         "BikeLaneMarks",
+        "ParkingMarks",
     ];
 
     /// The rest that lies on the surface and rises with it: manhole

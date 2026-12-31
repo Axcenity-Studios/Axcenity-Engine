@@ -95,6 +95,8 @@ pub(crate) struct RoadOptions {
     pub bike_lane_junctions: bool,
     /// What stands in a buffered lane's buffer.
     pub bike_separator: Separator,
+    /// A parking lane along each curb (`procedural::parking_lanes`).
+    pub parking_lanes: bool,
     pub crosswalks: bool,
     /// Stop lines where it stops at a junction.
     pub stop_lines: bool,
@@ -275,6 +277,7 @@ impl RoadOptions {
             bike_lane_green: on("BikeLaneGreen"),
             bike_lane_junctions: get("BikeLaneJunctions") != Some(Value::Bool(false)),
             bike_separator: Separator::from_name(&item("BikeLaneSeparator")),
+            parking_lanes: on("ParkingLanes"),
             crosswalks: on("Crosswalks"),
             stop_lines: get("StopLines") != Some(Value::Bool(false)),
             junctions: JunctionControl::from_name(&item("JunctionControl")),
@@ -486,6 +489,7 @@ impl RoadOptions {
                 "BikeLaneSeparator",
                 enum_value("TerrainPathBikeSeparator", self.bike_separator.name()),
             ),
+            ("ParkingLanes", Value::Bool(self.parking_lanes)),
             ("Crosswalks", Value::Bool(self.crosswalks)),
             ("StopLines", Value::Bool(self.stop_lines)),
             (
@@ -1724,6 +1728,26 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOption
             );
             crate::widgets::toggle(ui, &mut options.crosswalks);
             ui.end_row();
+            // A lane at each curb to park in, the road widened by both so
+            // its travel lanes keep their width (the town block walk,
+            // 2026-12-30, found none).
+            let had = options.parking_lanes;
+            setting(
+                ui,
+                tr("Parking lanes"),
+                "ParkingLanes",
+                tr(
+                    "A 2.4 m lane along each curb where cars park, its spaces marked. Turning \
+                     it on widens the road by both lanes.",
+                ),
+                &mut options.parking_lanes,
+                &start.parking_lanes,
+            );
+            crate::widgets::toggle(ui, &mut options.parking_lanes);
+            ui.end_row();
+            if options.parking_lanes != had {
+                options.width = parking_width(options.width, options.parking_lanes);
+            }
         }
         if options.rail() {
             track_options(ui, options, start);
@@ -4200,5 +4224,48 @@ pub(super) fn kind_card_name(kind: PathPreset) -> &'static str {
     match kind {
         PathPreset::CobblestoneStreet => tr("Cobblestone"),
         _ => super::road_preset_label(kind),
+    }
+}
+
+/// A road's `width` once its parking lanes are turned on (wider by both)
+/// or off (narrower by both), to a tenth of a unit.
+pub(super) fn parking_width(width: f64, on: bool) -> f64 {
+    let both = 2.0 * axcenity_procedural::parking_lanes::PARKING_LANE;
+    let width = if on { width + both } else { width - both };
+    ((width * 10.0).round() / 10.0).max(1.0)
+}
+
+/// A road's parking lanes switched in Properties: its `Width` grows (or
+/// shrinks back) by both lanes in the same undo step, so its travel lanes
+/// keep their width.
+pub(in crate::app) fn parking_lanes_on_edit(
+    world: &axcenity_core::World,
+    id: InstanceId,
+    edit: Edit,
+) -> Edit {
+    let Edit::Property("ParkingLanes", Value::Bool(on)) = &edit else {
+        return edit;
+    };
+    let on = *on;
+    let Some(road) = world
+        .get(id)
+        .filter(|road| road.class() == ClassName::TerrainPath)
+    else {
+        return edit;
+    };
+    let was = road.property("ParkingLanes") == Some(&Value::Bool(true));
+    let Some(width) = road.property("Width").and_then(Value::as_number) else {
+        return edit;
+    };
+    if was == on {
+        return edit;
+    }
+    Edit::Properties {
+        label: "Change parking lanes",
+        values: vec![
+            ("ParkingLanes", Value::Bool(on)),
+            ("Width", Value::Number(parking_width(width, on))),
+        ],
+        whole: true,
     }
 }

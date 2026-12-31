@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Streets can have parking lanes, one switch"
+details = "A street's Parking lanes switch, in the road tool's first rows and in its Properties beside Crosswalks, keeps a 2.4 m lane along each curb for parked cars, set off by a solid line with each 6.1 m space ticked, stopping 6 m short of a junction. Turning it on widens the street by both lanes so its travel lanes keep their width, in one undo step, and turning it off narrows it back."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

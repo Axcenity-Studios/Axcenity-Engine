@@ -122,6 +122,9 @@ pub struct PathSettings {
     pub bike_lane_junctions: bool,
     /// What stands in a buffered bike lane's buffer.
     pub bike_separator: crate::bikeways::Separator,
+    /// A parking lane along each curb
+    /// ([`parking_lanes`](crate::parking_lanes)).
+    pub parking_lanes: bool,
     /// Zebra crossings across it where it meets a bigger road
     /// ([`junctions`](crate::junctions)).
     pub crosswalks: bool,
@@ -705,6 +708,7 @@ impl PathSettings {
             bike_lane_junctions: instance.property("BikeLaneJunctions")
                 != Some(&Value::Bool(false)),
             bike_separator: crate::bikeways::Separator::from_name(item("BikeLaneSeparator")),
+            parking_lanes: on("ParkingLanes"),
             crosswalks: on("Crosswalks"),
             stop_lines: instance.property("StopLines") != Some(&Value::Bool(false)),
             wear: number("Wear", 0.0).clamp(0.0, 1.0),
