@@ -804,8 +804,10 @@ fn a_level_crossing_s_sidewalks_ramp_down_clear_of_trains_at_any_angle() {
                 "{case}: panels reach {reach}, {edge}"
             );
             assert!(!corners(&world, &assets, street, "CrossingRubber").is_empty());
-            // Paint stops at a stop line 4.6 m from the nearest rail, each
-            // side, and the center line comes up to it.
+            // Paint stops at a stop line, each side, at least 4.6 m from
+            // the nearest rail (8 ft before the gate:
+            // `a_level_crossing_s_lamps_flash...`), and the center line
+            // comes up to it.
             let stop_at = nearest_rail + u(4.6);
             for name in ["WhiteLines", "CenterLine"] {
                 let near: Vec<Vec3> = corners(&world, &assets, street, name)
@@ -819,25 +821,29 @@ fn a_level_crossing_s_sidewalks_ramp_down_clear_of_trains_at_any_angle() {
                 );
             }
             let lines = corners(&world, &assets, street, "WhiteLines");
-            for z_side in [1.0, -1.0] {
+            let mut stop_lines = [0.0_f32; 2];
+            for (k, z_side) in [1.0_f32, -1.0].into_iter().enumerate() {
+                stop_lines[k] = lines
+                    .iter()
+                    .filter(|p| p.z * z_side > 0.0)
+                    .fold(f32::MAX, |least, p| least.min(p.z.abs()));
                 assert!(
-                    lines
-                        .iter()
-                        .any(|p| p.z * z_side > 0.0 && p.z.abs() < stop_at + 0.05),
+                    stop_lines[k] < nearest_rail + u(9.0),
                     "{case}: no stop line {z_side}"
                 );
             }
             let lane = settings(&world, street).width / 2.0;
             let cos = degrees.to_radians().cos();
             let center = corners(&world, &assets, street, "CenterLine");
-            for z_side in [1.0, -1.0] {
+            for (k, z_side) in [1.0_f32, -1.0].into_iter().enumerate() {
                 let nearest = center
                     .iter()
                     .filter(|p| p.z * z_side > 0.0)
                     .fold(f32::MAX, |least, p| least.min(p.z.abs()));
+                let line = stop_lines[k];
                 assert!(
-                    nearest < stop_at + lane * cos + u(0.4),
-                    "{case}: center line stops {nearest} from the track, stop line {stop_at}"
+                    nearest < line + lane * cos + u(0.4),
+                    "{case}: center line stops {nearest} from the track, stop line {line}"
                 );
             }
             // Nothing stands on the crossing: no storm drain, manhole or
@@ -1141,8 +1147,9 @@ fn on_a_plain_part_a_level_crossing_stands_on_its_own_bank() {
             "{case}: it stops short: {nearest_bank} {bed}"
         );
         assert!(bank.iter().any(|p| p.z > 0.0) && bank.iter().any(|p| p.z < 0.0));
-        // Its sides slope out from the street's edge, 1 in 2.
-        let span = settings(&world, street).span();
+        // Its sides slope out, 1 in 2, from past the street's edge far
+        // enough to carry the signals' foundations.
+        let span = settings(&world, street).span() + rail_crossings::SIGNAL_SHOULDER as f32;
         let across = |p: &Vec3| (p.x * sin - p.z * cos).abs();
         let widest = bank.iter().map(across).fold(0.0_f32, f32::max);
         assert!(
@@ -1166,6 +1173,29 @@ fn a_level_crossing_stands_a_signal_with_its_gate_for_the_lanes_coming_in_each_w
         for degrees in [90.0_f32, 60.0, 30.5] {
             let (world, assets, _generators, track, street) = street_at(preset, degrees);
             let case = format!("{preset:?} at {degrees}°");
+            // Its crossbuck reads RAILROAD CROSSING: each blade printed.
+            for blade in crate::street_kit::railroad::CROSSBUCK_BLADES {
+                let printed: Vec<bool> = world
+                    .get(street)
+                    .unwrap()
+                    .children()
+                    .iter()
+                    .filter_map(|&id| world.get(id))
+                    .filter(|part| part.name() == blade)
+                    .map(|part| {
+                        let mesh = part.property("MeshId").unwrap().as_str().unwrap();
+                        let model = assets.model_blocking(mesh).unwrap();
+                        model
+                            .primitives
+                            .iter()
+                            .all(|p| p.material.base_color_texture.is_some())
+                    })
+                    .collect();
+                assert!(
+                    !printed.is_empty() && printed.iter().all(|p| *p),
+                    "{case}: {blade} blank"
+                );
+            }
             let nearest_rail = rail::rail_offsets(&settings(&world, track))
                 .into_iter()
                 .flatten()
@@ -1194,7 +1224,12 @@ fn a_level_crossing_stands_a_signal_with_its_gate_for_the_lanes_coming_in_each_w
                     "{case}: mast {far} past the stop line"
                 );
                 for p in &mine {
-                    assert!(across(*p).abs() > half, "{case}: mast on the road at {p}");
+                    // Behind the sidewalk, out of the way of people
+                    // walking along it.
+                    assert!(
+                        across(*p).abs() > street_settings.span(),
+                        "{case}: mast on the sidewalk at {p}"
+                    );
                     // On the right of the lanes coming toward the track
                     // from this side.
                     assert!(across(*p) * side < 0.0, "{case}: mast on the left at {p}");
@@ -1217,7 +1252,7 @@ fn a_level_crossing_stands_a_signal_with_its_gate_for_the_lanes_coming_in_each_w
                 }
                 let top = arm.iter().fold(f32::MIN, |m, p| m.max(p.y));
                 let long = (top - foot) * 0.35 - 1.2 - 0.1;
-                let wanted = across(middle).abs() * 0.35 - 0.3 - 0.3;
+                let wanted = across(middle).abs() * 0.35 - 0.3 - 0.15;
                 assert!(
                     (long - wanted).abs() < 0.25,
                     "{case}: arm {long} m, the middle {wanted} m off"
@@ -1251,6 +1286,18 @@ fn lamps_lit(world: &World, path: InstanceId) -> Vec<(u8, bool)> {
 
 /// The parts of the road `path` called `name` as they're turned now:
 /// each one's turn (degrees) and its corners.
+/// The bells' Sounds on `path`'s signals.
+fn bells(world: &World, path: InstanceId) -> Vec<InstanceId> {
+    world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .flat_map(|&id| world.get(id).unwrap().children().to_vec())
+        .filter(|&id| world.get(id).unwrap().name() == "CrossingBell")
+        .collect()
+}
+
 fn turned(world: &World, assets: &Assets, path: InstanceId, name: &str) -> Vec<(f32, Vec<Vec3>)> {
     world
         .get(path)
@@ -1328,6 +1375,51 @@ fn a_level_crossing_s_lamps_flash_and_its_gates_come_down_as_a_train_comes_and_g
             arms
         };
         assert_eq!(gates(&world).len(), 4, "{case}: two gates of two stripes");
+        // A bell on each signal, heard near it and fading out with
+        // distance, quiet while editing.
+        let bells = bells(&world, street);
+        assert_eq!(bells.len(), 2, "{case}: a bell a signal");
+        for &bell in &bells {
+            let bell = world.get(bell).unwrap();
+            let number = |name: &str| bell.property(name).and_then(Value::as_number).unwrap();
+            assert_eq!(bell.property("Spatial"), Some(&Value::Bool(true)), "{case}");
+            assert_eq!(bell.property("Looped"), Some(&Value::Bool(true)), "{case}");
+            assert!(
+                number("RollOffMinDistance") < number("RollOffMaxDistance"),
+                "{case}"
+            );
+            assert!(
+                assets
+                    .read_file(bell.property("SoundId").unwrap().as_str().unwrap())
+                    .is_ok(),
+                "{case}: its sound is kept"
+            );
+        }
+        let ringing = |world: &World| {
+            bells
+                .iter()
+                .map(|&b| world.get(b).unwrap().property("Playing") == Some(&Value::Bool(true)))
+                .collect::<Vec<_>>()
+        };
+        assert!(ringing(&world).iter().all(|r| !r), "{case}");
+        let mut rang = false;
+        // What a script reads: whether the crossing is closed, on each
+        // of its moving parts.
+        let closed = |world: &World| {
+            let says: Vec<bool> = world
+                .get(street)
+                .unwrap()
+                .children()
+                .iter()
+                .filter_map(|&id| world.get(id)?.attribute("CrossingClosed")?.as_bool())
+                .collect();
+            assert!(
+                says.len() >= 4 && says.iter().all(|&c| c == says[0]),
+                "{case}: {says:?}"
+            );
+            says[0]
+        };
+        assert!(!closed(&world), "{case}: closed while editing");
         assert!(gates(&world).iter().all(|(turn, _)| *turn < 0.01), "{case}");
         assert!(
             lamps_lit(&world, street).iter().all(|(_, lit)| !lit),
@@ -1359,8 +1451,14 @@ fn a_level_crossing_s_lamps_flash_and_its_gates_come_down_as_a_train_comes_and_g
             let lit = lamps.iter().any(|(_, lit)| *lit);
             let arms = gates(&world);
             let lowest = arms.iter().fold(0.0_f32, |m, (turn, _)| m.max(*turn));
+            assert_eq!(closed(&world), lit, "{case}: closed at {t} s");
             if lit && first_lit.is_none() {
                 first_lit = Some(t);
+                assert!(
+                    ringing(&world).iter().all(|r| *r),
+                    "{case}: silent as it lit"
+                );
+                rang = true;
                 assert!(
                     cars.iter().all(|c| c.x < -road_along),
                     "{case}: lit only at {t} s"
@@ -1397,20 +1495,48 @@ fn a_level_crossing_s_lamps_flash_and_its_gates_come_down_as_a_train_comes_and_g
                 on_road = true;
                 // Down across the lanes coming in by the time it's here.
                 assert!(lit, "{case}: dark with the train on the road at {t} s");
+                // Quiet once its gates are down.
+                assert!(
+                    ringing(&world).iter().all(|r| !r),
+                    "{case}: ringing at {t} s"
+                );
                 for (turn, points) in &arms {
                     assert!(
                         (turn - 90.0).abs() < 0.5,
                         "{case}: a gate at {turn}° at {t} s"
                     );
                     let reach = points.iter().fold(f32::MAX, |n, p| n.min(across(*p).abs()));
+                    // Its tip over the centre line (0.3 m across), not
+                    // a car's width short of it.
                     assert!(
-                        reach < 1.6,
+                        reach < 0.25 / 0.35,
                         "{case}: a gate down short of the middle by {reach}"
                     );
                     let (low, high) = points
                         .iter()
                         .fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p.y), h.max(p.y)));
                     assert!(high - low < 0.6 / 0.35, "{case}: a gate down not level");
+                }
+                // The stop line about 8 ft (2.4 m) before the lowered gate
+                // (the MUTCD, 8B.28), so a car waiting at it isn't under
+                // the arm.
+                // Along the street from where it meets the track.
+                let along = |p: &Vec3| p.x * cos + p.z * sin;
+                for side in [1.0_f32, -1.0] {
+                    let gate = arms
+                        .iter()
+                        .flat_map(|(_, points)| points.iter())
+                        .filter(|p| along(p) * side > 0.0)
+                        .fold(0.0_f32, |m, p| m.max(along(p).abs()));
+                    let line = corners(&world, &assets, street, "WhiteLines")
+                        .into_iter()
+                        .filter(|p| along(p) * side > 0.0 && across(*p).abs() < half)
+                        .fold(f32::MAX, |m, p| m.min(along(&p).abs()));
+                    let before = (line - gate) * 0.35;
+                    assert!(
+                        (before - 2.44).abs() < 0.3,
+                        "{case}: the stop line {before:.2} m before the gate"
+                    );
                 }
             } else if on_road && left_at.is_none() {
                 left_at = Some(t);
@@ -1424,11 +1550,18 @@ fn a_level_crossing_s_lamps_flash_and_its_gates_come_down_as_a_train_comes_and_g
                     "{case}: a gate still down at {t} s"
                 );
                 assert!(!lit, "{case}: lamps lit after the train at {t} s");
+                assert!(
+                    ringing(&world).iter().all(|r| !r),
+                    "{case}: ringing at {t} s"
+                );
                 checked_up = true;
             }
             t += step;
         }
-        assert!(on_road && checked_up, "{case}: the train came by and went");
+        assert!(
+            on_road && checked_up && rang,
+            "{case}: the train came by and went"
+        );
         let (lit, lowering) = (first_lit.unwrap(), first_lowering.unwrap());
         // The gates wait for the lamps, then take their time.
         assert!(

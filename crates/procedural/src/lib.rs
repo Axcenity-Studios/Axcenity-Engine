@@ -157,6 +157,7 @@ mod floor_plan_wear_tests;
 mod floor_plan_window_tests;
 mod footprint;
 pub mod crossings;
+mod crossing_bell;
 mod crossing_gates;
 pub mod rail_crossings;
 #[cfg(test)]

@@ -4,13 +4,14 @@
 //!
 //! [`stand`] makes what moves on each signal (its gate's arm and its lamps
 //! lit) as MeshParts of their own beside the road's pieces, with
-//! attributes saying what each is; [`Gates::run`] moves them.
+//! attributes saying what each is, and its bell's Sound; [`Gates::run`]
+//! moves them and rings the bell.
 
 use std::collections::HashMap;
 use std::f64::consts::FRAC_PI_2;
 
 use axcenity_assets::{Assets, Model, Primitive};
-use axcenity_core::{Color3, InstanceId, Material, Value, Vector3, World};
+use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, Vector3, World};
 use axcenity_mesh_edit::profile::Body;
 use glam::{DQuat, DVec3, Vec3};
 
@@ -52,6 +53,12 @@ const PIVOT: &str = "GatePivot";
 const AXIS: &str = "GateAxis";
 const RAISED: &str = "GateRaised";
 const FLASHES: &str = "Flashes";
+/// On every moving part, whether the crossing is closed: true from when
+/// its lamps light till its gates are up and dark again, for a script
+/// (a car that stops for it) to read with `GetAttribute`.
+const CLOSED: &str = "CrossingClosed";
+/// The Sound on each signal's first lamp lit that rings its bell.
+const BELL: &str = "CrossingBell";
 
 /// Makes the moving parts of each of `signals` (a level crossing's, by
 /// the road `road`): its gate's arm raised and its lamps lit, hidden. Their
@@ -64,12 +71,16 @@ pub(crate) fn stand(
     models: &mut Vec<String>,
 ) -> Vec<InstanceId> {
     let mut out = Vec::new();
+    if !signals.is_empty() {
+        crate::crossing_bell::keep(assets);
+    }
     for signal in signals {
         let rig = crossing_signal_rig(signal.arm);
         let place = Place::upright(signal.foot, signal.toward_road);
         let guards = [
             (CROSSING, Value::Vector3(vector3(signal.crossing.as_vec3()))),
             (CLEAR, Value::Number(signal.clear)),
+            (CLOSED, Value::Bool(false)),
         ];
         let turns = [
             (
@@ -123,7 +134,13 @@ pub(crate) fn stand(
                 &place.body(body),
                 lit,
             );
+            let lamp = made.as_ref().map(|(part, _, _)| *part);
             add(world, made, &[(FLASHES, Value::Number(k as f64))]);
+            if k == 0
+                && let Some(lamp) = lamp
+            {
+                bell(world, lamp);
+            }
         }
         for (k, body) in rig.arm_lit.iter().enumerate() {
             let made = make(
@@ -140,6 +157,29 @@ pub(crate) fn stand(
         }
     }
     out
+}
+
+/// A bell's Sound on `part`: looped, heard at full loudness near the
+/// signal and fading out with distance ([`crossing_bell::HEARD`](crate::crossing_bell::HEARD)).
+fn bell(world: &mut World, part: InstanceId) -> Option<InstanceId> {
+    let sound = world.create(ClassName::Sound).ok()?;
+    let _ = world.set_name(sound, BELL);
+    let (near, far) = crate::crossing_bell::HEARD;
+    for (key, value) in [
+        (
+            "SoundId",
+            Value::String(crate::crossing_bell::BELL.to_owned()),
+        ),
+        ("Volume", Value::Number(0.8)),
+        ("Looped", Value::Bool(true)),
+        ("Spatial", Value::Bool(true)),
+        ("RollOffMinDistance", Value::Number(near / 0.35)),
+        ("RollOffMaxDistance", Value::Number(far / 0.35)),
+    ] {
+        let _ = world.set_property(sound, key, value);
+    }
+    world.set_parent(sound, Some(part)).ok()?;
+    Some(sound)
 }
 
 #[derive(Clone, Copy)]
@@ -212,6 +252,12 @@ struct Crossing {
     arm: Vec<Arm>,
     /// Its lamps lit: each of a pair flashing in turn, and steady.
     lamps: [Vec<InstanceId>; 3],
+    /// Its signals' bells, and whether they're ringing.
+    bells: Vec<InstanceId>,
+    ringing: bool,
+    /// All its moving parts, and whether they say it's closed.
+    parts: Vec<InstanceId>,
+    closed: bool,
     /// Since when trains have been coming or on it.
     warned: Option<f64>,
     /// How far its gates are down: 0 raised to 1 down.
@@ -331,6 +377,25 @@ impl Crossing {
         }
         let lit = warned || self.down > 0.0;
         let lamps = [lit && flash, lit && !flash, lit];
+        if lit != self.closed {
+            self.closed = lit;
+            for &part in &self.parts {
+                let _ = world.set_attribute(part, CLOSED, Some(Value::Bool(lit)));
+            }
+        }
+        // The bells ring from when the lamps light till the gates are
+        // down, then fall quiet (as the MUTCD lets them, 8C.08), and
+        // again while they go up.
+        let ringing = lit && self.down < 1.0;
+        if ringing != self.ringing {
+            self.ringing = ringing;
+            for &bell in &self.bells {
+                if ringing {
+                    let _ = world.set_property(bell, "TimePosition", Value::Number(0.0));
+                }
+                let _ = world.set_property(bell, "Playing", Value::Bool(ringing));
+            }
+        }
         if (self.shown.0 - self.down).abs() > 1e-6 {
             self.shown.0 = self.down;
             // Easing in and out, as its motor does.
@@ -392,6 +457,10 @@ fn crossings(world: &World, parts: &[InstanceId]) -> Vec<Crossing> {
                     clear: attribute(CLEAR).unwrap_or(0.0),
                     arm: Vec::new(),
                     lamps: Default::default(),
+                    bells: Vec::new(),
+                    ringing: false,
+                    parts: Vec::new(),
+                    closed: false,
                     warned: None,
                     down: 0.0,
                     shown: (0.0, [false; 3]),
@@ -401,6 +470,7 @@ fn crossings(world: &World, parts: &[InstanceId]) -> Vec<Crossing> {
             }
         };
         let crossing = &mut out[k];
+        crossing.parts.push(part);
         if let (Some(pivot), Some(axis), Some(raised)) = (
             vector(part, PIVOT),
             vector(part, AXIS),
@@ -415,6 +485,15 @@ fn crossings(world: &World, parts: &[InstanceId]) -> Vec<Crossing> {
         }
         if let Some(k) = attribute(FLASHES) {
             crossing.lamps[(k as usize).min(2)].push(part);
+            let bells = world
+                .get(part)
+                .map(|p| p.children().to_vec())
+                .unwrap_or_default();
+            crossing.bells.extend(
+                bells
+                    .into_iter()
+                    .filter(|&child| world.get(child).is_some_and(|c| c.name() == BELL)),
+            );
         }
     }
     out

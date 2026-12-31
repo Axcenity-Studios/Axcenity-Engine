@@ -1123,7 +1123,7 @@ fn a_crossing_signals_crossbuck_is_the_road_signs_own_face_on_the_mast() {
         let faces: Vec<_> = fixture
             .parts
             .iter()
-            .filter(|p| p.name == "CrossbuckFaces")
+            .filter(|p| street_kit::railroad::CROSSBUCK_BLADES.contains(&p.name))
             .collect();
         // RAILROAD and CROSSING, each its own printed blade.
         assert_eq!(faces.len(), 2, "{name}: two blades");
