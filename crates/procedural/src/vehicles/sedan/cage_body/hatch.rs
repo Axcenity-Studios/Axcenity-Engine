@@ -81,6 +81,10 @@ pub struct Front {
     /// row 14, a little in from its edge), from its front edge back to
     /// the windscreen's foot; 0 for none.
     pub bonnet_lines: f64,
+    /// How much higher the wings' tops stand than the bonnet's sides
+    /// beside them (metres), a shoulder each side seen from the driver's
+    /// seat; 0 for level.
+    pub wing_rise: f64,
 }
 
 /// The hatchback's nose, traced from the photographs: from above
@@ -135,6 +139,7 @@ pub const FRONT: Front = Front {
     cowl: -1.05,
     windscreen_crease: 3.0,
     bonnet_lines: 0.0,
+    wing_rise: 0.0,
 };
 
 /// The nose's rows: 0 the bumper's lower edge to 10 the bonnet's front
@@ -369,6 +374,13 @@ fn lay_bonnet(front: &Front, column: &mut [DVec3; ROWS], i: usize) {
     let cowl = front.cowl;
     let along_edge = ((edge.z - corner) / (cowl - corner)).clamp(0.0, 1.0);
     let even = i as f64 / last as f64;
+    // The wing's top standing up a shoulder beside the bonnet's side,
+    // growing from nothing at the bonnet's front edge to its full height
+    // by a third of the way to the windscreen (over the wheel), and
+    // going again by the windscreen's foot, where the wing meets it.
+    let t = smoothstep(0.0, 0.3, along_edge) * (1.0 - smoothstep(0.85, 1.0, along_edge));
+    let rise = front.wing_rise * t;
+    let bonnet_side = edge - DVec3::new(BONNET_SIDE_IN * t, rise, 0.0);
     for (k, point) in column.iter_mut().enumerate().skip(14) {
         let side_x = point.x;
         let w = side_x / edge.x;
@@ -378,16 +390,27 @@ fn lay_bonnet(front: &Front, column: &mut [DVec3; ROWS], i: usize) {
         // Out as far as the front edge's row there, drawing in to the
         // side's crown by the windscreen.
         let x = from.x + (side_x - from.x) * g;
-        let w = x / edge.x;
         let middle = bonnet_middle(front, z);
-        // Down to the wing's top beside it at its edge (a rim of its own,
-        // standing higher than the wing near the corner, left a small
-        // dome on the bonnet just behind its front corner).
-        let rim = edge.y;
+        // Down to the bonnet's side at its edge: the wing's top, or a
+        // shoulder below it (a rim of its own, standing higher than the
+        // wing near the corner, left a small dome on the bonnet just
+        // behind its front corner).
+        let rim = bonnet_side.y;
+        let w = x / bonnet_side.x;
         let y = middle - (middle - rim) * w * w;
         *point = DVec3::new(x, y, z);
     }
+    if rise > 0.0 {
+        column[12] = edge + DVec3::X * WING_RIDGE_OUT * t;
+        column[13] = bonnet_side;
+    }
 }
+
+/// How far in from the wing's ridge the bonnet's side stands where the
+/// wing stands up as a shoulder beside it, and how far out the ridge
+/// stands from the wing's top as the side had it.
+const BONNET_SIDE_IN: f64 = 0.07;
+const WING_RIDGE_OUT: f64 = 0.01;
 
 /// Holds the top of the wing (the side's rows 9 to 13) ahead of the
 /// windscreen no higher over the nose's outline than the bonnet rises
@@ -398,12 +421,17 @@ fn lay_bonnet(front: &Front, column: &mut [DVec3; ROWS], i: usize) {
 fn level_wing_top(front: &Front, column: &mut [DVec3; ROWS]) {
     let edge = front.outline[ROWS - 1].z;
     let rise = |d: f64| bonnet_middle(front, edge + d.max(0.0)) - bonnet_middle(front, edge);
-    for k in 9..=13 {
-        let from = front.outline[k];
-        let most = from.y + rise(column[k].z - from.z);
+    for (k, (point, from)) in column
+        .iter_mut()
+        .zip(front.outline)
+        .enumerate()
+        .take(14)
+        .skip(9)
+    {
+        let most = from.y + rise(point.z - from.z);
         let w = (k - 9) as f64 / 4.0;
-        if column[k].y > most {
-            column[k].y += (most - column[k].y) * w;
+        if point.y > most {
+            point.y += (most - point.y) * w;
         }
     }
 }
@@ -586,7 +614,6 @@ fn cage(shape: &Shape, ends: &Ends) -> (QuadCage, [Patch; 3]) {
                         3 => front.corner_crease / 2.0,
                         4..=12 => front.corner_crease,
                         13.. => front.creases[FRONT_ROWS - 1],
-                        _ => 0.0,
                     }
                 } else if i == BONNET_STATIONS - 1 {
                     if j >= 13 {
