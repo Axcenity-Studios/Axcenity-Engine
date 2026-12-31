@@ -60,12 +60,15 @@ const NOT_TOOL_MENUS: &[(&str, usize, &str)] = &[
     ),
     (
         "viewport/segment_bar.rs",
-        2,
+        3,
         // Three buttons (Curve, Straight, Break segment) for the road
         // stretches just clicked: it sits under the last one so the choice
         // is next to what it changes, and goes when they're let go. And
-        // "Join these two tracks", standing at the gap it closes.
-        "the road segment bar, under the picked stretch, and the track join button at its gap",
+        // "Join these two tracks", standing at the gap it closes. And
+        // "Finish the route to …" at a gap between two road ends, then the
+        // route's card beside the route it's about, built or cancelled.
+        "the road segment bar, under the picked stretch, the track join button at its gap, \
+         and the route finisher's button and card beside its route",
     ),
     (
         "viewport/legend.rs",

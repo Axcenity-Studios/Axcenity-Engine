@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A station's platforms have steps up from the street behind them"
+details = "Walking up to a surface station from the street, its platform's back wall stopped you along its whole length, and the ramps at its ends run beside the track. Each platform now has a gap in its back fence near the line's start, with concrete steps and handrails down to the ground, and the Way out sign stands beside them."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
