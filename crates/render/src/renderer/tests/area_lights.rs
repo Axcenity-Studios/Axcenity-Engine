@@ -67,6 +67,7 @@ fn ceiling_panel(z: f32, width: f32, depth: f32, brightness: f32) -> Light {
         highlights: Default::default(),
         radius: 0.0,
         shadow_radius: 0.0,
+        room: None,
     }
 }
 
@@ -182,6 +183,7 @@ fn facing_panel(distance: f32, size: f32, brightness: f32) -> Light {
         highlights: Default::default(),
         radius: 0.0,
         shadow_radius: 0.0,
+        room: None,
     }
 }
 

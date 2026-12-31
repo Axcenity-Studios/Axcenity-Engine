@@ -200,6 +200,9 @@ struct Frame {
     // (0 while there is none), y its side in cells, zw world X and Z of
     // its cell (0, 0) (`room_bounce`).
     room_light: vec4<f32>,
+    // x: where the rooms lamps' light stays in start in `weather_field`
+    // (`lamp_in_room`).
+    lamp_rooms: vec4<f32>,
 }
 
 // The most things pushing plants aside drawn at once (`Frame::plant_touches`
@@ -296,6 +299,8 @@ struct Light {
     rect: vec4<f32>,
     // x: how big what gives its light is (a bulb's or flame's radius, a
     // rect light's panel), for its shadows' soft edge, 0 for a hard one.
+    // y: where the room its light stays in starts among the lamps' rooms
+    // in `weather_field` (`lamp_in_room`), -1 for none.
     shadow_size: vec4<f32>,
 }
 
@@ -891,6 +896,93 @@ fn hard_lamp_shadow(
 // looked up in the face of its six that looks the way the point is: the
 // one along its longest axis lamp_at the light. `soft` widens its edge by
 // the lamp's size (`lamp_shadow`); the fog's lamps don't.
+// How far past a room's floor, ceiling and walls' middles a point still
+// counts as in it (units): the floor and walls' own faces are in it.
+const ROOM_EDGE: f32 = 0.25;
+// The narrowest soft edge an opening's wedge of light has (units, on the
+// opening): a lamp with no bulb size still doesn't cut a hard line.
+const OPENING_SOFTEST: f32 = 0.08;
+
+// Whether `point` (x, z) is inside the outline of `corners` corners,
+// two to an entry of `weather_field` from `first`.
+fn inside_outline(first: i32, corners: i32, point: vec2<f32>) -> bool {
+    var inside = false;
+    var last = vec2<f32>(0.0);
+    let pair = weather_field[first + (corners - 1) / 2];
+    if (corners - 1) % 2 == 0 {
+        last = pair.xy;
+    } else {
+        last = pair.zw;
+    }
+    for (var k = 0; k < corners; k++) {
+        let entry = weather_field[first + k / 2];
+        let corner = select(entry.zw, entry.xy, k % 2 == 0);
+        if (corner.y > point.y) != (last.y > point.y) {
+            let x = corner.x + (point.y - corner.y) * (last.x - corner.x) / (last.y - corner.y);
+            if point.x < x {
+                inside = !inside;
+            }
+        }
+        last = corner;
+    }
+    return inside;
+}
+
+// How much of a lamp's light reaches `point` past the room it's in
+// (`LampRoom` in draw_list.rs): all of it inside the room's walls and
+// between its floor and ceiling, and outside it only what comes through one
+// of the room's openings (a door as far as it stands open, a window, a
+// stairwell, the gap over a low wall): the way from the lamp to the point
+// crosses the opening's plane inside it, with a soft edge as wide as the
+// lamp's bulb makes it there (as a shadow's from the opening's edge). 1 for
+// a lamp in no room. Rooms keep lamps with no shadow map (most, below
+// Ultra; all on Low) from lighting the rooms round theirs.
+fn lamp_in_room(light: Light, point: vec3<f32>) -> f32 {
+    let at = i32(light.shadow_size.y);
+    if at < 0 {
+        return 1.0;
+    }
+    let first = i32(frame.lamp_rooms.x) + at;
+    let room = weather_field[first];
+    let corners = i32(room.z);
+    if point.y > room.x - ROOM_EDGE && point.y < room.y + ROOM_EDGE
+        && inside_outline(first + 1, corners, point.xz) {
+        return 1.0;
+    }
+    let lamp = light.position_range.xyz;
+    let way = point - lamp;
+    let bulb = light.shadow_size.x;
+    let openings = first + 1 + (corners + 1) / 2;
+    var through = 0.0;
+    for (var k = 0; k < i32(room.w); k++) {
+        let place = weather_field[openings + k * 3];
+        let along = weather_field[openings + k * 3 + 1].xyz;
+        let up = weather_field[openings + k * 3 + 2].xyz;
+        let facing = cross(along, up);
+        let toward = dot(way, facing);
+        if abs(toward) < 1e-6 {
+            continue;
+        }
+        // Where along the way it crosses the opening's plane.
+        let t = dot(place.xyz - lamp, facing) / toward;
+        if t <= 0.0 || t >= 1.0 {
+            continue;
+        }
+        let on = lamp + way * t - place.xyz;
+        let width = length(along);
+        let height = length(up);
+        let s = dot(on, along) / max(width, 1e-4);
+        let r = dot(on, up) / max(height, 1e-4);
+        // How far inside the opening's nearest edge it crosses.
+        let inside = min(min(s, width - s), min(r, height - r));
+        // A bulb's shadow edge on the opening's plane, seen from the
+        // point: wider the farther past the opening the point is.
+        let soft = max(OPENING_SOFTEST, bulb * (1.0 - t));
+        through = max(through, smoothstep(-soft, soft, inside) * place.w);
+    }
+    return through;
+}
+
 fn lamp_visibility(
     light: Light,
     world_position: vec3<f32>,
@@ -899,17 +991,21 @@ fn lamp_visibility(
     rotation: mat2x2<f32>,
     soft: bool,
 ) -> f32 {
+    let room = lamp_in_room(light, world_position);
+    if room <= 0.0 {
+        return 0.0;
+    }
     let index = i32(light.shadow.x);
     if index < 0 {
-        return 1.0;
+        return room;
     }
     let texel = length(to_light) * light.shadow.y;
     let shifted = world_position + normal * (texel * 1.5) + normalize(to_light) * (texel * 2.0);
     let radius = select(0.0, light.shadow_size.x, soft);
     let lamp_at = light.position_range.xyz;
     if light.radiance_cone.w > -1.5 {
-        return lamp_shadow(spot_shadow_map, frame.spot_shadows[index], index, shifted, normal, lamp_at,
-            radius, texel, rotation);
+        return room * lamp_shadow(spot_shadow_map, frame.spot_shadows[index], index, shifted,
+            normal, lamp_at, radius, texel, rotation);
     }
     let away = shifted - lamp_at;
     let size = abs(away);
@@ -920,8 +1016,8 @@ fn lamp_visibility(
         face = select(3, 2, away.y > 0.0);
     }
     let layer = index * 6 + face;
-    return lamp_shadow(point_shadow_map, frame.point_shadows[layer], layer, shifted, normal, lamp_at,
-        radius, texel, rotation);
+    return room * lamp_shadow(point_shadow_map, frame.point_shadows[layer], layer, shifted,
+        normal, lamp_at, radius, texel, rotation);
 }
 
 // How many steps contact shadows take toward a light: before RP1, evenly

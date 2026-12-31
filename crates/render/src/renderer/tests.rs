@@ -227,6 +227,7 @@ pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
         water_wakes: Vec::new(),
         plant_touches: Vec::new(),
         room_light: None,
+        lamp_rooms: Vec::new(),
         season: crate::Season::default(),
         camera: Camera {
             position: Vec3::ZERO,
@@ -549,6 +550,7 @@ fn point_light(position: Vec3, range: f32) -> Light {
         highlights: Default::default(),
         radius: 0.0,
         shadow_radius: 0.0,
+        room: None,
     }
 }
 

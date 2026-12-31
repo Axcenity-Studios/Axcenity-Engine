@@ -562,6 +562,7 @@ fn shadow_row(renderer: &mut TextureRenderer, radius: f32) -> Vec<u8> {
     list.lights.push(Light {
         brightness: 12.0,
         shadow_radius: radius,
+        room: None,
         ..shadowing_point_light(Vec3::new(0.0, 4.5, 0.0), 20.0)
     });
     // From above, a little to the side so the block doesn't hide its shadow.
@@ -621,4 +622,90 @@ fn a_sized_lamps_shadow_softens_by_its_size() {
         bulb.0 >= point.0 + 3,
         "the bulb's edge is wider: {bulb:?} vs {point:?}"
     );
+}
+
+/// A lamp 4 up over a wide floor, in a room 6 across (x and z from -3 to
+/// 3) with one doorway 2 wide and 3 tall in its +X wall, drawn as data
+/// alone (no walls), seen from high above, at `quality`; or in no room.
+fn lamp_in_a_room(renderer: &mut TextureRenderer, room: bool) -> (Vec<u8>, DrawList) {
+    let floor = block(Vec3::new(0.0, -0.5, 0.0), Vec3::new(40.0, 1.0, 40.0));
+    let mut list = list_of(vec![floor]);
+    list.sun.intensity = 0.0;
+    list.lights.push(Light {
+        brightness: 8.0,
+        // A bulb 0.3 across: the doorway's wedge has a soft edge.
+        shadow_radius: 0.3,
+        room: room.then_some(0),
+        ..shadowing_point_light(Vec3::new(0.0, 4.0, 0.0), 30.0)
+    });
+    list.lamp_rooms.push(crate::LampRoom {
+        outline: vec![[-3.0, -3.0], [3.0, -3.0], [3.0, 3.0], [-3.0, 3.0]],
+        floor: 0.0,
+        ceiling: 6.0,
+        openings: vec![crate::LampOpening {
+            corner: Vec3::new(3.0, 0.0, -1.0),
+            along: Vec3::new(0.0, 0.0, 2.0),
+            up: Vec3::new(0.0, 3.0, 0.0),
+            open: 1.0,
+        }],
+    });
+    list.camera = Camera {
+        position: Vec3::new(0.0, 26.0, 0.01),
+        look_at: Vec3::ZERO,
+        fov_y_degrees: 60.0,
+    };
+    (frame(renderer, &list), list)
+}
+
+#[test]
+fn a_lamp_in_a_room_lights_past_its_walls_only_through_its_doorway() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    // Low has no lamp shadow maps: the room alone keeps the light in.
+    renderer.set_graphics(&with_shadows(ShadowQuality::Low));
+    let (free, list) = lamp_in_a_room(&mut renderer, false);
+    let (kept, _) = lamp_in_a_room(&mut renderer, true);
+    let at = |pixels: &[u8], x: f32, z: f32| red_at(pixels, screen_of(&list, Vec3::new(x, 0.0, z)));
+    let places = [
+        ("inside", 1.0, 1.5),
+        ("through the doorway", 6.0, 0.0),
+        ("past the doorway's side", 6.0, 4.0),
+        ("behind the far wall", -6.0, 0.0),
+        ("past the side wall", 0.0, 6.0),
+    ];
+    let seen: Vec<(&str, u8, u8)> = (places.iter())
+        .map(|&(name, x, z)| (name, at(&free, x, z), at(&kept, x, z)))
+        .collect();
+    eprintln!("{seen:?}");
+    for &(name, free, kept) in &seen {
+        assert!(free > 20, "{name} is lit by the lamp in no room: {seen:?}");
+        let lit = name == "inside" || name == "through the doorway";
+        if lit {
+            assert!(
+                u16::from(kept) + 2 >= u16::from(free),
+                "{name} is lit as before: {seen:?}"
+            );
+        } else {
+            assert!(
+                u32::from(kept) * 4 < u32::from(free),
+                "{name} is dark: {seen:?}"
+            );
+        }
+    }
+    // The wedge's edge is soft: across it, 10 units out, the floor goes
+    // from lit to dark over more than a pixel or two (a bulb this size,
+    // three times as far past the doorway as the lamp is before it, gives
+    // an edge about a unit wide; a pixel here is a third of a unit).
+    let (column, _) = screen_of(&list, Vec3::new(10.0, 0.0, 0.0));
+    let along: Vec<u8> = (0..SIZE as usize)
+        .map(|y| red_at(&kept, (column, y)))
+        .collect();
+    let most = *along.iter().max().unwrap();
+    let between = (along.iter())
+        .filter(|&&red| red > most / 10 && red < most - most / 10)
+        .count();
+    assert!(between >= 4, "a soft edge both sides, not a cut: {along:?}");
 }

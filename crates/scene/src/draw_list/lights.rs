@@ -370,6 +370,7 @@ pub(super) fn light_of(world: &World, instance: &Instance) -> Option<Light> {
         highlights: Default::default(),
         radius: number("SourceRadius").map_or(0.0, |radius| radius.max(0.0) as f32),
         shadow_radius: bulb_radius(world, mount),
+        room: None,
     })
 }
 
