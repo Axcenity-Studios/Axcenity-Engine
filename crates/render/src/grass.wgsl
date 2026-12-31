@@ -569,6 +569,11 @@ const GRASS_LAWN_UP: f32 = 0.65;
 const GRASS_LAWN_MATCH: vec2<f32> = vec2<f32>(6.0, 14.0);
 const GRASS_LAWN_FAR_TIP: f32 = 0.65;
 const GRASS_LAWN_GROUND_SHADE: f32 = 0.88;
+// How much more of its own hue a lawn's blades take where they're lit as
+// its ground (`vs_grass`'s `ground`): 0.35, as the ground's `far_color`,
+// still left them a little yellower than it from 2 to 5 m out (lit as
+// blades nearer by, they match it).
+const GRASS_LAWN_DEEP_GREEN: f32 = 0.6;
 const GRASS_LAWN_GROUND_ROUGHNESS: f32 = 0.9;
 // A field's far tufts take on the ground's colour and light as a lawn's
 // do, from x to y times the distance every tuft is drawn to, z of the way
@@ -936,7 +941,12 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
         field_match);
     let far_colour = mix(blade.root_color, blade.tip_color, GRASS_LAWN_FAR_TIP);
     let far_hue = min(far_colour / max(far_colour.g, 1e-3), vec3<f32>(1.0));
-    let ground = far_colour * mix(vec3<f32>(1.0), far_hue, GRASS_FIELD_DEEP_GREEN * (1.0 - lawn))
+    // A lawn's takes its own hue again as its ground does (`lawn_far`
+    // through `far_color`'s `FAR_DEEP_GREEN`): without it, from 2 to 5 m out
+    // its blades were olive and yellowish on a deeper, bluer green ground,
+    // a ring that followed the camera (round 4, 2026-12-31).
+    let deep = mix(GRASS_FIELD_DEEP_GREEN, GRASS_LAWN_DEEP_GREEN, lawn);
+    let ground = far_colour * mix(vec3<f32>(1.0), far_hue, deep)
         * mix(GRASS_FIELD_FAR_SHADE, GRASS_LAWN_GROUND_SHADE, lawn);
     out.emissive = mix(mix(blade.root_color, blade.tip_color, pow(t, 0.8)), ground, matched);
     // For `fs_grass` (which doesn't otherwise read the base colour): x how
