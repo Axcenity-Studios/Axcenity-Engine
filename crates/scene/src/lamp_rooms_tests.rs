@@ -92,10 +92,15 @@ fn a_lamp_in_a_floor_plan_room_keeps_to_it_but_for_its_door_and_window() {
         lamp(Vec3::new(-6.0, 5.0, 10.0), true),
     ];
     let found = rooms.place(&mut lights);
-    assert_eq!(found.len(), 2, "{found:?}");
+    assert_eq!(found.len(), 3, "{found:?}");
     assert_eq!(lights[0].room, Some(0));
     assert_eq!(lights[1].room, Some(1));
-    assert_eq!((lights[2].room, lights[3].room), (None, None));
+    assert_eq!(lights[2].room, None);
+    // The lamp outside keeps out of both rooms in its reach, the nearer
+    // first: inside them it lights only what comes in by their openings.
+    assert_eq!(lights[3].room, Some(2));
+    assert_eq!(found[2].keeps_out_of, vec![0, 1]);
+    assert!(found[2].outline.is_empty());
     let first = &found[0];
     // Its walls' middles: x 0 to 10, z 0 to 20.
     let xs: Vec<f32> = first.outline.iter().map(|c| c[0]).collect();

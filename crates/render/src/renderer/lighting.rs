@@ -13,7 +13,8 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::draw_list::{
     Camera, ChannelMap, DrawItem, DrawList, LampOpening, LampRoom, Light, MAX_ROOM_CORNERS,
-    MAX_ROOM_OPENINGS, Material, PostProcessing, Shading, Shadows, Skin, TextureSource,
+    MAX_ROOM_OPENINGS, MAX_ROOMS_KEPT_OUT, Material, PostProcessing, Shading, Shadows, Skin,
+    TextureSource,
 };
 use crate::graphics::{AmbientOcclusion, EffectiveGraphics, ShadowMapSize, ShadowQuality};
 use crate::{DecalRole, WeatherSurface};
@@ -687,11 +688,12 @@ pub(super) fn plan_lights(
         let index = planned.lights.len() as u32;
         let mut raw = light_raw(light);
         if let Some(room) = light.room.and_then(|room| {
-            let at = room_at.get_mut(room as usize)?;
-            if at.is_none() {
-                *at = add_lamp_room(&mut planned.lamp_rooms, &list.lamp_rooms[room as usize]);
-            }
-            *at
+            placed_lamp_room(
+                &mut planned.lamp_rooms,
+                &mut room_at,
+                &list.lamp_rooms,
+                room as usize,
+            )
         }) {
             raw.room[0] = room;
         }
@@ -957,6 +959,48 @@ pub(super) fn add_lamp_room(entries: &mut Vec<[f32; 4]>, room: &LampRoom) -> Opt
         entries.push(opening.up.extend(0.0).to_array());
     }
     Some(first as f32)
+}
+
+/// Where room `index` of `rooms` starts in `entries`, added the first time
+/// a light drawn is in it (`room_at` keeps where each went). A lamp
+/// outdoors' room ([`LampRoom::keeps_out_of`]) adds the rooms it keeps out
+/// of first, then its own entry: 0, 0, minus how many, 0, then their places
+/// four to an entry (lighting.wgsl's `lamp_in_room`).
+fn placed_lamp_room(
+    entries: &mut Vec<[f32; 4]>,
+    room_at: &mut [Option<f32>],
+    rooms: &[LampRoom],
+    index: usize,
+) -> Option<f32> {
+    if let Some(at) = *room_at.get(index)? {
+        return Some(at);
+    }
+    let room = &rooms[index];
+    let at = if room.keeps_out_of.is_empty() {
+        add_lamp_room(entries, room)
+    } else {
+        let places: Vec<f32> = (room.keeps_out_of.iter())
+            .map(|&kept| kept as usize)
+            .filter(|&kept| rooms.get(kept).is_some_and(|r| r.keeps_out_of.is_empty()))
+            .take(MAX_ROOMS_KEPT_OUT)
+            .filter_map(|kept| placed_lamp_room(entries, room_at, rooms, kept))
+            .collect();
+        let size = 1 + places.len().div_ceil(4);
+        if places.is_empty() || entries.len() + size > MOST_LAMP_ROOM_ENTRIES {
+            None
+        } else {
+            let first = entries.len();
+            entries.push([0.0, 0.0, -(places.len() as f32), 0.0]);
+            for four in places.chunks(4) {
+                let mut entry = [-1.0; 4];
+                entry[..four.len()].copy_from_slice(four);
+                entries.push(entry);
+            }
+            Some(first as f32)
+        }
+    };
+    room_at[index] = at;
+    at
 }
 
 /// The first and last tile (column, row) a light's sphere of reach could

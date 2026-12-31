@@ -574,6 +574,7 @@ fn lamp_in_a_room(renderer: &mut TextureRenderer, room: bool) -> (Vec<u8>, DrawL
             up: Vec3::new(0.0, 3.0, 0.0),
             open: 1.0,
         }],
+        keeps_out_of: Vec::new(),
     });
     list.camera = Camera {
         position: Vec3::new(0.0, 26.0, 0.01),
@@ -664,6 +665,62 @@ fn a_surface_on_a_rooms_opening_is_lit_by_its_lamp() {
     let on = (at(&free, 0.5, 0.5), at(&kept, 0.5, 0.5));
     let beside = (at(&free, 2.6, 0.5), at(&kept, 2.6, 0.5));
     eprintln!("on the opening {on:?}, beside it {beside:?} (no room, room)");
-    assert!(u16::from(on.1) + 2 >= u16::from(on.0), "lit on the opening: {on:?}");
-    assert!(u32::from(beside.1) * 4 < u32::from(beside.0), "dark beside it: {beside:?}");
+    assert!(
+        u16::from(on.1) + 2 >= u16::from(on.0),
+        "lit on the opening: {on:?}"
+    );
+    assert!(
+        u32::from(beside.1) * 4 < u32::from(beside.0),
+        "dark beside it: {beside:?}"
+    );
+}
+
+/// A lamp outdoors by a room keeps out of it but for its doorway
+/// (2026-12-31, the furnished house's porch and garden lamps lit its rooms
+/// through their walls once they had no shadow map).
+#[test]
+fn a_lamp_outdoors_lights_a_room_only_through_its_doorway() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&with_shadows(ShadowQuality::Low));
+    let (_, mut list) = lamp_in_a_room(&mut renderer, false);
+    // Out past the doorway (x 3, z -1 to 1), 4 units up.
+    list.lights[0].position = Vec3::new(7.0, 4.0, 0.0);
+    let free = frame(&mut renderer, &list);
+    list.lights[0].room = Some(1);
+    list.lamp_rooms.push(crate::LampRoom {
+        keeps_out_of: vec![0],
+        ..Default::default()
+    });
+    let kept = frame(&mut renderer, &list);
+    let at = |pixels: &[u8], x: f32, z: f32| red_at(pixels, screen_of(&list, Vec3::new(x, 0.0, z)));
+    let places = [
+        ("outside", 7.0, 4.0),
+        ("in through the doorway", 1.5, 0.0),
+        ("inside, out of the doorway's wedge", 1.0, 2.5),
+    ];
+    let seen: Vec<(&str, u8, u8)> = (places.iter())
+        .map(|&(name, x, z)| (name, at(&free, x, z), at(&kept, x, z)))
+        .collect();
+    eprintln!("{seen:?}");
+    for &(name, free, kept) in &seen {
+        assert!(
+            free > 20,
+            "{name} is lit by the lamp kept out of no room: {seen:?}"
+        );
+        if name.starts_with("inside") {
+            assert!(
+                u32::from(kept) * 4 < u32::from(free),
+                "{name} is dark: {seen:?}"
+            );
+        } else {
+            assert!(
+                u16::from(kept) + 2 >= u16::from(free),
+                "{name} is lit as before: {seen:?}"
+            );
+        }
+    }
 }

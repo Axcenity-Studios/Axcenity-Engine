@@ -164,7 +164,18 @@ pub struct LampRoom {
     pub ceiling: f32,
     /// Its ways out, as many as [`MAX_ROOM_OPENINGS`].
     pub openings: Vec<LampOpening>,
+    /// For a lamp outdoors (a porch or garden lamp by a house) instead:
+    /// the rooms of [`DrawList::lamp_rooms`] it keeps out of, as many as
+    /// [`MAX_ROOMS_KEPT_OUT`]. Inside one it lights only what comes in
+    /// through that room's openings; everywhere else, everything in its
+    /// range. When it lists any, the outline, floor, ceiling and openings
+    /// are unused.
+    pub keeps_out_of: Vec<u32>,
 }
+
+/// The most rooms a lamp outdoors keeps out of ([`LampRoom::keeps_out_of`]):
+/// the nearest, the rest are lit through their walls.
+pub const MAX_ROOMS_KEPT_OUT: usize = 8;
 
 /// A way out of a [`LampRoom`]: a flat four-sided hole, `corner` and the
 /// two sides from it (`along` and `up`, square to each other), and how
