@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Level crossing gates come down in time for a train leaving a nearby station"
+details = "A level crossing now knows when each train will reach it from the train's timetable, so its lamps light 25 seconds ahead even while a train still stands at a station just before the road, and its gates are down before the train gets there. Before, a train leaving a station 20 m from a road reached it with the gates still coming down. Where a stop is too short for that, the train waits at the station until the lamps have lit, and the line's later times shift with it. Gates stay down between two trains close together, and a game starts with each crossing as it would be had it been running."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

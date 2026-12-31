@@ -1991,19 +1991,21 @@ impl EditorApp {
         }
     }
 
-    /// Writes into the project the recipe and model of each kind of street
-    /// tree a road's planting strip stands (`StreetTree`), the first time
-    /// one is used and it isn't there (a recipe edited in the Tree Studio
+    /// Writes into the project the recipe and model of each kind and look
+    /// of street tree a road's planting strip stands (`StreetTree`,
+    /// `strip_furniture::LOOKS`), the first time one is used and it isn't
+    /// there (a recipe edited in the Tree Studio
     /// is kept, and its model grown again when it's newer). Run after the
     /// generators, so the trees are drawn as soon as they're written.
     pub(super) fn install_used_street_trees(&mut self) {
-        use axcenity_procedural::strip_furniture::StreetTree;
+        use axcenity_procedural::strip_furniture::{LOOKS, StreetTree};
         let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
             return;
         };
-        // The kinds already looked for in a project, so each is looked
-        // for once.
-        static THERE: std::sync::Mutex<Option<(std::path::PathBuf, Vec<StreetTree>)>> =
+        // The kinds and looks already looked for in a project, so each is
+        // looked for once.
+        type Known = Vec<(StreetTree, u64)>;
+        static THERE: std::sync::Mutex<Option<(std::path::PathBuf, Known)>> =
             std::sync::Mutex::new(None);
         let mut there = THERE.lock().unwrap_or_else(|p| p.into_inner());
         if there.as_ref().is_none_or(|(folder, _)| *folder != project) {
@@ -2012,7 +2014,7 @@ impl EditorApp {
         let Some((_, known)) = there.as_mut() else {
             return;
         };
-        if known.len() == StreetTree::ALL.len() {
+        if known.len() as u64 == StreetTree::ALL.len() as u64 * LOOKS {
             return;
         }
         let mut used = Vec::new();
@@ -2028,24 +2030,23 @@ impl EditorApp {
                     .get(child)
                     .and_then(|part| part.property("MeshId"))
                     .and_then(Value::as_str);
-                if let Some(kind) = StreetTree::ALL
-                    .into_iter()
-                    .find(|kind| Some(kind.mesh_id().as_str()) == mesh)
-                    && !known.contains(&kind)
-                    && !used.contains(&kind)
+                if let Some(look) = mesh.and_then(StreetTree::of_mesh_id)
+                    && !known.contains(&look)
+                    && !used.contains(&look)
                 {
-                    used.push(kind);
+                    used.push(look);
                 }
             }
         }
-        for kind in used {
+        for (kind, look) in used {
             // Not tried again, whether it's written or not.
-            known.push(kind);
-            match super::trees::tree_files_named(&project, &kind.file_stem(), || kind.recipe()) {
+            known.push((kind, look));
+            let stem = kind.look_stem(look);
+            match super::trees::tree_files_named(&project, &stem, || kind.look_recipe(look)) {
                 Ok(files) => self.assets.forget(&files.mesh_id),
                 Err(error) => self.output.warning(format!(
                     "The street trees' model {} couldn't be written: {error}.",
-                    kind.mesh_id()
+                    kind.look_mesh_id(look)
                 )),
             }
         }

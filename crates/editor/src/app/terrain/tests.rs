@@ -345,6 +345,47 @@ fn the_holes_brush_cuts_a_cave_mouth_that_saves_and_shift_fills_it() {
     std::fs::remove_dir_all(folder).unwrap();
 }
 
+/// By default the Lake brush digs its pond: its water just under the
+/// ground where the stroke started, the ground under it lowered, all one
+/// undo step (2026-12-31: a poured pond stood over flat ground as a slab
+/// with a stepped edge).
+#[test]
+fn the_lake_brush_digs_its_pond_as_one_undo_step() {
+    let (mut app, folder) = app_with_project("dug");
+    let terrain = create(&mut app);
+    app.terrain.pick(Some(TerrainTool::Water));
+    assert!(app.terrain.water_dig);
+    app.terrain.brush.radius = 8.0;
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let ground = |app: &EditorApp| {
+        placement
+            .ground_y(app.world.terrain(terrain).unwrap(), 0.0, 0.0)
+            .unwrap()
+    };
+    let before = ground(&app);
+    let start = Vec3::new(0.0, before, 0.0);
+    app.terrain_pointer(pointer(start, true, true, false));
+    app.terrain_pointer(pointer(start, false, false, true));
+    assert_eq!(app.history.undo_label(), Some("Paint Terrain Water"));
+    let data = app.world.terrain(terrain).unwrap();
+    let (size_x, size_z) = data.size();
+    let level = placement.world_y(data.water_at(size_x / 2, size_z / 2).unwrap());
+    assert!((level - (before - app.pond_below(terrain))).abs() < 0.01);
+    assert!(
+        ground(&app) < level - 1.0,
+        "dug: {} under {level}",
+        ground(&app)
+    );
+    // The pond's bed isn't low ground to fill: over the plain, Fill the
+    // low ground still floods most of it (and so offers a sea instead).
+    let (_, floods) = app.low_ground_level(terrain).unwrap();
+    assert!(floods > 0.9, "{floods}");
+    app.undo();
+    assert!((ground(&app) - before).abs() < 1e-4);
+    assert!(!app.world.terrain(terrain).unwrap().has_water());
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
 #[test]
 fn the_water_brush_paints_a_pond_that_saves_undoes_and_shift_removes() {
     let (mut app, folder) = app_with_project("water");
@@ -361,7 +402,8 @@ fn the_water_brush_paints_a_pond_that_saves_undoes_and_shift_removes() {
         data.water_at(size_x / 2, size_z / 2)
             .map(|level| placement.world_y(level))
     };
-    // Above where the stroke starts, by the depth.
+    // Above where the stroke starts, by the depth (poured, not dug).
+    app.terrain.water_dig = false;
     app.terrain.water_depth = 2.0;
     let start = Vec3::new(0.0, ground, 0.0);
     app.terrain_pointer(pointer(start, true, true, false));

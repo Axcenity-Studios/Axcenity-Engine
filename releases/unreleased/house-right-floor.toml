@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Building a house works on the right floor by itself"
+details = "With more than one floor, the floor plan panel names the floor you're editing and has a Ground floor / Upper floor switch. Add Roof goes on the top floor whichever floor is edited, porches and fences go on the ground floor, and a house's first stairs start on the ground floor; the status bar says when the floor changes."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

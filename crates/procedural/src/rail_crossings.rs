@@ -993,7 +993,8 @@ pub(crate) struct LevelCrossings {
 /// way to the road it stands beside (its own X), and how long its gate's
 /// arm is (metres), reaching across the lanes coming in; and the crossing
 /// it guards: where the road's middle meets the track's, and how far
-/// (units) from there a train is on the road.
+/// (units) from there a train is on the road; and the middle of its lanes'
+/// stop line's edge toward the traffic coming in, where a car stops.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Signal {
     pub foot: DVec3,
@@ -1001,6 +1002,7 @@ pub(crate) struct Signal {
     pub arm: f64,
     pub crossing: DVec3,
     pub clear: f64,
+    pub stop_line: DVec3,
 }
 
 /// Units a level crossing's signal stands back from the track's nearest
@@ -1221,12 +1223,23 @@ pub(crate) fn level_crossings(
                 // To just short of the middle, or across a one-way road.
                 let far = if one_way { half } else { 0.0 };
                 let arm = ((mast + far) * 0.35 - ARM_PIVOT - ARM_SHORT_OF_MIDDLE).max(2.0);
+                // Its lanes' stop line, at its edge toward the cars.
+                let (line_at, lanes_middle) = if way_sign > 0.0 {
+                    (
+                        at + coming - STOP_WIDE,
+                        if one_way { 0.0 } else { lane / 2.0 },
+                    )
+                } else {
+                    (at + going + STOP_WIDE, -lane / 2.0)
+                };
+                let stop_line = road.point(line_at, lanes_middle, 0.0);
                 out.signals.push(Signal {
                     foot,
                     toward_road,
                     arm,
                     crossing,
                     clear: (span + reach * cos) / sin,
+                    stop_line,
                 });
             }
             let kerbs = out.kerb.iter().filter_map(|k| k.last());
@@ -1861,4 +1874,75 @@ fn panel_noise(k: usize, n: usize) -> f64 {
     h = h.wrapping_mul(0xd6e8_feb8_6659_fd93);
     h ^= h >> 32;
     (h % 10_000) as f64 / 10_000.0
+}
+
+/// Where the roads cross a train's way at level crossings: for each, the
+/// units along `line` (the way the train runs, every few units) to where
+/// the road's middle crosses it, and how far either way of there a train
+/// is on the road ([`Signal::clear`]), in order along it. A level crossing
+/// is one only within [`ON_THE_WAY`] of `line` (one of a double track's
+/// tracks runs either side of the railway's middle line).
+pub(crate) fn level_crossings_along(world: &World, line: &[DVec3]) -> Vec<(f64, f64)> {
+    if line.len() < 2 {
+        return Vec::new();
+    }
+    let flat = |p: DVec3| DVec2::new(p.x, p.z);
+    let plan: Vec<DVec2> = line.iter().map(|&p| flat(p)).collect();
+    let along = alongs(&plan);
+    let (low, high) = bounds(&plan);
+    let lines = |id: InstanceId| crate::paths::road_line(world, id, crate::roads::SPACING);
+    let mut found: Vec<(f64, f64)> = Vec::new();
+    let roads = world.all_below(world.workspace(), |class| class == ClassName::TerrainPath);
+    for road in roads {
+        let Some(settings) = world.get(road).and_then(PathSettings::of) else {
+            continue;
+        };
+        if settings.surface == Surface::Track {
+            continue;
+        }
+        let Some(road_line) = lines(road).filter(|l| l.len() >= 2) else {
+            continue;
+        };
+        // Only a road that comes near the train's way.
+        let road_plan = plan_of(&road_line);
+        let (a, b) = bounds(&road_plan);
+        if a.cmpgt(high + ON_THE_WAY).any() || b.cmplt(low - ON_THE_WAY).any() {
+            continue;
+        }
+        for signal in level_crossings(world, &settings, &road_line, lines).signals {
+            let at = flat(signal.crossing);
+            let (on, off) = nearest_on(&plan, &along, at);
+            if off > ON_THE_WAY {
+                continue;
+            }
+            // A crossing's signals each say where it is: once each.
+            if found.iter().any(|&(was, _)| (was - on).abs() < 1.0) {
+                continue;
+            }
+            found.push((on, signal.clear));
+        }
+    }
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    found
+}
+
+/// Units from a railway's middle line a train's way may be and still
+/// count as running through a level crossing on it: past a double
+/// track's other track.
+const ON_THE_WAY: f64 = 20.0;
+
+/// How far along `plan` (seen from above) the point nearest `at` is, and
+/// how far from it `at` is.
+fn nearest_on(plan: &[DVec2], along: &[f64], at: DVec2) -> (f64, f64) {
+    let mut best = (f64::MAX, 0.0);
+    for i in 1..plan.len() {
+        let (a, b) = (plan[i - 1], plan[i]);
+        let ab = b - a;
+        let t = ((at - a).dot(ab) / ab.length_squared().max(1e-12)).clamp(0.0, 1.0);
+        let d = at.distance(a + ab * t);
+        if d < best.0 {
+            best = (d, along[i - 1] + ab.length() * t);
+        }
+    }
+    (best.1, best.0)
 }

@@ -301,6 +301,38 @@ pub fn shore_samples_beside(
     volumes: &[StillVolume],
     reach: f32,
 ) -> Option<Vec<[f32; 2]>> {
+    let samples = shore_samples_surfed(data, placement, flood, volumes, reach, |_| 0.0)?;
+    Some(
+        samples
+            .into_iter()
+            .map(|[above, off, _]| [above, off])
+            .collect(),
+    )
+}
+
+/// Which water a sample of [`shore_samples_surfed`] found in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShoreWater {
+    /// The terrain's flood, over sample (x, z).
+    Flood(usize, usize),
+    /// Its painted water, in one of the cells round sample (x, z).
+    Painted(usize, usize),
+    /// The entry of `volumes` at that index.
+    Volume(usize),
+}
+
+/// [`shore_samples_beside`] with a third number for each sample: what
+/// `surf` gives the water nearest it (how big its waves are against the
+/// shore, for the sheen its swash leaves on the sand: none beside a calm
+/// pond), carried with its level. 0 for a sample with no water in reach.
+pub fn shore_samples_surfed(
+    data: &TerrainData,
+    placement: &Placement,
+    flood: Option<f32>,
+    volumes: &[StillVolume],
+    reach: f32,
+    surf: impl Fn(ShoreWater) -> f32,
+) -> Option<Vec<[f32; 3]>> {
     let (size_x, size_z) = data.size();
     if size_x == 0 || size_z == 0 || (flood.is_none() && !data.has_water() && volumes.is_empty()) {
         return None;
@@ -317,9 +349,9 @@ pub fn shore_samples_beside(
             (*volume, min, max)
         })
         .collect();
-    // The highest volume water over sample (x, z)'s ground, world Y, if
-    // its ground is in a volume's box under its top.
-    let in_volume = |x: usize, z: usize, height: f32| -> Option<f32> {
+    // The highest volume water over sample (x, z)'s ground, world Y, and
+    // which volume it is, if its ground is in a volume's box under its top.
+    let in_volume = |x: usize, z: usize, height: f32| -> Option<(f32, usize)> {
         let point = Vector3::new(
             corner.x + x as f32 * cell.x,
             height,
@@ -327,7 +359,8 @@ pub fn shore_samples_beside(
         );
         boxes
             .iter()
-            .filter(|(_, min, max)| {
+            .enumerate()
+            .filter(|(_, (_, min, max))| {
                 point.x >= min.x
                     && point.x <= max.x
                     && point.z >= min.z
@@ -335,9 +368,9 @@ pub fn shore_samples_beside(
                     && point.y >= min.y
                     && point.y <= max.y
             })
-            .filter_map(|(volume, _, _)| volume.surface_over(point))
-            .filter(|&top| top > height)
-            .reduce(f32::max)
+            .filter_map(|(index, (volume, _, _))| Some((volume.surface_over(point)?, index)))
+            .filter(|&(top, _)| top > height)
+            .reduce(|a, b| if b.0 > a.0 { b } else { a })
     };
     // The highest painted water in the cells round sample (x, z), world Y.
     let painted = |x: usize, z: usize| -> Option<f32> {
@@ -355,22 +388,29 @@ pub fn shore_samples_beside(
     };
     let count = size_x * size_z;
     // How far each sample is from its nearest water so far, and that
-    // water's level.
+    // water's level and surf.
     let mut distance = vec![f32::INFINITY; count];
     let mut level = vec![f32::NAN; count];
+    let mut waves = vec![0.0f32; count];
     let mut any = false;
     for z in 0..size_z {
         for x in 0..size_x {
             let at = z * size_x + x;
             let height = ground(x, z);
-            let flooded = flood.filter(|&flood| height < flood);
-            let found = [flooded, painted(x, z), in_volume(x, z, height)]
+            let flooded = flood
+                .filter(|&flood| height < flood)
+                .map(|flood| (flood, ShoreWater::Flood(x, z)));
+            let painted = painted(x, z).map(|level| (level, ShoreWater::Painted(x, z)));
+            let volume =
+                in_volume(x, z, height).map(|(top, index)| (top, ShoreWater::Volume(index)));
+            let found = [flooded, painted, volume]
                 .into_iter()
                 .flatten()
-                .reduce(f32::max);
-            if let Some(found) = found {
+                .reduce(|a, b| if b.0 > a.0 { b } else { a });
+            if let Some((found, water)) = found {
                 distance[at] = 0.0;
                 level[at] = found;
+                waves[at] = surf(water);
                 any = true;
             }
         }
@@ -401,6 +441,7 @@ pub fn shore_samples_beside(
                 if through < distance[at] {
                     distance[at] = through;
                     level[at] = level[from];
+                    waves[at] = waves[from];
                 }
             }
         }
@@ -421,7 +462,7 @@ pub fn shore_samples_beside(
         for x in 0..size_x {
             let at = z * size_x + x;
             if distance[at] > reach || !level[at].is_finite() {
-                samples.push([DRY, reach]);
+                samples.push([DRY, reach, 0.0]);
             } else {
                 // Ground lower than the water beside it but not in it (past
                 // a river's bank where it runs along a slope, or below a
@@ -436,7 +477,7 @@ pub fn shore_samples_beside(
                 } else {
                     above
                 };
-                samples.push([above, distance[at]]);
+                samples.push([above, distance[at], waves[at]]);
             }
         }
     }
@@ -672,6 +713,38 @@ mod tests {
             samples[(16 + 8) * 33 + 4][1] > 0.0,
             "z = 24 at x = 4 is past its side"
         );
+    }
+
+    #[test]
+    fn each_sample_takes_the_surf_of_the_water_nearest_it() {
+        let (data, placement) = ramp();
+        // A calm pond as a box at the low end (x 0 to 4, its top at 1.5)
+        // over the flood to 1: the ramp rises 0.25 a unit, so the flood
+        // covers x 0 to 3 and the pond, higher, x 0 to 4.
+        let pond = sea(
+            Vec3::new(2.0, 0.0, 16.0),
+            Vec3::new(4.0, 3.0, 40.0),
+            Vec3::ZERO,
+        );
+        let surf = |water: ShoreWater| match water {
+            ShoreWater::Flood(..) => 0.8,
+            ShoreWater::Painted(..) => 0.5,
+            ShoreWater::Volume(_) => 0.0,
+        };
+        let samples =
+            shore_samples_surfed(&data, &placement, Some(1.0), &[pond], 10.0, surf).unwrap();
+        let at = |x: usize| samples[16 * 33 + x];
+        assert_eq!(at(1)[2], 0.0, "in the pond, over the flood: the pond's");
+        assert_eq!(at(9)[2], 0.0, "up the bank above the pond");
+        assert_eq!(at(30)[2], 0.0, "past the reach");
+        let flood_only =
+            shore_samples_surfed(&data, &placement, Some(1.0), &[], 10.0, surf).unwrap();
+        assert_eq!(flood_only[16 * 33 + 1][2], 0.8, "in the flood");
+        assert_eq!(flood_only[16 * 33 + 9][2], 0.8, "up the bank above it");
+        // The first two numbers are shore_samples_beside's.
+        let beside = shore_samples_beside(&data, &placement, Some(1.0), &[pond], 10.0).unwrap();
+        let both: Vec<[f32; 2]> = samples.iter().map(|&[a, o, _]| [a, o]).collect();
+        assert_eq!(beside, both);
     }
 
     #[test]

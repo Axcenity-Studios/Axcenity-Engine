@@ -15,6 +15,7 @@ use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, Vector3, Wor
 use axcenity_mesh_edit::profile::Body;
 use glam::{DQuat, DVec3, Vec3};
 
+use crate::rail::train::AHEAD_STEP;
 use crate::rail_crossings::Signal;
 use crate::sketch::material_look;
 use crate::street_kit::railroad::{LENS_LIT, crossing_signal_rig};
@@ -31,15 +32,54 @@ pub(crate) const GATE_LOWERS: f64 = 10.0;
 pub(crate) const GATE_RISES: f64 = 7.0;
 /// Each lamp of a pair flashes 45 times a minute, the two in turn.
 const FLASHES_A_SECOND: f64 = 45.0 / 60.0;
-/// Units/s a train must close on a crossing by to count as coming (less is
-/// standing still), and more than which it can't have (it jumped: a line's
-/// train starting its round again).
-const COMING_AT_LEAST: f64 = 0.5;
-const COMING_AT_MOST: f64 = 600.0;
-/// How fast a train speeds up at most (m/s², a line's train's ease).
-const SPEEDS_UP: f64 = crate::transit::timetable::EASE;
+/// Seconds after [`WARNING`] a crossing whose gates are down looks for
+/// the next train: one that close behind keeps them down, rather than
+/// their going up and straight back down (they stay up, dark, at least
+/// this less [`GATE_RISES`]).
+pub(crate) const KEEP_DOWN: f64 = 15.0;
 /// Units past the road a train still counts as on it.
-const ON_PAST: f64 = 3.0;
+pub(crate) const ON_PAST: f64 = 3.0;
+
+/// Seconds more than [`WARNING`] less its run to the road a train standing
+/// before a crossing waits, so the lamps light a moment after it stops.
+const HOLD_PAST_STOP: f64 = 1.0;
+
+/// The least a train must wait at a stop where its middle is at `from`,
+/// before running on to `to` (units along its way), so that every level
+/// crossing between (`crossings`: along and how far either way of it a
+/// train is on the road) has warned for [`WARNING`] seconds by the time
+/// it reaches the road: the lamps light while it stands, and its gates
+/// are down before it moves off far enough to reach the road. `half` is
+/// half the train's length; it runs up to `speed` units/s, speeding up
+/// at `rate`. 0 where none needs it; a crossing it stands on (its train
+/// over the road) needs none: its gates are down already.
+pub(crate) fn hold_before(
+    crossings: &[(f64, f64)],
+    (from, to): (f64, f64),
+    half: f64,
+    (speed, rate): (f64, f64),
+) -> f64 {
+    let way = if to >= from { 1.0 } else { -1.0 };
+    crossings
+        .iter()
+        .filter(|&&(at, _)| (at - from) * way > 0.0 && (to - at) * way >= -1e-6)
+        .filter_map(|&(at, clear)| {
+            let gap = (at - from) * way - clear - ON_PAST - half;
+            (gap > 0.0).then(|| WARNING + HOLD_PAST_STOP - from_rest(gap, speed, rate))
+        })
+        .fold(0.0, f64::max)
+}
+
+/// Seconds a train takes to run `distance` units from a stand, speeding
+/// up at `rate` units/s² to `speed` units/s.
+fn from_rest(distance: f64, speed: f64, rate: f64) -> f64 {
+    let (v, a) = (speed.max(1e-6), rate.max(1e-6));
+    if distance <= v * v / (2.0 * a) {
+        (2.0 * distance / a).sqrt()
+    } else {
+        distance / v + v / (2.0 * a)
+    }
+}
 
 /// The attributes on a moving part: the crossing it guards (`Crossing`:
 /// where the road's middle meets the track's; `CrossingClear`: units from
@@ -57,6 +97,9 @@ const FLASHES: &str = "Flashes";
 /// its lamps light till its gates are up and dark again, for a script
 /// (a car that stops for it) to read with `GetAttribute`.
 const CLOSED: &str = "CrossingClosed";
+/// On every moving part, the middle of its signal's lanes' stop line at
+/// its edge toward the traffic coming in: where a car waits.
+const STOP_LINE: &str = "CrossingStopLine";
 /// The Sound on each signal's first lamp lit that rings its bell.
 const BELL: &str = "CrossingBell";
 
@@ -81,6 +124,10 @@ pub(crate) fn stand(
             (CROSSING, Value::Vector3(vector3(signal.crossing.as_vec3()))),
             (CLEAR, Value::Number(signal.clear)),
             (CLOSED, Value::Bool(false)),
+            (
+                STOP_LINE,
+                Value::Vector3(vector3(signal.stop_line.as_vec3())),
+            ),
         ];
         let turns = [
             (
@@ -264,17 +311,9 @@ struct Crossing {
     down: f64,
     /// How far down they're shown, and which lamps are.
     shown: (f64, [bool; 3]),
-    /// Each train as it was last time.
-    trains: HashMap<InstanceId, Seen>,
-}
-
-/// A train as a crossing last saw it: how far off, closing in how fast
-/// (units/s) and whether it was coming.
-#[derive(Clone, Copy)]
-struct Seen {
-    far: f64,
-    closing: f64,
-    coming: bool,
+    /// Whether the game was running last time (as it starts, its gates
+    /// are put as they'd be had it been running all along).
+    was_playing: bool,
 }
 
 /// A part of a gate's arm: where it turns about, and its middle raised.
@@ -289,15 +328,16 @@ impl Gates {
     /// Shows each level crossing (made by the roads `roads`: each one's id,
     /// the signature it was made with and its parts) `now`: with `playing`,
     /// its lamps flash while any of `trains` (each one's id, its cars'
-    /// middles and how far each reaches, as
-    /// [`Trains::whereabouts`](crate::rail::train::Trains::whereabouts)
-    /// has them) is coming within [`WARNING`] seconds or on it, and its
-    /// gates come down; while editing they stand raised and dark.
+    /// middles now and every [`AHEAD_STEP`] seconds ahead, and how far
+    /// each car reaches, as [`Trains::ahead`](crate::rail::train::Trains::ahead)
+    /// has them) is on it or will be within [`WARNING`] seconds (within
+    /// [`KEEP_DOWN`] more while it's closed), and its gates come down;
+    /// while editing they stand raised and dark.
     pub(crate) fn run<'a>(
         &mut self,
         world: &mut World,
         roads: impl Iterator<Item = (InstanceId, u64, &'a [InstanceId])>,
-        trains: &[(InstanceId, Vec<DVec3>, f64)],
+        trains: &[(InstanceId, Vec<Vec<DVec3>>, f64)],
         now: f64,
         playing: bool,
     ) {
@@ -326,47 +366,52 @@ impl Crossing {
     fn run(
         &mut self,
         world: &mut World,
-        trains: &[(InstanceId, Vec<DVec3>, f64)],
+        trains: &[(InstanceId, Vec<Vec<DVec3>>, f64)],
         now: f64,
         step: f64,
         playing: bool,
         flash: bool,
     ) {
-        let mut warned = false;
-        let mut last = std::mem::take(&mut self.trains);
-        for (id, middles, reach) in trains {
-            let Some(far) = distance(self.at, middles, *reach) else {
-                continue;
-            };
-            let on = far < self.clear + ON_PAST;
-            let seen = match last.remove(id) {
-                // Shown again at the same time: as it was.
-                Some(was) if step <= 0.0 => Seen { far, ..was },
-                Some(was) => {
-                    let closing = (was.far - far) / step;
-                    let coming = (COMING_AT_LEAST..COMING_AT_MOST).contains(&closing)
-                        && arrives_in(far, closing, closing > was.closing) < WARNING;
-                    Seen {
-                        far,
-                        closing,
-                        coming,
-                    }
-                }
-                None => Seen {
-                    far,
-                    closing: 0.0,
-                    coming: false,
-                },
-            };
-            let coming = seen.coming;
-            self.trains.insert(*id, seen);
-            warned |= on || coming;
-        }
+        // Seconds till the first train is on it (0: one is now).
+        let near = self.clear + ON_PAST;
+        let on_it = |middles: &Vec<DVec3>, reach: f64| {
+            distance(self.at, middles, reach).is_some_and(|far| far < near)
+        };
+        let comes_in = trains
+            .iter()
+            .filter_map(|(_, samples, reach)| {
+                samples
+                    .iter()
+                    .position(|middles| on_it(middles, *reach))
+                    .map(|k| k as f64 * AHEAD_STEP)
+            })
+            .reduce(f64::min);
+        // Its gates down (and not yet going up), it looks further ahead:
+        // one more train soon after keeps them down.
+        let ahead = if self.down >= 1.0 && self.warned.is_some() {
+            WARNING + KEEP_DOWN
+        } else {
+            WARNING
+        };
+        let warned = playing && comes_in.is_some_and(|t| t <= ahead);
         if !playing {
-            warned = false;
             self.down = 0.0;
-        }
-        if warned {
+            self.warned = None;
+        } else if !self.was_playing {
+            // The game starts: as it would be had it been running, from
+            // when the first train coming lit its lamps.
+            match comes_in.filter(|&t| t <= WARNING) {
+                Some(t) => {
+                    let since = now - (WARNING - t);
+                    self.warned = Some(since);
+                    self.down = ((now - since - GATE_DELAY) / GATE_LOWERS).clamp(0.0, 1.0);
+                }
+                None => {
+                    self.warned = None;
+                    self.down = 0.0;
+                }
+            }
+        } else if warned {
             let since = *self.warned.get_or_insert(now);
             if now - since >= GATE_DELAY {
                 self.down = (self.down + step / GATE_LOWERS).min(1.0);
@@ -375,6 +420,7 @@ impl Crossing {
             self.warned = None;
             self.down = (self.down - step / GATE_RISES).max(0.0);
         }
+        self.was_playing = playing;
         let lit = warned || self.down > 0.0;
         let lamps = [lit && flash, lit && !flash, lit];
         if lit != self.closed {
@@ -427,16 +473,6 @@ impl Crossing {
     }
 }
 
-/// Seconds a train `far` units off closing at `closing` units/s gets
-/// here, if it keeps on (`speeding_up`: as fast as any train does).
-fn arrives_in(far: f64, closing: f64, speeding_up: bool) -> f64 {
-    if !speeding_up {
-        return far / closing;
-    }
-    let rate = SPEEDS_UP / 0.35;
-    ((closing * closing + 2.0 * rate * far).sqrt() - closing) / rate
-}
-
 /// The crossings `parts` (a road's) guard, from their attributes.
 fn crossings(world: &World, parts: &[InstanceId]) -> Vec<Crossing> {
     let mut out: Vec<Crossing> = Vec::new();
@@ -464,7 +500,7 @@ fn crossings(world: &World, parts: &[InstanceId]) -> Vec<Crossing> {
                     warned: None,
                     down: 0.0,
                     shown: (0.0, [false; 3]),
-                    trains: HashMap::new(),
+                    was_playing: false,
                 });
                 out.len() - 1
             }

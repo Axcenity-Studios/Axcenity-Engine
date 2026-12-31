@@ -375,3 +375,25 @@ fn the_enemy_and_each_player_after_the_first_wear_their_own_colour() {
     }
     app.stop();
 }
+
+/// The first-game walk (2026-12-30): game-screens.css opened in a tab with
+/// the first coin, and health-bar.css with the first hurt. The files are
+/// made, but no code tab opens that nobody asked for.
+#[test]
+fn the_game_pieces_stylesheets_open_no_tabs() {
+    let mut app = new_project("no-css-tabs");
+    for what in [
+        Insertable::Coin,
+        Insertable::DamageZone,
+        Insertable::TitleScreen,
+    ] {
+        app.selected = None;
+        app.act(Action::Insert { what, near: None });
+    }
+    let folder = app.project.as_ref().unwrap().folder.clone();
+    for file in ["game-screens.css", "health-bar.css"] {
+        assert!(folder.join(file).is_file(), "{file} is made");
+    }
+    let open: Vec<&str> = app.tabs.iter().map(|tab| tab.path.as_str()).collect();
+    assert!(open.is_empty(), "{open:?}");
+}

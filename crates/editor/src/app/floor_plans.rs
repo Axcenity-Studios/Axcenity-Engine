@@ -283,6 +283,7 @@ impl EditorApp {
         if self.floor_plan_editing().is_none() {
             self.insert_floor_plan();
         }
+        self.go_to_floor_for(tool);
         self.viewport.plan.stop();
         self.viewport.plan.tool = tool;
     }
@@ -292,7 +293,7 @@ impl EditorApp {
     /// Roof, with Select.
     pub(super) fn search_roof(&mut self, ctx: &egui::Context) {
         match self.floor_plan_editing() {
-            Some(plan) => self.add_plan_roof(plan),
+            Some(plan) => self.add_plan_roof(self.top_floor_of(plan)),
             None => {
                 self.insert_floor_plan();
                 self.viewport.plan.stop();

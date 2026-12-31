@@ -207,23 +207,22 @@ impl EditorApp {
     }
 
     /// Where a rider stands to board the edited line's train at its first
-    /// stop: on the platform beside a door, a little above it to land.
-    fn ride_spot(&mut self) -> Option<Vec3> {
-        let (eye, target) = self.watch_spot()?;
-        // The watch spot stands 20 m behind the train's middle, 2.7 m up,
-        // looking along the platform: come up to the train's middle (a
-        // door of one car or another is there), at standing height.
-        let (eye, target) = (eye.as_dvec3(), target.as_dvec3());
-        let way = DVec3::new(target.x - eye.x, 0.0, target.z - eye.z).try_normalize()?;
+    /// stop: on the platform beside a door, a little above it to land
+    /// (4.5 m across from the track, 4 m behind the train's middle, where
+    /// a door of one car or another is), and the way to look: across to
+    /// the track. The camera looked one way whatever the platform's, so
+    /// a rider often faced the fence with the train behind (2026-12-30).
+    pub(in crate::app) fn ride_spot(&mut self) -> Option<(Vec3, Vec3)> {
+        let (at, way, platform) = self.first_platform()?;
         let u = |metres: f64| metres / 0.35;
-        let at = eye + way * u(16.0) - DVec3::Y * u(1.2);
-        Some(at.as_vec3())
+        let spot = at + platform * u(4.5) - way * u(4.0) + DVec3::Y * u(1.5);
+        Some((spot.as_vec3(), (-platform).as_vec3()))
     }
 
     /// Each frame of a Ride it: once the game's character stands, it's
     /// put on the platform (moved whole, as a teleport would).
     pub(in crate::app) fn follow_ride(&mut self) {
-        let Some(spot) = self.transit.ride_at else {
+        let Some((spot, look)) = self.transit.ride_at else {
             return;
         };
         if !self.playing() {
@@ -275,6 +274,10 @@ impl EditorApp {
                     at.z + offset.z,
                 )),
             );
+        }
+        // Facing the track, so the train coming in is in sight.
+        if let Some(play) = self.play.as_mut() {
+            play.look_along(look.x, look.z);
         }
         self.transit.ride_at = None;
     }

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Tree Studio: street-size Oak and Birch"
+details = "Insert ▸ Nature ▸ Oak and Birch now ask for a size, as the Maple does: Street size is a younger tree about 10 to 12 m tall, its crown lifted clear of cars and people and its far copies lighter, so a row of them draws and shadows for about a third of the full size's leaf area. A road's planting strip grows its Oaks and Birches from these too, mixes three looks of each kind so a street isn't one tree repeated, and keeps their hanging leaves 2.4 m or more over the sidewalk."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = [2212]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

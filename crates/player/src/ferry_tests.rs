@@ -486,6 +486,77 @@ fn a_person_and_a_parked_car_ride_across_on_the_car_deck_and_the_person_walks_of
     );
 }
 
+/// The ferry sails by the clock, so a slow frame (2.5 s here, every 5 s)
+/// moves its hull further in one step than a part that was put somewhere.
+/// A person standing on its car deck still goes with it all the way
+/// across (the rider walk, 2026-12-30: at 7 frames a second the player
+/// was left in the sea as it sailed).
+#[test]
+fn a_person_on_the_car_deck_stays_aboard_through_late_frames_as_it_sails() {
+    let (mut world, assets, mut generators, ferry) = crossing();
+    let hull = world.find_first_child(ferry, "Ferry").unwrap();
+    let at = position(&world, hull);
+    let size = world
+        .get(hull)
+        .unwrap()
+        .property("Size")
+        .and_then(Value::as_vector3)
+        .unwrap();
+    let deck = at.y - size.y / 2.0 + m(4.0);
+    let body = person(&mut world, at.z + m(8.0));
+    set(
+        &mut world,
+        body,
+        "Position",
+        Value::Vector3(Vector3::new(at.x - m(1.5), deck + 2.6, at.z + m(8.0))),
+    );
+    let mut characters = Controllers::default();
+    let mut physics = Physics::with_assets(assets.clone());
+    let start = 10_000.0;
+    let mut t = 0.0f64;
+    let mut frame = |world: &mut World, t: &mut f64, late: f64| {
+        characters.step(world, &assets, MoveInput::default(), FRAME);
+        *t += f64::from(FRAME) + late;
+        generators.run_ferries(world, start + *t, true, true);
+        characters.keep_kinematic(world);
+        physics.add_riders(characters.riders(world));
+        physics.step(world, f64::from(FRAME));
+    };
+    while t < 4.0 {
+        frame(&mut world, &mut t, 0.0);
+    }
+    let relative = |world: &World| {
+        let (p, h) = (position(world, body), position(world, hull));
+        Vector3::new(p.x - h.x, p.y - h.y, p.z - h.z)
+    };
+    let was = relative(&world);
+    let mut late_at = 5.0;
+    // Across to the other slip: it sets off 112 s in.
+    while t < 260.0 {
+        let late = if t >= late_at {
+            late_at = t + 5.0;
+            2.5
+        } else {
+            0.0
+        };
+        frame(&mut world, &mut t, late);
+        if late > 0.0 {
+            // It goes with the hull at the start of the next step.
+            continue;
+        }
+        let now = relative(&world);
+        assert!(
+            (now.x - was.x).hypot(now.z - was.z) < 3.0 && (now.y - was.y).abs() < 2.0,
+            "{t:.1} s in the person is at {now:?} from the hull's middle, not {was:?}"
+        );
+    }
+    assert!(
+        position(&world, hull).z < at.z - m(250.0),
+        "the ferry got only to {:?}",
+        position(&world, hull)
+    );
+}
+
 #[test]
 fn with_the_ferry_away_the_slips_gates_stop_a_person_at_the_ramps_tip() {
     // The rider walk, 2026-12-30: with the ferry away, a player walked
