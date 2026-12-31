@@ -162,8 +162,11 @@ mod crossing_gates;
 #[cfg(test)]
 mod crossing_gates_tests;
 pub mod rail_crossings;
+mod ground_edge;
 #[cfg(test)]
 mod rail_crossings_tests;
+#[cfg(test)]
+mod town_block_tests;
 pub mod intersections;
 #[cfg(test)]
 mod intersections_tests;

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Stop lines only where traffic must stop, and a warning for sidewalks past the ground's edge"
+details = "A road that has the way at a junction now paints only its crosswalks there, with no stop line behind them: a stop line now means someone must stop. Stop lines stay where every way stops, at signals, at level crossings and where an Intersection turns them on. A stub of centre line shorter than a car between two junctions' markings is left out. A sidewalk that runs past the edge of the ground now says so in the Output. Saved scenes' road paint changes a little where a road with the way meets a smaller one: its stop lines there are gone."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

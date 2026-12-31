@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **Stop lines only where someone must stop; sidewalks past the ground's edge say so** (`crates/procedural/src/roads.rs`, `ground_edge.rs`). From the town block walk: a road with the way and crosswalks painted a stop line behind them that nobody stopped at, with a 13-unit stub of centre line running up into it. Now such an arm paints its crosswalks only (`StopPaint::Crosswalk`) and gathers no oil drips; stop lines stay where every way stops, at signals, at level crossings and where an Intersection's `StopLines` is On. A centre or lane line shorter than a car (5 m) between two junctions' markings is left out. A road on the ground whose sidewalk (or side) runs off the terrain warns in the Output (`ground_edge::past_the_edge`). Saved scenes' road paint changes a little. `docs/architecture/splines.md`.

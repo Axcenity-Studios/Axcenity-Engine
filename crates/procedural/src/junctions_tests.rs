@@ -1373,7 +1373,8 @@ fn cars_waiting_at_stop_lines_drip_oil_in_the_lanes_coming_in() {
     let mut world = World::new();
     let assets = Assets::new(std::env::temp_dir());
     let (major, minor) = tee(&mut world, true);
-    // The avenue gives way either side of the street with its crossings.
+    // The avenue, which has the way, paints its crosswalks either side of
+    // the street but no stop line: nobody waits there, so no drips.
     set(&mut world, major, "Crosswalks", Value::Bool(true));
     for id in [major, minor] {
         set(&mut world, id, "Wear", Value::Number(1.0));
@@ -1381,7 +1382,7 @@ fn cars_waiting_at_stop_lines_drip_oil_in_the_lanes_coming_in() {
     let problems = Generators::default().update(&mut world, &assets);
     assert!(problems.is_empty(), "{problems:?}");
     let all = Paved::all(&world, SPACING);
-    for (id, count) in [(minor, 1), (major, 2)] {
+    for (id, count) in [(minor, 1), (major, 0)] {
         let (cuts, _) = junctions::layout(&paved(&world, id), &all, |_, _| 0.0);
         let line: Vec<DVec3> = road_line(&world, id, SPACING)
             .unwrap()

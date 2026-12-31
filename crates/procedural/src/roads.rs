@@ -101,6 +101,9 @@ const WHEEL_PATH: f64 = 0.85 / 0.35;
 /// Units a solid line must run to be painted: shorter, it's a stub left
 /// between two junctions.
 const SHORTEST_LINE: f64 = 8.0;
+/// Units a centre or lane line must run between two junctions' markings
+/// to be painted (5 m, a car's length).
+const SHORTEST_STUB: f64 = 5.0 / 0.35;
 /// A crosswalk's continental bars, each 600 mm across with as much gap
 /// between.
 const STRIPE: f64 = 0.6 / 0.35;
@@ -990,7 +993,15 @@ fn pieces(
         if road_line.edge {
             out.push(&cuts.edge[side]);
         }
-        let keep = kept(length, &out);
+        let mut keep = kept(length, &out);
+        // A stub between two junctions' markings, shorter than a car, is
+        // left out: it only cluttered the stretch between them.
+        if !road_line.edge {
+            keep.retain(|&(a, b)| {
+                let between = (closed || a > 0.05) && (closed || b < length - 0.05);
+                !between || b - a >= SHORTEST_STUB
+            });
+        }
         let painted = lane_lines::stretches(&road_line, &path.line_marks, &path.points);
         // Each stretch's lines, placed so one carrying on from the stretch
         // before keeps its place.
@@ -1439,12 +1450,17 @@ fn arm_stop_pieces(
     let paint = match stop.paint {
         junctions::StopKind::GiveWay => StopPaint::GiveWay,
         junctions::StopKind::Yield => StopPaint::Yield,
+        // Where it has the way, nobody must stop: only its crosswalks
+        // (unless an Intersection asks for its stop lines).
+        junctions::StopKind::Stop if !stop.gives_way && stop.stop_line != Some(true) => {
+            StopPaint::Crosswalk
+        }
         junctions::StopKind::Stop => StopPaint::Stop,
         junctions::StopKind::None => {
             if !path.crosswalks {
                 return Ok(());
             }
-            StopPaint::Stop
+            StopPaint::Crosswalk
         }
     };
     give_way(path, &arm_frame(line, stop), 0.0, own, paint, pieces)
@@ -1797,6 +1813,8 @@ enum StopPaint {
     /// At a junction controlled by YIELD signs: the same dashes, where
     /// the stop line would stand.
     Yield,
+    /// No line: only the crosswalk, where the road has the way.
+    Crosswalk,
 }
 
 /// Where `path` comes up to a junction at `point`, leaving it the way
@@ -1820,11 +1838,12 @@ fn give_way(
         && match line {
             StopPaint::Stop => path.center_line != Line::None,
             StopPaint::GiveWay | StopPaint::Yield => true,
+            StopPaint::Crosswalk => false,
         };
     let roundabout = line == StopPaint::GiveWay;
     if painted && let Some((reach, ends)) = stop_ends(path, frame, clear, roundabout) {
         let strokes = match line {
-            StopPaint::Stop => vec![(reach, ends, STOP_WIDTH)],
+            StopPaint::Stop | StopPaint::Crosswalk => vec![(reach, ends, STOP_WIDTH)],
             StopPaint::GiveWay | StopPaint::Yield => give_way_dashes(ends, frame(reach).1, reach),
         };
         for (reach, ends, depth) in strokes {
@@ -1920,7 +1939,13 @@ pub(crate) fn stop_points(path: &PathSettings, line: &[DVec3], cuts: &Cuts) -> V
     cuts.laid
         .stops
         .iter()
-        .filter(|stop| stop.paint != junctions::StopKind::None || stop.crosswalks)
+        // Where a line is painted (not where the road has the way and only
+        // its crosswalks are: nobody waits there).
+        .filter(|stop| match stop.paint {
+            junctions::StopKind::GiveWay | junctions::StopKind::Yield => true,
+            junctions::StopKind::Stop => stop.gives_way || stop.stop_line == Some(true),
+            junctions::StopKind::None => false,
+        })
         .map(|stop| {
             let reach = junctions::stop_distance(&stop.settings(path));
             let sign = if stop.forward { 1.0 } else { -1.0 };
@@ -2337,6 +2362,8 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     if line.len() < 2 {
         return nothing;
     }
+    // Saying so where its side runs out past the ground's edge.
+    let edge_problem = crate::ground_edge::past_the_edge(world, &name, &path, &line, &held);
     let mut wear = wear_decals(&path, &line);
     let seed = wear_seed(&line).rotate_left(53);
     // An unpaved road carries its gravel onto the asphalt it runs onto.
@@ -2655,15 +2682,16 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
                 cuts.laid.problems.join("; ")
             )
         })
-        .or(fence_problem)
-        .or_else(|| {
-            off_level.map(|metres| {
-                format!(
-                    "A crossover on `{name}` is on a banked curve, so its rails cross the other track's {:.0} cm off level: straighten the track there, or move the station it turns back at.",
-                    metres * 100.0
-                )
-            })
-        });
+        .into_iter()
+        .chain(fence_problem)
+        .chain(edge_problem)
+        .chain(off_level.map(|metres| {
+            format!(
+                "A crossover on `{name}` is on a banked curve, so its rails cross the other track's {:.0} cm off level: straighten the track there, or move the station it turns back at.",
+                metres * 100.0
+            )
+        }))
+        .reduce(|a, b| format!("{a} {b}"));
     (results, models, problem)
 }
 
