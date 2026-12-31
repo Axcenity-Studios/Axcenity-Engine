@@ -114,6 +114,15 @@ fn inside([left, top, right, bottom]: [u32; 4], x: u32, y: u32) -> bool {
 /// The motion target the last frame drew: how far each pixel moved since
 /// the frame before, in texture coordinates.
 fn read_motion(renderer: &TextureRenderer) -> Vec<Vec2> {
+    read_motion_and_pace(renderer)
+        .into_iter()
+        .map(|(moved, _)| moved)
+        .collect()
+}
+
+/// [`read_motion`], and how much each pixel's surface changed its pace:
+/// its motion less its motion the frame before.
+fn read_motion_and_pace(renderer: &TextureRenderer) -> Vec<(Vec2, Vec2)> {
     let scene = &renderer.scene;
     let texture = scene
         .frame_targets
@@ -122,7 +131,7 @@ fn read_motion(renderer: &TextureRenderer) -> Vec<Vec2> {
         .expect("motion targets")
         .last_motion(&scene.history);
     let (width, height) = (texture.width(), texture.height());
-    let row_bytes = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let row_bytes = (width * 8).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
     let buffer = scene.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("motion read back"),
         size: u64::from(row_bytes * height),
@@ -156,10 +165,10 @@ fn read_motion(renderer: &TextureRenderer) -> Vec<Vec2> {
         .expect("the buffer is mapped");
     mapped
         .chunks(row_bytes as usize)
-        .flat_map(|row| row[..(width * 4) as usize].chunks(4))
+        .flat_map(|row| row[..(width * 8) as usize].chunks(8))
         .map(|texel| {
             let half = |at: usize| half_to_f32(u16::from_le_bytes([texel[at], texel[at + 1]]));
-            Vec2::new(half(0), half(2))
+            (Vec2::new(half(0), half(2)), Vec2::new(half(4), half(6)))
         })
         .collect()
 }
@@ -265,6 +274,106 @@ fn motion_vectors_hold_how_far_moved_parts_posed_meshes_and_the_camera_went() {
         moved.distance(expected) < 0.002,
         "shaped: {moved} vs {expected}"
     );
+}
+
+/// The motion target also holds how much each surface changed its own
+/// pace since the frame before: a part that speeds up, a posed mesh whose
+/// joint speeds up, one moved by its blend shape alone, a part that
+/// stops, and a still wall under a camera that starts to turn, each the
+/// difference of its last two motions (TAA keeps the history of a
+/// surface changing pace: `own_change` in temporal.wgsl); one keeping its
+/// pace, none.
+#[test]
+fn motion_vectors_hold_how_much_each_surface_changed_its_pace() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = renderer(
+        &device,
+        &queue,
+        &settings(AntiAliasing::Taa, MotionBlurQuality::Off),
+    );
+    // Its three places, and where on it to look (on its face toward the
+    // camera, at rest).
+    let mut check = |name: &str, lists: [DrawList; 3], points: [Vec3; 3]| {
+        for list in &lists {
+            renderer.render(list).unwrap();
+        }
+        let motion = read_motion_and_pace(&renderer);
+        let [older, before, now] = [0, 1, 2].map(|at| uv_of(&lists[at], points[at]));
+        let expected = (now - before) - (before - older);
+        let (_, pace) = motion[(pixel_of(now).1 * SIZE + pixel_of(now).0) as usize];
+        eprintln!("{name}: changed pace {pace} (expected {expected})");
+        assert!(
+            pace.distance(expected) < 0.002,
+            "{name}: {pace} vs {expected}"
+        );
+        pace
+    };
+    let at = |x: f32| list_of(vec![wall(-10.0), cube(Vec3::new(x, 0.0, -5.0), 1.0, 2)]);
+    let front = |x: f32| Vec3::new(x, 0.0, -4.5);
+    let quickened = check(
+        "a part speeding up",
+        [at(-1.5), at(-1.25), at(-0.75)],
+        [front(-1.5), front(-1.25), front(-0.75)],
+    );
+    assert!(quickened.x > 0.01, "it sped up: {quickened}");
+    let steady = check(
+        "a part keeping its pace",
+        [at(-0.25), at(0.0), at(0.25)],
+        [front(-0.25), front(0.0), front(0.25)],
+    );
+    assert!(steady.length() < 1e-3, "it kept its pace: {steady}");
+    let stopped = check(
+        "a part stopping",
+        [at(0.0), at(0.25), at(0.25)],
+        [front(0.0), front(0.25), front(0.25)],
+    );
+    assert!(stopped.x < -0.01, "it stopped: {stopped}");
+
+    // A posed mesh whose joint speeds up (its transform stays).
+    let posed = |x: f32| {
+        let mut item = square(0, Some(skin(1, Vec3::new(x - 30.0, 0.0, 0.0))));
+        item.id = 3;
+        item.material.shading = Shading::Unlit;
+        list_of(vec![wall(-10.0), item])
+    };
+    let on_square = |x: f32| Vec3::new(x, 0.0, -3.0);
+    let posed_pace = check(
+        "posed",
+        [posed(0.0), posed(0.1), posed(0.35)],
+        [on_square(0.0), on_square(0.1), on_square(0.35)],
+    );
+    assert!(posed_pace.x > 0.01, "posed: {posed_pace}");
+    // One moved by its blend shape alone: the frame before last's posed
+    // corners are kept too.
+    let shaped = |x: f32| {
+        let mut item = super::skinning::morphed_skinned_square(1.0 - x / 30.0);
+        item.id = 4;
+        item.material.shading = Shading::Unlit;
+        list_of(vec![wall(-10.0), item])
+    };
+    let shaped_pace = check(
+        "shaped",
+        [shaped(0.0), shaped(0.1), shaped(0.35)],
+        [on_square(0.0), on_square(0.1), on_square(0.35)],
+    );
+    assert!(shaped_pace.x > 0.01, "shaped: {shaped_pace}");
+
+    // A still wall as the camera starts to turn.
+    let turned = |yaw: f32| {
+        let mut list = list_of(vec![wall(-10.0)]);
+        list.camera.look_at = list.camera.position + Vec3::new(-yaw.sin(), 0.0, -yaw.cos());
+        list
+    };
+    let point = Vec3::new(1.0, 1.0, -10.0);
+    let camera_pace = check(
+        "the camera starting to turn",
+        [turned(0.0), turned(0.0), turned(0.03)],
+        [point; 3],
+    );
+    assert!(camera_pace.length() > 0.01, "the camera: {camera_pace}");
 }
 
 #[test]

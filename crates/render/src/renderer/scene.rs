@@ -287,7 +287,7 @@ impl ScenePipeline {
         let temporal = temporal::TemporalPasses::new(
             &device,
             [&frame_layout, &skinning.empty_layout, &skinning.layout],
-            posing.previous(),
+            (posing.previous(), posing.older()),
         );
         let targets_alive = TargetsAlive::default();
         let frame_targets = FrameTargets::new(
@@ -1955,7 +1955,7 @@ impl ScenePipeline {
         if posed_remade {
             self.posing_generation = self.posing.generation;
             self.temporal
-                .bind_previous(&self.device, self.posing.previous());
+                .bind_previous(&self.device, (self.posing.previous(), self.posing.older()));
         }
         cpu.lap(CpuSection::Posing);
         // The camera's reflection probe's faces this frame: what each sees
@@ -2334,6 +2334,7 @@ impl ScenePipeline {
                     return None;
                 }
                 history.note_groups(&list.chunks);
+                history.older_kept = posing.older_kept;
                 let moved = history.moved(
                     draws,
                     Some(in_view),

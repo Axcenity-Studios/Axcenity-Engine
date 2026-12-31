@@ -1,17 +1,21 @@
 // Motion vectors, TAA and motion blur (renderer/temporal.rs).
 //
 // The motion target holds how far each pixel moved across the screen since
-// last frame, in texture coordinates (0 to 1 across the scene). The camera's
-// motion is worked out here from the prepass's depth, then items that moved
-// draw their own over it (`fs_motion` in shader.wgsl).
+// last frame, in texture coordinates (0 to 1 across the scene), and how much
+// that differs from how far the same surface moved the frame before (its
+// change of pace). The camera's motion is worked out here from the
+// prepass's depth, then items that moved draw their own over it
+// (`fs_motion` in shader.wgsl).
 //
 // TAA draws the scene a fraction of a pixel to one side each frame (the
 // jitter) and blends each frame into the last ones, read back from where
 // each pixel was. History that doesn't fit what's around the pixel now is
 // pulled into the colors around it, and history from a pixel that moved
 // differently (something uncovered) is dropped, so moving parts leave no
-// ghosts. The camera changing its own pace moves every pixel differently
-// at once and is left out of that (`camera_change`).
+// ghosts. A surface changing its own pace (the camera's turn, a head that
+// nods, a brow that lifts) moves differently from last frame too, but
+// uncovers nothing, so its own change of pace, which the motion target
+// holds, is left out of that.
 //
 // Below 100% render scale TAA upscales too (`fs_taau`): drawn at the
 // output's size, each output pixel gathers the scene's jittered samples
@@ -53,6 +57,8 @@ struct Temporal {
     // The view of the frame before last, without the jitter
     // (`camera_change`).
     before_view_proj: mat4x4<f32>,
+    // The clock and wind the frame before last, for swayed plants.
+    before_clock: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> temporal: Temporal;
@@ -75,17 +81,19 @@ fn clip_to_uv(clip: vec4<f32>) -> vec2<f32> {
 }
 
 // The camera's motion at each pixel: where the prepass's surface there (or
-// the far plane, for the sky) was on screen last frame.
+// the far plane, for the sky) was on screen last frame, and how the camera
+// changed that since the frame before (`camera_change`).
 @fragment
 fn fs_camera_motion(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-    let depth = textureLoad(depth_texture, vec2<i32>(position.xy), 0);
+    let pixel = vec2<i32>(position.xy);
+    let depth = textureLoad(depth_texture, pixel, 0);
     let uv = position.xy * temporal.size.zw;
     let ndc = vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
     let world = temporal.inv_view_proj * ndc;
     let point = vec4<f32>(world.xyz / world.w, 1.0);
     let now = clip_to_uv(temporal.view_proj * point);
     let before = clip_to_uv(temporal.previous_view_proj * point);
-    return vec4<f32>(now - before, 0.0, 0.0);
+    return vec4<f32>(now - before, camera_change(pixel, depth));
 }
 
 // `AXCENITY_TAA_PROBE`'s switches (renderer/temporal.rs).
@@ -93,14 +101,15 @@ const TAA_PROBE_CLIP: u32 = 1u;
 const TAA_PROBE_SOFT: u32 = 2u;
 const TAA_PROBE_OWN: u32 = 4u;
 const TAA_PROBE_JUMPY: u32 = 8u;
+const TAA_PROBE_STEADY: u32 = 16u;
 
 // How much the camera alone changed the motion of the still surface at the
 // scene's pixel `at` and `depth` since last frame, in texture coordinates:
-// its motion now less its motion then. Nothing while the camera stands
-// still or keeps its pace; a turn that starts, stops, or goes on by a
-// different amount each frame (a hand on a mouse, a frame that took
-// longer) changes every pixel's motion at once, and that is no sign of
-// anything uncovered.
+// its motion now less its motion then (the motion target's `zw` where no
+// item drew its own). Nothing while the camera stands still or keeps its
+// pace; a turn that starts, stops, or goes on by a different amount each
+// frame (a hand on a mouse, a frame that took longer) changes every
+// pixel's motion at once, and that is no sign of anything uncovered.
 fn camera_change(at: vec2<i32>, depth: f32) -> vec2<f32> {
     if (u32(temporal.noise.y) & TAA_PROBE_JUMPY) != 0u {
         return vec2<f32>(0.0);
@@ -113,6 +122,23 @@ fn camera_change(at: vec2<i32>, depth: f32) -> vec2<f32> {
     let last = clip_to_uv(temporal.previous_view_proj * point);
     let before = clip_to_uv(temporal.before_view_proj * point);
     return (now - last) - (last - before);
+}
+
+// How the surface at a pixel changed its own pace since last frame, as the
+// motion target holds it (`zw`): the camera's change (`camera_change`), or
+// for an item that moved, how its motion now differs from its motion last
+// frame (`fs_motion` in shader.wgsl). `AXCENITY_TAA_PROBE=steady` takes
+// only the camera's, at the nearest surface `at` and `depth`, as until
+// 2026-12-30; `jumpy` neither, as until 2026-11-26.
+fn own_change(motion_there: vec4<f32>, at: vec2<i32>, depth: f32) -> vec2<f32> {
+    let probe = u32(temporal.noise.y);
+    if (probe & TAA_PROBE_JUMPY) != 0u {
+        return vec2<f32>(0.0);
+    }
+    if (probe & TAA_PROBE_STEADY) != 0u {
+        return camera_change(at, depth);
+    }
+    return motion_there.zw;
 }
 
 fn to_ycocg(c: vec3<f32>) -> vec3<f32> {
@@ -177,7 +203,8 @@ fn fs_taa(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     if (probe & TAA_PROBE_OWN) != 0u {
         nearest = pixel;
     }
-    let moved = textureLoad(motion, nearest, 0).xy;
+    let motion_there = textureLoad(motion, nearest, 0);
+    let moved = motion_there.xy;
     let uv = (position.xy) * temporal.size.zw;
     let was = uv - moved;
     if any(was < vec2<f32>(0.0)) || any(was > vec2<f32>(1.0)) {
@@ -185,10 +212,11 @@ fn fs_taa(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     }
     // History from a pixel that moved differently last frame belongs to
     // something else (what's now uncovered was behind it): drop it. The
-    // camera's own change of pace is not such a difference.
+    // surface's own change of pace (the camera's, or its own as an item)
+    // is not such a difference.
     let previous_pixel = clamp(vec2<i32>(was * temporal.size.xy), vec2<i32>(0), last);
     let moved_before = textureLoad(previous_motion, previous_pixel, 0).xy;
-    let change = moved - moved_before - camera_change(nearest, nearest_depth);
+    let change = moved - moved_before - own_change(motion_there, nearest, nearest_depth);
     let difference = length(change * temporal.size.xy);
     let kept = 1.0 - saturate((difference - 0.5) / 1.5);
     // Read through the spline, as the upscaling path reads it: between
@@ -298,14 +326,15 @@ fn fs_taau(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     if temporal.settings.x == 0.0 {
         return vec4<f32>(current, 1.0);
     }
-    let moved = textureLoad(motion, nearest, 0).xy;
+    let motion_there = textureLoad(motion, nearest, 0);
+    let moved = motion_there.xy;
     let was = uv - moved;
     if any(was < vec2<f32>(0.0)) || any(was > vec2<f32>(1.0)) {
         return vec4<f32>(current, 1.0);
     }
     let previous_pixel = clamp(vec2<i32>(was * temporal.size.xy), vec2<i32>(0), last);
     let moved_before = textureLoad(previous_motion, previous_pixel, 0).xy;
-    let change = moved - moved_before - camera_change(nearest, nearest_depth);
+    let change = moved - moved_before - own_change(motion_there, nearest, nearest_depth);
     let difference = length(change * temporal.size.xy);
     let kept = 1.0 - saturate((difference - 0.5) / 1.5);
     let past = from_ycocg(clamp(to_ycocg(history_at(was)), low, high));

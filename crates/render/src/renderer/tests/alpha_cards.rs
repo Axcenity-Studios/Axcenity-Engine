@@ -151,6 +151,97 @@ fn a_hair_card_under_taa_holds_still_with_soft_edges() {
     assert!(hard <= 4, "a Standard cut-out is cut: {hard}");
 }
 
+/// How grainy `pixels` are in rows 40 to 88: each pixel's red channel's
+/// mean difference from the mean of the 3 × 3 round it.
+fn grain(pixels: &[u8]) -> f32 {
+    let red = |x: u32, y: u32| rgb_at(pixels, SIZE, x, y)[0];
+    let mut total = 0.0;
+    let mut count = 0.0;
+    for y in 40..88 {
+        for x in 1..SIZE - 1 {
+            let around: f32 = (0..9).map(|at| red(x + at % 3 - 1, y + at / 3 - 1)).sum();
+            total += (red(x, y) - around / 9.0).abs();
+            count += 1.0;
+        }
+    }
+    total / count
+}
+
+/// A hair card keeps its TAA history when it changes pace, moved (its
+/// transform) or posed (its joint, as brows and lashes move with a face),
+/// and so stays as smooth as while it kept its pace. Before 2026-12-30 TAA
+/// took a surface's change of pace for something uncovered and dropped
+/// the card's history for a frame or two, which showed its hashed alpha
+/// bare: brows and lashes went to dots as a face nodded or a brow lifted
+/// (`own_change` in temporal.wgsl; `AXCENITY_TAA_PROBE=steady` is the rule
+/// as it was).
+#[test]
+fn a_hair_card_stays_smooth_under_taa_when_it_changes_pace() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut material = hair([0.7, 0.55, 0.4], 0.4, |_| {});
+    material.base_color_texture = Some(ramp(0x7a_3b));
+    material.alpha_cutoff = 0.5;
+    // The card's middle `x` units across at a frame: about 1 pixel a frame,
+    // then from frame 24 about 4.4.
+    let place = |frame: u32| {
+        let slow = frame.min(24) as f32 * 0.03;
+        let fast = frame.saturating_sub(24) as f32 * 0.12;
+        -0.4 + slow + fast
+    };
+    for posed in [false, true] {
+        let name = if posed { "posed" } else { "moved" };
+        let at = |frame: u32| {
+            let x = place(frame);
+            let mut item = if posed {
+                let mut item = posed_quad(
+                    0x7a_c4,
+                    Vec3::new(0.0, 0.0, -3.0),
+                    Vec3::new(3.0, 3.0, 1.0),
+                    material.clone(),
+                );
+                let mut skin = Skin::new(vec![Mat4::from_translation(Vec3::new(
+                    x / 3.0 - 30.0,
+                    0.0,
+                    0.0,
+                ))]);
+                skin.set_morph_weights(&[1.0]);
+                item.skin = Some(Arc::new(skin));
+                item
+            } else {
+                card(Vec3::new(x, 0.0, -3.0), [3.0, 3.0], material.clone())
+            };
+            item.id = 7;
+            let mut list = list_of(vec![item]);
+            list.sun.direction = Vec3::new(0.2, 0.3, 1.0).normalize();
+            list.sun.intensity = 2.0;
+            list.shadows.enabled = false;
+            list
+        };
+        let mut renderer = make_renderer(&device, &queue, &settings(AntiAliasing::Taa));
+        let mut grains = Vec::new();
+        for frame in 0..28 {
+            renderer.render(&at(frame)).unwrap();
+            grains.push(grain(&renderer.read_pixels()));
+        }
+        let steady = grains[18..24].iter().sum::<f32>() / 6.0;
+        let changed = grains[24..27].iter().copied().fold(0.0, f32::max);
+        eprintln!(
+            "{name}: grain keeping its pace {steady:.2}, after it sped up {changed:.2}: {:?}",
+            grains
+                .iter()
+                .map(|g| (g * 100.0).round() / 100.0)
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            changed < steady * 1.25,
+            "{name}: the card went grainy as it sped up ({changed:.2} against {steady:.2})"
+        );
+    }
+}
+
 #[test]
 fn under_msaa_a_hair_cards_coverage_is_graded() {
     let Some((device, queue)) = test_device() else {
