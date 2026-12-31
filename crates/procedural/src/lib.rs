@@ -159,6 +159,8 @@ mod footprint;
 pub mod crossings;
 mod crossing_bell;
 mod crossing_gates;
+#[cfg(test)]
+mod crossing_gates_tests;
 pub mod rail_crossings;
 #[cfg(test)]
 mod rail_crossings_tests;
@@ -871,8 +873,9 @@ impl Generators {
     /// put.
     pub fn run_trains(&mut self, world: &mut World, now: f64, playing: bool, leads: bool) {
         self.trains.run(world, now, playing, leads);
-        // Then each level crossing's signals, for where the trains are now.
-        let trains = self.trains.whereabouts(world);
+        // Then each level crossing's signals, for where the trains are now
+        // and will be.
+        let trains = self.trains.ahead(world, now, playing);
         let roads = self
             .made
             .iter()

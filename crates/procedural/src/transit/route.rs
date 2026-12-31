@@ -129,6 +129,12 @@ pub struct Leg {
     /// The same crossovers on the railways (each one's place in the
     /// pieces), whose rails those railways lay ([`rail::crossovers`](crate::rail::crossovers)).
     pub rail_crossovers: Vec<(usize, Crossover)>,
+    /// Where roads cross its line at level crossings: units along `line`
+    /// to the road's middle, and how far either way of there a train is
+    /// on the road ([`level_crossings_along`](crate::rail_crossings::level_crossings_along)).
+    /// A train standing at a stop just before one waits there until the
+    /// crossing's gates are down (its [`timetable`](super::timetable)).
+    pub level_crossings: Vec<(f64, f64)>,
 }
 
 /// The way a train runs a whole line: its legs one after another, then
@@ -596,6 +602,7 @@ fn leg(
             turns: Vec::new(),
             crossovers,
             rail_crossovers,
+            level_crossings: Vec::new(),
         },
         forward,
         track,

@@ -203,6 +203,42 @@ impl Timetable {
         table
     }
 
+    /// The same, waiting longer at a stop just before a level crossing
+    /// (`crossings`: along, and how far either way a train is on the
+    /// road) until its gates are down ([`crate::crossing_gates::hold_before`]),
+    /// for a train `half` its length either way of its middle.
+    fn holding_for(mut self, crossings: &[(f64, f64)], half: f64) -> Timetable {
+        if crossings.is_empty() {
+            return self;
+        }
+        let (speed, rate) = (self.speed, self.rate);
+        let runs: Vec<(f64, f64)> = self
+            .legs
+            .iter()
+            .filter_map(|leg| match *leg {
+                Leg::Run { from, to, .. } => Some((from, to)),
+                Leg::Wait { .. } => None,
+            })
+            .collect();
+        let mut runs = runs.into_iter();
+        for leg in &mut self.legs {
+            if let Leg::Wait { seconds, .. } = leg
+                && let Some(run) = runs.next()
+            {
+                let hold = crate::crossing_gates::hold_before(crossings, run, half, (speed, rate));
+                *seconds = seconds.max(hold);
+            }
+        }
+        self.period = self
+            .legs
+            .iter()
+            .map(|leg| match *leg {
+                Leg::Wait { seconds, .. } | Leg::Run { seconds, .. } => seconds,
+            })
+            .sum();
+        self
+    }
+
     /// Where it is `t` seconds into its round trip.
     fn at(&self, t: f64) -> f64 {
         let mut t = if self.period > 0.0 {
@@ -409,6 +445,10 @@ struct Own {
     stops: Vec<f64>,
     /// Its railway's LineSpeed, km/h (no limit when it has none).
     line_speed: f64,
+    /// Where roads cross its railway at level crossings (along, and how
+    /// far either way a train is on the road), and half its length.
+    crossings: Vec<(f64, f64)>,
+    half: f64,
 }
 
 /// One leg of a line's route as its trains run it, its track turned so
@@ -445,6 +485,12 @@ struct Frame<'a> {
     arriving: bool,
     leg: usize,
 }
+
+/// Seconds ahead [`Trains::ahead`] looks, and how often: as far as a
+/// level crossing looks for a train coming, and a while longer to keep
+/// its gates down for one close behind another.
+pub(crate) const AHEAD: f64 = crate::crossing_gates::WARNING + crate::crossing_gates::KEEP_DOWN;
+pub(crate) const AHEAD_STEP: f64 = 0.5;
 
 /// Every Train's cars, and the car models they share.
 #[derive(Default)]
@@ -593,6 +639,51 @@ impl Trains {
             .collect()
     }
 
+    /// Where each train shown will be over the next [`AHEAD`] seconds from
+    /// `now`, every [`AHEAD_STEP`]: its cars' middles in order along it at
+    /// each step (the first now), and how far each car reaches either
+    /// side of its middle (units). Every train runs by the shared clock
+    /// (its own settings or its line's timetable), so a level crossing
+    /// knows when each comes, even one standing at a station that will
+    /// set off. While editing, a line's train stands where it's shown.
+    pub(crate) fn ahead(
+        &self,
+        world: &World,
+        now: f64,
+        playing: bool,
+    ) -> Vec<(InstanceId, Vec<Vec<DVec3>>, f64)> {
+        let shown = self.whereabouts(world);
+        shown
+            .into_iter()
+            .filter_map(|(id, here, reach)| {
+                let rig = self.rigs.get(&id)?;
+                let instance = world.get(id)?;
+                let bogie = u(rig.stock.sizes().bogie_centres);
+                let n = rig.cars.len();
+                let steps = (AHEAD / AHEAD_STEP).round() as usize;
+                let samples = (0..=steps)
+                    .map(|k| {
+                        let then = now + k as f64 * AHEAD_STEP;
+                        match frame_of(&rig.drive, true, instance, then, playing) {
+                            Some(frame) => rig
+                                .cars
+                                .iter()
+                                .enumerate()
+                                .map(|(c, car)| {
+                                    let along = frame.state.middle
+                                        + ((n as f64 - 1.0) / 2.0 - c as f64) * rig.spacing;
+                                    car_at(frame.track, along, car.turned, bogie).0
+                                })
+                                .collect(),
+                            _ => here.clone(),
+                        }
+                    })
+                    .collect();
+                Some((id, samples, reach))
+            })
+            .collect()
+    }
+
     /// Puts each Train's cars where they are `now` (seconds of the shared
     /// clock): with `playing` each runs from when it set off, and with
     /// `leads` (the device running the game) one not yet set off sets off
@@ -605,76 +696,24 @@ impl Trains {
                 continue;
             };
             let can_collide = !matches!(instance.property("CanCollide"), Some(Value::Bool(false)));
-            let frame = match &rig.drive {
-                Drive::Own(own) => {
-                    let number = |name: &str, or: f64| {
-                        instance
-                            .property(name)
-                            .and_then(Value::as_number)
-                            .unwrap_or(or)
-                    };
-                    let (departed, speed, wait, delay) = (
-                        number("Departed", 0.0),
-                        number("Speed", 100.0),
-                        number("StopTime", 30.0),
-                        number("StartDelay", 0.0),
-                    );
-                    let departed = if playing && leads && departed <= 0.0 {
-                        let _ = world.set_property(id, "Departed", Value::Number(now));
-                        now
-                    } else {
-                        departed
-                    };
-                    own_frame(own, (departed, speed, wait, delay), now, playing)
-                }
-                Drive::Line { table, train, legs } => {
-                    // While editing it stays where it was first shown, as
-                    // its line's speakers do.
-                    if !playing && rig.shown.is_some() {
-                        continue;
-                    }
-                    let phase = table.phase(*train, now);
-                    let place = table.place(phase);
-                    let Some(leg) = legs.get(place.leg) else {
-                        continue;
-                    };
-                    // Never past the real track's end or into its buffers.
-                    let middle = (leg.reach
-                        + if leg.reversed {
-                            leg.length - place.along
-                        } else {
-                            place.along
-                        })
-                    .clamp(leg.middles.0, leg.middles.1);
-                    let (open, closing, platforms) = match place.standing {
-                        Some(k) => {
-                            let (arrive, leave) =
-                                leg.times.get(k).copied().unwrap_or((phase, phase));
-                            let (into, seconds) = (phase - arrive, leave - arrive);
-                            let open = doors_open(into, seconds);
-                            let closing = into > seconds / 2.0 && open < 0.75;
-                            (
-                                open,
-                                closing,
-                                leg.doors.get(k).copied().unwrap_or((false, false)),
-                            )
-                        }
-                        None => (0.0, false, (false, false)),
-                    };
-                    Frame {
-                        track: &leg.track,
-                        state: State {
-                            middle,
-                            forward: !leg.reversed,
-                            wait: None,
-                        },
-                        open,
-                        platforms,
-                        closing,
-                        arriving: false,
-                        leg: place.leg,
-                    }
-                }
+            // A train run by its own settings sets off as the game starts.
+            if let Drive::Own(_) = rig.drive
+                && playing
+                && leads
+                && instance
+                    .property("Departed")
+                    .and_then(Value::as_number)
+                    .unwrap_or(0.0)
+                    <= 0.0
+            {
+                let _ = world.set_property(id, "Departed", Value::Number(now));
+            }
+            let Some(instance) = world.get(id) else {
+                continue;
+            };
+            let Some(frame) = frame_of(&rig.drive, rig.shown.is_some(), instance, now, playing)
+            else {
+                continue;
             };
             // A metro station's edge lights flash as it pulls in, twice a
             // second.
@@ -815,6 +854,80 @@ impl Trains {
     }
 }
 
+/// What a train shows `now` (seconds of the shared clock), as `drive`
+/// runs it, `instance` being its Train (for its own settings); `None`
+/// while editing a line's train already `shown`, which stays put.
+fn frame_of<'a>(
+    drive: &'a Drive,
+    shown: bool,
+    instance: &axcenity_core::Instance,
+    now: f64,
+    playing: bool,
+) -> Option<Frame<'a>> {
+    Some(match drive {
+        Drive::Own(own) => {
+            let number = |name: &str, or: f64| {
+                instance
+                    .property(name)
+                    .and_then(Value::as_number)
+                    .unwrap_or(or)
+            };
+            let (departed, speed, wait, delay) = (
+                number("Departed", 0.0),
+                number("Speed", 100.0),
+                number("StopTime", 30.0),
+                number("StartDelay", 0.0),
+            );
+            own_frame(own, (departed, speed, wait, delay), now, playing)
+        }
+        Drive::Line { table, train, legs } => {
+            // While editing it stays where it was first shown, as
+            // its line's speakers do.
+            if !playing && shown {
+                return None;
+            }
+            let phase = table.phase(*train, now);
+            let place = table.place(phase);
+            let leg = legs.get(place.leg)?;
+            // Never past the real track's end or into its buffers.
+            let middle = (leg.reach
+                + if leg.reversed {
+                    leg.length - place.along
+                } else {
+                    place.along
+                })
+            .clamp(leg.middles.0, leg.middles.1);
+            let (open, closing, platforms) = match place.standing {
+                Some(k) => {
+                    let (arrive, leave) = leg.times.get(k).copied().unwrap_or((phase, phase));
+                    let (into, seconds) = (phase - arrive, leave - arrive);
+                    let open = doors_open(into, seconds);
+                    let closing = into > seconds / 2.0 && open < 0.75;
+                    (
+                        open,
+                        closing,
+                        leg.doors.get(k).copied().unwrap_or((false, false)),
+                    )
+                }
+                None => (0.0, false, (false, false)),
+            };
+            Frame {
+                track: &leg.track,
+                state: State {
+                    middle,
+                    forward: !leg.reversed,
+                    wait: None,
+                },
+                open,
+                platforms,
+                closing,
+                arriving: false,
+                leg: place.leg,
+            }
+        }
+    })
+}
+
 /// Where a Train run by its own settings is: `departed` (seconds of the
 /// shared clock it set off, 0 before), at `speed` km/h, waiting `wait`
 /// seconds at each stop, after `delay`.
@@ -831,7 +944,8 @@ fn own_frame(
             wait.clamp(0.0, 3600.0),
             u(kmh / 3.6),
             u(ACCELERATION),
-        );
+        )
+        .holding_for(&own.crossings, own.half);
         state_at(
             &table,
             &own.stops,
@@ -1359,6 +1473,9 @@ pub(crate) fn make_train(
     let super::station::RailLine {
         line, alongs, path, ..
     } = rail_line;
+    // Where roads cross it: it waits at a station just before one until
+    // the crossing's gates are down.
+    let crossings = crate::rail_crossings::level_crossings_along(world, &line);
     let (_, right) = Track::nearest(&line, &alongs, position);
     let middles = super::track_middles(&path);
     let right = middles
@@ -1415,6 +1532,8 @@ pub(crate) fn make_train(
                 start,
                 forward,
                 stops,
+                crossings,
+                half,
                 line_speed: if path.line_speed > 0.0 {
                     f64::from(path.line_speed)
                 } else {
