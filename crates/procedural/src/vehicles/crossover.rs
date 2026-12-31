@@ -14,8 +14,15 @@ use super::{Vehicle, cabin, trim, wheel};
 
 /// The rim's radius: an 18-inch wheel.
 const RIM: f64 = 0.2286;
-/// The tyre's width.
-const CROSSOVER_TYRE_WIDTH: f64 = TYRE_WIDTH + 0.01;
+/// The tyre's width: a compact crossover's 235 mm.
+const CROSSOVER_TYRE_WIDTH: f64 = TYRE_WIDTH - 0.01;
+
+/// How far in from the sedan's track its wheels stand: on the sedan's
+/// track its tyres stood out past the arches' lips at the higher body's
+/// arches (the lip covers a tyre's outer face). With the narrower tyre
+/// the outer face is 3 cm further in, the inner still clear of the
+/// wheel well's inside wall.
+const WHEEL_IN: f64 = 0.02;
 
 /// Its own size: a compact crossover's wheelbase, on the body's own
 /// height, lifted to its ride height.
@@ -35,7 +42,8 @@ pub fn crossover() -> Vehicle {
     body.extend(cabin::sedan_cabin());
     let mut vehicle = sedan::sedan();
     for spot in &mut vehicle.wheels {
-        spot.at = DVec3::new(spot.at.x, CROSSOVER_TYRE_RADIUS, spot.at.z);
+        let x = spot.at.x.signum() * (spot.at.x.abs() - WHEEL_IN);
+        spot.at = DVec3::new(x, CROSSOVER_TYRE_RADIUS, spot.at.z);
     }
     let mut crossover = Vehicle {
         name: "Crossover",

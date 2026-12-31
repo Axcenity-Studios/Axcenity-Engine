@@ -77,6 +77,10 @@ pub struct Front {
     /// it there, held out to the pillars.
     pub cowl: f64,
     pub windscreen_crease: f64,
+    /// The sharpness of the two soft lines along the bonnet (the side's
+    /// row 14, a little in from its edge), from its front edge back to
+    /// the windscreen's foot; 0 for none.
+    pub bonnet_lines: f64,
 }
 
 /// The hatchback's nose, traced from the photographs: from above
@@ -130,6 +134,7 @@ pub const FRONT: Front = Front {
     ],
     cowl: -1.05,
     windscreen_crease: 3.0,
+    bonnet_lines: 0.0,
 };
 
 /// The nose's rows: 0 the bumper's lower edge to 10 the bonnet's front
@@ -248,7 +253,16 @@ fn stations(shape: &Shape, back: &Back) -> Vec<Station> {
     ]
     .iter()
     .enumerate()
-    .map(|(i, &z)| if i < BONNET_STATIONS { nose(z) } else { z })
+    .map(|(i, &z)| match i {
+        // Halfway between the nose's top corner and the next station: as
+        // near the corner as the hatchback's stood, the spacing round the
+        // corner's point (where the nose's patch meets the side's grid)
+        // jumped from a few centimetres to a few tens, which left a knot
+        // in the surface there.
+        1 => (corner(ends_front(shape)) + nose(FRONT_END)) / 2.0,
+        _ if i < BONNET_STATIONS => nose(z),
+        _ => z,
+    })
     .chain(shape.rear_stations.iter().copied())
     .chain([back.side_end, back.side_end])
     .map(Station::Side)
@@ -260,6 +274,11 @@ fn stations(shape: &Shape, back: &Back) -> Vec<Station> {
 fn wing_open(shape: &Shape, z: f64) -> f64 {
     let cowl = cowl(shape);
     1.0 - smoothstep(cowl - 0.25, cowl - 0.02, z)
+}
+
+/// The shape's nose.
+fn ends_front(shape: &Shape) -> &'static Front {
+    shape.ends.map_or(&FRONT, |ends| &ends.front)
 }
 
 /// Where the shape's windscreen meets its bonnet.
@@ -343,7 +362,7 @@ fn bonnet_middle(front: &Front, z: f64) -> f64 {
 /// the bonnet's side edge as that row's are), and at each the bonnet's
 /// crown across, falling as the square of the way out to its edge, as
 /// the side's rows over the top do.
-fn lay_bonnet(shape: &Shape, front: &Front, column: &mut [DVec3; ROWS], i: usize) {
+fn lay_bonnet(front: &Front, column: &mut [DVec3; ROWS], i: usize) {
     let last = BONNET_STATIONS - 1;
     let edge = column[13];
     let corner = front.outline[13].z;
@@ -361,9 +380,31 @@ fn lay_bonnet(shape: &Shape, front: &Front, column: &mut [DVec3; ROWS], i: usize
         let x = from.x + (side_x - from.x) * g;
         let w = x / edge.x;
         let middle = bonnet_middle(front, z);
-        let rim = shape.belt(z.max(FRONT_END)) + 0.015;
+        // Down to the wing's top beside it at its edge (a rim of its own,
+        // standing higher than the wing near the corner, left a small
+        // dome on the bonnet just behind its front corner).
+        let rim = edge.y;
         let y = middle - (middle - rim) * w * w;
         *point = DVec3::new(x, y, z);
+    }
+}
+
+/// Holds the top of the wing (the side's rows 9 to 13) ahead of the
+/// windscreen no higher over the nose's outline than the bonnet rises
+/// behind its front edge, each row the more the nearer the bonnet's
+/// corner (13): the side's own rows there stood well above the
+/// outline's corner just behind it, so the corner rose steeply into the
+/// wing and left a knot where the face's top met the wing.
+fn level_wing_top(front: &Front, column: &mut [DVec3; ROWS]) {
+    let edge = front.outline[ROWS - 1].z;
+    let rise = |d: f64| bonnet_middle(front, edge + d.max(0.0)) - bonnet_middle(front, edge);
+    for k in 9..=13 {
+        let from = front.outline[k];
+        let most = from.y + rise(column[k].z - from.z);
+        let w = (k - 9) as f64 / 4.0;
+        if column[k].y > most {
+            column[k].y += (most - column[k].y) * w;
+        }
     }
 }
 
@@ -417,7 +458,8 @@ fn cage(shape: &Shape, ends: &Ends) -> (QuadCage, [Patch; 3]) {
                 _ if i + 1 == last => side_end(shape, back),
                 _ if i < BONNET_STATIONS => {
                     let mut c = side(shape, back, z);
-                    lay_bonnet(shape, front, &mut c, i);
+                    level_wing_top(front, &mut c);
+                    lay_bonnet(front, &mut c, i);
                     c
                 }
                 _ => side(shape, back, z),
@@ -524,15 +566,25 @@ fn cage(shape: &Shape, ends: &Ends) -> (QuadCage, [Patch; 3]) {
     for i in 0..control.len() {
         for j in 0..ROWS {
             if i + 1 < control.len() {
-                let s = (row_crease(i, j) + row_crease(i + 1, j)) / 2.0;
+                // The bonnet's two soft lines along row 14, from its
+                // front edge to the windscreen's foot (a crease at each
+                // end, so they end clean).
+                let s = if j == 14 && i + 1 < BONNET_STATIONS {
+                    front.bonnet_lines
+                } else {
+                    (row_crease(i, j) + row_crease(i + 1, j)) / 2.0
+                };
                 cage.crease(main.at(j, i), main.at(j, i + 1), s);
             }
             if j + 1 < ROWS {
                 let s = if i == 0 {
                     match j {
                         0..=2 => front.creases[0],
-                        3 | 9 => front.corner_crease / 2.0,
-                        4..=8 => front.corner_crease,
+                        // Up the corner to the bonnet's edge's crease, so it
+                        // ends on another (fading out just under it, it left
+                        // a knot in the face's top corner).
+                        3 => front.corner_crease / 2.0,
+                        4..=12 => front.corner_crease,
                         13.. => front.creases[FRONT_ROWS - 1],
                         _ => 0.0,
                     }
