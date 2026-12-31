@@ -213,9 +213,8 @@ fn new_pieces_of_play_stand_clear_of_each_other() {
         app.selected = Some(coin);
         coin = put(&mut app, Insertable::Coin, None);
     }
-    app.selected = None;
+    // As a beginner does it: each with the last thing still selected.
     put(&mut app, Insertable::EnemyFighter, None);
-    app.selected = None;
     put(&mut app, Insertable::DamageZone, None);
     assert_eq!(placed.len(), 7);
 }
