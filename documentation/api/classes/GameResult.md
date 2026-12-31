@@ -8,7 +8,7 @@ description: "Inside a Screen: makes it the game's Win or Lose screen."
 Instance.new("GameResult")
 ```
 
-Inside a Screen: makes it the game's Win or Lose screen. The server decides: a player wins when WinWhen says (they knock out the enemies, a Counter's goal is reached by them, or they touch WinPart) and loses when their Health runs out (LoseWhen). The winner sees WinText, everyone else who won, a player who lost LoseText, and they're held still while it shows. Play again (a click, a tap, Enter, or a controller's A or Start) starts the whole game over once the round is over: everything in the Workspace as it started, the enemies fresh, coins back, counts at 0, and every player on a SpawnPoint. Scripts on the server call Win and Lose, and hear Won and Lost.
+Inside a Screen: makes it the game's Win or Lose screen. The server decides: a player wins when WinWhen says (they knock out the enemies, a Counter's goal is reached by them, or they touch WinPart) and loses when LoseWhen says (their Health runs out, they fall off, or they run out of Lives). The winner sees WinText, everyone else who won, a player who lost LoseText, and they're held still while it shows. Play again (a click, a tap, Enter, or a controller's A or Start) starts the whole game over once the round is over: everything in the Workspace as it started, the enemies fresh, coins back, counts at 0, and every player on a SpawnPoint. Scripts on the server call Win and Lose, and hear Won and Lost.
 
 It also has every member of [Instance](Instance.md).
 

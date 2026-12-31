@@ -2290,9 +2290,8 @@ pub fn insert_hint(what: Insertable) -> String {
              under it, and Route lays its points over hills within Max Grade."
         }
         Insertable::Checkpoint => {
-            "Insert a Checkpoint on top of the selected part: a place \
-             SaveService:RestoreCheckpoint (or the \"go back to checkpoint\" block) puts the \
-             player character back at."
+            "Insert a Checkpoint pad where you're looking: once a player walks onto it during \
+             Play, they start there, and a fall brings them back there."
         }
         Insertable::Camera => {
             "Insert a Camera where you're looking from: a named viewpoint a ClientScript cuts to \
