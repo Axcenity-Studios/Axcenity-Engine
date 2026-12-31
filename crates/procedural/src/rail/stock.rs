@@ -64,6 +64,19 @@ pub struct Sizes {
     pub leaf_out: f64,
 }
 
+/// A bend too tight for a stock's trains to look right on
+/// ([`Stock::bend_fit`]): they run round it, but their long cars swing
+/// across the track.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct BendFit {
+    /// The bend's radius, metres.
+    pub radius_m: f64,
+    /// The radius (metres) from which the trains look right.
+    pub looks_right_from_m: f64,
+    /// Whether two coupled cars' inner corners touch on it.
+    pub cars_touch: bool,
+}
+
 impl Stock {
     /// The stock a Train's `Stock` setting names; anything else is the
     /// regional unit.
@@ -153,6 +166,16 @@ impl Stock {
                 .fold(f64::MAX, f64::min)
         };
         gap(cars[0], 1.0, corners(cars[1], -1.0)).min(gap(cars[1], -1.0, corners(cars[0], 1.0)))
+    }
+
+    /// How this stock's trains fit a bend `radius` metres round, for the
+    /// track tool's note: `None` where they look right on it.
+    pub fn bend_fit(self, radius: f64) -> Option<BendFit> {
+        (radius < self.tightest_curve()).then(|| BendFit {
+            radius_m: radius,
+            looks_right_from_m: self.tightest_curve(),
+            cars_touch: self.ends_gap_on_curve(radius) <= 0.0,
+        })
     }
 
     /// A car, with its cab at its front when `cab`.
@@ -881,6 +904,16 @@ mod tests {
         for (stock, clear) in [(Stock::Regional, 34.0), (Stock::Metro, 50.0)] {
             assert!(stock.ends_gap_on_curve(clear - 1.5) < 0.0, "{stock:?}");
             assert!(stock.ends_gap_on_curve(clear + 1.5) > 0.0, "{stock:?}");
+        }
+        // The track tool's note: on a 25 m bend the cars touch, on a 60 m
+        // one they only swing wide, and from where they look right on
+        // there's no note.
+        for stock in [Stock::Regional, Stock::Metro] {
+            let fit = stock.bend_fit(25.0).unwrap();
+            assert!(fit.cars_touch, "{stock:?}");
+            assert_eq!(fit.looks_right_from_m, stock.tightest_curve());
+            assert!(!stock.bend_fit(60.0).unwrap().cars_touch, "{stock:?}");
+            assert_eq!(stock.bend_fit(stock.tightest_curve()), None);
         }
     }
 
