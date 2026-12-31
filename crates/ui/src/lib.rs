@@ -468,6 +468,9 @@ pub(crate) struct ScreenGuis {
     /// The screen's unsafe edges, which ScreenGuis with `DeviceSafeInsets`
     /// keep inside.
     pub(crate) insets: SafeInsets,
+    /// The edges the host's own controls cover, which every ScreenGui keeps
+    /// inside (see [`UiInteraction::set_covered_edges`]).
+    pub(crate) covered: SafeInsets,
 }
 
 impl ScreenGuis {
@@ -505,11 +508,20 @@ pub(crate) fn layout_ui_with_pseudo(
     if let Some(only) = guis.only {
         if enabled_screen_gui(world, only) {
             let screen = (width, height, [0.0; 4]);
-            layout_screen_gui(world, only, screen, stylesheets, pseudo, &mut layout);
+            let covered = guis.covered;
+            layout_screen_gui(
+                world,
+                only,
+                screen,
+                covered,
+                stylesheets,
+                pseudo,
+                &mut layout,
+            );
         }
         return layout;
     }
-    let (on_top, insets) = (guis.on_top, guis.insets);
+    let (on_top, insets, covered) = (guis.on_top, guis.insets, guis.covered);
 
     let workspace = world.workspace();
     let mut guis: Vec<(f64, InstanceId)> = world
@@ -522,7 +534,7 @@ pub(crate) fn layout_ui_with_pseudo(
     guis.sort_by(|a, b| a.0.total_cmp(&b.0));
     for (_, id) in guis {
         let screen = (width, height, insets);
-        layout_screen_gui(world, id, screen, stylesheets, pseudo, &mut layout);
+        layout_screen_gui(world, id, screen, covered, stylesheets, pseudo, &mut layout);
     }
     if let Some(camera) = camera {
         let (draws, elements) = (layout.draw_items.len(), layout.elements.len());
@@ -541,7 +553,7 @@ pub(crate) fn layout_ui_with_pseudo(
         && enabled_screen_gui(world, id)
     {
         let screen = (width, height, insets);
-        layout_screen_gui(world, id, screen, stylesheets, pseudo, &mut layout);
+        layout_screen_gui(world, id, screen, covered, stylesheets, pseudo, &mut layout);
     }
     layout
 }
@@ -571,11 +583,12 @@ fn enabled_screen_gui(world: &World, id: InstanceId) -> bool {
 pub type SafeInsets = [f32; 4];
 
 /// Lays out one ScreenGui (`gui`) on a `width`×`height` screen with
-/// `insets`, adding to `layout`.
+/// `insets`, inside the `covered` edges, adding to `layout`.
 fn layout_screen_gui(
     world: &World,
     gui: InstanceId,
     (width, height, insets): (u32, u32, SafeInsets),
+    covered: SafeInsets,
     stylesheets: &[Stylesheet],
     pseudo: PseudoClasses<'_>,
     layout: &mut UiLayout,
@@ -590,7 +603,7 @@ fn layout_screen_gui(
     let opacity = css_number(&styles, "opacity")
         .unwrap_or(1.0)
         .clamp(0.0, 1.0);
-    let (fit, bounds) = gui_area(instance, width, height, insets);
+    let (fit, bounds) = gui_area(instance, width, height, insets, covered);
     let draws = layout.draw_items.len();
     let elements = layout.elements.len();
     let inherited = Inherited {
@@ -616,24 +629,30 @@ fn uses_safe_insets(instance: &Instance) -> bool {
 /// Where a ScreenGui is laid out on a `width`×`height` screen with
 /// `insets`: the area its children are laid out in, and how that's scaled
 /// and moved onto the screen (`None` for as it is). With `DeviceSafeInsets`
-/// the screen is what's inside the insets.
+/// the screen is what's inside the insets; whatever its `ScreenInsets`, it's
+/// what's inside the `covered` edges.
 fn gui_area(
     instance: &Instance,
     width: u32,
     height: u32,
     insets: SafeInsets,
+    covered: SafeInsets,
 ) -> (Option<Fit>, UiRect) {
-    let [top, right, bottom, left] = if uses_safe_insets(instance) {
-        insets.map(|inset| {
-            if inset.is_finite() {
-                inset.max(0.0)
-            } else {
-                0.0
-            }
-        })
+    let edge = |inset: f32| {
+        if inset.is_finite() {
+            inset.max(0.0)
+        } else {
+            0.0
+        }
+    };
+    let safe = if uses_safe_insets(instance) {
+        insets.map(edge)
     } else {
         [0.0; 4]
     };
+    // Both are measured from the screen's edge, so the wider one wins.
+    let [top, right, bottom, left] =
+        std::array::from_fn(|side| safe[side].max(edge(covered[side])));
     let safe_width = (width as f32 - left - right).max(1.0);
     let safe_height = (height as f32 - top - bottom).max(1.0);
     let (width, height) = (safe_width.round() as u32, safe_height.round() as u32);
@@ -783,6 +802,7 @@ pub fn layout_artboard_view(
         world,
         gui,
         (width, height, safe_insets),
+        [0.0; 4],
         stylesheets,
         PseudoClasses {
             forced: shown,
@@ -831,7 +851,7 @@ pub fn safe_screen_mapping(
     let Some(instance) = world.get(gui) else {
         return (1.0, [0.0, 0.0], [width as f32, height as f32]);
     };
-    let (fit, area) = gui_area(instance, width, height, insets);
+    let (fit, area) = gui_area(instance, width, height, insets, [0.0; 4]);
     let (scale, origin) = fit.map_or((1.0, [0.0, 0.0]), |fit| {
         (fit.scale, [fit.origin_x, fit.origin_y])
     });

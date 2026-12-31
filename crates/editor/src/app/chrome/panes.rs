@@ -13,7 +13,20 @@ impl EditorApp {
             || self
                 .selection
                 .iter()
-                .any(|&id| in_a_screen(&self.world, id))
+                .any(|&id| screen_of(&self.world, id).is_some())
+    }
+
+    /// The one Screen the Scene View draws while editing with an element of
+    /// it selected (and Viewport > Game UI off): that one alone, so
+    /// selecting the Win or Lose settings doesn't also bring the title
+    /// screen's card over the scene. `None` draws every enabled Screen.
+    pub(in crate::app) fn game_screen_alone(&self) -> Option<InstanceId> {
+        if self.playing() || self.game_ui {
+            return None;
+        }
+        self.selection
+            .iter()
+            .find_map(|&id| screen_of(&self.world, id))
     }
 
     /// The Explorer panel, then whatever was clicked or done in it.
@@ -1574,6 +1587,7 @@ impl EditorApp {
         .then_some(self.tool);
         let preview = self.angular_preview();
         let game_ui = self.game_ui_shown();
+        let game_screen_alone = self.game_screen_alone();
         let terrain_brush = self
             .terrain_brush_view(&ctx)
             .or_else(|| self.scatter_brush_view(&ctx));
@@ -1741,6 +1755,7 @@ impl EditorApp {
                             console: std::mem::take(&mut console),
                             light_cones: self.light_cones,
                             game_ui,
+                            game_screen_alone,
                             view_cube: self.view_cube && !game_window,
                             wind_dial: self.wind_dial && !game_window,
                             top_inset,
@@ -2144,18 +2159,13 @@ fn changing_bar(ui: &mut egui::Ui, name: &str, color: egui::Color32, field: &str
     });
 }
 
-/// Whether `id` is a Screen or inside one.
-fn in_a_screen(world: &World, mut id: InstanceId) -> bool {
+/// The Screen `id` is, or is inside.
+fn screen_of(world: &World, mut id: InstanceId) -> Option<InstanceId> {
     loop {
-        let Some(instance) = world.get(id) else {
-            return false;
-        };
+        let instance = world.get(id)?;
         if instance.class() == ClassName::ScreenGui {
-            return true;
+            return Some(id);
         }
-        match instance.parent() {
-            Some(parent) => id = parent,
-            None => return false,
-        }
+        id = instance.parent()?;
     }
 }

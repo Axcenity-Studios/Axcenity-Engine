@@ -608,6 +608,9 @@ pub struct ViewportScene<'a> {
     /// clicks: always in Play; while editing, with Viewport > Game UI on or
     /// an element of a Screen selected (`EditorApp::game_ui_shown`).
     pub game_ui: bool,
+    /// While editing, the one Screen drawn with one of its elements
+    /// selected (`EditorApp::game_screen_alone`); `None` draws them all.
+    pub game_screen_alone: Option<InstanceId>,
     /// Whether the view cube is drawn in the corner while editing.
     pub view_cube: bool,
     /// Whether the wind dial (the Workspace's `GlobalWind`, to see and
@@ -2142,6 +2145,7 @@ impl Viewport {
             console,
             light_cones,
             game_ui,
+            game_screen_alone,
             view_cube: show_cube,
             wind_dial: show_wind_dial,
             ray_badge: show_ray_badge,
@@ -2347,6 +2351,13 @@ impl Viewport {
                 input.pointer.primary_down(),
             )
         });
+        // While editing, the Scene's bar covers the top of the view, so the
+        // game's Screens are laid out below it (a HUD's Menu button and coin
+        // counter would hide under it), and with an element of a Screen
+        // selected only that Screen is drawn.
+        let covered = if game_playing { 0.0 } else { top_inset * pixels_per_point };
+        self.ui.set_covered_edges([covered, 0.0, 0.0, 0.0]);
+        self.ui.set_only(game_screen_alone.filter(|_| !game_playing));
         if tool.is_none()
             && game_ui
             && let Some(at) = pointer_pixels
