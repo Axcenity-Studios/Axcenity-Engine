@@ -127,9 +127,19 @@ fn water_look() -> WaterLook {
 // much less, out of `WATER_TINT_SPREAD`), keeping the average, so it
 // doesn't get darker on the whole. Turbidity 1 scatters `WATER_HELD`
 // per unit: about a third of what's under shows through a quarter of a
-// unit (some 9 cm).
+// unit (some 9 cm). Never less than pure water soaks (`WATER_PURE`).
 const WATER_TINT_SPREAD: f32 = 0.25;
 const WATER_HELD: f32 = 4.0;
+// The least water itself soaks up per unit seen through, red, green and
+// blue, whatever's in it: pure water's absorption (about 0.35, 0.06 and
+// 0.015 per metre at 650, 550 and 450 nm), a unit 0.35 m, and counted
+// half again for the sunlight's way down to what's seen. Red goes first,
+// so clear water over pale sand turns from nearly unseen at the edge
+// through light turquoise to blue-green with depth, by physics rather
+// than a tint. Murkier water (the lakes', rivers', ponds' and harbours'
+// looks, and any water less clear than about 5 units) soaks more than
+// this in every channel and is unchanged by it.
+const WATER_PURE: vec3<f32> = vec3<f32>(0.18, 0.032, 0.008);
 // Water's index of refraction, for how steeply a view bends going in.
 const WATER_IOR: f32 = 1.33;
 struct Crossing {
@@ -141,7 +151,7 @@ fn water_crossing(look: WaterLook) -> Crossing {
     let hue = look.deep / max(lum, 1e-4);
     let rate = 1.0 / (hue + WATER_TINT_SPREAD);
     let tinted = rate / max(dot(rate, vec3<f32>(0.2126, 0.7152, 0.0722)), 1e-4);
-    let soaked = mix(vec3<f32>(1.0), tinted, look.depth_tint) / look.clarity;
+    let soaked = max(mix(vec3<f32>(1.0), tinted, look.depth_tint) / look.clarity, WATER_PURE);
     return Crossing(soaked, look.turbidity * WATER_HELD);
 }
 
@@ -1422,21 +1432,31 @@ fn water_shore_surf(
     let pixel = 2.0 * spread / wide;
     let band = smoothstep(-1.0 - pixel, -0.65 + pixel, off)
         * (1.0 - smoothstep(0.1 - pixel, 0.4 + thick + pixel, off));
-    // Behind it, out to sea, its lace: thin walls round holes at two
-    // sizes (a unit and a third of one across), fading as it spreads,
-    // torn open in places. (Cells only half again as long along the wave:
-    // drawn out as far as the noise, their walls ran in long spikes.)
-    let celled = vec2<f32>(1.5, 1.0) * drawn;
-    let wide_cells = foam_lace(celled * 1.1 - drift, footprint * 1.1);
-    let small_cells = foam_lace(celled * 3.2 - drift + vec2<f32>(2.1, 8.4), footprint * 3.2);
-    let torn = smoothstep(0.25, 0.7, water_foam_noise(drawn * 0.9 - drift, footprint * 0.9));
+    // Behind it, out to sea, the foam it leaves: broad patches with round
+    // holes in them, torn apart and fewer the further out, open water
+    // between them (a thin web of cracks all the way, it read as a web of
+    // straight cracks beside photographs, 2026-12-31). The walls keep one
+    // thickness: thinned toward the sea, each wall tapered along itself
+    // and the foam bristled with spikes. Cells a unit across and a third
+    // of one, half again as long along the wave (drawn out as far as the
+    // noise, their walls ran in long spikes).
     let behind_line = max(off - 0.2, 0.0);
     let trailing = smoothstep(-0.3, 0.3, off) * exp(-behind_line / (1.5 + 2.0 * gathered));
-    let trail_lace = clamp(0.8 * wide_cells + 0.4 * small_cells, 0.0, 1.0) * torn;
+    let celled = vec2<f32>(1.5, 1.0) * drawn;
+    let fresh = smoothstep(0.1, 0.9, trailing);
+    let wide_cells = foam_lace(celled * 1.1 - drift, footprint * 1.1, 0.34);
+    let small_cells = foam_lace(celled * 3.2 - drift + vec2<f32>(2.1, 8.4), footprint * 3.2, 0.3);
+    let torn_noise = 0.7 * water_foam_noise(drawn * 0.45 - drift, footprint * 0.45)
+        + 0.3 * water_foam_noise(drawn * 1.3 - drift + vec2<f32>(7.7, 1.9), footprint * 1.3);
+    // (Its edges softer by the pixel's footprint: far off, hard edges
+    // speckled.)
+    let torn_soft = 0.06 + 0.5 * footprint;
+    let torn = smoothstep(0.68 - 0.4 * fresh - torn_soft, 0.68 - 0.4 * fresh + torn_soft, torn_noise);
+    let trail_lace = wide_cells * (0.6 + 0.4 * small_cells) * torn;
     // Lace: thin walls round holes (`foam_lace`), in patches with open
     // water between them (all over, it read as an even net).
     let patches = smoothstep(0.4, 0.62, coarse + 0.5 * (clump - 0.5));
-    let lace = foam_lace(celled * 0.8 - 0.6 * drift + vec2<f32>(5.0, 1.0), footprint * 0.8)
+    let lace = foam_lace(celled * 0.8 - 0.6 * drift + vec2<f32>(5.0, 1.0), footprint * 0.8, 0.12)
         * patches;
     // Left behind the front, between it and the waterline, and spreading
     // out past it, thinner the further out and as the swash draws back.
@@ -1445,7 +1465,7 @@ fn water_shore_surf(
     // Right at the waterline, a faint edge where the water laps.
     let lap = (1.0 - smoothstep(0.0, reach * 0.06, depth)) * smoothstep(0.0, 0.02, depth);
     let foam = band * (0.5 + 0.3 * gathered) * (0.75 + 0.25 * small_cells)
-        + trailing * trail_lace * 0.7 + left * lace * 0.4 + lap * 0.25 * (0.5 + lace);
+        + smoothstep(0.0, 0.15, trailing) * (0.5 + 0.5 * trailing) * trail_lace * 0.8 + left * lace * 0.4 + lap * 0.25 * (0.5 + lace);
     return clamp(foam, 0.0, 0.85);
 }
 
