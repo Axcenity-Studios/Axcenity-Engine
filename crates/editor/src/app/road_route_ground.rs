@@ -75,7 +75,7 @@ impl ShapeWhy {
 
 /// The part of `line` (the whole road's, as laid with the route) between
 /// the route's two ends.
-fn route_part(line: &[Vec3], from: Vec3, to: Vec3) -> Vec<Vec3> {
+pub(super) fn route_part(line: &[Vec3], from: Vec3, to: Vec3) -> Vec<Vec3> {
     let flat = |v: Vec3| Vec2::new(v.x, v.z);
     let nearest = |at: Vec3| {
         line.iter()
@@ -97,19 +97,22 @@ fn route_part(line: &[Vec3], from: Vec3, to: Vec3) -> Vec<Vec3> {
     part
 }
 
-/// The ground shaped to fit the route `points` (laid in `line`, the whole
-/// road's) from `ends`, for a road of `settings` climbing at most
-/// `steepest`: see the module.
+/// The ground shaped to fit a road of `settings` along `part` (its line
+/// seen from above, at any spacing), climbing at most `steepest`: from
+/// `ends_y.0` at its start, and to `ends_y.1` at its end when that's
+/// kept too (a route between two roads; a leg being drawn lets its far
+/// end go down into a cut or up onto a bank). `points` are the road's
+/// points along it, each given the shaped height nearest it. See the
+/// module.
 pub(super) fn shaping_for(
     world: &World,
-    ends: &super::road_route::RouteEnds,
-    points: &[(Vec3, bool, f32)],
-    line: &[Vec3],
+    part: &[Vec3],
+    ends_y: (f32, Option<f32>),
+    points: &[Vec3],
     settings: &PathSettings,
     steepest: f32,
 ) -> Result<RouteShaping, ShapeWhy> {
     let flat = |v: Vec3| Vec2::new(v.x, v.z);
-    let part = route_part(line, ends.at, ends.theirs);
     if part.len() < 2 {
         return Err(ShapeWhy::NotOnOneTerrain);
     }
@@ -139,7 +142,9 @@ pub(super) fn shaping_for(
     let ask = ProfileAsk {
         line: part.iter().map(|&p| flat(p)).collect(),
         steepest: steepest * STEEPEST_SHARE,
-        fixed: vec![(0.0, ends.at.y), (length, ends.theirs.y)],
+        fixed: std::iter::once((0.0, ends_y.0))
+            .chain(ends_y.1.map(|end| (length, end)))
+            .collect(),
         smoothest: 0.0,
     };
     let shaped = profile(data, &placement, &ask);
@@ -163,7 +168,7 @@ pub(super) fn shaping_for(
     let stations = shaped.stations();
     let heights = points
         .iter()
-        .map(|(at, ..)| {
+        .map(|at| {
             stations
                 .iter()
                 .min_by(|a, b| {
@@ -223,14 +228,27 @@ pub(super) fn shaping_for(
 /// road laid (`ground_back::keep_what_was`), so it's given back with the
 /// road.
 pub(super) fn write_shaping(world: &mut World, shaping: &RouteShaping) {
+    write_shaping_in(world, shaping, Some);
+}
+
+/// [`write_shaping`] into a copy of the world, each terrain the one
+/// `copy_of` names for it.
+pub(super) fn write_shaping_in(
+    world: &mut World,
+    shaping: &RouteShaping,
+    copy_of: impl Fn(InstanceId) -> Option<InstanceId>,
+) {
     for (terrain, plan) in &shaping.plans {
-        let Some(before) = world.terrain(*terrain).cloned() else {
+        let Some(terrain) = copy_of(*terrain) else {
+            continue;
+        };
+        let Some(before) = world.terrain(terrain).cloned() else {
             continue;
         };
         let mut data = (*before).clone();
         grade::write(&mut data, plan);
         axcenity_procedural::ground_back::keep_what_was(&before, &mut data);
-        world.set_terrain(*terrain, std::sync::Arc::new(data));
+        world.set_terrain(terrain, std::sync::Arc::new(data));
     }
 }
 
@@ -242,8 +260,163 @@ pub(super) fn length_text(units: f32) -> String {
     match axcenity_editor_kit::lengths::shown() {
         LengthUnit::Units => axcenity_locale::tr_args(
             "{metres} m",
-            &[("metres", &((f64::from(units) / UNITS_PER_METRE * 10.0).round() / 10.0))],
+            &[(
+                "metres",
+                &((f64::from(units) / UNITS_PER_METRE * 10.0).round() / 10.0),
+            )],
         ),
         _ => super::terrain::grading::length_label(units),
+    }
+}
+
+/// Ground shaped so a leg too steep to draw on the ground as it is fits
+/// (Paul, 2026-12-30: drawing roads and tracks "should allow for adjusting
+/// the terrain in the process"). While the leg to the mouse is too steep,
+/// the editor works out the ground shaped for it, its far end free to go
+/// down into a cut or up onto a bank: the card says how deep and how high,
+/// and a click places the point at its height there
+/// (`viewport::road::LegShape`). Laid, the shaped ground goes in with the
+/// road, the same undo step.
+#[derive(Default)]
+pub(super) struct LegShaping {
+    /// For the leg to the mouse now.
+    offered: Option<(LegShape, RouteShaping)>,
+    /// For legs clicked but not laid yet (drawing not laid as it goes).
+    placed: Vec<(LegShape, RouteShaping)>,
+}
+
+use crate::viewport::road::{Blocked, LegShape};
+
+impl EditorApp {
+    /// Each frame while drawing a road or track: the ground shaped for
+    /// the leg to the mouse, when it's too steep and on the ground.
+    pub(super) fn update_leg_shaping(&mut self) {
+        let tool = &self.viewport.road_tool;
+        // A point clicked with the ground shaped for it: kept till it's laid.
+        if let Some((shape, _)) = &self.leg_shaping.offered
+            && tool.points.len() >= 2
+            && shape.is_for(
+                tool.points[tool.points.len() - 2],
+                tool.points[tool.points.len() - 1],
+            )
+            && let Some(offered) = self.leg_shaping.offered.take()
+        {
+            self.leg_shaping.placed.push(offered);
+        }
+        if tool.points.is_empty() {
+            self.leg_shaping.placed.clear();
+        }
+        let on_ground = self.road_draw.elevation == axcenity_core::spline::Elevation::Automatic
+            && self.road_draw.raise == 0.0;
+        let leg = match (self.road_tool, tool.points.last(), tool.hover, tool.blocked) {
+            (Some(preset), Some(&last), Some(hover), Some(Blocked::Steep { .. }))
+                if on_ground && self.hedge_tool.is_none() && tool.bend.is_none() =>
+            {
+                Some((preset, last, hover))
+            }
+            _ => None,
+        };
+        let Some((preset, last, hover)) = leg else {
+            self.leg_shaping.offered = None;
+            return;
+        };
+        if self
+            .leg_shaping
+            .offered
+            .as_ref()
+            .is_some_and(|(shape, _)| shape.is_for(last, hover))
+        {
+            return;
+        }
+        self.leg_shaping.offered = self.shape_leg(preset, last, hover);
+    }
+
+    /// The ground shaped for a `preset` road's leg from `last` to `hover`.
+    fn shape_leg(
+        &self,
+        preset: axcenity_procedural::PathPreset,
+        last: Vec3,
+        hover: Vec3,
+    ) -> Option<(LegShape, RouteShaping)> {
+        let mut scratch = World::new();
+        let path = scratch.create(ClassName::TerrainPath).ok()?;
+        for (name, value) in self.new_road_properties(preset) {
+            let _ = scratch.set_property(path, name, value);
+        }
+        let settings = PathSettings::of(scratch.get(path)?)?;
+        let steepest = self.road_options.limits().steepest;
+        let shaping = shaping_for(
+            &self.world,
+            &[last, hover],
+            (last.y, None),
+            &[last, hover],
+            &settings,
+            steepest,
+        )
+        .ok()?;
+        let end_y = *shaping.heights.last()?;
+        let words = axcenity_locale::tr_args(
+            "Click to shape the ground to fit: it cuts up to {cut} deep and banks up to {bank} high.",
+            &[
+                ("cut", &length_text(shaping.deepest_cut)),
+                ("bank", &length_text(shaping.highest_fill)),
+            ],
+        );
+        let shape = LegShape {
+            from: last,
+            to: hover,
+            end_y,
+            words,
+        };
+        Some((shape, shaping))
+    }
+
+    /// The ground shaped for legs of `points` (a road being laid as it's
+    /// drawn), written into the world: called inside that road's undo
+    /// step. Each is let go once written.
+    pub(super) fn write_leg_shaping(&mut self, points: &[Vec3]) {
+        let placed = std::mem::take(&mut self.leg_shaping.placed);
+        let offered = self.leg_shaping.offered.take();
+        for (shape, shaping) in placed.iter().chain(&offered) {
+            if points.windows(2).any(|leg| shape.is_for(leg[0], leg[1])) {
+                write_shaping(&mut self.world, shaping);
+            }
+        }
+    }
+
+    /// The shaped ground for the legs being drawn, in the ghost's copy of
+    /// the world, so the road ghost lies on it.
+    pub(super) fn shape_leg_ghost(&self, scratch: &mut crate::viewport::ghost::Scratch) {
+        let offered = self
+            .leg_shaping
+            .offered
+            .iter()
+            .filter(|_| self.viewport.road_tool.shapes.is_some());
+        for (_, shaping) in self.leg_shaping.placed.iter().chain(offered) {
+            let copies: Vec<(InstanceId, Option<InstanceId>)> = shaping
+                .plans
+                .iter()
+                .map(|(terrain, _)| (*terrain, scratch.copy_of(*terrain)))
+                .collect();
+            write_shaping_in(&mut scratch.world, shaping, |terrain| {
+                copies
+                    .iter()
+                    .find(|(real, _)| *real == terrain)
+                    .and_then(|(_, copy)| *copy)
+            });
+        }
+    }
+}
+
+impl LegShaping {
+    /// The shaped ground the Draw Road tool's card offers, for the
+    /// viewport.
+    pub(super) fn offered(&self) -> Option<&LegShape> {
+        self.offered.as_ref().map(|(shape, _)| shape)
+    }
+
+    /// The earthwork of the leg to the mouse, as a ground ghost.
+    pub(super) fn ghost(&self) -> Option<&TerrainGhost> {
+        self.offered.as_ref().map(|(_, shaping)| &shaping.ghost)
     }
 }

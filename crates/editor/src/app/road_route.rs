@@ -715,11 +715,17 @@ impl EditorApp {
             let settings = PathSettings::of(instance)?;
             let steepest = axcenity_procedural::PathPreset::of(instance)
                 .map_or(f32::INFINITY, super::road_panel::steepest);
+            let part = super::road_route_ground::route_part(
+                &preview.outline.line,
+                ends.at,
+                ends.theirs,
+            );
+            let points: Vec<Vec3> = preview.points.iter().map(|&(at, ..)| at).collect();
             preview.shaping = Some(super::road_route_ground::shaping_for(
                 &self.world,
-                &ends,
-                &preview.points,
-                &preview.outline.line,
+                &part,
+                (ends.at.y, Some(ends.theirs.y)),
+                &points,
                 &settings,
                 steepest,
             ));
