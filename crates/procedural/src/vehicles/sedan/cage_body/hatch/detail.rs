@@ -157,12 +157,7 @@ fn lamp_rows(u: f64) -> (f64, f64) {
 fn side_diffuser_top(ends: &Ends, z: f64) -> f64 {
     let corner = REAR_DIFFUSER + 3.0;
     let end = ends.back.side_end;
-    let knots = [
-        (DIFFUSER_POINT, 2.0),
-        (DIFFUSER_POINT + 0.06, 4.0),
-        (end - 0.08, 4.3),
-        (end, corner),
-    ];
+    let knots = [(DIFFUSER_POINT, 2.0), (end - 0.03, 3.3), (end, corner)];
     if z >= end {
         return corner;
     }
@@ -172,10 +167,11 @@ fn side_diffuser_top(ends: &Ends, z: f64) -> f64 {
     })
 }
 
-/// Where the band's point ends up the rear arch's back edge (Z), and the
+/// Where the band's point ends, about a third of the way up the rear
+/// arch's back edge (Z), and the
 /// side's row its top is drawn on (the side's rows are bent so that it
 /// follows [`side_diffuser_top`]).
-const DIFFUSER_POINT: f64 = 1.64;
+const DIFFUSER_POINT: f64 = 1.77;
 const DIFFUSER_ROW: f64 = REAR_DIFFUSER + 3.0;
 
 /// The panel round the rear plate's recess dished in toward it (metres
