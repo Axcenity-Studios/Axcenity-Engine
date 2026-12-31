@@ -301,12 +301,50 @@ pub fn already_words(name: &str, number: usize) -> String {
 fn label(painter: &egui::Painter, at: egui::Pos2, text: &str, fill: Color32) {
     let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
     let galley = painter.layout_no_wrap(text.to_owned(), font, Color32::WHITE);
-    let rect = egui::Rect::from_center_size(
-        at - egui::vec2(0.0, 18.0 + galley.size().y / 2.0),
-        galley.size() + egui::vec2(10.0, 6.0),
-    );
+    let rect = label_rect(at, galley.size(), painter.clip_rect());
     painter.rect_filled(rect, 3.0, fill);
     painter.galley(rect.min + egui::vec2(5.0, 3.0), galley, Color32::WHITE);
+}
+
+/// Where a label of text `size` goes above the point `at`: centred over
+/// it, slid back inside `view` where it would run past an edge (with the
+/// pointer near the Scene view's left edge, "Station 1 is already stop
+/// 1…" lost its first words, 2026-12-31 walk).
+fn label_rect(at: egui::Pos2, size: egui::Vec2, view: egui::Rect) -> egui::Rect {
+    let rect = egui::Rect::from_center_size(
+        at - egui::vec2(0.0, 18.0 + size.y / 2.0),
+        size + egui::vec2(10.0, 6.0),
+    );
+    let margin = 4.0;
+    let mut shift = egui::Vec2::ZERO;
+    if rect.min.x < view.min.x + margin {
+        shift.x = view.min.x + margin - rect.min.x;
+    } else if rect.max.x > view.max.x - margin {
+        shift.x = (view.max.x - margin - rect.max.x).max(view.min.x + margin - rect.min.x);
+    }
+    if rect.min.y < view.min.y + margin {
+        shift.y = view.min.y + margin - rect.min.y;
+    }
+    rect.translate(shift)
+}
+
+#[cfg(test)]
+#[test]
+fn a_pointer_label_near_an_edge_stays_inside_the_view() {
+    let view = egui::Rect::from_min_max(egui::pos2(100.0, 50.0), egui::pos2(900.0, 600.0));
+    let size = egui::vec2(400.0, 16.0);
+    // In the middle: centred over the pointer.
+    let middle = label_rect(egui::pos2(500.0, 300.0), size, view);
+    assert!((middle.center().x - 500.0).abs() < 1e-3, "{middle:?}");
+    // By the left edge, the right edge and the top: slid back inside.
+    for at in [
+        egui::pos2(110.0, 300.0),
+        egui::pos2(890.0, 300.0),
+        egui::pos2(500.0, 55.0),
+    ] {
+        let rect = label_rect(at, size, view);
+        assert!(view.contains_rect(rect), "{at:?}: {rect:?}");
+    }
 }
 
 /// Insert ▸ Station being placed (`app/station_place.rs`): its platforms

@@ -750,7 +750,11 @@ impl EditorApp {
 
     /// Puts each of `places`' instances at its place in the tree (`None`
     /// takes it out), in order, as one undo step named `label`.
-    fn put_all(&mut self, places: Vec<(InstanceId, Option<Place>)>, label: String) -> bool {
+    pub(in crate::app) fn put_all(
+        &mut self,
+        places: Vec<(InstanceId, Option<Place>)>,
+        label: String,
+    ) -> bool {
         let mut moves = Vec::new();
         for (id, place) in places {
             let before = crate::history::place_of(&self.world, id);
