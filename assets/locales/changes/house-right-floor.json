@@ -1,0 +1,101 @@
+{
+  "de": {
+    "Fences go on the ground floor": "Zäune gehören ins Erdgeschoss",
+    "Floor {n}": "Etage {n}",
+    "Ground floor": "Erdgeschoss",
+    "Porches go on the ground floor": "Veranden gehören ins Erdgeschoss",
+    "The first stairs start on the ground floor": "Die erste Treppe beginnt im Erdgeschoss",
+    "Upper floor": "Obergeschoss",
+    "{why}. Editing: {floor}.": "{why}. In Bearbeitung: {floor}."
+  },
+  "es": {
+    "Fences go on the ground floor": "Las vallas van en la planta baja",
+    "Floor {n}": "Planta {n}",
+    "Ground floor": "Planta baja",
+    "Porches go on the ground floor": "Los porches van en la planta baja",
+    "The first stairs start on the ground floor": "La primera escalera empieza en la planta baja",
+    "Upper floor": "Planta alta",
+    "{why}. Editing: {floor}.": "{why}. Editando: {floor}."
+  },
+  "fr": {
+    "Fences go on the ground floor": "Les clôtures se placent au rez-de-chaussée",
+    "Floor {n}": "Niveau {n}",
+    "Ground floor": "Rez-de-chaussée",
+    "Porches go on the ground floor": "Les porches se placent au rez-de-chaussée",
+    "The first stairs start on the ground floor": "Le premier escalier part du rez-de-chaussée",
+    "Upper floor": "Étage",
+    "{why}. Editing: {floor}.": "{why}. En cours d’édition : {floor}."
+  },
+  "it": {
+    "Fences go on the ground floor": "Le recinzioni vanno al piano terra",
+    "Floor {n}": "Piano {n}",
+    "Ground floor": "Piano terra",
+    "Porches go on the ground floor": "I portici vanno al piano terra",
+    "The first stairs start on the ground floor": "La prima scala parte dal piano terra",
+    "Upper floor": "Piano superiore",
+    "{why}. Editing: {floor}.": "{why}. In modifica: {floor}."
+  },
+  "ja": {
+    "Fences go on the ground floor": "フェンスは1階に置きます",
+    "Floor {n}": "{n}階",
+    "Ground floor": "1階",
+    "Porches go on the ground floor": "ポーチは1階に置きます",
+    "The first stairs start on the ground floor": "最初の階段は1階から始まります",
+    "Upper floor": "上の階",
+    "{why}. Editing: {floor}.": "{why}。編集中: {floor}。"
+  },
+  "ko": {
+    "Fences go on the ground floor": "울타리는 1층에 놓입니다",
+    "Floor {n}": "{n}층",
+    "Ground floor": "1층",
+    "Porches go on the ground floor": "현관 포치는 1층에 놓입니다",
+    "The first stairs start on the ground floor": "첫 계단은 1층에서 시작합니다",
+    "Upper floor": "위층",
+    "{why}. Editing: {floor}.": "{why}. 편집 중: {floor}."
+  },
+  "pl": {
+    "Fences go on the ground floor": "Ogrodzenia stawia się na parterze",
+    "Floor {n}": "Kondygnacja {n}",
+    "Ground floor": "Parter",
+    "Porches go on the ground floor": "Ganki stawia się na parterze",
+    "The first stairs start on the ground floor": "Pierwsze schody zaczynają się na parterze",
+    "Upper floor": "Piętro",
+    "{why}. Editing: {floor}.": "{why}. Edytujesz: {floor}."
+  },
+  "pt-BR": {
+    "Fences go on the ground floor": "Cercas ficam no térreo",
+    "Floor {n}": "Andar {n}",
+    "Ground floor": "Térreo",
+    "Porches go on the ground floor": "Varandas ficam no térreo",
+    "The first stairs start on the ground floor": "A primeira escada começa no térreo",
+    "Upper floor": "Andar de cima",
+    "{why}. Editing: {floor}.": "{why}. Editando: {floor}."
+  },
+  "ru": {
+    "Fences go on the ground floor": "Заборы ставятся на первом этаже",
+    "Floor {n}": "Этаж {n}",
+    "Ground floor": "Первый этаж",
+    "Porches go on the ground floor": "Крыльцо ставится на первом этаже",
+    "The first stairs start on the ground floor": "Первая лестница начинается на первом этаже",
+    "Upper floor": "Верхний этаж",
+    "{why}. Editing: {floor}.": "{why}. Редактируется: {floor}."
+  },
+  "tr": {
+    "Fences go on the ground floor": "Çitler zemin kata konur",
+    "Floor {n}": "{n}. kat",
+    "Ground floor": "Zemin kat",
+    "Porches go on the ground floor": "Verandalar zemin kata konur",
+    "The first stairs start on the ground floor": "İlk merdiven zemin kattan başlar",
+    "Upper floor": "Üst kat",
+    "{why}. Editing: {floor}.": "{why}. Düzenlenen: {floor}."
+  },
+  "zh-Hans": {
+    "Fences go on the ground floor": "围栏放在一层",
+    "Floor {n}": "{n} 层",
+    "Ground floor": "一层",
+    "Porches go on the ground floor": "门廊放在一层",
+    "The first stairs start on the ground floor": "第一段楼梯从一层开始",
+    "Upper floor": "楼上",
+    "{why}. Editing: {floor}.": "{why}。正在编辑：{floor}。"
+  }
+}
