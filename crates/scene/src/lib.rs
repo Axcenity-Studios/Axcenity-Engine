@@ -34,6 +34,7 @@ mod foliage;
 mod garment_cloth;
 mod graphics_volumes;
 mod ground_bounce;
+mod lamp_rooms;
 mod room_light;
 mod grass;
 mod lens;

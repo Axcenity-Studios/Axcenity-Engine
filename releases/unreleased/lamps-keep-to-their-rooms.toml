@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Lamps no longer light the next room through its walls or ceiling"
+details = "A lamp in a floor plan's room now lights past the room's walls, floor and ceiling only through its open doors, windows, stairwells and the gaps over low walls, in a soft-edged wedge, at every shadow setting. Before, only the few lamps nearest the camera kept their light in by their shadows (none on Low), so a lamp upstairs or next door lit your room through the ceiling or wall. Rooms built by hand out of parts light as before."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

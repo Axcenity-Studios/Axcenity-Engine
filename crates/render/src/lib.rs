@@ -66,6 +66,7 @@ pub use draw_list::{
     WATER_RIPPLE_LIFE, WATER_WAKE_LIFE, WEATHER_FIELD_SIZE, WakePoint, WaterRipple, WaterWake,
     Weather, WeatherBox, WeatherField, curve_at, is_turned, turn_point, turned_bounds,
 };
+pub use draw_list::{LampOpening, LampRoom, MAX_ROOM_CORNERS, MAX_ROOM_OPENINGS};
 pub use draw_list::{MAX_PLANT_TOUCHES, PlantTouch, TOUCH_REACH};
 pub use draw_list::{MAX_SECTION_PLANES, Section, SectionPlane};
 pub use draw_list::{MouthShade, NO_ANCHOR, is_strands, without_strands};

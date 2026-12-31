@@ -302,6 +302,10 @@ pub(super) struct FrameUniform {
     /// its side in cells, and world X and Z of its cell (0, 0)
     /// (lighting.wgsl's `room_bounce`).
     pub(super) room_light: [f32; 4],
+    /// Where the rooms lamps' light stays in (`DrawList::lamp_rooms`)
+    /// start in the weather field's buffer, after everything else there
+    /// (lighting.wgsl's `lamp_in_room`), then unused.
+    pub(super) lamp_rooms: [f32; 4],
 }
 
 /// One weather box. Must match `WeatherBox` in lighting.wgsl.
@@ -437,6 +441,10 @@ pub(super) struct LightRaw {
     /// A rect light's half width along its right (the first three, that
     /// long), and its half height in the fourth.
     pub(super) rect: [f32; 4],
+    /// Where the room its light stays in starts among the lamps' rooms in
+    /// the weather field's buffer, -1 for none (`lamp_in_room` in
+    /// lighting.wgsl).
+    pub(super) room: [f32; 4],
 }
 
 /// The most spot lights that cast shadows at once (Ultra's). The graphics
