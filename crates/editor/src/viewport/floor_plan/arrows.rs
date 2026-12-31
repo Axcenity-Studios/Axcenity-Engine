@@ -227,7 +227,7 @@ impl ArrowDrag {
 
 /// `id` (a wall, opening, flight or railing) moved `by` units along `way`
 /// on the plan.
-fn slid(p: &Plan, id: InstanceId, way: Vec2, by: f32) -> Option<PlanAction> {
+pub(super) fn slid(p: &Plan, id: InstanceId, way: Vec2, by: f32) -> Option<PlanAction> {
     let shift = way * by;
     if let Some(wall) = p.walls.iter().find(|w| w.id == id) {
         // Its corners go with it, so the walls joined there stretch.
@@ -245,8 +245,13 @@ fn slid(p: &Plan, id: InstanceId, way: Vec2, by: f32) -> Option<PlanAction> {
     if let Some(opening) = p.openings.iter().find(|o| o.id == id) {
         let hole = p.hole(opening)?;
         let wall = p.walls.iter().find(|w| Some(w.id) == opening.wall)?;
-        let half = (hole.to - hole.from) / 2.0;
-        let offset = ((hole.from + hole.to) / 2.0 + by).clamp(half, wall.length() - half);
+        // Within its wall's room and short of its neighbours, as when it's
+        // dragged by its dot (the beginner house walk slid a door over a
+        // window by its arrow).
+        let room = p.opening_room(opening).unwrap_or((0.0, wall.length()));
+        let (first, last, _) = super::beside_neighbours(p, opening, room);
+        let half = ((hole.to - hole.from) / 2.0).min((last - first) / 2.0);
+        let offset = ((hole.from + hole.to) / 2.0 + by).clamp(first + half, last - half);
         return Some(PlanAction::MoveOpening {
             opening: id,
             offset,

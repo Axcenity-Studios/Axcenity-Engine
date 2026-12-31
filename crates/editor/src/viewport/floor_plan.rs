@@ -2282,7 +2282,10 @@ impl PlanInput {
         self.arrow_hot = over.and_then(|pointer| arrows::hovered(&self.arrows, pointer));
         if pressed && let Some(pointer) = over {
             // A corner, an end or an opening's edge under the mouse comes
-            // before the arrows, so they still drag freely.
+            // before the arrows, so they still drag freely. So does a
+            // selected opening's own dot, where its arrows start: a press a
+            // hair above it took the up arrow, so a door dragged by its dot
+            // didn't move (the beginner house walk, 2026-12-31).
             let grabbed = self.grab(screen, plan, selection, pointer);
             let handle = matches!(
                 grabbed,
@@ -2290,6 +2293,7 @@ impl PlanInput {
                     | Drag::Edge { .. }
                     | Drag::StairPoint { .. }
                     | Drag::StairTop { .. }
+                    | Drag::Opening { .. }
             );
             if !handle && let (Some(target), Some(arrow)) = (target, self.arrow_hot) {
                 self.arrow_drag =
@@ -2385,13 +2389,28 @@ impl PlanInput {
                 else {
                     return (None, true);
                 };
-                let Some(ground) = on_ground(plan, screen.ray(pointer)) else {
+                // Where the mouse is at the height of the opening's dot, so
+                // it follows the mouse: on the ground, a press on a door's
+                // dot met it far behind the wall, and the door went three
+                // times as far as the mouse (the beginner house walk,
+                // 2026-12-31).
+                let level = opening_marker(plan, opening).map(|dot| dot.y);
+                let ray = screen.ray(pointer);
+                let found = match level {
+                    Some(y) if ray.direction.y.abs() > 1e-4 => {
+                        let t = (y - ray.origin.y) / ray.direction.y;
+                        (t > 0.0 && t < 5000.0).then(|| plan.to_plan(ray.at(t)))
+                    }
+                    _ => on_ground(plan, ray),
+                };
+                let Some(ground) = found else {
                     return (None, true);
                 };
                 let along = (ground - wall.start).dot(wall.direction());
                 // Within the room its wall has for it, so it follows the
                 // mouse back at once from past a corner.
-                let (first, last) = plan.opening_room(item).unwrap_or((0.0, wall.length()));
+                let room = plan.opening_room(item).unwrap_or((0.0, wall.length()));
+                let (first, last, in_the_way) = beside_neighbours(plan, item, room);
                 let width = item.width.min(last - first);
                 let (offset, spot) = if free_key(modifiers) {
                     (along, None)
@@ -2401,13 +2420,36 @@ impl PlanInput {
                     guides::opening_offset(plan, wall, width, along, snap, Some(opening))
                 };
                 let half = width / 2.0;
+                let wanted = offset;
                 let offset = offset.clamp(first + half, last - half);
-                self.opening_note = spot.map(|spot| OpeningNote {
-                    opening: Some(opening),
-                    text: spot.text(),
-                    other: spot.other(),
-                    height: item.sill + item.height / 2.0,
-                });
+                let height = item.sill + item.height / 2.0;
+                // Held at a corner or beside another opening, it says so
+                // instead of just stopping.
+                self.opening_note = if (wanted - offset).abs() > 0.05 {
+                    let side = if wanted < offset {
+                        in_the_way.0
+                    } else {
+                        in_the_way.1
+                    };
+                    Some(OpeningNote {
+                        opening: Some(opening),
+                        text: match side {
+                            Some(OpeningKind::Door) => "A door is in the way",
+                            Some(OpeningKind::Window) => "A window is in the way",
+                            Some(OpeningKind::Opening) => "An opening is in the way",
+                            None => "No room past the corner",
+                        },
+                        other: None,
+                        height,
+                    })
+                } else {
+                    spot.map(|spot| OpeningNote {
+                        opening: Some(opening),
+                        text: spot.text(),
+                        other: spot.other(),
+                        height,
+                    })
+                };
                 (Some(PlanAction::MoveOpening { opening, offset }), true)
             }
             Drag::Edge { opening, edge } => {
@@ -2832,6 +2874,53 @@ struct OpeningNote {
     text: &'static str,
     other: Option<Vec2>,
     height: f32,
+}
+
+/// Units a dragged opening keeps clear of another beside it on its wall.
+const OPENING_GAP: f32 = 0.75;
+
+/// The room `item` has along its wall when dragged: `room` (between the
+/// corners), cut short where a door or window beside it on the same wall
+/// stands at the same height, so it stops there instead of sliding over
+/// it (the beginner house walk, 2026-12-31). With what stops it on each
+/// side. An opening already overlapping another keeps the whole `room`.
+fn beside_neighbours(
+    plan: &Plan,
+    item: &Opening,
+    room: (f32, f32),
+) -> (f32, f32, (Option<OpeningKind>, Option<OpeningKind>)) {
+    let (mut first, mut last) = room;
+    let mut by = (None, None);
+    let neighbours = plan.openings.iter().filter(|o| {
+        o.id != item.id
+            && o.wall == item.wall
+            && o.sill < item.sill + item.height
+            && item.sill < o.sill + o.height
+    });
+    let half = item.width / 2.0;
+    for other in neighbours {
+        let apart = (item.width + other.width) / 2.0;
+        if (other.offset - item.offset).abs() < apart - 1e-3 {
+            return (room.0, room.1, (None, None));
+        }
+        // Closer already than the gap, it just can't come nearer.
+        let reach = apart + OPENING_GAP;
+        if other.offset < item.offset {
+            let edge = (other.offset + reach).min(item.offset) - half;
+            if edge > first {
+                (first, by.0) = (edge, Some(other.kind));
+            }
+        } else {
+            let edge = (other.offset - reach).max(item.offset) + half;
+            if edge < last {
+                (last, by.1) = (edge, Some(other.kind));
+            }
+        }
+    }
+    if last - first < item.width.min(room.1 - room.0) {
+        return (room.0, room.1, (None, None));
+    }
+    (first, last, by)
 }
 
 /// How far beside a door's hole (in units) the pointer can be on the wall
@@ -4964,6 +5053,156 @@ mod tests {
                 offset: 7.0
             })
         );
+    }
+
+    /// The beginner house walk (2026-12-31): a selected door wouldn't
+    /// slide by its dot, though a window did.
+    #[test]
+    fn a_selected_door_or_window_slides_along_its_wall_by_its_dot() {
+        let (ctx, mut world, plan) = setup();
+        let wall = add_wall(&mut world, plan, Vec2::ZERO, Vec2::new(20.0, 0.0));
+        let add = |world: &mut World, kind: &str, numbers: [(&str, f64); 4]| {
+            let id = world.create(ClassName::PlanOpening).unwrap();
+            world
+                .set_property(id, "Wall", Value::Instance(Some(wall)))
+                .unwrap();
+            world
+                .set_property(
+                    id,
+                    "Kind",
+                    Value::EnumItem(axcenity_core::EnumItem {
+                        enum_name: "PlanOpeningKind".to_owned(),
+                        item: kind.to_owned(),
+                    }),
+                )
+                .unwrap();
+            for (name, value) in numbers {
+                world.set_property(id, name, Value::Number(value)).unwrap();
+            }
+            world.set_parent(id, Some(plan)).unwrap();
+            id
+        };
+        let door = add(
+            &mut world,
+            "Door",
+            [
+                ("Offset", 6.0),
+                ("Width", 2.95),
+                ("Height", 6.75),
+                ("Sill", 0.0),
+            ],
+        );
+        let window = add(
+            &mut world,
+            "Window",
+            [
+                ("Offset", 14.0),
+                ("Width", 3.0),
+                ("Height", 4.2),
+                ("Sill", 1.8),
+            ],
+        );
+        let screen = slanted();
+        let drawn = Plan::of(&world, plan).unwrap();
+        for (opening, offset) in [(door, 6.0), (window, 14.0)] {
+            let mut input = PlanInput::default();
+            frame_on(
+                &ctx,
+                (&screen, &[opening]),
+                &mut input,
+                &world,
+                plan,
+                vec![],
+            );
+            let dot = opening_marker(&drawn, opening).unwrap();
+            // Pressed a little above the dot, as a hand does: on the up
+            // arrow's foot.
+            let press = dot + Vec3::new(0.0, 0.12, 0.0);
+            let from = screen.point(press).unwrap();
+            let to = screen.point(press - Vec3::new(2.0, 0.0, 0.0)).unwrap();
+            let made = drag_on(
+                &ctx,
+                (&screen, &[opening]),
+                &mut input,
+                &world,
+                plan,
+                (from, to),
+            );
+            let Some(PlanAction::MoveOpening {
+                opening: moved,
+                offset: now,
+            }) = made
+            else {
+                panic!("{opening:?}: {made:?}");
+            };
+            assert_eq!(moved, opening);
+            // Along to the left with the mouse, 2 units (give or take the
+            // snap to what it lines up with), not further.
+            assert!((now - (offset - 2.0)).abs() < 0.6, "{opening:?} to {now}");
+        }
+        // Past the wall's end it stops there, and says why.
+        let mut input = PlanInput::default();
+        frame_on(&ctx, (&screen, &[door]), &mut input, &world, plan, vec![]);
+        let dot = opening_marker(&drawn, door).unwrap();
+        let from = screen.point(dot).unwrap();
+        let to = screen.point(dot - Vec3::new(9.0, 0.0, 0.0)).unwrap();
+        let mut made = None;
+        for events in [
+            vec![egui::Event::PointerMoved(from)],
+            vec![button(from, true)],
+            vec![egui::Event::PointerMoved(from.lerp(to, 0.5))],
+            vec![egui::Event::PointerMoved(to)],
+        ] {
+            let (action, _) = frame_on(&ctx, (&screen, &[door]), &mut input, &world, plan, events);
+            made = action.or(made);
+        }
+        let Some(PlanAction::MoveOpening { offset, .. }) = made else {
+            panic!("{made:?}");
+        };
+        assert!((offset - 2.95 / 2.0).abs() < 0.01, "{offset}");
+        // Said while it's held there.
+        assert_eq!(
+            input.opening_note.map(|n| n.text),
+            Some("No room past the corner")
+        );
+        frame_on(
+            &ctx,
+            (&screen, &[door]),
+            &mut input,
+            &world,
+            plan,
+            vec![button(to, false)],
+        );
+        // Towards the window, it stops beside it instead of sliding over
+        // it (the walk slid a door over a window), and says why.
+        let mut input = PlanInput::default();
+        frame_on(&ctx, (&screen, &[door]), &mut input, &world, plan, vec![]);
+        let to = screen.point(dot + Vec3::new(9.0, 0.0, 0.0)).unwrap();
+        let mut made = None;
+        for events in [
+            vec![egui::Event::PointerMoved(from)],
+            vec![button(from, true)],
+            vec![egui::Event::PointerMoved(from.lerp(to, 0.5))],
+            vec![egui::Event::PointerMoved(to)],
+        ] {
+            let (action, _) = frame_on(&ctx, (&screen, &[door]), &mut input, &world, plan, events);
+            made = action.or(made);
+        }
+        let Some(PlanAction::MoveOpening { offset, .. }) = made else {
+            panic!("{made:?}");
+        };
+        let beside = 14.0 - (2.95 + 3.0) / 2.0 - OPENING_GAP;
+        assert!((offset - beside).abs() < 0.01, "{offset}");
+        assert_eq!(
+            input.opening_note.map(|n| n.text),
+            Some("A window is in the way")
+        );
+        // By its Move arrow too.
+        let Some(PlanAction::MoveOpening { offset, .. }) = arrows::slid(&drawn, door, Vec2::X, 9.0)
+        else {
+            panic!("no slide");
+        };
+        assert!((offset - beside).abs() < 0.01, "{offset}");
     }
 
     #[test]
