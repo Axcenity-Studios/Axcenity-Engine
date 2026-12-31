@@ -153,6 +153,7 @@ mod road_changes;
 mod road_ground;
 mod road_join_drag;
 mod road_route;
+mod road_route_ground;
 mod road_ghost;
 mod road_laying;
 mod road_reshape;
@@ -301,7 +302,7 @@ pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use debris::debris_model_in_memory;
 pub(crate) use place_plants::{garden_plant_key, garden_plant_parts};
-pub(crate) use road_panel::{KIND_TILES_SHOWN, kind_tile};
+pub(crate) use road_panel::{KIND_TILES_SHOWN, carries_traffic, kind_tile, kind_tiles};
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use roads::{road_of, track_join_for};
 pub(crate) use version_history::local_when;
@@ -709,6 +710,9 @@ pub struct EditorApp {
     /// A route to another road's end worked out and shown, not yet built
     /// (`app/road_route.rs`).
     route_preview: Option<road_route::RoutePreview>,
+    /// Ground offered and placed for legs too steep to draw on the ground
+    /// as it is (`app/road_route_ground.rs`).
+    leg_shaping: road_route_ground::LegShaping,
     /// Selected Spline points being moved by the arrow keys, until the
     /// keys stop (`app/point_keys.rs`).
     point_nudge: Option<point_keys::PointNudge>,
@@ -1775,6 +1779,7 @@ impl EditorApp {
             measure_tool: None,
             road_drag: None,
             route_preview: None,
+            leg_shaping: Default::default(),
             point_nudge: None,
             road_edit: None,
             spline_segments: Vec::new(),

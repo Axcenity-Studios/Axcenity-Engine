@@ -36,7 +36,7 @@ pub const GRADE: f64 = 0.02;
 const LEAST_EASE: f64 = 12.0;
 /// The gap either side of a rail's head where another crosses it, for
 /// the wheels' flanges (about 50 mm), in units.
-const FLANGEWAY: f64 = 0.05 / 0.35;
+pub(crate) const FLANGEWAY: f64 = 0.05 / 0.35;
 /// How far the long timbers reach past the outermost rail they carry, and
 /// past the ties' usual ends.
 const TIMBER_PAST: f64 = 0.45 / 0.35;
@@ -57,6 +57,9 @@ pub struct Crossed {
     /// Each track's gaps, its left rail's then its right's (as
     /// [`rail::track_middles`] orders the tracks).
     pub gaps: Vec<[Vec<(f64, f64)>; 2]>,
+    /// Where its lines' trains cross over from one of its tracks to the
+    /// next, whose rails it lays ([`rail::crossovers`]).
+    pub crossovers: Vec<rail::crossovers::Crossover>,
 }
 
 impl Crossed {
@@ -65,6 +68,7 @@ impl Crossed {
             && self.ties.is_empty()
             && self.timbers.is_empty()
             && self.gaps.iter().all(|g| g.iter().all(Vec::is_empty))
+            && self.crossovers.is_empty()
     }
 
     /// The reach either side of its line of the long timber at `along`,

@@ -58,13 +58,24 @@ impl Taken {
     }
 }
 
-pub(super) fn lay(p: &Side, path: &PathSettings, canopy: Option<Covered>, pieces: &mut Vec<Piece>) {
+pub(super) fn lay(
+    p: &Side,
+    path: &PathSettings,
+    canopy: Option<Covered>,
+    gap: Option<(f64, f64)>,
+    pieces: &mut Vec<Piece>,
+) {
     let (flat_from, flat_to) = p.flat();
     if flat_to <= flat_from {
         return;
     }
     let long = flat_to - flat_from;
     let mut taken = Taken::default();
+    // The gap in the fence where the steps come up, and a metre either
+    // side, kept clear.
+    if let Some((a, b)) = gap {
+        taken.take((a + b) / 2.0, (b - a) / 2.0 + u(1.0));
+    }
     let mut steel = Body::default();
     let covered = |along: f64| {
         canopy
@@ -113,7 +124,9 @@ pub(super) fn lay(p: &Side, path: &PathSettings, canopy: Option<Covered>, pieces
     {
         ticket_machine(p, along, pieces);
     }
-    if let Some(along) = taken.first_free(flat_from + u(6.0), flat_to, u(0.4)) {
+    // The way out beside the steps, else 6 m in.
+    let way_out_from = gap.map_or(flat_from + u(6.0), |(_, b)| b + u(1.0));
+    if let Some(along) = taken.first_free(way_out_from, flat_to, u(0.4)) {
         way_out(p, along, &mut steel, pieces);
     }
     // The clock: under the canopy's middle bay, else on its own post.

@@ -343,6 +343,10 @@ pub struct Generators {
     /// Paul 2026-12-30), and a generator whose inputs and pieces are
     /// again as one of them left them takes it back, not made again.
     earlier: std::collections::VecDeque<(InstanceId, Made)>,
+    /// Where lines' trains cross over between each railway's tracks
+    /// (`transit::crossovers`), with a hash of the lines, stations and
+    /// roads they were worked out from.
+    crossovers: Option<(u64, HashMap<InstanceId, Vec<rail::crossovers::Crossover>>)>,
 }
 
 /// How many [`Generators::earlier`] results are kept: a few undo steps
@@ -579,6 +583,30 @@ impl Generators {
                     tops.hash_near(min, max, margin, &mut hasher);
                 }
             }
+            // A railway lays the rails its lines' trains cross over on.
+            if class == ClassName::TerrainPath
+                && world
+                    .get(id)
+                    .and_then(PathSettings::of)
+                    .is_some_and(|path| path.surface == paths::Surface::Track)
+            {
+                let mut lines = DefaultHasher::new();
+                transit::signs::inputs(world, &mut lines);
+                stations
+                    .get_or_insert_with(|| stations_signature(world))
+                    .hash(&mut lines);
+                roads
+                    .get_or_insert_with(|| roads_signature(world, assets))
+                    .all
+                    .hash(&mut lines);
+                let key = lines.finish();
+                if self.crossovers.as_ref().is_none_or(|(k, _)| *k != key) {
+                    self.crossovers = Some((key, transit::crossovers(world)));
+                }
+                if let Some((_, on)) = &self.crossovers {
+                    format!("{:?}", on.get(&id)).hash(&mut hasher);
+                }
+            }
             let base = hasher.clone();
             // The poles a road holds (`road_poles`), as they are once it has
             // stood them, so standing them doesn't make it again.
@@ -744,7 +772,7 @@ impl Generators {
             }
             ClassName::Station => rail::station::make_station(world, assets, id),
             ClassName::Ferry => ferry::placed::make_ferry(world, assets, id, &mut self.ferries),
-            ClassName::FerrySlip => ferry::placed::make_slip(world, assets, id),
+            ClassName::FerrySlip => ferry::placed::make_slip(world, assets, id, &mut self.ferries),
             ClassName::Airliner => air::placed::make_airliner(world, assets, id),
             ClassName::Extrude => sketch::make_extrude(world, assets, id),
             ClassName::Sweep => sketch::make_sweep(world, assets, id),
