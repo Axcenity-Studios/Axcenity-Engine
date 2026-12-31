@@ -549,3 +549,76 @@ fn without_taa_soft_shadow_edges_are_smooth_not_dotted() {
     let dots = lone_dots(&pixels, 0..size * 3 / 4, 0..size / 2, 4);
     assert!(dots <= 2, "{dots} lone dots in the slab's soft shadow");
 }
+
+/// A lamp 4.5 units over a floor and a 1-unit square slab 2.5 units under
+/// it, seen from above: the block's shadow on the floor, by a lamp of
+/// bulb `radius` (for its shadows alone), as the red along the row through the
+/// shadow's middle, from one side of the frame to the other.
+fn shadow_row(renderer: &mut TextureRenderer, radius: f32) -> Vec<u8> {
+    let floor = block(Vec3::new(0.0, -0.5, 0.0), Vec3::new(30.0, 1.0, 30.0));
+    let blocker = block(Vec3::new(0.0, 2.0, 0.0), Vec3::new(1.0, 0.2, 1.0));
+    let mut list = list_of(vec![floor, blocker]);
+    list.sun.intensity = 0.0;
+    list.lights.push(Light {
+        brightness: 12.0,
+        shadow_radius: radius,
+        ..shadowing_point_light(Vec3::new(0.0, 4.5, 0.0), 20.0)
+    });
+    // From above, a little to the side so the block doesn't hide its shadow.
+    list.camera = Camera {
+        position: Vec3::new(0.0, 9.0, 4.0),
+        look_at: Vec3::new(0.0, 0.0, -1.5),
+        fov_y_degrees: 60.0,
+    };
+    let pixels = frame(renderer, &list);
+    // Inside the shadow (a point lamp's reaches 0.94 out), past the slab.
+    let (_, row) = screen_of(&list, Vec3::new(0.0, 0.0, -0.3));
+    (0..SIZE as usize)
+        .map(|x| red_at(&pixels, (x, row)))
+        .collect()
+}
+
+/// A sized lamp's shadow (2026-12-30, the garden lantern's razor-edged
+/// spikes across a lawn): its edge widens with the lamp's size and how
+/// far past the blocker the floor is, while its middle stays dark; a
+/// point lamp's stays crisp.
+#[test]
+fn a_sized_lamps_shadow_softens_by_its_size() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    // How many pixels lie between dark and lit within 12 pixels of the
+    // shadow (the floor further out dims with its distance from the lamp),
+    // the darkest, and the lit floor's brightest.
+    let edge = |row: &[u8]| {
+        let lit = f32::from(*row.iter().max().unwrap());
+        let dark = f32::from(*row.iter().min().unwrap());
+        let shade = |red: u8| (f32::from(red) - dark) / (lit - dark).max(1.0);
+        let first = row.iter().position(|&red| shade(red) < 0.15).unwrap();
+        let last = row.iter().rposition(|&red| shade(red) < 0.15).unwrap();
+        let near = &row[first.saturating_sub(12)..(last + 13).min(row.len())];
+        let between = near
+            .iter()
+            .filter(|&&red| shade(red) >= 0.15 && shade(red) <= 0.85)
+            .count();
+        (between, dark as u8, lit as u8)
+    };
+    let point = edge(&shadow_row(&mut renderer, 0.0));
+    let bulb = edge(&shadow_row(&mut renderer, 0.3));
+    eprintln!("between, darkest, lit: point {point:?}, 0.3-unit bulb {bulb:?}");
+    assert!(point.2 > 200, "the floor is lit: {point:?}");
+    assert!(point.0 <= 2, "a point lamp's edge is crisp: {point:?}");
+    assert!(point.1 < 10, "the point lamp's shadow is dark: {point:?}");
+    // Its edge is about 2.5 pixels wide each side: 0.3 units times
+    // (4.5 / 2.4 - 1) on the floor, at about 10 pixels a unit.
+    assert!(
+        bulb.1 < 10,
+        "the bulb's shadow keeps a dark middle: {bulb:?}"
+    );
+    assert!(
+        bulb.0 >= point.0 + 3,
+        "the bulb's edge is wider: {bulb:?} vs {point:?}"
+    );
+}

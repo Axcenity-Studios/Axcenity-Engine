@@ -909,6 +909,7 @@ mod tests {
             direction_inner: [0.0; 4],
             shadow: [0.0, 0.1, 1.0, 0.0],
             rect: [0.0; 4],
+            shadow_size: [0.0; 4],
         };
         let mut lamps = [KeptLamp::default(); KEPT_LAMPS];
         let mut updates = 1;

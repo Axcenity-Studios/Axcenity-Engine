@@ -886,6 +886,36 @@ fn a_point_or_spot_lights_source_radius_sizes_its_bulb() {
     assert_eq!(radii(&world), [0.0, 0.0, 0.25], "a negative radius is none");
 }
 
+#[test]
+fn a_lamp_in_a_part_softens_its_shadows_by_the_parts_size() {
+    let mut world = World::new();
+    // A garden lantern's bulb (2026-12-30), and a lamp in a whole panel.
+    let bulb = part(&mut world, vec![("Size", vector(0.146, 0.288, 0.146))]);
+    let panel = part(&mut world, vec![("Size", vector(4.0, 0.5, 4.0))]);
+    let (in_bulb, in_panel, free) = (
+        world.create(ClassName::PointLight).unwrap(),
+        world.create(ClassName::SpotLight).unwrap(),
+        world.create(ClassName::PointLight).unwrap(),
+    );
+    world.set_parent(in_bulb, Some(bulb)).unwrap();
+    world.set_parent(in_panel, Some(panel)).unwrap();
+    world.set_parent(free, Some(world.workspace())).unwrap();
+    let list = build_draw_list(&world, &Assets::default(), camera());
+    let mut sizes: Vec<_> = list
+        .lights
+        .iter()
+        .map(|light| (light.shadow_radius, light.radius))
+        .collect();
+    sizes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // Half the narrowest side, at most 0.3 across; the bulb's radius
+    // (how it lights) stays a point's.
+    assert_eq!(sizes.len(), 3);
+    assert_eq!(sizes[0], (0.0, 0.0), "a free-standing lamp stays hard");
+    assert!((sizes[1].0 - 0.073).abs() < 1e-4, "{sizes:?}");
+    assert!((sizes[2].0 - 0.15).abs() < 1e-4, "{sizes:?}");
+    assert!(sizes.iter().all(|size| size.1 == 0.0), "{sizes:?}");
+}
+
 fn examples() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects")
 }

@@ -987,7 +987,38 @@ pub(super) fn light_raw(light: &Light) -> LightRaw {
         direction_inner: direction.extend(cone_inner).to_array(),
         shadow: [-1.0, 0.0, 0.0, light.highlights.code()],
         rect,
+        shadow_size: [
+            if hard_lamp_shadows() {
+                0.0
+            } else {
+                shadow_size(light)
+            },
+            0.0,
+            0.0,
+            0.0,
+        ],
     }
+}
+
+/// Whether every lamp's shadow-map shadows keep the hard four-tap edge, as
+/// until 2026-12-30: `AXCENITY_HARD_LAMP_SHADOWS` asks for it, to compare
+/// and to measure what the soft edges cost (`docs/rendering/lights.md`).
+fn hard_lamp_shadows() -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| std::env::var_os("AXCENITY_HARD_LAMP_SHADOWS").is_some())
+}
+
+/// How big what gives `light` its light is, for its shadows' soft edge: a
+/// rect light's panel (half as wide as a square of its area), a point or
+/// spot light's bulb ([`Light::radius`]) or, without one,
+/// [`Light::shadow_radius`]; 0 for a hard edge.
+fn shadow_size(light: &Light) -> f32 {
+    let size = match light.rect.filter(|_| light.cone.is_none()) {
+        Some(area) => (area.width.max(0.0) * area.height.max(0.0)).sqrt() * 0.5,
+        None if light.radius > 0.0 => light.radius,
+        None => light.shadow_radius,
+    };
+    if size.is_finite() { size.max(0.0) } else { 0.0 }
 }
 
 /// A spot light's shadow view, if it casts shadows, with the width of one of
@@ -3807,7 +3838,28 @@ mod light_spans_tests {
             point_shadows: None,
             highlights: Default::default(),
             radius: 0.0,
+            shadow_radius: 0.0,
         }
+    }
+
+    /// A lamp's shadows soften by its bulb when it has one, by the part it's
+    /// in otherwise, and a rect light's by its panel.
+    #[test]
+    fn a_lamps_shadow_size_is_its_bulb_or_its_part_or_its_panel() {
+        let size = |light: &Light| light_raw(light).shadow_size[0];
+        let mut light = lamp(Vec3::ZERO, 10.0);
+        assert_eq!(size(&light), 0.0, "a point is hard");
+        light.shadow_radius = 0.07;
+        assert_eq!(size(&light), 0.07, "its part's");
+        light.radius = 0.2;
+        assert_eq!(size(&light), 0.2, "its own SourceRadius first");
+        light.rect = Some(crate::RectArea {
+            direction: Vec3::NEG_Y,
+            right: Vec3::X,
+            width: 0.5,
+            height: 2.0,
+        });
+        assert_eq!(size(&light), 0.5, "a panel: half the side of its square");
     }
 
     /// However far a light stands and however far it reaches, its slices

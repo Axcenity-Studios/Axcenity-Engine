@@ -294,6 +294,9 @@ struct Light {
     // A rect light's right, as long as half its width, and w: half its
     // height.
     rect: vec4<f32>,
+    // x: how big what gives its light is (a bulb's or flame's radius, a
+    // rect light's panel), for its shadows' soft edge, 0 for a hard one.
+    shadow_size: vec4<f32>,
 }
 
 // The most lights one cluster lists. Must match `LIGHTS_PER_TILE` in
@@ -732,15 +735,37 @@ fn soft_sun_visibility(world_position: vec3<f32>, normal: vec3<f32>, pixel: vec2
     return mix(1.0, lit, fade);
 }
 
+// A lamp's soft shadow edge, as a bulb's or a flame's is (2026-12-30, the
+// coordinator's garden lantern: its cage threw a dark square and four
+// razor spikes across the lawn): the map is searched for what blocks the
+// lamp, and the edge widens with how much further the point is lamp_at the
+// lamp than the blocker, times the lamp's own size (its `SourceRadius`):
+// crisp where a post meets the ground, soft far from it.
+// The widest a lamp's soft edge is blurred, in texels of its map, as the
+// sun's (`MAX_FILTER_TEXELS`): sixteen reads spread wider step. At 12 a
+// 30 cm bulb's edge stopped at a tenth of a unit on Ultra's 1024 faces,
+// where it should be a quarter.
+const LAMP_MOST_TEXELS: f32 = 32.0;
+// How far round the point blockers are looked for, in lamp radii as seen
+// at the point (a blocker halfway to the lamp shades within one).
+const LAMP_SEARCH_RADII: f32 = 3.0;
+
 // How much of a lamp's light reaches `point`, by layer `layer` of `map`,
-// drawn through `view`: 1 in the open, 0 in its shadow, and 1 outside the
-// view. Four comparisons around the point, each filtered between four
-// texels like the sun's, are averaged.
+// drawn through `view` from `lamp_at`: 1 in the open, 0 in its shadow, and 1
+// outside the view. `radius` is the lamp's size (0: a point, as hard as
+// the map allows) and `texel` one of the map's texels' width at `point`,
+// in units. A point lamp's: four comparisons around the point, each
+// filtered between four texels like the sun's, averaged. A sized one's:
+// eight blocker reads, then sixteen comparisons over its soft edge.
 fn lamp_shadow(
     map: texture_depth_2d_array,
     view: mat4x4<f32>,
     layer: i32,
     point: vec3<f32>,
+    normal: vec3<f32>,
+    lamp_at: vec3<f32>,
+    radius: f32,
+    texel: f32,
     rotation: mat2x2<f32>,
 ) -> f32 {
     let clip = view * vec4<f32>(point, 1.0);
@@ -753,11 +778,107 @@ fn lamp_shadow(
         return 1.0;
     }
     let size = f32(textureDimensions(map).x);
+    if radius <= 0.0 || texel <= 0.0 {
+        return hard_lamp_shadow(map, uv, layer, ndc.z, size, rotation);
+    }
+    // PHONE INSTEAD: return hard_lamp_shadow(map, uv, layer, ndc.z, size, rotation);
+    // The map's depth along the way from the lamp is `a + b / w`, `w` its
+    // distance along the view: read from the point and one twice as far,
+    // `b / w` at the point is `2 (z - z2)` and `a` is `2 z2 - z`. So a
+    // blocker stored at depth `d` is `2 (z - z2) / (d - a)` of the point's
+    // distance from the lamp.
+    let beyond = view * vec4<f32>(lamp_at + (point - lamp_at) * 2.0, 1.0);
+    let z2 = beyond.z / beyond.w;
+    let at_point = 2.0 * (ndc.z - z2);
+    let a = 2.0 * z2 - ndc.z;
+    // Each read is of a point on the surface's own plane (`normal`) round
+    // `point`, a texel apart there per texel across the map, at that
+    // point's own depth: read at the middle's depth, a floor lit at a slant
+    // shaded itself in specks as the filter widened.
+    let way = normalize(point - lamp_at);
+    let across = normalize(cross(way, select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0),
+        abs(way.y) > 0.9)));
+    let along = cross(way, across);
+    let facing = dot(point - lamp_at, normal);
+
+    // 1. Blockers: how near the lamp, on average, what shades the point is.
+    let search = clamp(LAMP_SEARCH_RADII * radius / texel, 1.0, LAMP_MOST_TEXELS);
+    let last = i32(size) - 1;
+    var blockers = 0.0;
+    var nearer = 0.0;
+    // Four of the disc's points and their opposites, so the search leans
+    // no way (any eight of the sixteen lean up to a quarter of its radius).
+    for (var k = 0; k < 8; k++) {
+        let side = select(1.0, -1.0, k >= 4);
+        let at = lamp_plane_read(view, point, lamp_at, normal, facing,
+            (rotation * POISSON[k % 4]) * (search * texel * side), across, along);
+        let coord = clamp(vec2<i32>(at.xy * size), vec2<i32>(0), vec2<i32>(last));
+        let depth = textureLoad(map, coord, layer, 0);
+        if depth < at.z {
+            blockers += 1.0;
+            nearer += clamp(at_point / (depth - a), 0.02, 1.0);
+        }
+    }
+    if blockers <= 0.0 {
+        return hard_lamp_shadow(map, uv, layer, ndc.z, size, rotation);
+    }
+    let share = nearer / blockers;
+
+    // 2. The soft edge's half width at the point: the lamp's radius times
+    // how much further the point is than the blocker.
+    let width = clamp(radius * (1.0 / share - 1.0) / texel, 0.75, LAMP_MOST_TEXELS);
+
+    // 3. Comparisons over it, each filtered between four texels: the
+    // whole disc, whose middle is the point's (the first twelve lean a
+    // quarter of the width to one side, and drew one edge harder).
+    var lit = 0.0;
+    for (var k = 0; k < 16; k++) {
+        let at = lamp_plane_read(view, point, lamp_at, normal, facing,
+            (rotation * POISSON[k]) * (width * texel), across, along);
+        lit += textureSampleCompareLevel(map, shadow_sampler, at.xy, layer, at.z);
+    }
+    return lit / 16.0;
+    // PHONE END
+}
+
+// Where on the map, and at what depth, a point `offset` (in units, along
+// `across` and `along`, square to the lamp's way) from `point` is, moved
+// along its line from the lamp onto the surface's plane through `point`
+// (`normal`; `facing` is `point - lamp_at` along it). Where the surface is
+// nearly edge-on to the lamp the offset point is kept as it is.
+fn lamp_plane_read(
+    view: mat4x4<f32>,
+    point: vec3<f32>,
+    lamp_at: vec3<f32>,
+    normal: vec3<f32>,
+    facing: f32,
+    offset: vec2<f32>,
+    across: vec3<f32>,
+    along: vec3<f32>,
+) -> vec3<f32> {
+    let off = point + across * offset.x + along * offset.y - lamp_at;
+    let toward = dot(off, normal);
+    let onto = select(1.0, clamp(facing / toward, 0.5, 2.0), abs(toward) > abs(facing) * 0.25);
+    let clip = view * vec4<f32>(lamp_at + off * onto, 1.0);
+    let ndc = clip.xyz / max(clip.w, 1.0e-6);
+    return vec3<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5, ndc.z);
+}
+
+// `lamp_shadow` for a point lamp: four comparisons 0.75 texels round the
+// point, each filtered between four texels.
+fn hard_lamp_shadow(
+    map: texture_depth_2d_array,
+    uv: vec2<f32>,
+    layer: i32,
+    depth: f32,
+    size: f32,
+    rotation: mat2x2<f32>,
+) -> f32 {
     var lit = 0.0;
     for (var k = 0; k < 4; k++) {
         let corner = vec2<f32>(f32(k & 1), f32(k >> 1u)) * 2.0 - 1.0;
         let offset = rotation * corner * (0.75 / size);
-        lit += textureSampleCompareLevel(map, shadow_sampler, uv + offset, layer, ndc.z);
+        lit += textureSampleCompareLevel(map, shadow_sampler, uv + offset, layer, depth);
     }
     return lit / 4.0;
 }
@@ -765,16 +886,18 @@ fn lamp_shadow(
 // How much of a spot or point light reaches `world_position`: 1 in the
 // open, 0 in its shadow. `to_light` is the way to the light, `normal` the
 // surface's own (unmapped) normal. The point is pushed off the surface and
-// toward the light by amounts that grow with its distance from the light,
+// toward the light by amounts that grow with its distance lamp_at the light,
 // as the map's texels do, so it doesn't shadow itself. A point light's is
 // looked up in the face of its six that looks the way the point is: the
-// one along its longest axis from the light.
+// one along its longest axis lamp_at the light. `soft` widens its edge by
+// the lamp's size (`lamp_shadow`); the fog's lamps don't.
 fn lamp_visibility(
     light: Light,
     world_position: vec3<f32>,
     normal: vec3<f32>,
     to_light: vec3<f32>,
     rotation: mat2x2<f32>,
+    soft: bool,
 ) -> f32 {
     let index = i32(light.shadow.x);
     if index < 0 {
@@ -782,10 +905,13 @@ fn lamp_visibility(
     }
     let texel = length(to_light) * light.shadow.y;
     let shifted = world_position + normal * (texel * 1.5) + normalize(to_light) * (texel * 2.0);
+    let radius = select(0.0, light.shadow_size.x, soft);
+    let lamp_at = light.position_range.xyz;
     if light.radiance_cone.w > -1.5 {
-        return lamp_shadow(spot_shadow_map, frame.spot_shadows[index], index, shifted, rotation);
+        return lamp_shadow(spot_shadow_map, frame.spot_shadows[index], index, shifted, normal, lamp_at,
+            radius, texel, rotation);
     }
-    let away = shifted - light.position_range.xyz;
+    let away = shifted - lamp_at;
     let size = abs(away);
     var face = select(5, 4, away.z > 0.0);
     if size.x >= size.y && size.x >= size.z {
@@ -794,7 +920,8 @@ fn lamp_visibility(
         face = select(3, 2, away.y > 0.0);
     }
     let layer = index * 6 + face;
-    return lamp_shadow(point_shadow_map, frame.point_shadows[layer], layer, shifted, rotation);
+    return lamp_shadow(point_shadow_map, frame.point_shadows[layer], layer, shifted, normal, lamp_at,
+        radius, texel, rotation);
 }
 
 // How many steps contact shadows take toward a light: before RP1, evenly
@@ -5576,10 +5703,12 @@ fn lamp_arrival_parts(lamps: TileLamps, i: u32, slot: u32, world_position: vec3<
         visible = traced;
         if blend > 0.0 {
             visible = mix(traced,
-                lamp_visibility(light, world_position, geometric, to_middle, lamps.rotation), blend);
+                lamp_visibility(light, world_position, geometric, to_middle, lamps.rotation, true),
+                blend);
         }
     } else {
-        visible = lamp_visibility(light, world_position, geometric, to_middle, lamps.rotation);
+        visible = lamp_visibility(light, world_position, geometric, to_middle, lamps.rotation,
+            true);
     }
     // Contact shadows for lamps that cast shadows by maps, up to the lamp.
     var contact = 1.0;

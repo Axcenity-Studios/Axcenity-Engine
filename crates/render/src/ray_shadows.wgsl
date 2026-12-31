@@ -81,6 +81,7 @@ struct Light {
     // the light its shadows start (so the lamp's own part doesn't shade).
     shadow: vec4<f32>,
     rect: vec4<f32>,
+    shadow_size: vec4<f32>,
 }
 // The most lights one cluster lists, how many slices of distance each tile
 // has and how far the first reaches. Must match `LIGHTS_PER_TILE`,

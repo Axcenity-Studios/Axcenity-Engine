@@ -105,7 +105,7 @@ fn lamp_air_light(position: vec3<f32>, dir: vec3<f32>, uv: vec2<f32>) -> vec3<f3
         let to_light = lamp.position_range.xyz - position;
         if strength > 0.0 {
             light += lamp.radiance_cone.rgb * strength * fog_phase(dir, l, LAMP_FORWARD)
-                * lamp_visibility(lamp, position, l, to_light, unturned);
+                * lamp_visibility(lamp, position, l, to_light, unturned, false);
         }
     }
     return light;
