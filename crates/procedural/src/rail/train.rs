@@ -21,7 +21,7 @@ use axcenity_assets::Assets;
 use axcenity_core::{ClassName, Color3, EnumItem, InstanceId, Value, World};
 use glam::{DMat3, DQuat, DVec3, Quat, Vec3};
 
-use super::stock::{self, Layer, Stock};
+use super::stock::{self, Layer, SeatWhich, Stock};
 use crate::transit::route::Route;
 use crate::transit::timetable::LineTimetable;
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, orientation_from_rotation, vector3};
@@ -306,12 +306,14 @@ impl Timetable {
 }
 
 /// What there's a model of, of a stock: a car (with a cab or not), a
-/// door's leaf, or a cab's lamps lit for leading or trailing.
+/// door's leaf, a cab's lamps lit for leading or trailing, or a seat
+/// (which of its pair, and whether on the car's +Z side).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Kind {
     Car(Stock, bool, Layer),
     Leaf(Stock),
     Lamps(Stock, bool),
+    Seat(Stock, SeatWhich, bool),
 }
 
 /// A model made: its id, middle and size.
@@ -324,15 +326,26 @@ struct Made {
 
 /// A car a Train made: its MeshPart (its body) and its model's middle,
 /// the MeshParts of its other layers and their middles (see [`Layer`]),
-/// whether it's turned (its cab toward the line's start), its doors'
-/// leaves and, with a cab, its lamps.
+/// whether it's turned (its cab toward the line's start), its seats, its
+/// doors' leaves and, with a cab, its lamps.
 struct Car {
     part: InstanceId,
     center: Vec3,
     layers: Vec<(InstanceId, Vec3)>,
+    seats: Vec<Seat>,
     turned: bool,
     leaves: Vec<Leaf>,
     lamps: Option<Lamps>,
+}
+
+/// One of a car's seats: its MeshPart, its model's middle, and where it
+/// stands in the car (metres) and how it's turned there, as
+/// `train.rs`'s `put` takes them.
+struct Seat {
+    part: InstanceId,
+    center: Vec3,
+    offset: DVec3,
+    turn: Quat,
 }
 
 /// A cab's lamps: their MeshPart, its model's middle, and the headlights'
@@ -468,12 +481,22 @@ impl Trains {
             Kind::Car(stock, cab, layer) => stock.car_layer(cab, layer),
             Kind::Leaf(stock) => stock.door_leaf(),
             Kind::Lamps(stock, leads) => stock.cab_lamps(leads),
+            Kind::Seat(..) => Default::default(),
         };
-        let mut model = fixture.model()?;
-        stock::thin_far(&fixture, &mut model);
-        if let Kind::Car(_, _, layer) = kind {
-            model.drawn_within = layer.drawn_within();
-        }
+        let model = match kind {
+            // A seat's simpler copies are made with it.
+            Kind::Seat(stock, which, right) => {
+                stock.seat_model(which, if right { 1.0 } else { -1.0 })?
+            }
+            _ => {
+                let mut model = fixture.model()?;
+                stock::thin_far(&fixture, &mut model);
+                if let Kind::Car(_, _, layer) = kind {
+                    model.drawn_within = layer.drawn_within();
+                }
+                model
+            }
+        };
         let id = format!(
             ":runtime/train{}.glb",
             NEXT_MODEL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
@@ -722,6 +745,9 @@ impl Trains {
                 put(world, car.part, DVec3::ZERO, turn, car.center);
                 for &(part, center) in &car.layers {
                     put(world, part, DVec3::ZERO, turn, center);
+                }
+                for seat in &car.seats {
+                    put(world, seat.part, seat.offset, turn * seat.turn, seat.center);
                 }
                 // The doors on a platform's side: the car's +Z is the
                 // line's right, or its left when the car is turned.
@@ -1182,6 +1208,46 @@ fn add_cars(
                 layers.push((piece, made.center));
             }
         }
+        // Its seats, each its own MeshPart of one of a few seat models, so
+        // the renderer draws them together and each near one finely. A
+        // seat facing the car's back is the other side's turned round.
+        let mut seats = Vec::new();
+        for (n, place) in stock.seat_places().into_iter().enumerate() {
+            let ahead = place.facing > 0.0;
+            let right = (place.side > 0.0) == ahead;
+            let Some(made) = trains.model(Kind::Seat(stock, place.which, right)) else {
+                continue;
+            };
+            let name = format!("Car{}Seat{}", k + 1, n + 1);
+            let Some(piece) = add_result(
+                world,
+                id,
+                &name,
+                vec![
+                    ("Anchored", Value::Bool(true)),
+                    ("MeshId", Value::String(made.id.clone())),
+                    ("Size", Value::Vector3(vector3(made.size))),
+                    ("CanCollide", Value::Bool(false)),
+                ],
+            ) else {
+                continue;
+            };
+            results.push(piece);
+            let (offset, turn) = if ahead {
+                (DVec3::new(place.back, 0.0, 0.0), Quat::IDENTITY)
+            } else {
+                (
+                    DVec3::new(-place.back, 0.0, 0.0),
+                    Quat::from_rotation_y(std::f32::consts::PI),
+                )
+            };
+            seats.push(Seat {
+                part: piece,
+                center: made.center,
+                offset,
+                turn,
+            });
+        }
         // The lights that light its saloon, carried along with it.
         for at in stock.saloon_lights(cab) {
             let mut properties = light_properties(at, model.center, None);
@@ -1234,6 +1300,7 @@ fn add_cars(
             part: car,
             center: model.center,
             layers,
+            seats,
             turned,
             leaves,
             lamps,
