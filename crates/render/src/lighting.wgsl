@@ -749,6 +749,23 @@ const LAMP_MOST_TEXELS: f32 = 32.0;
 // How far round the point blockers are looked for, in lamp radii as seen
 // at the point (a blocker halfway to the lamp shades within one).
 const LAMP_SEARCH_RADII: f32 = 3.0;
+// A soft edge narrower than this (texels, half width) is left to the
+// four-tap filter, whose own edge is about as wide.
+const LAMP_HARD_WIDTH: f32 = 1.25;
+// One narrower than this takes eight comparisons, not sixteen (with TAA,
+// four, not eight).
+const LAMP_FEW_TAPS_WIDTH: f32 = 6.0;
+// Four points of the disc for comparisons in pairs, each with its
+// opposite: at radii 1.2 sqrt((k + 0.5) / 4) (as far out on average as
+// `POISSON`'s), turned a golden angle each, so
+// four pairs or the second and fourth alone cover it evenly and lean no
+// way.
+var<private> LAMP_PAIRS: array<vec2<f32>, 4> = array<vec2<f32>, 4>(
+    vec2<f32>(0.42426407, 0.00000000),
+    vec2<f32>(-0.54185325, 0.49638196),
+    vec2<f32>(0.08293933, -0.94505083),
+    vec2<f32>(0.68297093, 0.89081463),
+);
 
 // How much of a lamp's light reaches `point`, by layer `layer` of `map`,
 // drawn through `view` from `lamp_at`: 1 in the open, 0 in its shadow, and 1
@@ -756,7 +773,9 @@ const LAMP_SEARCH_RADII: f32 = 3.0;
 // the map allows) and `texel` one of the map's texels' width at `point`,
 // in units. A point lamp's: four comparisons around the point, each
 // filtered between four texels like the sun's, averaged. A sized one's:
-// eight blocker reads, then sixteen comparisons over its soft edge.
+// eight blocker reads (four with TAA), then, where some but not all of
+// them shade it and its edge is wider than the four-tap filter's, eight or
+// sixteen comparisons over its soft edge (four or eight with TAA).
 fn lamp_shadow(
     map: texture_depth_2d_array,
     view: mat4x4<f32>,
@@ -808,10 +827,17 @@ fn lamp_shadow(
     var nearer = 0.0;
     // Four of the disc's points and their opposites, so the search leans
     // no way (any eight of the sixteen lean up to a quarter of its radius).
-    for (var k = 0; k < 8; k++) {
-        let side = select(1.0, -1.0, k >= 4);
+    // With TAA the pattern turns from frame to frame (`shading_noise`), so
+    // two and their opposites are enough: the frames between them read
+    // the rest of the ring.
+    let turning = frame.noise.y >= 0.5;
+    let reads = select(8, 4, turning);
+    let half = reads / 2;
+    for (var k = 0; k < reads; k++) {
+        let side = select(1.0, -1.0, k >= half);
         let at = lamp_plane_read(view, point, lamp_at, normal, facing,
-            (rotation * POISSON[k % 4]) * (search * texel * side), across, along);
+            (rotation * POISSON[(k % half) * (4 / half)]) * (search * texel * side), across,
+            along);
         let coord = clamp(vec2<i32>(at.xy * size), vec2<i32>(0), vec2<i32>(last));
         let depth = textureLoad(map, coord, layer, 0);
         if depth < at.z {
@@ -819,7 +845,11 @@ fn lamp_shadow(
             nearer += clamp(at_point / (depth - a), 0.02, 1.0);
         }
     }
-    if blockers <= 0.0 {
+    // Nothing round it shades it, or everything does (deep in a shadow):
+    // no soft edge to filter, so the four-tap filter is enough. Most of a
+    // lit room is one or the other, and the wide filter cost 0.4 to 0.9
+    // ms a frame at Ultra's twelve lamps where every pixel took it.
+    if blockers <= 0.0 || blockers >= f32(reads) {
         return hard_lamp_shadow(map, uv, layer, ndc.z, size, rotation);
     }
     let share = nearer / blockers;
@@ -827,11 +857,30 @@ fn lamp_shadow(
     // 2. The soft edge's half width at the point: the lamp's radius times
     // how much further the point is than the blocker.
     let width = clamp(radius * (1.0 / share - 1.0) / texel, 0.75, LAMP_MOST_TEXELS);
+    // An edge about as narrow as the four-tap filter's own.
+    if width < LAMP_HARD_WIDTH {
+        return hard_lamp_shadow(map, uv, layer, ndc.z, size, rotation);
+    }
 
     // 3. Comparisons over it, each filtered between four texels: the
-    // whole disc, whose middle is the point's (the first twelve lean a
-    // quarter of the width to one side, and drew one edge harder).
+    // whole Poisson disc, whose middle is the point's (the first twelve
+    // lean a quarter of the width to one side, and drew one edge harder).
+    // A narrower edge, or a wide one with TAA (whose pattern turns each
+    // frame), takes `LAMP_PAIRS` and their opposites, which lean no way
+    // either; a narrow one with TAA, two of them.
     var lit = 0.0;
+    let few = width < LAMP_FEW_TAPS_WIDTH;
+    if few || turning {
+        let pairs = select(4, 2, few && turning);
+        for (var k = 0; k < pairs * 2; k++) {
+            let side = select(1.0, -1.0, k >= pairs);
+            let disc = LAMP_PAIRS[select(k % pairs, (k % pairs) * 2 + 1, pairs == 2)];
+            let at = lamp_plane_read(view, point, lamp_at, normal, facing,
+                (rotation * disc) * (width * texel * side), across, along);
+            lit += textureSampleCompareLevel(map, shadow_sampler, at.xy, layer, at.z);
+        }
+        return lit / f32(pairs * 2);
+    }
     for (var k = 0; k < 16; k++) {
         let at = lamp_plane_read(view, point, lamp_at, normal, facing,
             (rotation * POISSON[k]) * (width * texel), across, along);
