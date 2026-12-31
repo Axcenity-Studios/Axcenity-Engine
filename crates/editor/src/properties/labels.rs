@@ -361,11 +361,13 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Top", tr_key("Top shape")),
                     ("TopRise", tr_key("Arch rise")),
                     ("ShapePoints", tr_key("Shape points")),
+                    ("Transom", tr_key("Transom lights")),
                 ],
             ),
             (
                 tr_key("Head and sill"),
                 &[
+                    ("Casing", tr_key("Casing")),
                     ("HeadStyle", tr_key("Head outside")),
                     ("SillStyle", tr_key("Sill outside")),
                 ],

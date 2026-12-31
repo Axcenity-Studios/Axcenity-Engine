@@ -258,3 +258,36 @@ fn the_porch_options_draw_in_the_panel() {
         }
     }
 }
+
+#[test]
+fn a_new_porchs_posts_are_painted_as_the_houses_trim() {
+    let mut app = EditorApp::new(None);
+    let plan = two_rooms(&mut app);
+    app.add_plan_roof(plan);
+    app.history.seal();
+    let property = |app: &EditorApp, id: InstanceId, name: &str| {
+        app.world.get(id).unwrap().property(name).cloned()
+    };
+    // No trim file: its posts in the plan's TrimColor, not the class's
+    // pale wood.
+    let trim = Value::Color3(axcenity_core::Color3::new(0.2, 0.3, 0.4));
+    app.world
+        .set_property(plan, "TrimColor", trim.clone())
+        .unwrap();
+    let porch = draw_porch(&mut app, plan, PorchKind::Porch);
+    assert_eq!(property(&app, porch, "PostColor"), Some(trim));
+    // A new plan's painted trim file: the same file, pictured white.
+    let file = "assets/materials/architecture/Painted wood.material.json";
+    app.world
+        .set_property(plan, "TrimMaterialVariant", Value::String(file.into()))
+        .unwrap();
+    let porch = draw_porch(&mut app, plan, PorchKind::Porch);
+    assert_eq!(
+        property(&app, porch, "PostMaterialVariant"),
+        Some(Value::String(file.into()))
+    );
+    assert_eq!(
+        property(&app, porch, "PostColor"),
+        Some(Value::Color3(axcenity_core::Color3::new(1.0, 1.0, 1.0)))
+    );
+}
