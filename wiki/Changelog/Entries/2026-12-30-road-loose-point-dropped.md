@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **A lone road point is let go instead of starting the next road** (`editor` `viewport/road.rs` Enter on one point, `app/roads.rs` `RoadAction::Lay`, `chrome/panes.rs` `scene_pane`): in the town block walk a bridge road's last click after the drawing ended was a lone point; Enter said "needs at least two points" but kept it (PR 2105's "it waits"), so the side path's first click 80 m off laid a road from it and its next clicks were refused "Too sharp". Now Enter lets the point go ("so that one was let go"), a first leg that lays nothing drops the points, and a tool that sets `road_tool` to `None` without `put_left_button_tools_away` (Measure, Constraint, transit steps) no longer leaves them behind. Driving test `a_click_too_near_the_last_point_and_enter_on_one_point_say_why`. `docs/architecture/splines.md`.

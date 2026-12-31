@@ -740,7 +740,7 @@ impl Generators {
             }
             ClassName::Station => rail::station::make_station(world, assets, id),
             ClassName::Ferry => ferry::placed::make_ferry(world, assets, id, &mut self.ferries),
-            ClassName::FerrySlip => ferry::placed::make_slip(world, assets, id),
+            ClassName::FerrySlip => ferry::placed::make_slip(world, assets, id, &mut self.ferries),
             ClassName::Airliner => air::placed::make_airliner(world, assets, id),
             ClassName::Extrude => sketch::make_extrude(world, assets, id),
             ClassName::Sweep => sketch::make_sweep(world, assets, id),

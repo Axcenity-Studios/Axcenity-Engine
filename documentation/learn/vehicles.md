@@ -15,9 +15,11 @@ There are three ways to add a vehicle to your game:
 
 ---
 
-## 1. Fastest start: insert a ready-to-drive Car, Sedan or City Bus
+## 1. Fastest start: insert a ready-to-drive Car, Sedan, Hatchback or City Bus
 
 **Sedan.** On the **World** ribbon tab, click **Vehicle** › **Sedan** for a detailed family car: real size, glass you can see through, lamps, mirrors and a full cabin with seats, seat belts, a dashboard with lit dials and a centre screen, and a steering wheel that turns as you steer. The driver sits on the left; the other four seats each have a **Sit** prompt. To repaint it, select its **Body** › **Paint** in the Explorer and change **Color**. The project must be saved first, because the sedan's model files and cabin textures are written into its `assets/vehicles/Sedan/` folder.
+
+**Hatchback.** On the **World** ribbon tab, click **Vehicle** › **Hatchback** for a five-door hatchback: shorter than the sedan, with a tailgate, larger wheels and the same full cabin. It drives and repaints just as the sedan does (**Body** › **Paint** › **Color**), and its model files go into the project's `assets/vehicles/Hatchback/` folder, so save the project first.
 
 **City Bus.** On the **World** ribbon tab, click **Vehicle** › **City Bus** for a detailed 12 m low-floor bus: real size, glass you can see through, lamps, mirrors, a headsign front, side and rear, and a whole inside you can walk through, with seats, poles, straps, a next-stop sign and a driver's cab whose steering wheel turns as you steer. Press **E** at the driver's seat to drive; every passenger seat has a **Sit** prompt. Set the bus's **DoorsOpen** attribute (None, Front, Rear or Both) to open its doors, and **Kneel** to lower its front kerb-side corner. To repaint it, select its **Body** › **Paint** (or **Livery** for the band) in the Explorer and change **Color**. The project must be saved first, because the bus's model files and textures are written into its `assets/vehicles/City Bus/` folder.
 

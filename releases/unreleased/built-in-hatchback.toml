@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "A ready-to-drive hatchback in Insert ▸ Vehicle"
+details = "Insert ▸ Vehicle now has a Hatchback: a five-door car of our own design at its real size (4.5 m), shaped from photographs of the kind, with a short upright nose, a slim grille between the headlamps over a wide lower intake, a roof highest over the driver falling to a spoiler, a solid back pillar, tail lamps that wrap from the tailgate onto the body, larger wheels for its size, panel gaps, glass, mirrors, number plates and the sedan's full cabin. Its paint changes with one Color. It drives at once: press E at the driver's seat, or sit in any passenger seat (0 to 100 km/h in about 10 s). Built-in cars now also have headlight beams, aimed to light the road well ahead."
+features = ["physics.vehicles"]
+fixes = []
+introduces_issues = []
+prs = [2156]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

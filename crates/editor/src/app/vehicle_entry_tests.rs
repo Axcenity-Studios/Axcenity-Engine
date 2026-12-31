@@ -269,17 +269,27 @@ fn walk_in_drive_and_get_out(
                 })
             })
             .unwrap();
+        // How far it gets from where it stood at any frame: where it
+        // ends after braking and backing up says less (a heavier car
+        // comes back nearer its start).
         let from = vector(game(&app), chassis, "Position");
-        play(&mut app, &[key(KeyCode::W, true)], 90);
-        play(
-            &mut app,
-            &[key(KeyCode::W, false), key(KeyCode::S, true)],
-            150,
-        );
-        play(&mut app, &[key(KeyCode::S, false)], 30);
-        let to = vector(game(&app), chassis, "Position");
-        if (to.z - from.z).abs() < 3.0 {
-            return Err(format!("W didn't drive it: {from:?} to {to:?}"));
+        let mut farthest = 0.0_f32;
+        let mut to = from;
+        for frame in 0..270 {
+            let events = match frame {
+                0 => vec![key(KeyCode::W, true)],
+                90 => vec![key(KeyCode::W, false), key(KeyCode::S, true)],
+                240 => vec![key(KeyCode::S, false)],
+                _ => vec![],
+            };
+            play(&mut app, &events, 1);
+            to = vector(game(&app), chassis, "Position");
+            farthest = farthest.max((to.z - from.z).abs());
+        }
+        if farthest < 3.0 {
+            return Err(format!(
+                "W didn't drive it: {farthest:.2} units at most from {from:?}, ending at {to:?}"
+            ));
         }
     }
     if ground == Ground::Wall {

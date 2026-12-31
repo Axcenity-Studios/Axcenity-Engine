@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "A road's most used settings and kinds come first"
+details = "With a road picked, Properties now starts with its Width, lanes, sidewalks and Crosswalks, then the six kinds most used (Street, Road, Footpath, Highway, Alley, Cobblestone), with the rest under More kinds. The Roads options show Crosswalks beside Width and Sidewalks rather than folded away as Zebra crossings."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
