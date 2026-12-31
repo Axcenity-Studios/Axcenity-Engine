@@ -738,6 +738,7 @@ fn out_and_back() -> crate::transit::route::Route {
                 turns: Vec::new(),
                 crossovers: Vec::new(),
                 rail_crossovers: Vec::new(),
+                level_crossings: Vec::new(),
             },
             // Back again, seen the way it runs: from 1000 to 0, so the
             // sides swap.
@@ -748,6 +749,7 @@ fn out_and_back() -> crate::transit::route::Route {
                 turns: Vec::new(),
                 crossovers: Vec::new(),
                 rail_crossovers: Vec::new(),
+                level_crossings: Vec::new(),
             },
         ],
         looped: false,

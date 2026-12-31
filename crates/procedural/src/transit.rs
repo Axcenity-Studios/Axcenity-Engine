@@ -601,7 +601,12 @@ pub fn line_route(world: &World, line: InstanceId) -> LineRoute {
     let pieces: Vec<RailPiece> = rails.iter().map(|(_, piece, _)| piece.clone()).collect();
     let on: Vec<StopOn> = out.stops.iter().filter_map(|s| s.on).collect();
     match route::build(&pieces, &on, settings.looped) {
-        Ok(route) => out.route = Some(route),
+        Ok(mut route) => {
+            for leg in &mut route.legs {
+                leg.level_crossings = crate::rail_crossings::level_crossings_along(world, &leg.line);
+            }
+            out.route = Some(route);
+        }
         Err(Gap::TooFewStops) => {}
         Err(Gap::NotJoined { from, to }) => out.problems.push(Problem {
             stop: Some(out.stops[to].id),
