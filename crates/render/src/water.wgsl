@@ -28,6 +28,9 @@ const WATER_SPREAD_MOST: f32 = 0.18;
 // check).
 const WATER_SHALLOW_ROUGHNESS: f32 = 0.3;
 const WATER_SHALLOW_DEPTH: f32 = 0.6;
+// Waves (units high) from which water's shallows are rippled by them, not
+// the bed: none of that roughness from the second on.
+const WATER_SHALLOW_WAVES: vec2<f32> = vec2<f32>(0.05, 0.15);
 // How many cells across the water grid is. Must match `WATER_GRID` in water.rs.
 const WATER_GRID_CELLS: f32 = 64.0;
 // A water tile's tangent.w is 2 + its cells across (`render::water_tile`);
@@ -1363,13 +1366,20 @@ fn water_foam_noise(p: vec2<f32>, spread: f32) -> f32 {
 // How much surf whitens the water `depth` deep straight down, at `rest`,
 // where it meets a shore or a pile: `look.foam` is how deep it reaches, and
 // `spread` how much `depth` changes across the pixel.
-// A thin, broken line where each wave's swash runs up, coming in and
-// drawing back every few seconds (`SURF_PERIOD` in lighting.wgsl, out of
-// step along the shore), and a see-through lace of threads left behind
-// it and thinning out to sea, gathered in places and gone in others (as
-// the ferry wake's is). Never solid white: until 2026-12-29 it was one band, white over
-// the shallowest part of `look.foam`, broken by holes a unit across with
-// hard edges, which read as spilt paint beside photographs of surf.
+// A broken, lacy line along each wave where its swash runs up, coming in
+// and drawing back every few seconds (`SURF_PERIOD` in lighting.wgsl, out
+// of step along the shore): sharp on its shoreward side, its bubbles
+// trailing out to sea behind it, made of threads round holes and gathered
+// in places but running the whole length of the wave; and a see-through
+// lace of threads left behind it and thinning out to sea, gathered in
+// places and gone in others (as the ferry wake's is). Its noise is drawn
+// out along the waves' crests, as foam lies along the wave that leaves
+// it. Never
+// solid white: until 2026-12-29 it was one band, white over the
+// shallowest part of `look.foam`, broken by holes a unit across with hard
+// edges, which read as spilt paint beside photographs of surf; until
+// 2026-12-30 its line was solid white torn into pieces by a coarse noise,
+// soft white bars with gaps that read as painted dashes.
 fn water_shore_surf(
     rest: vec2<f32>,
     depth: f32,
@@ -1380,38 +1390,63 @@ fn water_shore_surf(
     reach: f32,
 ) -> f32 {
     let drift = vec2<f32>(0.15, 0.11) * time * look.speed + look.current * time;
+    // Along the wave and across it: the noise twice as long along the
+    // waves' crests, which roll in to the shore. (By the waves' own way,
+    // the same over all the water: turned by the ground's slope from pixel
+    // to pixel, the world's coordinates swung round and drew whorls.)
+    let across = vec2<f32>(cos(look.direction), sin(look.direction));
+    let along = vec2<f32>(-across.y, across.x);
+    let drawn = vec2<f32>(0.5 * dot(rest, along), dot(rest, across));
     // Each stretch of shore surges in its own time.
     let clump = water_foam_noise(rest * 0.04 + vec2<f32>(7.3, 1.9), footprint * 0.04);
     let surge = 0.5 + 0.5 * sin(shore_surge_angle(rest, time));
     // The swash's front: from near the waterline (drawn back) out to a
-    // third of the reach (run up), a thin line torn by a coarse noise.
+    // third of the reach (run up).
     let front = reach * (0.06 + 0.3 * (1.0 - surge));
     // (A pixel and a bit at the least, up to a fifth of the reach:
     // thinner, far off it was gone.)
     let wide = max(reach * (0.05 + 0.04 * clump), min(1.2 * spread, reach * 0.2));
-    let off = (depth - front) / wide;
-    let line = exp(-off * off);
-    let coarse = water_foam_noise(rest * 0.35 - 0.3 * drift, footprint * 0.35);
-    let threads = water_foam_noise(rest * 1.6 - drift, footprint * 1.6);
-    let fine_shown = 1.0 - smoothstep(FOAM_FLECKS_SHOWN.x, FOAM_FLECKS_SHOWN.y, footprint * 1.6);
-    let torn = smoothstep(0.3, 0.6, coarse + 0.3 * (clump - 0.5));
-    // Lace: thin threads round holes, the coarse noise's ridges where the
-    // threads are too small for the pixel; in patches with open water
-    // between them (all over, it read as an even net).
+    let coarse = water_foam_noise(drawn * 0.35 - 0.3 * drift, footprint * 0.35);
+    // Thinner in places, thicker in others, but never gone: gaps all the
+    // way through it made dashes.
+    let gathered = smoothstep(0.3, 0.65, coarse + 0.3 * (clump - 0.5));
+    // Its front edge wanders a little in and out along the wave.
+    let wobble = water_foam_noise(drawn * 1.7 - 0.5 * drift + vec2<f32>(3.3, 7.1), footprint * 1.7);
+    let off = (depth - front) / wide + 1.4 * (wobble - 0.5);
+    // The line itself: nearly solid, sharp toward the shore, as thick as
+    // the wave gathered it. (Lace through all of it left only the walls
+    // across the thin line standing, a row of white ticks.)
+    // Its edges are two pixels soft at the least: sharper, seen from high
+    // up they stepped from pixel to pixel along the shore.
+    let thick = 0.35 + 0.65 * gathered;
+    let pixel = 2.0 * spread / wide;
+    let band = smoothstep(-1.0 - pixel, -0.65 + pixel, off)
+        * (1.0 - smoothstep(0.1 - pixel, 0.4 + thick + pixel, off));
+    // Behind it, out to sea, its lace: thin walls round holes at two
+    // sizes (a unit and a third of one across), fading as it spreads,
+    // torn open in places. (Cells only half again as long along the wave:
+    // drawn out as far as the noise, their walls ran in long spikes.)
+    let celled = vec2<f32>(1.5, 1.0) * drawn;
+    let wide_cells = foam_lace(celled * 1.1 - drift, footprint * 1.1);
+    let small_cells = foam_lace(celled * 3.2 - drift + vec2<f32>(2.1, 8.4), footprint * 3.2);
+    let torn = smoothstep(0.25, 0.7, water_foam_noise(drawn * 0.9 - drift, footprint * 0.9));
+    let behind_line = max(off - 0.2, 0.0);
+    let trailing = smoothstep(-0.3, 0.3, off) * exp(-behind_line / (1.5 + 2.0 * gathered));
+    let trail_lace = clamp(0.8 * wide_cells + 0.4 * small_cells, 0.0, 1.0) * torn;
+    // Lace: thin walls round holes (`foam_lace`), in patches with open
+    // water between them (all over, it read as an even net).
     let patches = smoothstep(0.4, 0.62, coarse + 0.5 * (clump - 0.5));
-    let lace = mix(
-        smoothstep(0.55, 0.9, 1.0 - abs(2.0 * coarse - 1.0)) * 0.6,
-        smoothstep(0.62, 0.92, 1.0 - abs(2.0 * threads - 1.0)),
-        fine_shown,
-    ) * patches;
+    let lace = foam_lace(celled * 0.8 - 0.6 * drift + vec2<f32>(5.0, 1.0), footprint * 0.8)
+        * patches;
     // Left behind the front, between it and the waterline, and spreading
     // out past it, thinner the further out and as the swash draws back.
     let behind = 1.0 - smoothstep(front, front + reach * 0.35, depth);
     let left = behind * (0.45 + 0.35 * surge) * smoothstep(0.25, 0.7, clump + 0.2);
     // Right at the waterline, a faint edge where the water laps.
     let lap = (1.0 - smoothstep(0.0, reach * 0.06, depth)) * smoothstep(0.0, 0.02, depth);
-    let foam = line * torn * (0.75 + 0.25 * lace) + left * lace * 0.6 + lap * 0.25 * (0.5 + lace);
-    return clamp(foam, 0.0, 0.8);
+    let foam = band * (0.5 + 0.3 * gathered) * (0.75 + 0.25 * small_cells)
+        + trailing * trail_lace * 0.7 + left * lace * 0.4 + lap * 0.25 * (0.5 + lace);
+    return clamp(foam, 0.0, 0.85);
 }
 
 // How much a whitecap covers the water at `rest`: a steep sea (high waves
@@ -1506,8 +1541,11 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     let f0 = vec3<f32>(WATER_F0);
     // Very shallow water (a spring's pool, a ford) is rippled by the bed
     // under it: its sun glint spreads and dims, not one blinding spot.
-    let roughness = max(water_roughness(sea, calm, turned),
-        WATER_SHALLOW_ROUGHNESS * (1.0 - smoothstep(0.0, WATER_SHALLOW_DEPTH, bed_depth)));
+    // (Only still water's: a beach's shallows have their waves' own
+    // ripples, and roughened as well they were a grey film over the sand.)
+    let still_shallows = 1.0 - smoothstep(WATER_SHALLOW_WAVES.x, WATER_SHALLOW_WAVES.y, look.height);
+    let roughness = max(water_roughness(sea, calm, turned), WATER_SHALLOW_ROUGHNESS
+        * (1.0 - smoothstep(0.0, WATER_SHALLOW_DEPTH, bed_depth)) * still_shallows);
     let reflectance = ambient_specular(f0, roughness, max(dot(n, v), 1e-4));
     let environment = frame.sky_top.w;
 
@@ -1638,7 +1676,8 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
                 let across = length(ground.yz) * SURF_ACROSS;
                 reach = mix(min(reach, across), reach, steep);
             }
-            let surf = water_shore_surf(in.rest, vertical_depth, spread, time, look, footprint, reach);
+            let surf = water_shore_surf(in.rest, vertical_depth, spread, time, look, footprint,
+                reach);
             water = mix(water, vec3<f32>(0.9) * lit, surf);
         }
         water = mix(water, vec3<f32>(0.9) * lit, whitecaps);

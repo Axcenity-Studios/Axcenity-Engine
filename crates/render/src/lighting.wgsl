@@ -4418,6 +4418,50 @@ fn shore_surge_angle(rest: vec2<f32>, time: f32) -> f32 {
     let phase = 6.2832 * cloud_noise2(rest * 0.012 + vec2<f32>(-4.1, 2.2));
     return 6.2832 * time / SURF_PERIOD + 3.0 * phase;
 }
+
+// Foam's lace at `p` (in its cells, about one a unit of `p`), 0 to 1: 1 on
+// the thin walls between bubbles and holes, 0 in the holes (the edges of
+// a cell noise, the second-nearest point's distance less the nearest's).
+// `spread` is how far a pixel reaches in `p`: cells under about ten
+// pixels across fade to their average, gone by three, as finer detail
+// only speckles (a pixel-wide wall round cells a few pixels across
+// speckled the surf seen from high up). Shared by the
+// water's surf (water.wgsl) and the swash's foam on the sand
+// (terrain.wgsl): rings of a smooth noise's ridges, used before, drew
+// whorls like fingerprints in the foam (2026-12-30).
+fn foam_lace(p: vec2<f32>, spread: f32) -> f32 {
+    // Bent by a smooth noise a cell or two across, so the walls wander
+    // and the holes round off (straight, the cells read as a net or a
+    // cracked glaze), and thicker in some places than others.
+    let bend = vec2<f32>(cloud_noise2(p * 0.45 + vec2<f32>(3.1, 0.4)),
+        cloud_noise2(p * 0.45 + vec2<f32>(7.7, 1.3))) - 0.5;
+    let q = p + 1.2 * bend;
+    let cell = floor(q);
+    let f = q - cell;
+    var nearest = 8.0;
+    var second = 8.0;
+    for (var j = -1; j <= 1; j++) {
+        for (var i = -1; i <= 1; i++) {
+            let o = vec2<f32>(f32(i), f32(j));
+            let c = vec2<i32>(cell + o);
+            var h = u32(c.x) * 1664525u + u32(c.y) * 1013904223u;
+            h = (h ^ (h >> 16u)) * 2246822519u;
+            h = (h ^ (h >> 13u)) * 3266489917u;
+            h = h ^ (h >> 16u);
+            let jitter = vec2<f32>(f32(h & 0xffffu), f32(h >> 16u)) / 65535.0;
+            let d = length(o + 0.1 + 0.8 * jitter - f);
+            if d < nearest {
+                second = nearest;
+                nearest = d;
+            } else if d < second {
+                second = d;
+            }
+        }
+    }
+    let width = 0.05 + 0.14 * (bend.x + 0.5) + spread;
+    let wall = 1.0 - smoothstep(0.0, width, second - nearest);
+    return mix(0.3, wall, 1.0 - smoothstep(0.1, 0.35, spread));
+}
 fn gathered_roughness(roughness: f32, film: f32, gathered: f32) -> f32 {
     let standing = mix(WET_GATHERED_ROUGHNESS.y, WET_GATHERED_ROUGHNESS.x, gathered);
     return mix(film, min(roughness, standing), smoothstep(0.0, 0.35, gathered));

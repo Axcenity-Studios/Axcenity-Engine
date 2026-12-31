@@ -938,32 +938,60 @@ const SHORE_GLOSS_DEPTH: f32 = 0.15;
 // and what it leaves drains into the sand over `SWASH_DRAIN` seconds.
 const SWASH_SHARE: f32 = 0.35;
 const SWASH_LOBES: f32 = 0.45;
-const SWASH_ROUGHNESS: f32 = 0.1;
+const SWASH_ROUGHNESS: f32 = 0.16;
 const SWASH_DRAIN: f32 = 2.5;
 // How much of the sand's bumps the sheet hides, and how far under the
 // water's level (units) it fades out.
-const SWASH_LEVELS: f32 = 0.6;
+const SWASH_LEVELS: f32 = 0.35;
 const SWASH_UNDER: f32 = 0.12;
+// How much darker the sand is under the sheet than wet: at noon a sheet
+// that only mirrored the sky read as a flat grey film over the sand.
+const SWASH_DARKENING: f32 = 0.75;
+
+// The swash's foam (`shore_swash`): a thin, broken line of bubbles rides
+// its front up the sand, `SWASH_FOAM` of the run wide, and is left lying
+// along the top of the run as it draws back, bursting over
+// `SWASH_FOAM_LINGER` seconds; laced by noise `SWASH_FOAM_LACE` units
+// across, gathered by a slower one.
+const SWASH_FOAM: f32 = 0.06;
+const SWASH_FOAM_LINGER: f32 = 1.4;
+const SWASH_FOAM_LACE: f32 = 0.55;
+// The foam's albedo.
+const SWASH_FOAM_WHITE: f32 = 0.8;
 
 // How much of the swash's water lies on ground `up` of the way up its run
 // (0 at the water, 1 at its top) at `angle` in its coming and going
 // (`shore_surge_angle`): x, the sheet under it, 1 while it's over the
 // ground; y, the film it leaves, from 1 as it draws back past there to
-// nothing as it drains. Both 1 at the water and below: 2026-12-29's
-// swash started above the waterline wherever its tongues fell short and
-// left a dry strip along the water. Soft at its front, as the field's
-// height is a texel a sample and a sharp front drew its steps.
-fn shore_swash(up: f32, angle: f32) -> vec2<f32> {
-    let top = 1.0 - smoothstep(0.8, 1.0, up);
+// nothing as it drains; z, its foam's thin front line, and w, the
+// bubbles trailing behind it. Sheet and film are 1 at the
+// water and below: 2026-12-29's swash started above the waterline
+// wherever its tongues fell short and left a dry strip along the water.
+// Soft at its front, as the field's height is a texel a sample and a
+// sharp front drew its steps.
+fn shore_swash(up: f32, angle: f32) -> vec4<f32> {
     let come = 0.5 + 0.5 * sin(angle);
-    let sheet = smoothstep(up - 0.12, up + 0.12, come) * top;
+    let sheet = smoothstep(up - 0.1, up + 0.1, come);
     // When it last fell back past `up`, from the top of its run.
     let clamped = clamp(up, 0.0, 1.0);
     let back = 3.14159265 - asin(2.0 * clamped - 1.0);
     let since = fract((angle - back) / 6.2831853) * SURF_PERIOD;
-    let film = exp(-since / SWASH_DRAIN) * top;
+    let film = exp(-since / SWASH_DRAIN) * (1.0 - smoothstep(0.95, 1.1, up));
     let at_water = 1.0 - smoothstep(0.0, 0.15, up);
-    return vec2<f32>(max(sheet, at_water), max(max(film, sheet), at_water));
+    // Its foam: on its front while it runs up (and fading as it slows at
+    // the top), then left at the top of its run as it draws back: a thin
+    // line right at the front (z) and bubbles trailing behind it (w).
+    let coming = smoothstep(-0.2, 0.5, cos(angle));
+    let since_top = fract((angle - 1.5707963) / 6.2831853) * SURF_PERIOD;
+    let lingering = exp(-since_top / SWASH_FOAM_LINGER);
+    let front = (up - come) / SWASH_FOAM;
+    let top = (up - 1.0) / SWASH_FOAM;
+    let edge = max(exp(-9.0 * front * front) * coming, exp(-9.0 * top * top) * lingering);
+    let trail = max(select(1.0, exp(-0.4 * front * front), front < 0.0) * smoothstep(-1.0, -0.2, -front) * coming,
+        select(1.0, exp(-0.4 * top * top), top < 0.0) * smoothstep(-1.0, -0.2, -top) * lingering);
+    let shown = smoothstep(0.05, 0.2, up);
+    return vec4<f32>(max(sheet, at_water), max(max(film, sheet), at_water), edge * shown,
+        trail * shown);
 }
 
 // `shore_field` at `uv`, blended between its four nearest texels here,
@@ -1079,7 +1107,8 @@ fn terrain_shore(
     // the field's height is a unit across, and a plain front drew the
     // texels' steps.)
     let surf = field.b * reached;
-    var swash = vec2<f32>(0.0);
+    var swash = vec4<f32>(0.0);
+    var foam = 0.0;
     if surf > 0.0 {
         let lobes = 0.7 * value_noise(p / 2.3 + vec2<f32>(3.0, 11.0))
             + 0.3 * value_noise(p * 1.1 + vec2<f32>(23.0, 7.0)) - 0.5;
@@ -1094,9 +1123,23 @@ fn terrain_shore(
         // still film does.
         swash.x *= smoothstep(-SWASH_UNDER, 0.0, above);
         swash.y *= aired;
+        // The foam laced: thin threads round holes, gathered in places and
+        // thin in others, never a solid band (the water's surf was soft
+        // white bars with gaps, 2026-12-30).
+        // (A pixel, roughly, from how far off it is.)
+        let pixel = 0.0012 * distance(frame.camera_position.xyz, world);
+        let threads = foam_lace(p / SWASH_FOAM_LACE + vec2<f32>(9.0, 2.0), pixel / SWASH_FOAM_LACE);
+        let fine = foam_lace(p / (0.35 * SWASH_FOAM_LACE) + vec2<f32>(1.0, 31.0),
+            pixel / (0.35 * SWASH_FOAM_LACE));
+        let gathered = smoothstep(0.25, 0.75, value_noise(p / 4.1 + vec2<f32>(13.0, 5.0)));
+        let lace = clamp(0.8 * threads + 0.45 * fine, 0.0, 1.0)
+            * smoothstep(0.2, 0.6, gathered + 0.25 * fine);
+        foam = clamp(swash.z * (0.55 + 0.45 * gathered) * (0.7 + 0.3 * fine) + swash.w * lace * 0.7,
+            0.0, 1.0) * smoothstep(-0.02, 0.02, above);
     }
     let darker = base_color * mix(1.0, WET_DARKENING, soaked)
-        * mix(1.0, WET_GATHERED_DARKENING, max(wet * aired, swash.y) * porous);
+        * mix(1.0, WET_GATHERED_DARKENING, max(wet * aired, swash.y) * porous)
+        * mix(1.0, SWASH_DARKENING, swash.x * porous);
     let grey = dot(darker, vec3<f32>(0.2126, 0.7152, 0.0722));
     out.base_color = max(mix(vec3<f32>(grey), darker, 1.0 + WET_SATURATION * soaked), vec3<f32>(0.0));
     // Under water, its own colour there, more of it deeper.
@@ -1116,6 +1159,10 @@ fn terrain_shore(
     // and most of its bumps hidden.
     out.roughness = mix(out.roughness, min(out.roughness, SWASH_ROUGHNESS), swash.x);
     out.normal = normalize(mix(out.normal, n, SWASH_LEVELS * swash.x));
+    // Its foam over all of that: white and matte, bubbles over the grains.
+    out.base_color = mix(out.base_color, vec3<f32>(SWASH_FOAM_WHITE), foam);
+    out.roughness = mix(out.roughness, 0.6, foam);
+    out.normal = normalize(mix(out.normal, n, foam));
     shore_soaked = soaked;
     return out;
 }
