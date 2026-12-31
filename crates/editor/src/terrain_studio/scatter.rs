@@ -368,6 +368,26 @@ pub const TAIGA_TREES: RulePreset = RulePreset {
     clumping: 0.15,
     ..CONIFERS
 };
+/// A taiga's young trees, 4 to 8 m tall in the gaps between the old ones:
+/// mostly spruces, which grow up in a taiga's shade, leafy from the ground
+/// up, so a forest of trees at their real heights isn't open under its
+/// crowns like a park (the forest review, 2026-12-31). Their leaf cards in
+/// the sun's shadow maps keep the forest under main's cost before the
+/// trees grew to their real heights: a 105 m square of Taiga Forest casts
+/// 83% of what it did near and 90% far off, the old trees alone 61%.
+pub const YOUNG_TAIGA_TREES: RulePreset = RulePreset {
+    name: "Young Taiga Trees",
+    models: "assets/trees/TaigaPine.glb; assets/trees/TaigaSpruce.glb; \
+             assets/trees/TaigaSpruce.glb; assets/trees/TaigaSpruce.glb",
+    spacing: 9.0,
+    density: 0.8,
+    avoid: 5.0,
+    avoid_rule: "Taiga Trees",
+    clumping: 0.4,
+    scale: (0.3, 0.55),
+    seed: 29.0,
+    ..TAIGA_TREES
+};
 /// A taiga's floor (the Taiga Forest biome, `assets/plants/`): young
 /// spruces coming up between the old ones, bilberry in drifts, fallen
 /// cones, and sticks and stones.
@@ -379,9 +399,9 @@ pub const SPRUCE_SAPLINGS: RulePreset = RulePreset {
     // in the round 9 shots), so fewer.
     spacing: 5.0,
     density: 3.0,
-    // In the gaps between the trees, where light reaches the floor.
+    // In the gaps between the trees, old and young, where light reaches
+    // the floor.
     avoid: 4.0,
-    avoid_rule: "Taiga Trees",
     clumping: 0.35,
     clump_size: 30.0,
     scale: (1.1, 2.2),
@@ -842,11 +862,12 @@ pub const DECIDUOUS_FLOOR_SET: [RulePreset; 7] = [
     FOREST_DEBRIS,
 ];
 
-/// A taiga, trees to floor: conifers, then young spruces, bilberry, moss,
-/// ferns, cones, bark chips, fallen sticks, and last the needle carpet
+/// A taiga, trees to floor: conifers, young trees, then spruce seedlings,
+/// bilberry, moss, ferns, cones, bark chips, fallen sticks, and last the needle carpet
 /// (last, so nothing keeps clear of it).
-pub const TAIGA_FLOOR_SET: [RulePreset; 13] = [
+pub const TAIGA_FLOOR_SET: [RulePreset; 14] = [
     TAIGA_TREES,
+    YOUNG_TAIGA_TREES,
     SPRUCE_SAPLINGS,
     BILBERRY,
     TAIGA_MOSS,

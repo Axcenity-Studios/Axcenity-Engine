@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Tree Studio: the Poplar, Willow, pines and spruces grow to their real heights"
+details = "The Poplar (22 m), Willow (14 m), Pine (22 m), White Pine (25 m), Spruce (25 m) and Blue Spruce (17 m) now grow as tall as real trees of their kinds, on trunks as thick as real ones, where they were about half that. The Spruce is nearly solid from near the ground to its point, as a Norway spruce is. A far tree's shadow no longer reaches the ground under its crown, and the Oak's roots meet the ground rounder. A new Taiga Forest has young pines and spruces, 4 to 8 m tall, between its old trees. Trees already in a project keep the height they had, and its forests are left as they are."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = [2247]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

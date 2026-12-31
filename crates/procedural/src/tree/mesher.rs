@@ -1112,6 +1112,13 @@ const ROOT_BAND: f32 = 0.35;
 const ROOT_REACH: f32 = 0.45;
 const ROOT_ROUND: f32 = 0.1;
 
+/// How the roots come down to the ground: their reach out from the trunk
+/// falls off as `exp(-(h / band)^ROOT_SINK)` with height `h` over the root
+/// band, so under 1 they meet the soil at a low slope and their tips sink
+/// into it, where an exponential (1) brought them down at about 50 degrees
+/// and their tips looked cut off (the Oak's foot review, 2026-12-31).
+const ROOT_SINK: f32 = 0.7;
+
 /// The average of a root's swell round the trunk, `(0.5 + 0.5 cos a)^3`,
 /// times the roots' average reach (`0.4..1`).
 const ROOT_AVERAGE: f32 = 5.0 / 16.0 * 0.7;
@@ -1200,7 +1207,7 @@ fn base(trunk: &Tube<'_>, picks: &[usize], above: &[usize], detail: &Detail, mes
         // the soil instead of ending in an edge at the ground (the
         // coordinator's Oak foot review).
         let near = if h >= 0.0 {
-            (-h / root_band).exp()
+            (-(h / root_band).powf(ROOT_SINK)).exp()
         } else {
             1.0 - UNDER_DIVE * h / root_band
         };

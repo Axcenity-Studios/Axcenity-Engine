@@ -325,6 +325,13 @@ pub struct CopyLeaves {
     /// The share of all the leaves' area the kept ones grow to: all of it
     /// for a copy, less for the stand-in, whose big cards overlap less.
     pub area: f32,
+    /// The lowest the most detailed copy's leaves reach, if known: the
+    /// stand-in's big cards hang no lower, each cluster's lifted whole
+    /// where they would, so a far tree's shadow and reflection keep its
+    /// clear trunk (the Maple's reached the ground under a crown 1.7 m up;
+    /// the drawn copies' cards, grown less, hang about as low as the
+    /// nearest's).
+    pub floor: Option<f32>,
 }
 
 impl CopyLeaves {
@@ -339,7 +346,13 @@ impl CopyLeaves {
             cards: None,
             max_growth: MAX_GROWTH,
             area: 1.0,
+            floor: None,
         }
+    }
+
+    /// The same, its cards hanging no lower than `floor` ([`Self::floor`]).
+    pub fn above(self, floor: Option<f32>) -> Self {
+        Self { floor, ..self }
     }
 
     /// The same, its kept clusters growing at most `most` times
@@ -493,6 +506,7 @@ pub fn mesh(
     let crossed = leaves.crossed.clamp(0.0, 1.0);
     let trimmed = trimmed_cards(leaves);
     for &cluster in &outer[..kept] {
+        let first = mesh.positions.len();
         let mut rng = Rng::new(cluster.seed, 2);
         let out = crown.normal(cluster.position);
         let side = cluster.axis.any_orthonormal_vector();
@@ -595,6 +609,15 @@ pub fn mesh(
                 [out.x, out.y, out.z, cluster.light],
                 [cluster.light, cluster.sway, tint],
             );
+        }
+        if let Some(floor) = copy.floor {
+            let cards = &mut mesh.positions[first..];
+            let low = cards.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min);
+            if low < floor {
+                for p in cards {
+                    p[1] += floor - low;
+                }
+            }
         }
     }
     mesh
