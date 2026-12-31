@@ -83,6 +83,11 @@ impl Drive {
     }
 
     pub(super) fn key(&mut self, key: egui::Key) {
+        self.key_with(key, egui::Modifiers::NONE);
+    }
+
+    /// `key` pressed with `modifiers` held.
+    pub(super) fn key_with(&mut self, key: egui::Key, modifiers: egui::Modifiers) {
         // So a text box doesn't take the key.
         self.recorder
             .ctx()
@@ -92,11 +97,23 @@ impl Drive {
             physical_key: None,
             pressed,
             repeat: false,
-            modifiers: egui::Modifiers::NONE,
+            modifiers,
         };
+        let held = modifiers != egui::Modifiers::NONE;
+        if held {
+            self.frame(vec![egui::Event::ModifiersChanged(modifiers)]);
+        }
         self.frame(vec![event(true)]);
         self.frame(vec![event(false)]);
+        if held {
+            self.frame(vec![egui::Event::ModifiersChanged(egui::Modifiers::NONE)]);
+        }
         self.idle(2);
+    }
+
+    /// The mouse moved to `at`.
+    pub(super) fn hover(&mut self, at: egui::Pos2) {
+        self.frame(vec![egui::Event::PointerMoved(at)]);
     }
 
     /// A left press at `from`, the mouse moved to `to` in a few steps, and
@@ -691,15 +708,21 @@ fn a_click_too_near_the_last_point_and_enter_on_one_point_say_why() {
     assert!(said(&drive, "It's too close to the last point"));
     drive.key(egui::Key::Enter);
     assert!(said(&drive, "A road needs at least two points"));
-    assert_eq!(
-        drive.app.borrow().viewport.road_tool.points.len(),
-        1,
-        "it waits"
-    );
+    // The lone point is let go (the town block walk, 2026-12-30: kept, it
+    // started the next road far off).
+    assert!(drive.app.borrow().viewport.road_tool.points.is_empty());
     assert_eq!(roads(&drive), 0);
     // A leg long enough is laid as it's clicked.
+    click(&mut drive, 0.0);
     click(&mut drive, 30.0);
     assert_eq!(roads(&drive), 1);
+    // A lone point left when another tool takes over goes too.
+    drive.key(egui::Key::Enter);
+    click(&mut drive, 60.0);
+    assert_eq!(drive.app.borrow().viewport.road_tool.points.len(), 1);
+    drive.app.borrow_mut().toggle_measure_tool();
+    drive.idle(2);
+    assert!(drive.app.borrow().viewport.road_tool.points.is_empty());
 }
 
 #[test]
@@ -745,4 +768,206 @@ fn a_road_end_dragged_near_another_roads_end_snaps_onto_it_and_joins_it() {
     );
     assert_eq!(crate::splines::points(&app.world, spline).len(), 3);
     assert_eq!(app.history.undo_label(), Some("Join roads"));
+}
+
+/// The town block walk (2026-12-30): a street drawn across two others
+/// was left as stubs, because a click on a street ended the drawing
+/// there and the next click began a new road. Now it carries on through,
+/// a crossing at each street, and Enter ends it.
+#[test]
+fn a_street_clicked_across_two_others_carries_on_through_both_as_one_road() {
+    let Some(mut drive) = Drive::open("a_street_clicked_across_two_others") else {
+        return;
+    };
+    let terrain = {
+        let mut app = drive.app.borrow_mut();
+        let terrain = ground(&mut app);
+        for z in [0.0, 80.0] {
+            let line = [
+                Vec3::new(-100.0, ground_at(&app, terrain, -100.0, z), z),
+                Vec3::new(100.0, ground_at(&app, terrain, 100.0, z), z),
+            ];
+            app.draw_road(PathPreset::Street, &line).expect("a street");
+            app.history.seal();
+        }
+        app.finish_roads();
+        app.select_from_viewport(None);
+        app.toggle_road_tool(PathPreset::Street);
+        app.viewport
+            .look_at(Vec3::new(0.0, 260.0, 150.0), Vec3::new(0.0, 0.0, 40.0));
+        terrain
+    };
+    drive.idle(3);
+    let roads_before = drive
+        .app
+        .borrow()
+        .world
+        .all_of(ClassName::TerrainPath)
+        .count();
+    for z in [-40.0, 0.0, 80.0, 120.0] {
+        let at = Vec3::new(0.0, ground_at(&drive.app.borrow(), terrain, 0.0, z), z);
+        let on_screen = drive.on_screen(at);
+        drive.click(on_screen);
+    }
+    drive.key(egui::Key::Enter);
+    let mut app = drive.app.borrow_mut();
+    app.finish_roads();
+    let paths: Vec<InstanceId> = app.world.all_of(ClassName::TerrainPath).collect();
+    assert_eq!(paths.len(), roads_before + 1, "one new road, not stubs");
+    let new = *paths.last().unwrap();
+    let spline = app.world.get(new).unwrap().parent().unwrap();
+    let points = crate::splines::points(&app.world, spline);
+    assert_eq!(points.len(), 4, "through both streets to the last click");
+    // A crossing at each street: stop lines both sides of each.
+    let stops: usize = paths
+        .iter()
+        .map(|&path| axcenity_procedural::junctions::stop_lines(&app.world, path).len())
+        .sum();
+    assert!(stops >= 4, "{stops} stop lines");
+}
+
+/// The town block walk (2026-12-30): a Road raised over a street still
+/// snapped to it, so its click made a crossing, and nothing said which a
+/// click would make. Now the card says "A crossing on the level" and
+/// Ctrl+Page Up raises the next point to bridge over; raised, the street
+/// lets go and the card says "A bridge over the road".
+#[test]
+fn ctrl_page_up_over_a_street_lets_go_of_it_and_the_road_bridges_over() {
+    use crate::viewport::road::MeetLevel;
+    let Some(mut drive) = Drive::open("ctrl_page_up_over_a_street") else {
+        return;
+    };
+    let (terrain, street) = {
+        let mut app = drive.app.borrow_mut();
+        let terrain = ground(&mut app);
+        let line = [
+            Vec3::new(-190.0, ground_at(&app, terrain, -190.0, 0.0), 0.0),
+            Vec3::new(190.0, ground_at(&app, terrain, 190.0, 0.0), 0.0),
+        ];
+        let street = app.draw_road(PathPreset::Street, &line).expect("a street");
+        app.history.seal();
+        app.finish_roads();
+        app.select_from_viewport(None);
+        app.toggle_road_tool(PathPreset::Road);
+        app.viewport
+            .look_at(Vec3::new(0.0, 420.0, 160.0), Vec3::new(0.0, 0.0, 0.0));
+        (terrain, street)
+    };
+    drive.idle(3);
+    let spot = |drive: &Drive, x: f32, z: f32| {
+        drive.on_screen(Vec3::new(
+            x,
+            ground_at(&drive.app.borrow(), terrain, x, z),
+            z,
+        ))
+    };
+    // Corner to corner: room for a Road to climb 6.4 m and down again.
+    let start = spot(&drive, -185.0, -185.0);
+    drive.click(start);
+    let over = spot(&drive, 0.0, 0.0);
+    drive.hover(over);
+    drive.idle(2);
+    {
+        let app = drive.app.borrow();
+        let input = &app.viewport.road_tool;
+        assert!(input.snapped.is_some(), "on the street first");
+        let meeting = input.meeting.expect("the card says what the click makes");
+        assert_eq!(meeting.level, MeetLevel::Crossing);
+    }
+    drive.key_with(
+        egui::Key::PageUp,
+        egui::Modifiers::CTRL | egui::Modifiers::COMMAND,
+    );
+    drive.hover(over);
+    drive.idle(2);
+    {
+        let app = drive.app.borrow();
+        let input = &app.viewport.road_tool;
+        assert_eq!(input.snapped, None, "raised, the street lets go");
+        let meeting = input.meeting.expect("still over the street");
+        assert!(
+            matches!(meeting.level, MeetLevel::Over { .. }),
+            "{meeting:?}"
+        );
+        assert_eq!(input.blocked, None, "{:?}", input.blocked);
+    }
+    drive.click(over);
+    drive.key_with(
+        egui::Key::PageDown,
+        egui::Modifiers::CTRL | egui::Modifiers::COMMAND,
+    );
+    let end = spot(&drive, 185.0, 185.0);
+    drive.click(end);
+    drive.key(egui::Key::Enter);
+    let mut app = drive.app.borrow_mut();
+    app.finish_roads();
+    let paths: Vec<InstanceId> = app.world.all_of(ClassName::TerrainPath).collect();
+    assert_eq!(paths.len(), 2);
+    let bridge = *paths.iter().find(|&&path| path != street).unwrap();
+    let spline = app.world.get(bridge).unwrap().parent().unwrap();
+    let points: Vec<Vec3> = crate::splines::points(&app.world, spline)
+        .into_iter()
+        .map(|point| {
+            let v = app.world.get(point).unwrap().property("Position").unwrap();
+            let v = v.as_vector3().unwrap();
+            Vec3::new(v.x, v.y, v.z)
+        })
+        .collect();
+    assert_eq!(points.len(), 3, "{points:?}");
+    let ground_mid = ground_at(&app, terrain, 0.0, 0.0);
+    assert!(
+        points[1].y - ground_mid >= axcenity_procedural::road_shape::PASS_OVER,
+        "{points:?}"
+    );
+    // A bridge, not a crossing: no stop lines on either.
+    for path in [street, bridge] {
+        assert!(axcenity_procedural::junctions::stop_lines(&app.world, path).is_empty());
+    }
+}
+
+/// The town block walk (2026-12-30): "Finish the route to …" came up
+/// where the next click went, and took it. It waits until the pointer is
+/// away from where it stands, then stays to be pressed.
+#[test]
+fn the_finish_the_route_offer_never_comes_up_under_the_pointer() {
+    let Some(mut drive) = Drive::open("finish_the_route_offer_under_pointer") else {
+        return;
+    };
+    let (spline, gap) = {
+        let mut app = drive.app.borrow_mut();
+        let terrain = ground(&mut app);
+        let on = |app: &EditorApp, x: f32, z: f32| Vec3::new(x, ground_at(app, terrain, x, z), z);
+        let mine = [on(&app, 0.0, -150.0), on(&app, 0.0, -20.0)];
+        let path = app.draw_road(PathPreset::Street, &mine).expect("a street");
+        let theirs = [on(&app, 80.0, 150.0), on(&app, 80.0, 60.0)];
+        app.draw_road(PathPreset::Street, &theirs).expect("another");
+        app.history.seal();
+        app.finish_roads();
+        app.select_from_viewport(None);
+        app.viewport
+            .look_at(Vec3::new(0.0, 260.0, 160.0), Vec3::new(0.0, 0.0, 20.0));
+        (path, (mine[1] + theirs[1]) * 0.5)
+    };
+    drive.idle(3);
+    let stands = drive.on_screen(gap) - egui::vec2(0.0, 34.0);
+    let offered = |drive: &Drive| {
+        drive
+            .recorder
+            .texts()
+            .iter()
+            .any(|drawn| drawn.text.starts_with("Finish the route"))
+    };
+    // Selected with the pointer where the offer would stand: not yet.
+    drive.hover(stands);
+    drive.app.borrow_mut().select_from_viewport(Some(spline));
+    drive.idle(3);
+    assert!(drive.app.borrow().route_offer().is_some());
+    assert!(!offered(&drive), "not under the pointer");
+    // The pointer away: it comes up, and stays with the pointer on it.
+    drive.hover(stands + egui::vec2(0.0, 200.0));
+    drive.idle(2);
+    assert!(offered(&drive));
+    drive.hover(stands);
+    drive.idle(2);
+    assert!(offered(&drive), "it stays to be pressed");
 }
