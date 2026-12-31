@@ -405,7 +405,20 @@ impl EditorApp {
                     return;
                 }
                 let window = &mut self.build_window;
-                ui.strong("Systems");
+                // What a first game is built for comes first: the one file
+                // to send a friend (the first-game walk, 2026-12-30).
+                ui.checkbox(&mut window.zip, "Zip for sharing");
+                ui.indent("build zip", |ui| {
+                    ui.label(
+                        egui::RichText::new(
+                            "Makes one .zip of each system's game: the file to send a friend. \
+                             It holds only the game, none of the project's files.",
+                        )
+                        .color(palette.text_weak),
+                    );
+                });
+                ui.add_space(theme::space::S);
+                ui.strong("Which computers it runs on");
                 for (index, (target, source)) in window.sources.iter().enumerate() {
                     let can = !matches!(source, PlayerSource::Unavailable(_));
                     let slot = ExportTarget::ALL
@@ -415,63 +428,86 @@ impl EditorApp {
                     if !can {
                         window.systems[slot] = false;
                     }
-                    ui.add_enabled(
+                    let response = ui.add_enabled(
                         can,
                         egui::Checkbox::new(&mut window.systems[slot], target.label()),
                     );
-                    let note = match source {
-                        PlayerSource::Shipped(_) if *target == ExportTarget::Web => {
-                            "A web page for any web host: the folder, and a zip for itch.io."
-                        }
-                        PlayerSource::Shipped(_) => "Uses the player that came with the editor.",
-                        PlayerSource::Compiled { .. } if *target == ExportTarget::Web => {
-                            "A web page for any web host: compiles the web player from the \
-                             engine's source first (the C++ compiler for it is downloaded once)."
-                        }
-                        PlayerSource::Compiled { .. } if *target == ExportTarget::current() => {
+                    // One plain line each; how it's made is on hover, and
+                    // why one can't be made here on the box.
+                    let (note, how) = match source {
+                        PlayerSource::Shipped(_) if *target == ExportTarget::Web => (
+                            "A web page, and a zip for itch.io.",
+                            "Uses the web player that came with the editor.",
+                        ),
+                        PlayerSource::Shipped(_) => (
+                            "Ready to build.",
+                            "Uses the player that came with the editor.",
+                        ),
+                        PlayerSource::Compiled { .. } if *target == ExportTarget::Web => (
+                            "A web page, and a zip for itch.io. The first build takes a while.",
+                            "Compiles the web player from the engine's source first (the C++ \
+                             compiler for it is downloaded once).",
+                        ),
+                        PlayerSource::Compiled { .. } if *target == ExportTarget::current() => (
+                            "Ready to build. The first build takes a few minutes.",
                             "Compiles the player from the engine's source first (quick when \
-                             it's up to date)."
-                        }
-                        PlayerSource::Compiled { .. } => {
+                             it's up to date).",
+                        ),
+                        PlayerSource::Compiled { .. } => (
+                            "May need extra tools on this computer; the build says which.",
                             "Compiles the player for it from the engine's source; needs that \
-                             system's Rust target and linker (the build says how if missing)."
-                        }
-                        PlayerSource::Unavailable(why) => why.as_str(),
+                             system's Rust target and linker (the build says how if missing).",
+                        ),
+                        PlayerSource::Unavailable(_) => ("Can't be built on this computer.", ""),
                     };
+                    if let PlayerSource::Unavailable(why) = source {
+                        response.on_disabled_hover_text(why.as_str());
+                    } else {
+                        response.on_hover_text(how);
+                    }
                     ui.indent(("build system", index), |ui| {
-                        ui.label(egui::RichText::new(note).color(palette.text_weak));
-                        if *target == ExportTarget::MacOS {
+                        let line = ui.label(egui::RichText::new(note).color(palette.text_weak));
+                        if let PlayerSource::Unavailable(why) = source {
+                            line.on_hover_text(why.as_str());
+                        }
+                        if *target == ExportTarget::MacOS && window.systems[slot] {
                             ui.label(egui::RichText::new(APPLE_NOTE).color(palette.text_weak));
                         }
                     });
                 }
                 ui.add_space(theme::space::S);
-                ui.strong("Dedicated server");
-                ui.label(
+                // Hosting is for later: folded unless one is ticked.
+                let any_server = window.servers.iter().any(|&on| on);
+                egui::CollapsingHeader::new("Dedicated server (for hosting)")
+                    .id_salt("build servers")
+                    .default_open(any_server)
+                    .show(ui, |ui| {
+                        ui.label(
                     egui::RichText::new(
                         "The game with axcenity-server, a start script and hosting samples, \
                          for a computer or game panel that hosts it with no player of its own.",
                     )
                     .color(palette.text_weak),
                 );
-                for (index, (target, source)) in window.server_sources.iter().enumerate() {
-                    let can = !matches!(source, PlayerSource::Unavailable(_));
-                    let slot = ExportTarget::DESKTOP
-                        .iter()
-                        .position(|t| t == target)
-                        .unwrap_or(index);
-                    if !can {
-                        window.servers[slot] = false;
-                    }
-                    let checkbox = egui::Checkbox::new(
-                        &mut window.servers[slot],
-                        format!("{} server", target.label()),
-                    );
-                    let response = ui.add_enabled(can, checkbox);
-                    if let PlayerSource::Unavailable(why) = source {
-                        response.on_disabled_hover_text(why.as_str());
-                    }
-                }
+                        for (index, (target, source)) in window.server_sources.iter().enumerate() {
+                            let can = !matches!(source, PlayerSource::Unavailable(_));
+                            let slot = ExportTarget::DESKTOP
+                                .iter()
+                                .position(|t| t == target)
+                                .unwrap_or(index);
+                            if !can {
+                                window.servers[slot] = false;
+                            }
+                            let checkbox = egui::Checkbox::new(
+                                &mut window.servers[slot],
+                                format!("{} server", target.label()),
+                            );
+                            let response = ui.add_enabled(can, checkbox);
+                            if let PlayerSource::Unavailable(why) = source {
+                                response.on_disabled_hover_text(why.as_str());
+                            }
+                        }
+                    });
                 ui.add_space(theme::space::S);
                 ui.strong("Where builds go");
                 ui.horizontal(|ui| {
@@ -493,16 +529,6 @@ impl EditorApp {
                     ))
                     .color(palette.text_weak),
                 );
-                ui.checkbox(&mut window.zip, "Zip for sharing");
-                ui.indent("build zip", |ui| {
-                    ui.label(
-                        egui::RichText::new(
-                            "Also makes one .zip of each system's game: the file to send a \
-                             friend. It holds only the game, none of the project's files.",
-                        )
-                        .color(palette.text_weak),
-                    );
-                });
                 for (label, result) in &window.results {
                     ui.add_space(theme::space::XS);
                     match result {
@@ -833,6 +859,50 @@ mod tests {
             has("Your friend unzips it and opens Hello Part"),
             "{texts:?}"
         );
+    }
+
+    /// A beginner's window (the first-game walk's stumble 9): Zip for
+    /// sharing first, a plain line for each computer, and nothing about
+    /// compilers, linkers or Xcode until a hover asks; servers folded.
+    #[test]
+    fn the_window_speaks_to_a_beginner_with_zip_for_sharing_first() {
+        let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/part");
+        let mut app = EditorApp::new(Some(&project));
+        app.export_game_with_dialog();
+        let ctx = crate::theme::test_context();
+        let mut texts = Vec::new();
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1400.0, 1000.0),
+                )),
+                ..Default::default()
+            };
+            let out = crate::theme::run(&ctx, input, |ui| app.build_window_ui(ui.ctx()));
+            texts.clear();
+            for clipped in &out.shapes {
+                texts_in(&clipped.shape, &mut texts);
+            }
+        }
+        let at = |words: &str| texts.iter().position(|text| text.contains(words));
+        let zip = at("Zip for sharing").expect("Zip for sharing");
+        let computers = at("Which computers it runs on").expect("the systems");
+        assert!(zip < computers, "Zip for sharing comes first: {texts:?}");
+        for jargon in [
+            "linker",
+            "Rust target",
+            "wasm-bindgen",
+            "cargo install",
+            "Xcode",
+            "axcenity-server",
+        ] {
+            assert!(
+                at(jargon).is_none(),
+                "{jargon} waits for a hover: {texts:?}"
+            );
+        }
+        assert!(at("Dedicated server (for hosting)").is_some(), "{texts:?}");
     }
 
     fn texts_in(shape: &egui::Shape, out: &mut Vec<String>) {
