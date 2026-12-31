@@ -70,6 +70,33 @@ fn turned(body: &mut Body, middle: DVec3, axis: DVec3, rings: &[(f64, f64)], sid
 /// `guarded` (+1 or -1), the bogie at that end has lifeguards before
 /// its outer wheels.
 pub(super) fn bogies(centres: f64, wheelbase: f64, wheel: f64, guarded: Option<f64>) -> Vec<Part> {
+    build(&[-centres, centres], wheelbase, wheel, guarded)
+}
+
+/// One bogie of [`bogies`], the one at the car's front (+X, `centres`
+/// ahead of its middle), with lifeguards when `guarded`, moved so its own
+/// middle is at X 0 (its outer end toward +X): a running train turns
+/// each bogie to the track under it (`train.rs`), and draws the one at a
+/// car's back as this one turned round.
+pub(super) fn bogie(centres: f64, wheelbase: f64, wheel: f64, guarded: bool) -> Vec<Part> {
+    let mut parts = build(&[centres], wheelbase, wheel, guarded.then_some(1.0));
+    let back = m(centres) as f32;
+    for part in &mut parts {
+        for p in &mut part.body.positions {
+            p[0] -= back;
+        }
+        for piece in &mut part.body.pieces {
+            for p in piece {
+                p[0] -= back;
+            }
+        }
+    }
+    parts
+}
+
+/// The bogies of [`bogies`] whose middles are at each of `middles`
+/// (metres along the car).
+fn build(middles: &[f64], wheelbase: f64, wheel: f64, guarded: Option<f64>) -> Vec<Part> {
     let lift = wheel - WHEEL;
     let mut frames = Body::default();
     let mut gear = Body::default();
@@ -78,7 +105,7 @@ pub(super) fn bogies(centres: f64, wheelbase: f64, wheel: f64, guarded: Option<f
     let mut wheels = Body::default();
     let mut discs = Body::default();
     let mut lines = Body::default();
-    for bogie in [-centres, centres] {
+    for &bogie in middles {
         let at = |x: f64, y: f64, z: f64| DVec3::new(bogie + x, y + lift, z);
         for z in [-SIDE_FRAME, SIDE_FRAME] {
             let out = z.signum();

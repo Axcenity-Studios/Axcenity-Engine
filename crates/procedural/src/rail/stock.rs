@@ -44,7 +44,8 @@ pub enum Stock {
 
 /// What a running train needs to know of its cars' sizes, metres: each
 /// body's length, the spacing of coupled cars, its bogies' middles either
-/// side of its own, half a body's width, its
+/// side of its own, each bogie's wheelsets either side of its middle,
+/// half a body's width, its
 /// doorways' middles along it, half a doorway's width, half a leaf's,
 /// the doorways' heads, how far out a doorway's step (or its sill)
 /// reaches, and how far out a leaf first moves before it slides (into
@@ -53,6 +54,7 @@ pub struct Sizes {
     pub length: f64,
     pub spacing: f64,
     pub bogie_centres: f64,
+    pub wheelsets: f64,
     pub half_width: f64,
     pub doorways: &'static [f64],
     pub door_half: f64,
@@ -78,6 +80,7 @@ impl Stock {
                 length: BODY_LENGTH,
                 spacing: CAR_SPACING,
                 bogie_centres: BOGIE_CENTRES,
+                wheelsets: WHEELBASE,
                 half_width: HALF_WIDTH,
                 doorways: &DOORWAYS,
                 door_half: DOOR_HALF,
@@ -90,6 +93,7 @@ impl Stock {
                 length: metro::LENGTH,
                 spacing: metro::SPACING,
                 bogie_centres: metro::BOGIE_CENTRES,
+                wheelsets: metro::WHEELBASE,
                 half_width: metro::HALF_WIDTH,
                 doorways: &metro::DOORWAYS,
                 door_half: metro::DOOR_HALF,
@@ -106,6 +110,24 @@ impl Stock {
         match self {
             Stock::Regional => regional_car(cab),
             Stock::Metro => metro::metro_car(cab, false),
+        }
+    }
+
+    /// One of a car's bogies (see [`Layer::Bogie`]), its middle at X 0 and
+    /// its outer end toward +X, with lifeguards before its outer wheels
+    /// when `guarded` (a regional cab's leading bogie): the rails' top
+    /// under its middle at Y 0, as under a car's.
+    pub fn bogie(self, guarded: bool) -> Fixture {
+        let parts = match self {
+            Stock::Regional => bogies::bogie(BOGIE_CENTRES, WHEELBASE, WHEEL, guarded),
+            Stock::Metro => {
+                bogies::bogie(metro::BOGIE_CENTRES, metro::WHEELBASE, metro::WHEEL, false)
+            }
+        };
+        Fixture {
+            parts,
+            points: Vec::new(),
+            lights: Vec::new(),
         }
     }
 
@@ -228,7 +250,7 @@ pub const BOGIE_CENTRES: f64 = 8.0;
 const WHEELBASE: f64 = 1.3;
 const WHEEL: f64 = 0.42;
 /// Where a wheel's tread meets the rail, out from the middle.
-const TREAD: f64 = 0.75;
+pub const TREAD: f64 = 0.75;
 /// The body's bottom edge, its waist and its cant rail (where the roof
 /// begins) over the rails.
 const SOLE: f64 = 1.0;

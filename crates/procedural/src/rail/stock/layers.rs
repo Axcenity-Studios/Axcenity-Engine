@@ -1,12 +1,14 @@
 //! A car is drawn as four models, so a train far away costs what it
 //! shows: its body (shell, windows, trim, roof and what stands on it),
-//! what hangs under it (bogies, wheels, equipment; the couplers stay on
+//! what hangs under it (its frame and equipment; the couplers stay on
 //! the body, whose ends they are), its saloon's fittings
 //! (seats, poles, racks, notices), drawn only near, and its finest pieces
-//! outside (wire-thin seams, guards, pipes, springs, discs), drawn only a
-//! little further. The body and the gear under it are each small enough
-//! to get simpler copies for far away (`axcenity_assets`'s
-//! `RUNTIME_COPIES_MOST`).
+//! outside (wire-thin seams, guards, pipes), drawn only a little further.
+//! The body and the gear under it are each small enough to get simpler
+//! copies for far away (`axcenity_assets`'s `RUNTIME_COPIES_MOST`). Its
+//! two bogies (frames, wheels, springs, discs) are a model of their own
+//! (`Layer::Bogie`), each turned to the track under it as a real bogie
+//! pivots under its car.
 
 use axcenity_assets::{Model, Primitive};
 
@@ -21,6 +23,9 @@ pub enum Layer {
     Under,
     Inside,
     Near,
+    /// A bogie: its own MeshPart, turned to the track under it, not one
+    /// of the car's models ([`Stock::bogie`]).
+    Bogie,
 }
 
 /// How far away (units) a car's saloon fittings are still drawn: past
@@ -30,14 +35,16 @@ pub const INSIDE_DRAWN_WITHIN: f32 = m(40.0) as f32;
 pub const NEAR_DRAWN_WITHIN: f32 = m(70.0) as f32;
 
 impl Layer {
-    /// Every layer, the body first (it holds the car's collision).
+    /// Every layer of a car's own models, the body first (it holds the
+    /// car's collision); its bogies are models of their own.
     pub const ALL: [Layer; 4] = [Layer::Body, Layer::Under, Layer::Inside, Layer::Near];
 
     /// The layer the part named `name` goes in.
     pub fn of(name: &str) -> Layer {
         match name {
-            "CarBogies" | "CarWheels" | "CarAirSprings" | "CarFrames" | "CarEquipment"
-            | "CarEquipmentPale" | "CarEquipmentBlack" => Layer::Under,
+            "CarBogies" | "CarBogieGear" | "CarWheels" | "CarAirSprings" | "CarBrakeDiscs"
+            | "CarSprings" | "CarPipes" => Layer::Bogie,
+            "CarFrames" | "CarEquipment" | "CarEquipmentPale" | "CarEquipmentBlack" => Layer::Under,
             "CarSeats"
             | "CarSeatShells"
             | "CarArmRests"
@@ -58,8 +65,9 @@ impl Layer {
             | "CarKickStrips"
             | "CarKickPlates"
             | "CarCeilingVents" => Layer::Inside,
-            "CarFanGuards" | "CarRoofSeams" | "CarKitSeams" | "CarHandles" | "CarPipes"
-            | "CarUnderPipes" | "CarBrakeDiscs" | "CarSprings" => Layer::Near,
+            "CarFanGuards" | "CarRoofSeams" | "CarKitSeams" | "CarHandles" | "CarUnderPipes" => {
+                Layer::Near
+            }
             _ => Layer::Body,
         }
     }
@@ -69,7 +77,7 @@ impl Layer {
         match self {
             Layer::Inside => INSIDE_DRAWN_WITHIN,
             Layer::Near => NEAR_DRAWN_WITHIN,
-            Layer::Body | Layer::Under => 0.0,
+            Layer::Body | Layer::Under | Layer::Bogie => 0.0,
         }
     }
 }
@@ -93,7 +101,8 @@ pub fn left_out_from(name: &str) -> Option<usize> {
         | "CarInteriors" | "CarWindowCorners" | "CarWindowRubbers" | "CarFaceHandles"
         | "CarFaceRubbers" | "CarWallJoints" | "CarFlutes" | "CarBulkheads"
         | "CarEndDoorFrames" | "CarAisles" | "CarEndSigns" | "CarBogieGear" | "CarDoorRubber"
-        | "CarDoorRubbers" | "CarDarkGlass" | "CarDoorways" | "CarCouplers" => Some(1),
+        | "CarDoorRubbers" | "CarDarkGlass" | "CarDoorways" | "CarCouplers" | "CarBrakeDiscs"
+        | "CarSprings" | "CarPipes" => Some(1),
         // Gone from the second: what still shapes the car a little further.
         "CarGangwayRubber" | "CarBellows" | "CarEquipment" | "CarEquipmentPale"
         | "CarRoofUnits" => Some(2),
@@ -161,7 +170,9 @@ mod tests {
     /// The triangles `fixture`'s model draws at simpler copy `level` (0
     /// the full model), thinned as a train's are.
     fn drawn_at(fixture: &Fixture, level: usize) -> usize {
-        let mut model = fixture.model().unwrap();
+        let Some(mut model) = fixture.model() else {
+            return 0;
+        };
         thin_far(fixture, &mut model);
         model
             .primitives
@@ -188,6 +199,7 @@ mod tests {
             // finest pieces no longer drawn.
             let far = drawn_at(&stock.car_layer(true, Layer::Body), 1)
                 + drawn_at(&stock.car_layer(true, Layer::Under), 1)
+                + 2 * drawn_at(&stock.bogie(true), 1)
                 + leaves * drawn_at(&leaf, 1);
             // Close by: every layer and every seat (MeshParts of their
             // own) in full.
@@ -202,6 +214,7 @@ mod tests {
                 })
                 .sum();
             let near: usize = seats
+                + 2 * drawn_at(&stock.bogie(true), 0)
                 + Layer::ALL
                     .iter()
                     .map(|&layer| drawn_at(&stock.car_layer(true, layer), 0))
@@ -218,12 +231,13 @@ mod tests {
         let car = Stock::Regional.car(true);
         let total: usize = Layer::ALL
             .iter()
+            .chain(&[Layer::Bogie])
             .map(|&layer| Stock::Regional.car_layer(true, layer).parts.len())
             .sum();
         assert_eq!(total, car.parts.len());
         let body = Stock::Regional.car_layer(true, Layer::Body);
         assert!(body.parts.iter().any(|part| part.collides));
-        for layer in [Layer::Under, Layer::Inside, Layer::Near] {
+        for layer in [Layer::Under, Layer::Inside, Layer::Near, Layer::Bogie] {
             let parts = Stock::Regional.car_layer(true, layer).parts;
             assert!(parts.iter().all(|part| !part.collides), "{layer:?}");
         }
