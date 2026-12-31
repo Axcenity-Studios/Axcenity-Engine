@@ -109,6 +109,18 @@ impl Cage {
 }
 
 impl Surface {
+    /// A dense grid `levels` steps finer than its cage, station by
+    /// station.
+    pub fn from_points(stations: usize, rows: usize, points: Vec<DVec3>, levels: u32) -> Surface {
+        assert_eq!(points.len(), stations * rows);
+        Surface {
+            stations,
+            rows,
+            points,
+            levels,
+        }
+    }
+
     pub fn at(&self, i: usize, j: usize) -> DVec3 {
         self.points[i * self.rows + j]
     }

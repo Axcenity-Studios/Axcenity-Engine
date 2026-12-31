@@ -415,6 +415,29 @@ pub fn show(
             {
                 edit = Some(Edit::FlattenTerrainAlong);
             }
+            // A road or track (or its Spline) drawn with a point every
+            // few units: the ones its curve doesn't need can go.
+            if !playing
+                && matches!(instance.class(), ClassName::TerrainPath | ClassName::Spline)
+                && crate::splines::points(
+                    world,
+                    if instance.class() == ClassName::Spline {
+                        id
+                    } else {
+                        instance.parent().unwrap_or(id)
+                    },
+                )
+                .len()
+                    > 5
+                && ui
+                    .button(theme::with_icon(icons::BEZIER_CURVE, tr("Fewer points")))
+                    .tip(tr(
+                        "Take out the points the curve doesn't need, so there are only a few to move. The curve stays where it is, within a few centimetres. One undo step.",
+                    ))
+                    .clicked()
+            {
+                edit = Some(Edit::FewerPoints);
+            }
             // A railway or road (or its Spline, as a click on it selects)
             // whose end lies close to another's: one track, or one road.
             if !playing
@@ -477,19 +500,35 @@ pub fn show(
                 // Properties led with Road, Street, Highway…).
                 let rail = is_track(instance);
                 if shown != Some(pass) && !rail {
+                    // What most roads are changed by, first: in the town
+                    // block walk (2026-12-30) Width and the crosswalks were
+                    // a long scroll past the kinds, and never found.
+                    let traffic = current.is_none_or(crate::app::carries_traffic);
+                    let most_used: &[&'static str] = if traffic {
+                        &["Width", "LanesEachWay", "SidewalkWidth", "Crosswalks"]
+                    } else {
+                        &["Width"]
+                    };
+                    if let Some(made) =
+                        property_rows(ui, instance, assets, most_used, "road most used")
+                    {
+                        edit = Some(made);
+                    }
                     crate::widgets::section_label(ui, tr("Kind"));
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
-                        for (index, preset) in
-                            axcenity_procedural::PathPreset::ALL.into_iter().enumerate()
-                        {
-                            if crate::app::kind_tile(ui, preset, current == Some(preset), true)
-                                .clicked()
-                            {
-                                edit = Some(Edit::TerrainPathPreset(index));
-                            }
-                        }
-                    });
+                    let picked = crate::app::kind_tiles(
+                        ui,
+                        "properties",
+                        &axcenity_procedural::PathPreset::ALL,
+                        |kind| current == Some(kind),
+                        true,
+                    );
+                    if let Some(index) = picked.and_then(|kind| {
+                        axcenity_procedural::PathPreset::ALL
+                            .iter()
+                            .position(|&k| k == kind)
+                    }) {
+                        edit = Some(Edit::TerrainPathPreset(index));
+                    }
                 }
                 ui.horizontal_wrapped(|ui| {
                     if ui

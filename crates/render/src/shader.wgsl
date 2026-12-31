@@ -2230,7 +2230,7 @@ fn lit_leaf(
     let canopy = leaf_canopy(in.world_position, in.item_middle, in.item_half_size, shaded.normal);
     let low = 1.0 - smoothstep(LEAF_GROUND_HEIGHTS.x, LEAF_GROUND_HEIGHTS.y,
         2.0 * in.item_half_size.y);
-    let crown = mix(shaded.normal, canopy.normal, CANOPY_BEND);
+    let crown = mix(shaded.normal, canopy.normal, CANOPY_BEND * (1.0 - leaf_as_it_faces));
     let bent = normalize(crown + vec3<f32>(0.0, LEAF_GROUND_LIFT * low, 0.0));
     // The sky comes through from the leaf's far side in its crown, not lifted
     // as a low plant's light is (lifted, a tuft's far side faced the ground,
@@ -2248,7 +2248,8 @@ fn lit_leaf(
     let up_it = (in.world_position.y - foot) / max(2.0 * in.item_half_size.y, 0.001);
     let open = select(mix(CANOPY_DEPTH_SHADE, 1.0, canopy.openness)
         * mix(mix(LEAF_FOOT_SHADE, LEAF_FOOT_SHADE_LOW, low), 1.0,
-            smoothstep(0.0, LEAF_FOOT_REACH, up_it)), 1.0, in.foliage.y >= 0.0);
+            smoothstep(0.0, LEAF_FOOT_REACH, up_it)), 1.0,
+        in.foliage.y >= 0.0 || leaf_self_shade <= 0.0);
     let rough = max(roughness, select(
         mix(LEAF_ROUGHNESS_INSIDE, LEAF_ROUGHNESS_OUTSIDE, canopy.openness),
         GLOSSY_LEAF_ROUGHNESS, glossy_leaf));

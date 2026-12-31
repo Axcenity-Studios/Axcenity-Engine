@@ -89,11 +89,11 @@ pub(super) fn wall_height(world: &World, wall: InstanceId) -> f32 {
 }
 
 /// A new chimney's settings after the class's (the whole-house pass,
-/// 2026-12-30): a colonial's stack, about 1.0 by 0.8 m, plain, its crown
+/// 2026-12-30): a colonial's stack, about 1.5 by 0.8 m, plain, its crown
 /// on the brick with no corbel courses flaring out under it and no pots.
-/// The class's 0.9 by 0.6 m stack read thin over a two-storey house.
-/// Saved chimneys keep theirs.
-pub(super) const NEW_CHIMNEY: [(&str, f64); 2] = [("Width", 2.85), ("Depth", 2.3)];
+/// The class's 0.9 by 0.6 m stack read thin over a two-storey house, and
+/// so did 1.0 m across from the street. Saved chimneys keep theirs.
+pub(super) const NEW_CHIMNEY: [(&str, f64); 2] = [("Width", 4.3), ("Depth", 2.3)];
 
 /// A new chimney's settings: `NEW_CHIMNEY`, plain, at `point`.
 pub(super) fn new_chimney(point: Value) -> Vec<(&'static str, Value)> {
@@ -110,6 +110,26 @@ pub(super) const NEW_TRIM: &str = "painted_satin_wood";
 /// A new floor plan's TrimColor: white paint, for what's painted in it
 /// rather than drawn from [`NEW_TRIM`].
 pub(super) const NEW_TRIM_COLOR: Color3 = Color3::new(0.95, 0.95, 0.94);
+
+/// A new porch's posts and beam painted as `plan`'s trim is, not the
+/// class's bare wood (the whole-house pass, 2026-12-30: grey wood posts
+/// read wrong on a white house): its trim material file, pictured white,
+/// or else its TrimColor. Saved porches keep theirs.
+pub(super) fn new_porch_posts(world: &World, plan: InstanceId) -> Vec<(&'static str, Value)> {
+    let Some(plan) = world.get(plan) else {
+        return Vec::new();
+    };
+    match plan.property("TrimMaterialVariant") {
+        Some(Value::String(file)) if !file.is_empty() => vec![
+            ("PostMaterialVariant", Value::String(file.clone())),
+            ("PostColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+        ],
+        _ => match plan.property("TrimColor") {
+            Some(&Value::Color3(color)) => vec![("PostColor", Value::Color3(color))],
+            _ => Vec::new(),
+        },
+    }
+}
 
 /// Lights across a new front door's transom (the whole-house pass,
 /// 2026-12-30: five over a 36 in door, as on the Colonial photo).
@@ -928,6 +948,7 @@ impl EditorApp {
             // Simple porches: the kind the panel's cards picked.
             let kind = super::porch_options::PorchKind::ALL[self.viewport.plan.porch_kind.min(3)];
             let mut settings = self.porch_kind_settings(kind);
+            settings.extend(new_porch_posts(&self.world, plan));
             // Stair handles and railings at creation: the railing the
             // panel's Railing row picked, round a raised floor.
             if let Some(railing) = self.viewport.plan.porch_railing

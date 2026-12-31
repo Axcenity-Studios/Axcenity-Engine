@@ -1472,6 +1472,15 @@ impl EditorApp {
         self.update_layer_sets();
         self.refresh_nav_mesh(&ctx);
         self.refresh_clearances(&ctx);
+        // Another tool took over without putting the road tool away:
+        // its points go too, so none is left to start the next road from.
+        if self.road_tool.is_none()
+            && self.hedge_tool.is_none()
+            && !self.viewport.road_tool.points.is_empty()
+        {
+            self.viewport.road_tool.stop();
+            self.stop_laying();
+        }
         if self.road_tool.is_some() {
             // Nothing drawn (put away with Backspace, or a mode changed):
             // the road laid so far is done, and snaps like any other.
@@ -1491,6 +1500,7 @@ impl EditorApp {
         self.refresh_transit_view();
         self.follow_ferry_route();
         self.follow_station_ghost();
+        self.follow_station_placing(&ctx);
         self.follow_station_move();
         self.keep_voice_lines(&ctx);
         self.update_sequence_preview();
@@ -1517,6 +1527,7 @@ impl EditorApp {
         self.viewport.lift_handle = self.road_lift_handle();
         self.viewport.road_join_ends = self.road_join_ends();
         self.drop_stale_route();
+        self.update_leg_shaping();
         if let Some(wait) = self.update_road_ghost() {
             ctx.request_repaint_after(wait);
         }
@@ -1618,7 +1629,11 @@ impl EditorApp {
             }
             _ => None,
         };
-        let spline_editing = self.spline_editing();
+        // While a station is being placed, the selected track's points
+        // and stretch buttons hide: a click on the track places it.
+        let spline_editing = self
+            .spline_editing()
+            .filter(|_| self.transit.placing_station.is_none());
         // Two tracks (or roads) close end to end: "Join these two tracks"
         // at the gap.
         let track_join = self
@@ -1775,24 +1790,36 @@ impl EditorApp {
                                 .or_else(|| self.river_view.shown(&self.terrain))
                                 .or_else(|| self.mouth_view.shown(&self.terrain))
                                 .or_else(|| self.coast_view.shown(&self.terrain)),
+                            ground_ghost: crate::app::road_route::ground_ghost_of(
+                                &self.route_preview,
+                            )
+                            .or_else(|| self.leg_shaping.ghost()),
                             constraint_pick: self
                                 .constraint_tool
                                 .as_ref()
                                 .map(|tool| tool.first.map(|first| first.point)),
                             measure: self.measure_tool.as_ref().map(|tool| tool.view()),
                             light_place: (self.tool == Tool::Lighting).then_some(self.build.light),
-                            piece_place: self.placing.as_ref().map(|placing| {
-                                self.place
-                                    .item(placing.piece)
-                                    .map_or(placing.piece, |item| item.name())
-                            }),
+                            piece_place: self
+                                .placing
+                                .as_ref()
+                                .map(|placing| {
+                                    self.place
+                                        .item(placing.piece)
+                                        .map_or(placing.piece, |item| item.name())
+                                })
+                                .or(self.transit.placing_station.as_ref().map(|_| "Station")),
                             pull: self.pull_tool.is_some(),
                             face_tool: self.face_tool.as_ref().map(|tool| tool.kind),
                             guide_tool: self.guide_tool,
                             road_tool: match self.hedge_tool {
                                 Some(_) => Some(crate::app::hedge::hedge_drawing()),
                                 None => self.road_tool.map(|_| {
-                                    self.road_draw.drawing(&self.road_options, &self.road_lines)
+                                    let mut drawing = self
+                                        .road_draw
+                                        .drawing(&self.road_options, &self.road_lines);
+                                    drawing.shape_leg = self.leg_shaping.offered();
+                                    drawing
                                 }),
                             },
                             utility_line: self

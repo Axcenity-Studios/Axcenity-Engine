@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Draw a road or track up ground too steep for it, shaping the ground to fit"
+details = "While drawing a road or track, a leg too steep for its kind no longer has to be refused. Its card says the ground can be shaped and how deep the cut and how high the bank would get, the preview lies on the shaped ground, and a click lays the leg with the earthwork in one undo step. Deleting the road gives the ground back."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -2147,15 +2147,24 @@ impl EditorApp {
             when(project, tr_key("Open a project first.")),
         );
         for species in axcenity_procedural::tree::Preset::ALL {
+            // A species with a street size has its two sizes as Insert ▸
+            // Nature ▸ <species> ▸ Full size and Street size: each is that
+            // item's command too.
+            let sized = axcenity_procedural::tree::TreeRecipe::street_size(species).is_some();
+            let full: &[&str] = if sized {
+                &[species.name(), "tree", "Full size"]
+            } else {
+                &[species.name(), "tree"]
+            };
             add(
                 Command::InsertTree(species),
                 &tr_args("Insert {what}", &[("what", &tr(species.name()))]),
                 &ribbon(tr_key("Nature")),
-                &[species.name(), "tree"],
+                full,
                 None,
                 when(!playing, tr_key("Press Stop to edit.")),
             );
-            if axcenity_procedural::tree::TreeRecipe::street_size(species).is_some() {
+            if sized {
                 add(
                     Command::InsertStreetTree(species),
                     &tr_args(
@@ -2163,7 +2172,7 @@ impl EditorApp {
                         &[("what", &tr(species.name()))],
                     ),
                     &ribbon(tr_key("Nature")),
-                    &[species.name(), "tree", "street", "small"],
+                    &[species.name(), "tree", "street", "small", "Street size"],
                     None,
                     when(!playing, tr_key("Press Stop to edit.")),
                 );
