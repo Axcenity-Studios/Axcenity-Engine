@@ -113,8 +113,9 @@ impl Feet {
 /// took that for not standing on anything, and both feet hung as the
 /// walk had them, 10 to 30 cm up, a fifth to a half of the way up. And
 /// the hips stay as high over the slope under them as on the flat, within
-/// 5 cm: let down as far as the foot behind needed, they sank 13 to 16 cm
-/// and he climbed in lunges (2026-12-30, the coordinator on the film).
+/// 5 cm, and stepping over the top within 8: let down as far as the foot
+/// behind needed, they sank 13 to 16 cm and he climbed in lunges
+/// (2026-12-30, the coordinator on the film).
 #[test]
 fn walking_up_a_20_degree_slope_keeps_a_foot_on_it() {
     let (mut game, floor) = on_a_big_floor("up-a-slope");
@@ -167,7 +168,7 @@ fn walking_up_a_20_degree_slope_keeps_a_foot_on_it() {
         let hips = bone_world(game, body, &mesh, "Hips");
         hips.y - floor - ((-8.0 - hips.z).clamp(0.0, run) * tan)
     };
-    let (mut flat_hips, mut slope_hips) = (Vec::new(), Vec::new());
+    let (mut flat_hips, mut slope_hips, mut top_hips) = (Vec::new(), Vec::new(), Vec::new());
     let (mut flat, mut flat_up, mut slope, mut slope_up) = (0, 0, 0, 0);
     // A second to get going, then the flat, then the slope.
     game.frames(60, walk());
@@ -184,7 +185,10 @@ fn walking_up_a_20_degree_slope_keeps_a_foot_on_it() {
             slope += 1;
             slope_up += usize::from(both);
             slope_hips.push(hips_up(&game));
-        } else if z <= -8.0 - run {
+        } else if z < -8.0 - run - 0.5 && z > -8.0 - run - 4.0 {
+            // Over the top, the foot behind still on the slope.
+            top_hips.push(hips_up(&game));
+        } else if z <= -8.0 - run - 4.0 {
             break;
         }
     }
@@ -198,10 +202,18 @@ fn walking_up_a_20_degree_slope_keeps_a_foot_on_it() {
         v.sort_by(f32::total_cmp);
         v[v.len() / 2]
     };
-    let sunk = (middle(flat_hips) - middle(slope_hips)) * METRES;
+    let flat_hips = middle(flat_hips);
+    let sunk = (flat_hips - middle(slope_hips)) * METRES;
     assert!(
         sunk < 0.05,
         "the hips {:.1} cm lower over the slope than over the flat",
+        sunk * 100.0
+    );
+    let lowest = top_hips.iter().copied().fold(f32::INFINITY, f32::min);
+    let sunk = (flat_hips - lowest) * METRES;
+    assert!(
+        sunk < 0.08,
+        "the hips as much as {:.1} cm lower stepping over the top",
         sunk * 100.0
     );
     game.no_errors();

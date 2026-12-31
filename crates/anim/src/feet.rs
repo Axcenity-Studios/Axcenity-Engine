@@ -528,6 +528,11 @@ pub(crate) fn plant(
         _ => None,
     }
     .unwrap_or(0.0);
+    // Which way the box goes along the ground, if it goes.
+    let travel = match (middle, run.stood) {
+        (Some(now), Some((was, _))) => Vec3::new(now.x - was.x, 0.0, now.z - was.z).try_normalize(),
+        _ => None,
+    };
     // How fast the box goes along the ground (units a second).
     let box_speed = match (middle, run.stood) {
         (Some(now), Some((was, _))) => {
@@ -636,17 +641,28 @@ pub(crate) fn plant(
     }
     // The hips go down as far as the lowest foot needs, so it can reach.
     let mut wanted_hips = goals[0].lift.min(goals[1].lift).min(0.0);
-    // On a slope, only as far as stands them over the ground under the
-    // middle of the box (which rests on its uphill edge, its middle off
-    // the ground), and `SLOPE_DIP_SHARE` of the leg more: a walker going up
-    // a slope doesn't crouch to keep the foot behind on the ground, it
+    // For a foot behind on a slope (the box's ground, or the foot's), only
+    // as far as stands them over the ground under the middle of the box
+    // (which rests on its uphill edge, its middle off the ground), and
+    // `SLOPE_DIP_SHARE` of the leg more: a walker going up a slope, or over
+    // its top, doesn't crouch to keep the foot behind on the ground, it
     // comes up on its toes and lifts it.
-    if let (Some(normal), Some(middle)) = (ground.under, ground.middle) {
+    let slope_of = |normal: Vec3| {
         let ny = normal.y.max(SHALLOWEST_NORMAL);
-        let slope = (1.0 - ny * ny).max(0.0).sqrt() / ny;
-        if slope > SLOPE_FROM {
-            wanted_hips = wanted_hips.max(middle.min(0.0) - reach * SLOPE_DIP_SHARE);
-        }
+        (1.0 - ny * ny).max(0.0).sqrt() / ny
+    };
+    let lowest = usize::from(goals[1].lift < goals[0].lift);
+    let sloped = slope_of(goals[lowest].normal) > SLOPE_FROM
+        || ground
+            .under
+            .is_some_and(|normal| slope_of(normal) > SLOPE_FROM);
+    let behind = match (travel, middle) {
+        (Some(way), Some(now)) => way.dot(ankles[lowest] - now) <= 0.0,
+        _ => true,
+    };
+    if sloped && behind && ground.under.is_some() {
+        let middle = ground.middle.unwrap_or(0.0).min(0.0);
+        wanted_hips = wanted_hips.max(middle - reach * SLOPE_DIP_SHARE);
     }
     let wanted_hips = wanted_hips - run.dip;
     let ease = if !run.started {
