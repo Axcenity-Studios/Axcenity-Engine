@@ -155,6 +155,7 @@ mod road_join_drag;
 mod road_route;
 mod road_route_ground;
 mod road_ghost;
+mod road_stops_across;
 mod road_laying;
 mod road_reshape;
 mod road_segments;
@@ -753,6 +754,9 @@ pub struct EditorApp {
     /// The Draw Hedge tool, while it's on, and the hedge it draws
     /// (`app/hedge.rs`): drawn with the Draw Road tool's drawing.
     hedge_tool: Option<axcenity_procedural::hedge::HedgeLook>,
+    /// The street selected's "Move it clear" offer, and what it was
+    /// worked out for (`app/road_stops_across.rs`).
+    stops_clear: Option<(u64, Option<road_stops_across::ClearOffer>)>,
     /// The last road kind and the last railway kind drawn, which the
     /// Transport tabs' Road and Railway buttons start with (the kinds are
     /// picked in the tool's options since 2026-12-29).
@@ -1794,6 +1798,7 @@ impl EditorApp {
             guide_tool: None,
             road_tool: None,
             hedge_tool: None,
+            stops_clear: None,
             last_path_kinds: [
                 axcenity_procedural::PathPreset::Street,
                 axcenity_procedural::PathPreset::Railway,

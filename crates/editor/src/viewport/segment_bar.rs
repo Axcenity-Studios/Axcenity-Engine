@@ -424,6 +424,46 @@ pub(super) fn join_tracks_button(
     action
 }
 
+/// "Move it clear", standing at the crossing `at` where the selected
+/// street crosses a track under trains stopped at a station: what a click
+/// on it does.
+pub(super) fn move_clear_button(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    screen: &Screen,
+    at: axcenity_render::glam::Vec3,
+) -> Option<SplineAction> {
+    let at = screen.point(at)?;
+    if !rect.contains(at) {
+        return None;
+    }
+    // How far above the crossing the button stands, in points.
+    const ABOVE: f32 = 18.0;
+    let mut action = None;
+    egui::Area::new(egui::Id::new("move a street clear of stopped trains"))
+        .order(ui.layer_id().order)
+        .pivot(egui::Align2::CENTER_BOTTOM)
+        .fixed_pos(at - egui::vec2(0.0, ABOVE))
+        .constrain_to(rect)
+        .movable(false)
+        .interactable(true)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.label(tr("Trains stopping here would block this street."));
+                if ui
+                    .button(tr("Move it clear"))
+                    .tip(tr("Turn this stretch so it crosses the track where stopped trains leave it clear. One undo step."))
+                    .clicked()
+                {
+                    action = Some(SplineAction::MoveClear);
+                }
+            });
+        });
+    ui.painter_at(rect)
+        .circle_stroke(at, 6.0, egui::Stroke::new(2.0, ui.visuals().warn_fg_color));
+    action
+}
+
 /// About how big "Finish the route to …" is (points), and how far from it
 /// the pointer must be for it to come up.
 const OFFER_SIZE: egui::Vec2 = egui::vec2(260.0, 32.0);

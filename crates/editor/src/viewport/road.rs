@@ -532,6 +532,12 @@ pub struct RoadToolInput {
     /// Pressed and dragged up or down: the next point's height is being
     /// dragged, where it goes held still.
     lifting: Option<Lifting>,
+    /// Where the leg to `hover` would cross a track under trains stopped
+    /// at a station, and how far along the track it's clear
+    /// (`app::road_stops_across`): the card says so, Ctrl+M moves it.
+    pub stops_across: Option<axcenity_procedural::rail_crossings::StopsAcross>,
+    /// What `stops_across` was worked out for.
+    pub stops_key: u64,
 }
 
 /// The next point's height being dragged while drawing: it goes at `foot`
@@ -868,6 +874,22 @@ impl RoadToolInput {
         line
     }
 
+    /// Where the next point goes for the leg to it to cross the track
+    /// [`Self::stops_across`] says trains stand across, moved along it to
+    /// where they're clear: the leg turned about the last point to pass
+    /// there, as long as it was (and past the crossing by half the road).
+    /// `None` without a place to move to, or drawing a curve's bend.
+    pub(crate) fn clear_of_stopped_trains(&self, world: &World, raise: f32) -> Option<Vec3> {
+        let across = self.stops_across.as_ref()?;
+        let by = across.clear_by?;
+        let (last, hover) = (*self.points.last()?, self.hover?);
+        if self.bend.is_some() || !matches!(self.mode, DrawMode::Line | DrawMode::Curve) {
+            return None;
+        }
+        let at = turned_clear(last, hover, across.at + by)?;
+        Some(on_ground(world, Vec2::new(at.x, at.z), last.y) + Vec3::Y * raise)
+    }
+
     /// Why the next stretch to `hover` can't be drawn, in this mode.
     fn why_not(&self, world: &World, hover: Vec3, drawing: &RoadDrawing) -> Option<Blocked> {
         let limits = drawing.limits;
@@ -1029,6 +1051,12 @@ impl RoadToolInput {
                 return Some(RoadAction::Raise(steps));
             }
         }
+        // Ctrl+M: the next point where the leg crosses the track clear of
+        // the trains stopped at a station, as a click there would place it.
+        let moved_clear = ui
+            .input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::M))
+            .then(|| self.clear_of_stopped_trains(world, raise))
+            .flatten();
         // Let go after dragging the next point's height: it's placed there,
         // as a click places it.
         let mut lifted = None;
@@ -1214,7 +1242,7 @@ impl RoadToolInput {
                     return Some(RoadAction::Refused(Blocked::NothingThere));
                 }
                 let clicked = (response.clicked() && !alt).then_some(self.hover).flatten();
-                if let Some(at) = lifted.or(clicked)
+                if let Some(at) = lifted.or(clicked).or(moved_clear)
                     && let Some(refused) =
                         self.click_line(world, at, response.double_clicked(), &drawing)
                 {
@@ -2089,7 +2117,51 @@ pub fn card_text(input: &RoadToolInput, last: Vec3, hover: Vec3) -> String {
         text.push('\n');
         text.push_str(&meeting.text());
     }
+    if let Some(across) = &input.stops_across {
+        text.push('\n');
+        text.push_str(&stops_across_text(across));
+    }
     text
+}
+
+/// Where `moving` goes, turned about `pivot` seen from above, for the
+/// stretch between them to pass over `clear` (where it crosses a track
+/// clear of the trains stopped there): as far from `pivot` as it was, or
+/// far enough to be past `clear` by about half a street. Its height is
+/// `moving`'s. `None` when `clear` is on `pivot`.
+pub(crate) fn turned_clear(pivot: Vec3, moving: Vec3, clear: Vec3) -> Option<Vec3> {
+    /// Units past the crossing the stretch reaches at least.
+    const PAST: f32 = 8.0;
+    let flat = |p: Vec3| Vec2::new(p.x, p.z);
+    let to = flat(clear) - flat(pivot);
+    if to.length() < 1.0 {
+        return None;
+    }
+    let long = flat(moving).distance(flat(pivot)).max(to.length() + PAST);
+    let at = flat(pivot) + to.normalize() * long;
+    Some(Vec3::new(at.x, moving.y, at.y))
+}
+
+/// The card's line for a leg crossing a track where trains stopped at a
+/// station would stand across it: never refused (some real places are
+/// like that), but said before the click, with the key that moves it
+/// clear and how far.
+pub fn stops_across_text(across: &axcenity_procedural::rail_crossings::StopsAcross) -> String {
+    use axcenity_locale::tr_args;
+    let said = tr_args(
+        "Trains stopping at {station} would block this street.",
+        &[("station", &across.station)],
+    );
+    match across.clear_by {
+        Some(by) => format!(
+            "{said} {}",
+            tr_args(
+                "Ctrl+M moves it {by} clear",
+                &[("by", &tenths(f64::from(Vec2::new(by.x, by.z).length())))]
+            )
+        ),
+        None => said,
+    }
 }
 
 #[cfg(test)]
