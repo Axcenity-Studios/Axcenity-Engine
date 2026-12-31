@@ -1049,3 +1049,46 @@ fn each_crown_is_found_where_it_stands_however_many_there_are() {
         "{between:?}"
     );
 }
+
+#[test]
+fn a_batch_of_tall_rays_finds_what_each_alone_finds_and_reaches_only_round_them() {
+    // The weather's rays run from far above to far below a patch of ground:
+    // the room the batch searches is a capsule round their box, along its
+    // longest side, not a ball as wide as the box is tall. Each ray finds
+    // what it finds alone.
+    // Parts round the patch, near and far, high and low, some wider than
+    // the gaps between the rays, and some leaning over the patch's edge.
+    let mut world = World::new();
+    for i in 0..60 {
+        let (a, b) = ((i * 37 % 61) as f32, (i * 53 % 67) as f32);
+        let position = v(a - 30.0, (i % 7) as f32 * 9.0 - 20.0, b - 33.0);
+        let size = v(
+            1.0 + (i % 5) as f32 * 3.0,
+            0.5 + (i % 3) as f32,
+            1.0 + (i % 4) as f32 * 2.5,
+        );
+        part(&mut world, position, size, true);
+    }
+    let assets = Assets::default();
+    let mut paths = Vec::new();
+    for z in 0..12 {
+        for x in 0..12 {
+            let (x, z) = (x as f32 * 4.0 - 22.0, z as f32 * 4.0 - 22.0);
+            paths.push((v(x, 256.0, z), v(x, -192.0, z)));
+        }
+    }
+    // And two slanted ones, so the box isn't only tall.
+    paths.push((v(-30.0, 40.0, -30.0), v(30.0, -10.0, 25.0)));
+    paths.push((v(25.0, 60.0, -28.0), v(-20.0, -30.0, 30.0)));
+    let batch = surface_hits(&world, &assets, None, &paths);
+    let found = batch.iter().filter(|hit| hit.is_some()).count();
+    assert!(found > 40, "{found} of {} rays hit something", paths.len());
+    for (path, hit) in paths.iter().zip(&batch) {
+        let alone = surface_hits(&world, &assets, None, std::slice::from_ref(path))[0];
+        assert_eq!(
+            hit.map(|h| (h.instance, h.position)),
+            alone.map(|h| (h.instance, h.position)),
+            "{path:?}"
+        );
+    }
+}

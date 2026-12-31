@@ -133,6 +133,9 @@ pub(super) struct FarGrid {
     sky: Vec<Option<u16>>,
     /// Updates since the near field's looks were last carried in.
     learn_turn: u32,
+    /// The block whose first half [`update_half_block`](Self::update_half_block)
+    /// cast, its second half cast on its next call.
+    half: Option<usize>,
 }
 
 /// The far field's corner for a camera at `camera`: the camera in its
@@ -165,6 +168,7 @@ impl FarGrid {
             roofs_only: false,
             sky: vec![None; count],
             learn_turn: 0,
+            half: None,
         }
     }
 
@@ -241,6 +245,17 @@ impl FarGrid {
         self.sampled.iter().filter(|&&done| !done).count()
     }
 
+    /// Whether any block waits to be cast: one not yet cast at its place,
+    /// one an edit touched, or the second half of one.
+    pub(super) fn waiting(&self) -> bool {
+        self.half.is_some()
+            || self
+                .sampled
+                .iter()
+                .zip(&self.stale)
+                .any(|(&done, &stale)| !done || stale)
+    }
+
     /// Moves the field to `origin`, keeping the cells it still covers.
     pub(super) fn recenter(&mut self, origin: [i32; 2]) {
         if origin == self.origin {
@@ -277,6 +292,8 @@ impl FarGrid {
         });
         self.sampled = sampled;
         self.stale = stale;
+        // Its block is somewhere else now: it's cast whole in its turn.
+        self.half = None;
         self.origin = origin;
         self.changed = true;
         // The packed cells move with the rest; what came in, and the cells
@@ -395,6 +412,41 @@ impl FarGrid {
         passers: &[prints::Passer],
         most: usize,
     ) {
+        for block in self.next_blocks(camera, most) {
+            self.cast_block(surfaces, camera, passers, block, 0..BLOCK);
+            self.sampled[block] = true;
+            self.stale[block] = false;
+            if self.half == Some(block) {
+                self.half = None;
+            }
+        }
+    }
+
+    /// [`update_blocks`](Self::update_blocks) with `most` 1, the block cast
+    /// in two halves of 32 rays on two calls: with only the roofs kept, a
+    /// forest's block of 64 rays (each cast on through the crowns it meets)
+    /// took 2 to 4 ms in the cloud as the camera walked, the slowest of the
+    /// weather's updates (2026-12-31).
+    pub(super) fn update_half_block(
+        &mut self,
+        surfaces: &mut Surfaces,
+        camera: Vec3,
+        passers: &[prints::Passer],
+    ) {
+        if let Some(block) = self.half.take() {
+            self.cast_block(surfaces, camera, passers, block, BLOCK / 2..BLOCK);
+            self.sampled[block] = true;
+            self.stale[block] = false;
+        } else if let Some(&block) = self.next_blocks(camera, 1).first() {
+            self.cast_block(surfaces, camera, passers, block, 0..BLOCK / 2);
+            self.half = Some(block);
+        }
+    }
+
+    /// The blocks to cast next: up to `most` unknown ones nearest
+    /// `camera`, or up to `most` and [`BLOCKS_CATCHING_UP`] an edit
+    /// touched, or else the next one in turn.
+    fn next_blocks(&mut self, camera: Vec3, most: usize) -> Vec<usize> {
         let block_units = SNAP as f32;
         let middle = |block: usize| {
             let (bx, bz) = (block % BLOCKS, block / BLOCKS);
@@ -425,7 +477,7 @@ impl FarGrid {
                 .map(|(_, block)| block)
                 .collect()
         };
-        let blocks: Vec<usize> = if !unknown.is_empty() {
+        if !unknown.is_empty() {
             nearest(unknown, most)
         } else if !stale.is_empty() {
             nearest(stale, most.min(BLOCKS_CATCHING_UP))
@@ -437,56 +489,64 @@ impl FarGrid {
                     block
                 })
                 .collect()
-        };
+        }
+    }
+
+    /// Casts rows `rows` (of [`BLOCK`]) of block `block` and keeps what
+    /// they found.
+    fn cast_block(
+        &mut self,
+        surfaces: &mut Surfaces,
+        camera: Vec3,
+        passers: &[prints::Passer],
+        block: usize,
+        rows: std::ops::Range<usize>,
+    ) {
         let heights = (camera.y + RAY_HEIGHT, camera.y - RAY_DEPTH);
-        for block in blocks {
-            let (bx, bz) = (block % BLOCKS, block / BLOCKS);
-            let cells: Vec<usize> = (0..BLOCK * BLOCK)
-                .map(|k| (bz * BLOCK + k / BLOCK) * FAR_SIZE + bx * BLOCK + k % BLOCK)
-                .collect();
-            let places: Vec<(f32, f32)> = cells
-                .iter()
-                .map(|&cell| {
-                    let (x, z) = (cell % FAR_SIZE, cell / FAR_SIZE);
-                    (
-                        self.origin[0] as f32 + (x as f32 + 0.5) * FAR_CELL,
-                        self.origin[1] as f32 + (z as f32 + 0.5) * FAR_CELL,
-                    )
-                })
-                .collect();
-            let columns = cast_columns(surfaces, &places, FAR_CELL, heights, passers);
-            let mut block_changed = false;
-            for (&cell, column) in cells.iter().zip(columns) {
-                // A roof that moved less than a few hundredths is the same.
-                if (self.roof_y[cell] - column.roof).abs() > 0.02
-                    || (self.canopy[cell] - column.canopy).abs() > 0.01
-                    || self.trunk[cell] != column.trunk
-                {
-                    self.changed = true;
-                    block_changed = true;
-                }
-                if (self.roof_y[cell] - column.roof).abs() > 0.02 {
-                    // A new roof: what was learned under the old one goes.
-                    self.sky[cell] = None;
-                }
-                self.roof_y[cell] = column.roof;
-                self.canopy[cell] = column.canopy;
-                self.trunk[cell] = column.trunk;
-                self.roof_part[cell] = column.part;
+        let (bx, bz) = (block % BLOCKS, block / BLOCKS);
+        let cells: Vec<usize> = (rows.start * BLOCK..rows.end * BLOCK)
+            .map(|k| (bz * BLOCK + k / BLOCK) * FAR_SIZE + bx * BLOCK + k % BLOCK)
+            .collect();
+        let places: Vec<(f32, f32)> = cells
+            .iter()
+            .map(|&cell| {
+                let (x, z) = (cell % FAR_SIZE, cell / FAR_SIZE);
+                (
+                    self.origin[0] as f32 + (x as f32 + 0.5) * FAR_CELL,
+                    self.origin[1] as f32 + (z as f32 + 0.5) * FAR_CELL,
+                )
+            })
+            .collect();
+        let columns = cast_columns(surfaces, &places, FAR_CELL, heights, passers);
+        let mut block_changed = false;
+        for (&cell, column) in cells.iter().zip(columns) {
+            // A roof that moved less than a few hundredths is the same.
+            if (self.roof_y[cell] - column.roof).abs() > 0.02
+                || (self.canopy[cell] - column.canopy).abs() > 0.01
+                || self.trunk[cell] != column.trunk
+            {
+                self.changed = true;
+                block_changed = true;
             }
-            if block_changed {
-                // Packed again as far out as its cells reach.
-                let reach = FIELD_CELLS_REACH;
-                let (x, z) = (bx * BLOCK, bz * BLOCK);
-                self.dirty.push([
-                    x.saturating_sub(reach),
-                    z.saturating_sub(reach),
-                    x + BLOCK + reach,
-                    z + BLOCK + reach,
-                ]);
+            if (self.roof_y[cell] - column.roof).abs() > 0.02 {
+                // A new roof: what was learned under the old one goes.
+                self.sky[cell] = None;
             }
-            self.sampled[block] = true;
-            self.stale[block] = false;
+            self.roof_y[cell] = column.roof;
+            self.canopy[cell] = column.canopy;
+            self.trunk[cell] = column.trunk;
+            self.roof_part[cell] = column.part;
+        }
+        if block_changed {
+            // Packed again as far out as its cells reach.
+            let reach = FIELD_CELLS_REACH;
+            let (x, z) = (bx * BLOCK, bz * BLOCK);
+            self.dirty.push([
+                x.saturating_sub(reach),
+                z.saturating_sub(reach),
+                x + BLOCK + reach,
+                z + BLOCK + reach,
+            ]);
         }
     }
 

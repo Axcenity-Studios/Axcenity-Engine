@@ -162,6 +162,29 @@ pub(crate) struct Reach {
 }
 
 impl Reach {
+    /// A capsule round the box from `low` to `high`: along its longest
+    /// side, as wide as the diagonal of the other two. The weather's rays
+    /// run straight down from far above to far below a patch of ground, and
+    /// the ball round their box reached hundreds of units round the patch,
+    /// so each batch walked every tree and chunk there.
+    fn around_box(low: Vec3, high: Vec3) -> Self {
+        let size = high - low;
+        let middle = (low + high) / 2.0;
+        let axis = if size.y >= size.x && size.y >= size.z {
+            Vec3::Y
+        } else if size.x >= size.z {
+            Vec3::X
+        } else {
+            Vec3::Z
+        };
+        let along = size.dot(axis) / 2.0;
+        Self {
+            from: middle - axis * along,
+            to: middle + axis * along,
+            radius: (size - axis * size.dot(axis)).length() / 2.0,
+        }
+    }
+
     /// A ray from `origin` along `direction`, its length how far it reaches.
     pub(crate) fn ray(origin: Vec3, direction: Vec3) -> Self {
         Self {
@@ -912,12 +935,7 @@ pub fn surface_hits(
     let (Some(low), Some(high)) = (ends().reduce(Vec3::min), ends().reduce(Vec3::max)) else {
         return hits;
     };
-    let middle = (low + high) / 2.0;
-    let reach = Reach {
-        from: middle,
-        to: middle,
-        radius: (high - low).length() / 2.0,
-    };
+    let reach = Reach::around_box(low, high);
     let params = QueryParams {
         filter: skip.into_iter().collect(),
         respect_can_collide: true,
