@@ -1,0 +1,35 @@
+{
+  "de": {
+    "The next road you draw is a {kind}. {name} stays as it is: click it first to change its kind.": "Die nächste Straße, die du zeichnest, wird {kind}. {name} bleibt, wie sie ist: Klicke sie zuerst an, um ihre Art zu ändern."
+  },
+  "es": {
+    "The next road you draw is a {kind}. {name} stays as it is: click it first to change its kind.": "La próxima vía que dibujes será {kind}. {name} se queda como está: haz clic en ella primero para cambiar su tipo."
+  },
+  "fr": {
+    "The next road you draw is a {kind}. {name} stays as it is: click it first to change its kind.": "La prochaine voie que vous tracez sera {kind}. {name} reste telle quelle : cliquez d'abord dessus pour changer son type."
+  },
+  "it": {
+    "The next road you draw is a {kind}. {name} stays as it is: click it first to change its kind.": "La prossima strada che disegni sarà {kind}. {name} resta com'è: fai prima clic su di essa per cambiarne il tipo."
+  },
+  "ja": {
+    "The next road you draw is a {kind}. {name} stays as it is: click it first to change its kind.": "次に描く道は{kind}になります。{name}はそのままです。種類を変えるには、先にクリックしてください。"
+  },
+  "ko": {
+    "The next road you draw is a {kind}. {name} stays as it is: click it first to change its kind.": "다음에 그리는 도로는 {kind}입니다. {name}은(는) 그대로입니다. 종류를 바꾸려면 먼저 클릭하세요."
+  },
+  "pl": {
+    "The next road you draw is a {kind}. {name} stays as it is: click it first to change its kind.": "Następna rysowana droga będzie typu {kind}. {name} zostaje bez zmian: najpierw ją kliknij, aby zmienić jej rodzaj."
+  },
+  "pt-BR": {
+    "The next road you draw is a {kind}. {name} stays as it is: click it first to change its kind.": "A próxima via que você desenhar será {kind}. {name} fica como está: clique nela primeiro para mudar o tipo."
+  },
+  "ru": {
+    "The next road you draw is a {kind}. {name} stays as it is: click it first to change its kind.": "Следующая дорога, которую вы нарисуете, будет: {kind}. {name} остаётся как есть: сначала щёлкните по ней, чтобы сменить её вид."
+  },
+  "tr": {
+    "The next road you draw is a {kind}. {name} stays as it is: click it first to change its kind.": "Çizeceğiniz bir sonraki yol {kind} olacak. {name} olduğu gibi kalır: türünü değiştirmek için önce ona tıklayın."
+  },
+  "zh-Hans": {
+    "The next road you draw is a {kind}. {name} stays as it is: click it first to change its kind.": "你画的下一条路是{kind}。{name}保持不变：要改它的种类，请先点击它。"
+  }
+}

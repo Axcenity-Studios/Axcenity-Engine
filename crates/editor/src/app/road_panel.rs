@@ -1009,6 +1009,22 @@ pub(crate) fn steepest(kind: PathPreset) -> f32 {
 impl EditorApp {
     /// The Roads tab: the kinds of road to draw and the next one's options.
     /// The road selected: a TerrainPath, or the one in a selected Spline.
+    /// Says that `kind` is for the next road and that the road `path`,
+    /// just drawn, keeps its own until it's clicked.
+    fn say_next_road_kind(&mut self, path: InstanceId, kind: PathPreset) {
+        let name = self
+            .world
+            .get(path)
+            .and_then(|road| self.world.get(road.parent()?))
+            .map(|spline| spline.name().to_owned())
+            .unwrap_or_default();
+        self.toasts.success(tr_args(
+            "The next road you draw is a {kind}. {name} stays as it is: click it first to \
+             change its kind.",
+            &[("kind", &kind_card_name(kind)), ("name", &name)],
+        ));
+    }
+
     pub(super) fn selected_terrain_path(&self) -> Option<InstanceId> {
         let id = self.selected?;
         let instance = self.world.get(id)?;
@@ -1108,10 +1124,16 @@ impl EditorApp {
             ui.data_mut(|data| data.insert_temp(egui::Id::new(KIND_TILES_SHOWN), pass));
             if let Some(kind) = picked {
                 self.pick_built_in_kind(kind);
-                // The road just drawn (or picked) takes the kind too.
+                // A road picked on purpose takes the kind too (one undo
+                // step). The road just drawn, selected by the drawing
+                // itself, keeps its own: the kind is for the next road
+                // (the town block walk, 2026-12-30: picking Footpath for
+                // a side path turned the Road just drawn into a path).
                 if let Some(path) = self.selected_terrain_path() {
                     let index = PathPreset::ALL.iter().position(|&k| k == kind);
-                    if let Some(index) = index {
+                    if self.drawn_selected == Some(path) {
+                        self.say_next_road_kind(path, kind);
+                    } else if let Some(index) = index {
                         self.apply(path, Edit::TerrainPathPreset(index));
                     }
                 }

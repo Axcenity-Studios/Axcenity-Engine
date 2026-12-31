@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Picking a kind for the next road leaves the road just drawn as it is"
+details = "The road just drawn stays selected, so picking another kind in the road tool turned it into that kind too: picking Footpath for a side path made the Road before it a 4 m path. Now the kind is for the next road, and a note says how to change the one just drawn: click it first. A road clicked on purpose still takes the kind picked, and one undo brings its old kind back."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

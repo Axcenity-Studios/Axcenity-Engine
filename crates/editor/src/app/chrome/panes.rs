@@ -251,7 +251,30 @@ impl EditorApp {
             .map(|entry| entry.path.clone())
             .collect();
         properties::offer_material_files(ui.ctx(), material_files);
+        let mut line_edit = None;
         let edit = properties::show(ui, world, &self.assets, selected, !editing, &kept, |ui| {
+            // A road's own line (its Spline) after the road's settings, so
+            // picking the road shows both (the town block walk, 2026-12-30:
+            // a click on a street picked its Spline, whose Properties had
+            // none of the road's).
+            if editing
+                && let Some(id) = selected
+                && let Some(spline) = crate::splines::spline_of_road(world, id)
+                && let Some(line) = world.get(spline)
+            {
+                let names: Vec<&'static str> = line
+                    .properties()
+                    .map(|(name, _)| name)
+                    .filter(|&name| name != "Name")
+                    .collect();
+                if !names.is_empty() {
+                    ui.add_space(6.0);
+                    crate::widgets::section_label(ui, tr("Its line"));
+                    line_edit =
+                        properties::property_rows(ui, line, &self.assets, &names, "road line")
+                            .map(|edit| (spline, edit));
+                }
+            }
             if nothing {
                 // The scene's quick settings on top: the time of day and the
                 // sun (Day and Night), the weather, then the looks; the
@@ -404,6 +427,10 @@ impl EditorApp {
                 self.settings.page = settings::SettingsPage::Project;
             }
             None => {}
+        }
+        if let Some((spline, edit)) = line_edit {
+            self.apply(spline, edit);
+            ui.ctx().request_repaint();
         }
         // Other panels may already be drawn this frame, so draw again to
         // show the change everywhere.
