@@ -35,7 +35,11 @@ from refine import Writer, read  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The garments whose maps are filled.
-GARMENTS = ["wardrobe/male-casualsuit05-jacket/MaleCasualsuit05Jacket.glb"]
+GARMENTS = [
+    "wardrobe/male-casualsuit05-jacket/MaleCasualsuit05Jacket.glb",
+    # The polo's two buttons are mapped to a black patch (2026-12-31).
+    "wardrobe/polo-t-shirt/PoloTShirt.glb",
+]
 MARK = "axcenity_unpainted"
 VERSION = 1
 # A texel this dark (of 255, its brightest channel) is unpainted.
