@@ -381,6 +381,8 @@ pub(in crate::app) struct PlaceBrowser {
     pub(in crate::app) furniture: Vec<Item>,
     /// The Assets panel's list it was made from.
     pub(in crate::app) furniture_generation: Option<u64>,
+    /// How tall each tree species shown grows, for its tile and its ghost.
+    pub(in crate::app) tree_heights: super::place_plants::TreeHeights,
 }
 
 impl PlaceBrowser {
@@ -547,15 +549,14 @@ fn tidy_yaw(yaw: f64) -> f64 {
 }
 
 impl EditorApp {
-    /// Opens the Place panel, on `shelf` when one is given.
+    /// Opens the Place panel, on `shelf` when one is given, in front of
+    /// the tabs it shares its place with.
     pub(in crate::app) fn open_place(&mut self, shelf: Option<Shelf>) {
         if let Some(shelf) = shelf {
             self.place.shelf = shelf;
             self.place.search.clear();
         }
-        if !self.layout.is_open(Pane::Place) {
-            self.layout.open(Pane::Place);
-        }
+        self.layout.open(Pane::Place);
     }
 
     /// Arms `piece` for placing (or puts it down when it's armed already).
@@ -612,8 +613,11 @@ impl EditorApp {
     fn place_pose(&self, piece: &str, turn: f64) -> Option<Pose> {
         let ray = self.viewport.pointer_ray?;
         let world = &self.world;
+        // Through a tree's crown to the ground under it (2026-12-30
+        // beginner's walk: a click by a tree planted the next on its crown).
         let hit = axcenity_scene::pick_hit_where(world, ray, |id| {
             super::street_kit::fixture_of(world, id).is_some()
+                || super::place_plants::is_tree(world, id)
         })?;
         if hit.normal.y < 0.5 {
             return None;
@@ -742,7 +746,9 @@ impl EditorApp {
                     debris_look(&self.assets, kind, self.debris_environment(), camera)
                 }
                 _ if let Some(species) = super::place_plants::species_of(piece) => {
-                    tree_look(&self.assets, species, camera)
+                    let project = self.project.as_ref().map(|p| p.folder.clone());
+                    let height = self.place.tree_heights.of(project.as_deref(), species);
+                    tree_look(&self.assets, height, camera)
                 }
                 _ if super::place_plants::garden_plant_of(piece).is_some() => {
                     garden_look(&self.assets, piece, camera)
@@ -770,8 +776,13 @@ impl EditorApp {
         let key = hasher.finish();
         let world = &self.world;
         let name = self.place.item(piece).map_or(piece, Item::name);
+        // A tree's label says how tall it grows, as its tile does.
+        let name = match super::place_plants::species_of(piece) {
+            Some(_) => format!("{name} · {}", super::place_plants::height_label(*height)),
+            None => name.to_owned(),
+        };
         self.viewport.ghost.update(key, || {
-            Some((ghost_at(items, *height, world, &pose, name), None))
+            Some((ghost_at(items, *height, world, &pose, &name), None))
         });
     }
 
@@ -1173,15 +1184,26 @@ impl EditorApp {
                 );
             }
         }
-        // A Rocks and wood piece's usual size on its picture: framed to
-        // fit, a pebble would look as big as a boulder.
-        if let Some(kind) = super::place_debris::kind_of(item.piece) {
+        // A Rocks and wood piece's usual size on its picture, and a
+        // tree's height: framed to fit, a pebble would look as big as a
+        // boulder, and a 23 m Oak as big as a shrub.
+        let size = match (super::place_debris::kind_of(item.piece), tree) {
+            (Some(kind), _) => Some(super::place_debris::size_label(kind)),
+            (None, Some(species)) => {
+                let project = self.project.as_ref().map(|p| p.folder.clone());
+                let height = self.place.tree_heights.of(project.as_deref(), species);
+                Some(super::place_plants::height_label(height))
+            }
+            _ => None,
+        };
+        if let Some(size) = size {
+            let painter = ui.painter();
             let square = egui::Rect::from_center_size(
                 frame.center(),
                 egui::Vec2::splat(frame.width().min(frame.height())),
             );
             let galley = painter.layout_no_wrap(
-                super::place_debris::size_label(kind),
+                size,
                 egui::FontId::proportional(theme::type_scale::SMALL),
                 egui::Color32::WHITE,
             );
@@ -1426,10 +1448,9 @@ fn garden_look(
 /// is only grown when it's placed.
 fn tree_look(
     assets: &axcenity_assets::Assets,
-    species: axcenity_procedural::tree::Preset,
+    height: f32,
     camera: axcenity_render::Camera,
 ) -> Option<Look> {
-    let height = super::place_plants::stand_in_height(species);
     let mut scratch = Scratch::of(&World::new(), &[]);
     let workspace = scratch.world.workspace();
     let trunk = height * 0.45;
