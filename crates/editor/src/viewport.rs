@@ -445,6 +445,9 @@ pub enum SplineAction {
     /// "Join these two tracks" at the gap between the selected railway's
     /// end and another's ([`ViewportScene::track_join`]).
     JoinTracks,
+    /// "Move it clear" where the selected street crosses a track under
+    /// trains stopped at a station ([`ViewportScene::stops_clear`]).
+    MoveClear,
     /// "Finish the route to …": work out the way to the other road's end
     /// and show it ([`ViewportScene::route`]).
     FinishRoute,
@@ -724,6 +727,9 @@ pub struct ViewportScene<'a> {
     /// middle), and whether they're railways: a "Join these two tracks"
     /// (or roads) button stands there.
     pub track_join: Option<(Vec3, bool)>,
+    /// Where the selected street crosses a track where trains stopped at
+    /// a station would stand across it: "Move it clear" stands there.
+    pub stops_clear: Option<Vec3>,
     /// The selected road's route to another road's end: offered, or
     /// worked out and shown (`app/road_route.rs`).
     pub route: Option<RouteView>,
@@ -2196,6 +2202,7 @@ impl Viewport {
             section: section_cut,
             spline_editing,
             track_join,
+            stops_clear,
             route,
             lane_lines,
             floor_plan,
@@ -3519,6 +3526,10 @@ impl Viewport {
             .and_then(|(at, railway)| {
                 segment_bar::join_tracks_button(ui, rect, &screen, at, railway)
             });
+        // A street across stopped trains: move it clear, at the crossing.
+        let clear_button = stops_clear
+            .filter(|_| editing)
+            .and_then(|at| segment_bar::move_clear_button(ui, rect, &screen, at));
         // A route to another road's end: offered, or shown to build.
         let route_button = route.as_ref().filter(|_| editing).and_then(|route| {
             if let Some(outline) = &route.outline {
@@ -3702,7 +3713,11 @@ impl Viewport {
             utility_line: utility_action,
             line_tool: line_action,
             station_drag: drag.station,
-            spline: spline.or(segment_bar).or(join_button).or(route_button),
+            spline: spline
+                .or(segment_bar)
+                .or(join_button)
+                .or(clear_button)
+                .or(route_button),
             lane_line,
             plan,
             sketch,

@@ -1528,6 +1528,9 @@ impl EditorApp {
         self.viewport.road_join_ends = self.road_join_ends();
         self.drop_stale_route();
         self.update_leg_shaping();
+        self.update_stops_across();
+        // A street across where stopped trains stand: "Move it clear".
+        let stops_clear = self.stops_clear_offer().map(|offer| offer.at);
         if let Some(wait) = self.update_road_ghost() {
             ctx.request_repaint_after(wait);
         }
@@ -1835,6 +1838,7 @@ impl EditorApp {
                             section: self.section,
                             spline_editing,
                             track_join,
+                            stops_clear,
                             route,
                             lane_lines: self.lane_lines.view(),
                             floor_plan,

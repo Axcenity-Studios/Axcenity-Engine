@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Drawing a street says when trains stopped at a station would block it"
+details = "While a street is drawn across a railway where trains stopped at a station would stand, the Draw Road card says so before the click (\"Trains stopping at Mill Lane would block this street.\") and how far Ctrl+M moves the next point to cross where they leave it clear. A street already drawn that way shows a \"Move it clear\" button at the crossing that turns its stretch there, as one undo step. It's never refused: some real places are like that. Trains longer than the platforms count, so a street just past a platform's end is warned about too."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

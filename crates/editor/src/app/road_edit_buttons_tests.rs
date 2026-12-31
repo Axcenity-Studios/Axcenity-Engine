@@ -74,7 +74,7 @@ impl Drive {
     }
 
     /// Where `at` is drawn in the Scene View.
-    fn on_screen(&self, at: Vec3) -> egui::Pos2 {
+    pub(super) fn on_screen(&self, at: Vec3) -> egui::Pos2 {
         let app = self.app.borrow();
         app.viewport
             .editing_screen(app.viewport.last_rect())

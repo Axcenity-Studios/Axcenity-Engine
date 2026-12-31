@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Ctrl+M moves it {by} clear": "Strg+M verschiebt sie um {by} frei",
+    "Move it clear": "Freie Stelle wählen",
+    "Trains stopping at {station} would block this street.": "Züge, die in {station} halten, würden diese Straße blockieren.",
+    "Trains stopping here would block this street.": "Hier haltende Züge würden diese Straße blockieren.",
+    "Turn this stretch so it crosses the track where stopped trains leave it clear. One undo step.": "Dreht diesen Abschnitt so, dass er das Gleis dort kreuzt, wo haltende Züge ihn frei lassen. Ein Rückgängig-Schritt."
+  },
+  "es": {
+    "Ctrl+M moves it {by} clear": "Ctrl+M la mueve {by} para dejarla libre",
+    "Move it clear": "Moverla a un lugar libre",
+    "Trains stopping at {station} would block this street.": "Los trenes que paran en {station} bloquearían esta calle.",
+    "Trains stopping here would block this street.": "Los trenes que paran aquí bloquearían esta calle.",
+    "Turn this stretch so it crosses the track where stopped trains leave it clear. One undo step.": "Gira este tramo para que cruce la vía donde los trenes parados lo dejan libre. Un paso de deshacer."
+  },
+  "fr": {
+    "Ctrl+M moves it {by} clear": "Ctrl+M la décale de {by} pour la dégager",
+    "Move it clear": "La déplacer à l'écart",
+    "Trains stopping at {station} would block this street.": "Les trains qui s'arrêtent à {station} bloqueraient cette rue.",
+    "Trains stopping here would block this street.": "Les trains qui s'arrêtent ici bloqueraient cette rue.",
+    "Turn this stretch so it crosses the track where stopped trains leave it clear. One undo step.": "Tourne ce tronçon pour qu'il croise la voie là où les trains arrêtés le laissent libre. Une seule étape d'annulation."
+  },
+  "it": {
+    "Ctrl+M moves it {by} clear": "Ctrl+M la sposta di {by} per liberarla",
+    "Move it clear": "Spostala in un punto libero",
+    "Trains stopping at {station} would block this street.": "I treni che fermano a {station} bloccherebbero questa strada.",
+    "Trains stopping here would block this street.": "I treni che fermano qui bloccherebbero questa strada.",
+    "Turn this stretch so it crosses the track where stopped trains leave it clear. One undo step.": "Ruota questo tratto perché attraversi il binario dove i treni fermi lo lasciano libero. Un solo passo di annullamento."
+  },
+  "ja": {
+    "Ctrl+M moves it {by} clear": "Ctrl+M で {by} 動かしてふさがない位置にします",
+    "Move it clear": "ふさがない位置へ移動",
+    "Trains stopping at {station} would block this street.": "{station} に停車する列車がこの道路をふさぎます。",
+    "Trains stopping here would block this street.": "ここに停車する列車がこの道路をふさぎます。",
+    "Turn this stretch so it crosses the track where stopped trains leave it clear. One undo step.": "停車中の列車がふさがない場所で線路を横切るように、この区間を回します。元に戻すは 1 回です。"
+  },
+  "ko": {
+    "Ctrl+M moves it {by} clear": "Ctrl+M을 누르면 {by} 옮겨 막히지 않게 합니다",
+    "Move it clear": "막히지 않는 곳으로 옮기기",
+    "Trains stopping at {station} would block this street.": "{station}에 정차하는 열차가 이 도로를 막습니다.",
+    "Trains stopping here would block this street.": "여기에 정차하는 열차가 이 도로를 막습니다.",
+    "Turn this stretch so it crosses the track where stopped trains leave it clear. One undo step.": "정차한 열차가 막지 않는 곳에서 선로를 건너도록 이 구간을 돌립니다. 실행 취소 한 번입니다."
+  },
+  "pl": {
+    "Ctrl+M moves it {by} clear": "Ctrl+M przesuwa ją o {by} w wolne miejsce",
+    "Move it clear": "Przesuń w wolne miejsce",
+    "Trains stopping at {station} would block this street.": "Pociągi zatrzymujące się na stacji {station} blokowałyby tę ulicę.",
+    "Trains stopping here would block this street.": "Pociągi zatrzymujące się tutaj blokowałyby tę ulicę.",
+    "Turn this stretch so it crosses the track where stopped trains leave it clear. One undo step.": "Obraca ten odcinek tak, by przecinał tor tam, gdzie stojące pociągi go nie blokują. Jeden krok cofania."
+  },
+  "pt-BR": {
+    "Ctrl+M moves it {by} clear": "Ctrl+M a move {by} para deixá-la livre",
+    "Move it clear": "Mover para um lugar livre",
+    "Trains stopping at {station} would block this street.": "Os trens que param em {station} bloqueariam esta rua.",
+    "Trains stopping here would block this street.": "Os trens que param aqui bloqueariam esta rua.",
+    "Turn this stretch so it crosses the track where stopped trains leave it clear. One undo step.": "Gira este trecho para que cruze a via onde os trens parados o deixam livre. Um passo de desfazer."
+  },
+  "ru": {
+    "Ctrl+M moves it {by} clear": "Ctrl+M сдвигает её на {by} в свободное место",
+    "Move it clear": "Сдвинуть в свободное место",
+    "Trains stopping at {station} would block this street.": "Поезда, останавливающиеся на станции {station}, перекроют эту улицу.",
+    "Trains stopping here would block this street.": "Поезда, останавливающиеся здесь, перекроют эту улицу.",
+    "Turn this stretch so it crosses the track where stopped trains leave it clear. One undo step.": "Поворачивает этот участок так, чтобы он пересекал путь там, где стоящие поезда его не перекрывают. Один шаг отмены."
+  },
+  "tr": {
+    "Ctrl+M moves it {by} clear": "Ctrl+M onu {by} kaydırıp açık bırakır",
+    "Move it clear": "Açık yere taşı",
+    "Trains stopping at {station} would block this street.": "{station} durağında duran trenler bu sokağı kapatır.",
+    "Trains stopping here would block this street.": "Burada duran trenler bu sokağı kapatır.",
+    "Turn this stretch so it crosses the track where stopped trains leave it clear. One undo step.": "Bu bölümü, duran trenlerin kapatmadığı yerde rayı geçecek şekilde döndürür. Tek geri alma adımı."
+  },
+  "zh-Hans": {
+    "Ctrl+M moves it {by} clear": "Ctrl+M 将其移开 {by}，避开列车",
+    "Move it clear": "移到空处",
+    "Trains stopping at {station} would block this street.": "停靠在 {station} 的列车会挡住这条街道。",
+    "Trains stopping here would block this street.": "停靠在这里的列车会挡住这条街道。",
+    "Turn this stretch so it crosses the track where stopped trains leave it clear. One undo step.": "旋转这段道路，使它在停靠列车不会挡住的地方穿过轨道。只需一步撤销。"
+  }
+}

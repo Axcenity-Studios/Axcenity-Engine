@@ -27,6 +27,9 @@ use glam::{DVec2, DVec3, Vec2, Vec3};
 use crate::paths::{PathSettings, PavedBeside, Surface};
 use crate::rail;
 
+mod stopped;
+pub use stopped::{Blocked, CLEAR_PAST, StopsAcross, stopped_trains_block, trains_stop_across};
+
 /// The shallowest a diamond may cross: the sine of its angle (1 in 8,
 /// about 7°).
 pub const SHALLOWEST: f64 = 0.124;

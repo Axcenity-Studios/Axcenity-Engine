@@ -97,6 +97,7 @@ impl EditorApp {
             SplineAction::BuildRoute => self.build_route(),
             SplineAction::ShapeRouteGround => self.shape_route_ground(),
             SplineAction::CancelRoute => self.cancel_route(),
+            SplineAction::MoveClear => self.move_clear_of_stopped_trains(),
             SplineAction::JoinTracks => {
                 if let Some(join) = self.track_join_offer() {
                     self.join_track_pair(join);
