@@ -15,6 +15,9 @@ local RunService = game:GetService("RunService")
 
 local CRUISE = 25 -- units a second (about 32 km/h)
 local EASE = 6 -- units a second, a second, it slows by (about 2 m/s²)
+local SOFT = 4 -- units a second: below about this it eases off the brake
+local GO = 6 -- units a second, a second, it speeds up by (about 2 m/s²)
+local SMOOTH = 0.6 -- seconds it takes to round off a change of speed
 local HARDEST = 12 -- the hardest it would brake for a crossing (about 4 m/s²)
 local LOOK_AHEAD = 12
 local FRONT = 5 -- from the chassis's middle to its front
@@ -25,6 +28,18 @@ local lane = street.Street.Width / 4 -- the right-hand lane's middle
 local END = 20 -- how far short of the street's end it stops
 local passed = {} -- stop lines it has passed: it never stops after one
 local finished = false
+local allowed = 0 -- the speed it lets itself reach, rising gently
+local planned = 0 -- the speed it's going for, rounded off
+
+-- The speed from which it can stop in `room` units: braking at EASE, and
+-- easing off the brake over the last few units, as a driver does, so it
+-- comes to rest without a jolt.
+local function stoppingFrom(room)
+	if room <= 0 then
+		return 0
+	end
+	return math.sqrt(2 * EASE * room + SOFT * SOFT) - SOFT
+end
 
 -- The stop lines on its side of the street, ahead of it or just passed:
 -- how far along the street each is, and whether its crossing is closed.
@@ -54,7 +69,7 @@ end
 local function wanted(along, speed)
 	local front = along + FRONT
 	-- Easing to a stop at the street's end, too.
-	local target = math.min(CRUISE, math.sqrt(2 * EASE * math.max(street.Length - END - front, 0)))
+	local target = math.min(CRUISE, stoppingFrom(street.Length - END - front - speed * SMOOTH))
 	for key, line in pairs(stopLines(along)) do
 		local gap = line.along - front
 		if gap < -PAST then
@@ -64,7 +79,8 @@ local function wanted(along, speed)
 			if speed > 1 and speed * speed / (2 * math.max(gap, 0.01)) > HARDEST then
 				passed[key] = true -- too close to stop before the line: carry on across
 			else
-				target = math.min(target, math.sqrt(2 * EASE * math.max(gap - SHORT, 0)))
+				-- Its rounding off takes it about SMOOTH seconds further.
+				target = math.min(target, stoppingFrom(gap - SHORT - speed * SMOOTH))
 			end
 		elseif not line.closed and gap > 0 then
 			passed[key] = nil
@@ -73,7 +89,7 @@ local function wanted(along, speed)
 	return target
 end
 
-RunService.Update:Connect(function()
+RunService.Update:Connect(function(dt)
 	if finished then
 		return
 	end
@@ -90,16 +106,21 @@ RunService.Update:Connect(function()
 		return
 	end
 	local target = wanted(along, speed)
-	if target < 0.5 and speed < 1 then
+	-- Pulling away gently: the speed it allows itself rises at GO. Then
+	-- every change rounded off, so it never jolts from speeding up to
+	-- slowing down.
+	allowed = math.min(allowed + GO * dt, target)
+	planned = planned + (allowed - planned) * math.min(dt / SMOOTH, 1)
+	target = planned
+	if target < 0.3 and speed < 0.5 then
 		-- Waiting at the line, held there by the hand brake.
 		seat.HandBrake = true
 		seat.Throttle = 0
 		seat.Steer = 0
 		return
-	else
-		seat.HandBrake = false
-		seat.Throttle = math.clamp((target - speed) / 4, -1, 1)
 	end
+	seat.HandBrake = false
+	seat.Throttle = math.clamp((target - speed) / 4, -1, 1)
 	local ahead = street:GetTransformAt(along + LOOK_AHEAD)
 	local aim = ahead.Position + ahead.RightVector * lane
 	local side = (aim - here).Unit:Dot(chassis.Transform.RightVector)

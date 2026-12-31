@@ -40,6 +40,8 @@ const TRACK_Z: f32 = -120.0;
 const ON_TRACKS: f32 = 6.0;
 /// From the chassis's middle to its front.
 const FRONT: f32 = 5.0;
+/// Where the street's middle crosses the railway (X).
+const STREET_X: f32 = -46.0;
 
 impl Game {
     fn start() -> Self {
@@ -132,6 +134,44 @@ impl Game {
     }
 }
 
+impl Game {
+    /// How far along the railway (X) the train's parts reach.
+    fn train_span(&self) -> (f32, f32) {
+        let train = self.find(&["Train"]);
+        let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+        for id in self.world.descendants_iter(train) {
+            let part = self.world.get(id).unwrap();
+            let (Some(at), Some(size)) = (
+                part.property("Position").and_then(Value::as_vector3),
+                part.property("Size").and_then(Value::as_vector3),
+            ) else {
+                continue;
+            };
+            lo = lo.min(at.x - size.x / 2.0);
+            hi = hi.max(at.x + size.x / 2.0);
+        }
+        (lo, hi)
+    }
+
+    /// A gate arm and how far either way of the street's middle (along
+    /// the railway) a train is on the road.
+    fn arm(&self) -> (InstanceId, f32) {
+        let arm = self
+            .crossing_parts()
+            .into_iter()
+            .find(|&id| self.world.get(id).unwrap().attribute("GatePivot").is_some())
+            .expect("a gate arm");
+        let clear = self
+            .world
+            .get(arm)
+            .unwrap()
+            .attribute("CrossingClear")
+            .and_then(Value::as_number)
+            .unwrap();
+        (arm, clear as f32)
+    }
+}
+
 /// The car's middle (Z) and speed toward -Z each frame.
 fn drive(game: &mut Game, seconds: f32, mut each: impl FnMut(&mut Game, f32, f32, f32)) {
     let chassis = game.find(&["AutoCar", "Chassis"]);
@@ -157,10 +197,16 @@ fn the_crossing_car_eases_to_a_stop_at_the_line_waits_for_the_train_and_goes_on(
     );
     let (mut waited, mut opened, mut gone) = (0.0_f32, None, None);
     let mut speeds: Vec<f32> = Vec::new();
-    drive(&mut game, 45.0, |game, t, z, speed| {
+    // Each frame: whether the train's on the road, and the arm's height.
+    let (arm, clear) = game.arm();
+    let mut gates: Vec<(f32, bool, f32)> = Vec::new();
+    drive(&mut game, 75.0, |game, t, z, speed| {
         let front = z - FRONT;
         let closed = game.closed();
         speeds.push(speed);
+        let (lo, hi) = game.train_span();
+        let on_road = hi > STREET_X - clear && lo < STREET_X + clear;
+        gates.push((t, on_road, game.vector(arm, "Position").y));
         if closed && opened.is_none() {
             // Never past the line while the crossing's closed, unless it
             // was over it already.
@@ -190,13 +236,26 @@ fn the_crossing_car_eases_to_a_stop_at_the_line_waits_for_the_train_and_goes_on(
         gone.expect("it went on"),
     );
     assert!(gone > opened, "went at {gone} s, opened at {opened} s");
-    // It eased down rather than stopping dead: never slowing by more
-    // than 3.5 m/s² over half a second.
+    // The gates were down before the train came onto the road, and stayed
+    // down till it was all past.
+    let down = gates.iter().map(|g| g.2).fold(f32::MAX, f32::min);
+    assert!(gates.iter().any(|g| g.1), "the train never crossed");
+    for &(t, on_road, arm_y) in &gates {
+        if on_road {
+            assert!(
+                arm_y < down + 0.01,
+                "the gate at {arm_y} (down {down}) with the train on the road at {t} s"
+            );
+        }
+    }
+    // It eased down rather than stopping dead, and pulled away gently:
+    // never slowing by more than 3.5 m/s² over half a second, nor
+    // speeding up by more than 3 m/s².
     let half = (0.5 / STEP) as usize;
     for (k, w) in speeds.windows(half + 1).enumerate() {
         let slowed = (w[0] - w[half]) / 0.5;
         assert!(
-            slowed < 10.0,
+            (-3.0 / 0.35..3.5 / 0.35).contains(&slowed),
             "slowed by {slowed} units/s² at {} s",
             k as f32 * STEP
         );

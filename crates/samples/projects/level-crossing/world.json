@@ -7,12 +7,12 @@
         "name": "Floor",
         "properties": {
           "Position": [
-            0,
+            -250,
             -0.5,
             -100
           ],
           "Size": [
-            700,
+            1500,
             1,
             700
           ],
@@ -362,7 +362,7 @@
             "name": "Point1",
             "properties": {
               "Position": [
-                -330,
+                -950,
                 0,
                 -120
               ]
@@ -426,7 +426,7 @@
         "name": "Train",
         "properties": {
           "Position": [
-            -300,
+            -880,
             0,
             -120
           ]
