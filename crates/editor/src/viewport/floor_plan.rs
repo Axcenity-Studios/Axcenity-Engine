@@ -5197,6 +5197,12 @@ mod tests {
             input.opening_note.map(|n| n.text),
             Some("A window is in the way")
         );
+        // By its Move arrow too.
+        let Some(PlanAction::MoveOpening { offset, .. }) = arrows::slid(&drawn, door, Vec2::X, 9.0)
+        else {
+            panic!("no slide");
+        };
+        assert!((offset - beside).abs() < 0.01, "{offset}");
     }
 
     #[test]
