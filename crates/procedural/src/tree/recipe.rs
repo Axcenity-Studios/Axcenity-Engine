@@ -2779,11 +2779,26 @@ impl TreeRecipe {
         for lod in self.mesh.lods.iter_mut().chain(&mut self.mesh.proxy) {
             lod.min_radius *= slim;
         }
-        // The spruce's roots spread a little more under its foot: on the
-        // longer flare they came to just under 1.3 times its radius at
-        // the ground.
         if matches!(preset, Preset::Spruce) {
+            // Its roots spread a little more under its foot: on the
+            // longer flare they came to just under 1.3 times its radius
+            // at the ground.
             self.trunk.root_spread = 0.45;
+            // Nearly solid from the ground up, as a grown Norway spruce
+            // is: made twice as tall, its 24 whorls were far apart and
+            // its needles only on the boughs' outer three quarters, so the
+            // trunk and sky showed all the way through (the real-height
+            // review, 2026-12-31). Half as many whorls again, more needle
+            // sprays a twig, further in and fewer of the inner ones left
+            // out, at the same budget; its second copy, which casts its
+            // shadow, has less card area than before (21,800 square units
+            // against 27,200), its cards grown less.
+            let [boughs, twigs] = &mut self.levels[..] else {
+                unreachable!("the spruce has boughs and twigs");
+            };
+            (boughs.count, boughs.whorls, twigs.count) = (204, 34, 14);
+            let leaves = &mut self.leaves;
+            (leaves.clusters, leaves.shade_thinning, leaves.limb_start) = (8.0, 0.35, 0.12);
         }
         self
     }
