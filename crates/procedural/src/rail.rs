@@ -1114,7 +1114,7 @@ pub(crate) fn lay(
         crossovers::lay(path, open, &cant, crossed, pieces)?;
     }
     if path.buffer_stops && !closed {
-        buffers::lay(path, open, length, &stretches, &cant, pieces)?;
+        buffers::lay(path, open, length, &stretches, crossed.joined, &cant, pieces)?;
     }
     platforms::lay(path, open, length, &cant, pieces);
     Ok(())

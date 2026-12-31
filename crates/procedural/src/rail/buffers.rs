@@ -39,23 +39,25 @@ const LAMP_RED: Color3 = Color3::new(0.9, 0.08, 0.05);
 /// A buffer stop at each end of `line` (open, its points `cant.alongs`
 /// along it, `length` units) the track reaches, on every track of `path`.
 /// Not where the track stops short of the line's end (a stretch cut
-/// away, as under a bridge) or on a ring.
+/// away, as under a bridge), on a ring, or at an end `joined` to another
+/// railway's (its first, its last), which trains run on into.
 pub(super) fn lay(
     path: &PathSettings,
     line: &[DVec3],
     length: f64,
     stretches: &[(f64, f64)],
+    joined: [bool; 2],
     cant: &Cant,
     pieces: &mut Vec<Piece>,
 ) -> Result<(), String> {
     let ends: Vec<(f64, f64)> = [
         stretches
             .first()
-            .filter(|s| s.0 <= 1e-6)
+            .filter(|s| s.0 <= 1e-6 && !joined[0])
             .map(|_| (0.0, 1.0)),
         stretches
             .last()
-            .filter(|s| s.1 >= length - 1e-6)
+            .filter(|s| s.1 >= length - 1e-6 && !joined[1])
             .map(|_| (length, -1.0)),
     ]
     .into_iter()

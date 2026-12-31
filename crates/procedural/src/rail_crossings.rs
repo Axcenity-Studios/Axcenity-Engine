@@ -57,6 +57,10 @@ pub struct Crossed {
     /// Each track's gaps, its left rail's then its right's (as
     /// [`rail::track_middles`] orders the tracks).
     pub gaps: Vec<[Vec<(f64, f64)>; 2]>,
+    /// Its first and last ends where another railway's end meets it (as a
+    /// line's trains find them, [`crate::transit::route::JOIN`]): trains
+    /// run on from one into the other, so no buffer stop stands there.
+    pub joined: [bool; 2],
     /// Where its lines' trains cross over from one of its tracks to the
     /// next, whose rails it lays ([`rail::crossovers`]).
     pub crossovers: Vec<rail::crossovers::Crossover>,
@@ -407,6 +411,13 @@ pub fn crossed(
         };
         if theirs.len() < 2 {
             continue;
+        }
+        // Its ends that meet one of theirs.
+        let their_ends = [theirs[0], theirs[theirs.len() - 1]];
+        for (end, mine) in [line[0], line[line.len() - 1]].into_iter().enumerate() {
+            out.joined[end] |= their_ends
+                .iter()
+                .any(|&e| crate::transit::route::ends_meet(mine.as_dvec3(), e.as_dvec3()));
         }
         let their_plan = plan_of(&theirs);
         let their_along = alongs(&their_plan);

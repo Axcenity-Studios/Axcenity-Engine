@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "No buffer stops where two tracks meet end to end"
+details = "Where one railway's end meets another's, so the line's trains run on from one into the other, neither lays a buffer stop there any more: trains drove through them, and a rider on board was pushed up onto one and left behind. Pull the tracks apart and each end's buffer stop is back."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
