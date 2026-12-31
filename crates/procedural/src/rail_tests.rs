@@ -1380,7 +1380,7 @@ fn every_bogie_on_its_rails(mode: &str, low: f32) {
             .iter()
             .enumerate()
         {
-            for (bogie, &(at, across)) in bogies.iter().enumerate() {
+            for (bogie, &(at, across, _)) in bogies.iter().enumerate() {
                 // The rails' heads either side of the bogie's middle.
                 let half = (1.435 / 2.0 + 0.036) / 0.35;
                 let way = DVec3::new(across.z, 0.0, -across.x);
@@ -1548,6 +1548,90 @@ fn nothing_but_its_door_leaves_stands_in_a_cars_doorway() {
             );
         }
     }
+}
+
+#[test]
+fn every_wheel_stays_on_its_rails_round_the_tightest_curve_a_railway_takes() {
+    // Paul has seen trains leave their track. A car's bogies used to be
+    // part of its body, turned with it: round a tight curve the body cuts
+    // across the rails and so did they, their wheels off the rails' heads.
+    // Each bogie now pivots under its car, turned to the track under it.
+    for stock in ["Regional", "Metro"] {
+        wheels_on_rails_round_a_tight_curve(stock);
+    }
+}
+
+/// Runs a `stock` Train for three minutes along a slow railway that turns
+/// back round a curve as tight as a railway takes (25 m, its line speed
+/// 15 km/h), and checks every wheel's tread stands on a rail's head.
+fn wheels_on_rails_round_a_tight_curve(stock: &str) {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let radius = (rail::tightest_radius(15.0) / 0.35) as f32;
+    let lead = 40.0 / 0.35;
+    let mut points = vec![(-radius, radius + lead)];
+    points.extend((0..=36).map(|i| {
+        let t = (i as f32 / 36.0 - 0.5) * std::f32::consts::PI;
+        (radius * t.sin(), radius * (1.0 - t.cos()))
+    }));
+    points.push((radius, radius + lead));
+    let path = railway_through(&mut world, PathPreset::Railway, &points);
+    set(&mut world, path, "LineSpeed", Value::Number(15.0));
+    let train = world.create(ClassName::Train).unwrap();
+    world.set_parent(train, Some(world.workspace())).unwrap();
+    set(
+        &mut world,
+        train,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, 1.0 / 0.35, 0.0)),
+    );
+    let kind = Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "TrainStock".into(),
+        item: stock.into(),
+    });
+    set(&mut world, train, "Stock", kind);
+    let mut generators = Generators::default();
+    let pieces = built(&mut generators, &mut world, &assets, path);
+    let heads = Heights::new(all_triangles(&world, &assets, &pieces, "RailHeads"));
+    let start = 1_798_000_000.0;
+    let (mut worst, mut worst_at, mut off_rail, mut wheels) =
+        (0.0_f64, String::new(), Vec::new(), 0);
+    for second in 0..180 {
+        let t = start + f64::from(second);
+        generators.run_trains(&mut world, t, true, true);
+        for (car, bogies) in generators
+            .trains
+            .bogies_of(&world, train)
+            .iter()
+            .enumerate()
+        {
+            for (bogie, (_, _, treads)) in bogies.iter().enumerate() {
+                for w in treads {
+                    wheels += 1;
+                    let Some(top) = heads.top(w.x as f32, w.z as f32) else {
+                        off_rail.push(format!("car {car} bogie {bogie} at {w:.1} ({second} s)"));
+                        continue;
+                    };
+                    let gap = (w.y - f64::from(top)) * 0.35;
+                    if gap.abs() > worst.abs() {
+                        worst = gap;
+                        worst_at = format!("car {car} bogie {bogie} at {w:.1} ({second} s)");
+                    }
+                }
+            }
+        }
+    }
+    assert!(wheels > 0, "{stock}: no wheels");
+    assert!(
+        off_rail.is_empty(),
+        "{stock}: {} of {wheels} wheel treads not on a rail's head, first {:?}",
+        off_rail.len(),
+        off_rail.first()
+    );
+    assert!(
+        worst.abs() < 0.03,
+        "{stock}: a wheel {worst} m off its rail: {worst_at}"
+    );
 }
 
 #[test]

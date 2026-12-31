@@ -342,14 +342,16 @@ impl Timetable {
 }
 
 /// What there's a model of, of a stock: a car (with a cab or not), a
-/// door's leaf, a cab's lamps lit for leading or trailing, or a seat
-/// (which of its pair, and whether on the car's +Z side).
+/// door's leaf, a cab's lamps lit for leading or trailing, a seat
+/// (which of its pair, and whether on the car's +Z side), or a bogie
+/// (with lifeguards or not).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Kind {
     Car(Stock, bool, Layer),
     Leaf(Stock),
     Lamps(Stock, bool),
     Seat(Stock, SeatWhich, bool),
+    Bogie(Stock, bool),
 }
 
 /// A model made: its id, middle and size.
@@ -363,12 +365,14 @@ struct Made {
 /// A car a Train made: its MeshPart (its body) and its model's middle,
 /// the MeshParts of its other layers and their middles (see [`Layer`]),
 /// whether it's turned (its cab toward the line's start), its seats, its
-/// doors' leaves and, with a cab, its lamps.
+/// bogies (its front's then its back's: their MeshParts and models'
+/// middles), its doors' leaves and, with a cab, its lamps.
 struct Car {
     part: InstanceId,
     center: Vec3,
     layers: Vec<(InstanceId, Vec3)>,
     seats: Vec<Seat>,
+    bogies: Vec<(InstanceId, Vec3)>,
     turned: bool,
     leaves: Vec<Leaf>,
     lamps: Option<Lamps>,
@@ -527,6 +531,7 @@ impl Trains {
             Kind::Car(stock, cab, layer) => stock.car_layer(cab, layer),
             Kind::Leaf(stock) => stock.door_leaf(),
             Kind::Lamps(stock, leads) => stock.cab_lamps(leads),
+            Kind::Bogie(stock, guarded) => stock.bogie(guarded),
             Kind::Seat(..) => Default::default(),
         };
         let model = match kind {
@@ -588,25 +593,45 @@ impl Trains {
     }
 
     /// Where each car's bogies are in `world` (units), front then back, of
-    /// the train made in `holder`, with the way across its car (right):
-    /// for tests measuring them against the rails.
+    /// the train made in `holder`: the rails' top under each one's middle,
+    /// the way across it (its right), and where its wheels meet the rails
+    /// (each wheelset's two treads): for tests measuring them against the
+    /// rails.
     #[cfg(test)]
-    pub(crate) fn bogies_of(&self, world: &World, holder: InstanceId) -> Vec<[(DVec3, DVec3); 2]> {
+    pub(crate) fn bogies_of(
+        &self,
+        world: &World,
+        holder: InstanceId,
+    ) -> Vec<Vec<(DVec3, DVec3, [DVec3; 4])>> {
         let Some(rig) = self.rigs.get(&holder) else {
             return Vec::new();
         };
-        let bogie = u(rig.stock.sizes().bogie_centres);
+        let sizes = rig.stock.sizes();
+        let (axle, tread) = (u(sizes.wheelsets), u(stock::TREAD));
         rig.cars
             .iter()
-            .filter_map(|car| {
-                let part = world.get(car.part)?;
-                let at = part.property("Position").and_then(Value::as_vector3)?;
-                let o = part.property("Orientation").and_then(Value::as_vector3)?;
-                let turn = crate::rotation_from_orientation(Vec3::new(o.x, o.y, o.z)).as_dquat();
-                let origin = DVec3::new(f64::from(at.x), f64::from(at.y), f64::from(at.z))
-                    - turn * car.center.as_dvec3();
-                let across = turn * DVec3::Z;
-                Some([1.0, -1.0].map(|s| (origin + turn * (DVec3::X * (s * bogie)), across)))
+            .map(|car| {
+                car.bogies
+                    .iter()
+                    .filter_map(|&(part, center)| {
+                        let part = world.get(part)?;
+                        let at = part.property("Position").and_then(Value::as_vector3)?;
+                        let o = part.property("Orientation").and_then(Value::as_vector3)?;
+                        let turn =
+                            crate::rotation_from_orientation(Vec3::new(o.x, o.y, o.z)).as_dquat();
+                        let origin = DVec3::new(f64::from(at.x), f64::from(at.y), f64::from(at.z))
+                            - turn * center.as_dvec3();
+                        let wheel =
+                            |x: f64, z: f64| origin + turn * DVec3::new(x * axle, 0.0, z * tread);
+                        let wheels = [
+                            wheel(1.0, 1.0),
+                            wheel(1.0, -1.0),
+                            wheel(-1.0, 1.0),
+                            wheel(-1.0, -1.0),
+                        ];
+                        Some((origin, turn * DVec3::Z, wheels))
+                    })
+                    .collect()
             })
             .collect()
     }
@@ -787,6 +812,22 @@ impl Trains {
                 }
                 for seat in &car.seats {
                     put(world, seat.part, seat.offset, turn * seat.turn, seat.center);
+                }
+                // Each bogie pivots under the car: turned to the track
+                // between its own two wheelsets, so on a curve its wheels
+                // stay on the rails where the car's body cuts across.
+                for (&(part, center), s) in car.bogies.iter().zip([1.0, -1.0]) {
+                    let (at, bogie_turn) = bogie_at(track, along, car.turned, s, &sizes);
+                    let _ = world.set_property(
+                        part,
+                        "Position",
+                        Value::Vector3(vector3(at.as_vec3() + bogie_turn * center)),
+                    );
+                    let _ = world.set_property(
+                        part,
+                        "Orientation",
+                        Value::Vector3(orientation_from_rotation(bogie_turn)),
+                    );
                 }
                 // The doors on a platform's side: the car's +Z is the
                 // line's right, or its left when the car is turned.
@@ -1126,6 +1167,30 @@ fn shift(world: &mut World, parts: &[InstanceId], by: Vec3) {
     }
 }
 
+/// Where the bogie at a car's front (`end` +1) or back (-1) stands and how
+/// it's turned, of a car whose middle is `along` its track: on the track
+/// its bogie centres ahead or behind, turned (as [`car_at`] turns a car)
+/// to the line between its wheelsets, its outer end out from the car's
+/// middle (see `Stock::bogie`).
+fn bogie_at(
+    track: &Track,
+    along: f64,
+    turned: bool,
+    end: f64,
+    sizes: &stock::Sizes,
+) -> (DVec3, Quat) {
+    // The car's front is toward the line's end unless it's turned.
+    let way = if turned { -end } else { end };
+    let at = along + way * u(sizes.bogie_centres);
+    let (mut place, turn) = car_at(track, at, way < 0.0, u(sizes.wheelsets));
+    // Its middle on the rails' top under it, not halfway between its
+    // wheelsets' heights: where a track was laid with a step in it (an
+    // older drawn-on curve starting as low as a buffer stop's top) it
+    // tips over the step, its middle still on the rails.
+    place.y = track.at(at).0.y;
+    (place, turn)
+}
+
 /// Where a car whose middle is `along` its track stands (the rails' top
 /// under its middle) and how it's turned: its front (+X) toward the line's
 /// end, or its start when `turned`, level across, pitched with the line
@@ -1325,6 +1390,29 @@ fn add_cars(
         // Its seats, each its own MeshPart of one of a few seat models, so
         // the renderer draws them together and each near one finely. A
         // seat facing the car's back is the other side's turned round.
+        // Its bogies, front then back: one model (the back's the front's
+        // turned round), a cab's front one with lifeguards.
+        let mut bogies = Vec::new();
+        for (end, guarded) in [(1, cab), (2, false)] {
+            let Some(made) = trains.model(Kind::Bogie(stock, guarded)) else {
+                continue;
+            };
+            let Some(piece) = add_result(
+                world,
+                id,
+                &format!("Car{}Bogie{end}", k + 1),
+                vec![
+                    ("Anchored", Value::Bool(true)),
+                    ("MeshId", Value::String(made.id.clone())),
+                    ("Size", Value::Vector3(vector3(made.size))),
+                    ("CanCollide", Value::Bool(false)),
+                ],
+            ) else {
+                continue;
+            };
+            results.push(piece);
+            bogies.push((piece, made.center));
+        }
         let mut seats = Vec::new();
         for (n, place) in stock.seat_places().into_iter().enumerate() {
             let ahead = place.facing > 0.0;
@@ -1415,6 +1503,7 @@ fn add_cars(
             center: model.center,
             layers,
             seats,
+            bogies,
             turned,
             leaves,
             lamps,

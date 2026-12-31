@@ -44,7 +44,8 @@ pub enum Stock {
 
 /// What a running train needs to know of its cars' sizes, metres: each
 /// body's length, the spacing of coupled cars, its bogies' middles either
-/// side of its own, half a body's width, its
+/// side of its own, each bogie's wheelsets either side of its middle,
+/// half a body's width, its
 /// doorways' middles along it, half a doorway's width, half a leaf's,
 /// the doorways' heads, how far out a doorway's step (or its sill)
 /// reaches, and how far out a leaf first moves before it slides (into
@@ -53,6 +54,7 @@ pub struct Sizes {
     pub length: f64,
     pub spacing: f64,
     pub bogie_centres: f64,
+    pub wheelsets: f64,
     pub half_width: f64,
     pub doorways: &'static [f64],
     pub door_half: f64,
@@ -60,6 +62,19 @@ pub struct Sizes {
     pub door_top: f64,
     pub step_out: f64,
     pub leaf_out: f64,
+}
+
+/// A bend too tight for a stock's trains to look right on
+/// ([`Stock::bend_fit`]): they run round it, but their long cars swing
+/// across the track.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct BendFit {
+    /// The bend's radius, metres.
+    pub radius_m: f64,
+    /// The radius (metres) from which the trains look right.
+    pub looks_right_from_m: f64,
+    /// Whether two coupled cars' inner corners touch on it.
+    pub cars_touch: bool,
 }
 
 impl Stock {
@@ -78,6 +93,7 @@ impl Stock {
                 length: BODY_LENGTH,
                 spacing: CAR_SPACING,
                 bogie_centres: BOGIE_CENTRES,
+                wheelsets: WHEELBASE,
                 half_width: HALF_WIDTH,
                 doorways: &DOORWAYS,
                 door_half: DOOR_HALF,
@@ -90,6 +106,7 @@ impl Stock {
                 length: metro::LENGTH,
                 spacing: metro::SPACING,
                 bogie_centres: metro::BOGIE_CENTRES,
+                wheelsets: metro::WHEELBASE,
                 half_width: metro::HALF_WIDTH,
                 doorways: &metro::DOORWAYS,
                 door_half: metro::DOOR_HALF,
@@ -101,11 +118,89 @@ impl Stock {
         }
     }
 
+    /// The tightest curve (its radius, metres) this stock's trains look
+    /// right on: as tight as real cars this long are laid out for (about
+    /// 90 m for a regional unit's 22 m cars, 70 m for a metro's in its
+    /// yards). Tighter still they run, but their bodies cut far across
+    /// the track, and below about 34 m (regional) or 50 m (metro) two
+    /// coupled cars' inner corners meet ([`Stock::ends_gap_on_curve`]).
+    pub fn tightest_curve(self) -> f64 {
+        match self {
+            Stock::Regional => 90.0,
+            Stock::Metro => 70.0,
+        }
+    }
+
+    /// How far apart (metres) two coupled cars' ends are at their inner
+    /// corners on a curve `radius` metres round, each car's body on the
+    /// line between its bogies as a running train's is (less than none:
+    /// they cut into each other). On the straight it's the gap between
+    /// coupled cars' bodies.
+    pub fn ends_gap_on_curve(self, radius: f64) -> f64 {
+        let sizes = self.sizes();
+        let (half, width) = (sizes.length / 2.0, sizes.half_width);
+        let on = |s: f64| {
+            let a = s / radius;
+            glam::DVec2::new(radius * a.sin(), radius - radius * a.cos())
+        };
+        // Each car's middle and the way along it: the line between its
+        // bogies, the cars' middles a spacing apart along the track.
+        let car = |middle: f64| {
+            let (front, back) = (
+                on(middle + sizes.bogie_centres),
+                on(middle - sizes.bogie_centres),
+            );
+            ((front + back) / 2.0, (front - back).normalize())
+        };
+        let cars = [car(-sizes.spacing / 2.0), car(sizes.spacing / 2.0)];
+        let corners = |(middle, way): (glam::DVec2, glam::DVec2), end: f64| {
+            let across = way.perp();
+            [-1.0, 1.0].map(|s| middle + way * (end * half) + across * (s * width))
+        };
+        // How far past its own end each car's axis reaches the other's
+        // nearest corner.
+        let gap = |(middle, way): (glam::DVec2, glam::DVec2), end: f64, other: [glam::DVec2; 2]| {
+            other
+                .iter()
+                .map(|&p| end * (p - middle).dot(way) - half)
+                .fold(f64::MAX, f64::min)
+        };
+        gap(cars[0], 1.0, corners(cars[1], -1.0)).min(gap(cars[1], -1.0, corners(cars[0], 1.0)))
+    }
+
+    /// How this stock's trains fit a bend `radius` metres round, for the
+    /// track tool's note: `None` where they look right on it.
+    pub fn bend_fit(self, radius: f64) -> Option<BendFit> {
+        (radius < self.tightest_curve()).then(|| BendFit {
+            radius_m: radius,
+            looks_right_from_m: self.tightest_curve(),
+            cars_touch: self.ends_gap_on_curve(radius) <= 0.0,
+        })
+    }
+
     /// A car, with its cab at its front when `cab`.
     pub fn car(self, cab: bool) -> Fixture {
         match self {
             Stock::Regional => regional_car(cab),
             Stock::Metro => metro::metro_car(cab, false),
+        }
+    }
+
+    /// One of a car's bogies (see [`Layer::Bogie`]), its middle at X 0 and
+    /// its outer end toward +X, with lifeguards before its outer wheels
+    /// when `guarded` (a regional cab's leading bogie): the rails' top
+    /// under its middle at Y 0, as under a car's.
+    pub fn bogie(self, guarded: bool) -> Fixture {
+        let parts = match self {
+            Stock::Regional => bogies::bogie(BOGIE_CENTRES, WHEELBASE, WHEEL, guarded),
+            Stock::Metro => {
+                bogies::bogie(metro::BOGIE_CENTRES, metro::WHEELBASE, metro::WHEEL, false)
+            }
+        };
+        Fixture {
+            parts,
+            points: Vec::new(),
+            lights: Vec::new(),
         }
     }
 
@@ -228,7 +323,7 @@ pub const BOGIE_CENTRES: f64 = 8.0;
 const WHEELBASE: f64 = 1.3;
 const WHEEL: f64 = 0.42;
 /// Where a wheel's tread meets the rail, out from the middle.
-const TREAD: f64 = 0.75;
+pub const TREAD: f64 = 0.75;
 /// The body's bottom edge, its waist and its cant rail (where the roof
 /// begins) over the rails.
 const SOLE: f64 = 1.0;
@@ -786,6 +881,40 @@ mod tests {
                 .sum::<usize>();
         }
         (triangles, fine)
+    }
+
+    #[test]
+    fn coupled_cars_clear_each_other_on_the_tightest_curve_they_look_right_on() {
+        for stock in [Stock::Regional, Stock::Metro] {
+            let straight = stock.ends_gap_on_curve(1e9);
+            let sizes = stock.sizes();
+            assert!(
+                (straight - (sizes.spacing - sizes.length)).abs() < 1e-3,
+                "{stock:?}"
+            );
+            // On the tightest curve a railway takes, the corners meet.
+            assert!(stock.ends_gap_on_curve(25.0) < 0.0, "{stock:?}");
+            // Where they look right, they're well clear.
+            assert!(
+                stock.ends_gap_on_curve(stock.tightest_curve()) > 0.1,
+                "{stock:?}"
+            );
+        }
+        // Where they first clear (metres), as the docs say.
+        for (stock, clear) in [(Stock::Regional, 34.0), (Stock::Metro, 50.0)] {
+            assert!(stock.ends_gap_on_curve(clear - 1.5) < 0.0, "{stock:?}");
+            assert!(stock.ends_gap_on_curve(clear + 1.5) > 0.0, "{stock:?}");
+        }
+        // The track tool's note: on a 25 m bend the cars touch, on a 60 m
+        // one they only swing wide, and from where they look right on
+        // there's no note.
+        for stock in [Stock::Regional, Stock::Metro] {
+            let fit = stock.bend_fit(25.0).unwrap();
+            assert!(fit.cars_touch, "{stock:?}");
+            assert_eq!(fit.looks_right_from_m, stock.tightest_curve());
+            assert!(!stock.bend_fit(60.0).unwrap().cars_touch, "{stock:?}");
+            assert_eq!(stock.bend_fit(stock.tightest_curve()), None);
+        }
     }
 
     #[test]

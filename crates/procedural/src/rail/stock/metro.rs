@@ -37,8 +37,8 @@ pub const SPACING: f64 = 23.2;
 /// The bogies' middles either side of the car's, their wheelsets either
 /// side of theirs, and the wheels' radius (710 mm wheels).
 pub const BOGIE_CENTRES: f64 = 7.9;
-const WHEELBASE: f64 = 1.07;
-const WHEEL: f64 = 0.355;
+pub const WHEELBASE: f64 = 1.07;
+pub const WHEEL: f64 = 0.355;
 /// The body's bottom edge, its floor (level with a metro platform), the
 /// side windows' openings and where the roof begins, over the rails.
 const SOLE: f64 = 0.95;

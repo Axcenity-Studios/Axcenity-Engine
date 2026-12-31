@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A train's bogies pivot under its cars, so their wheels stay on the rails round tight curves"
+details = "Each bogie of a regional or metro car is now its own part that turns to the track under it, as a real bogie pivots. Before, the bogies were part of the car's body and cut across the rails with it on a tight curve, so the wheels stood off the rails."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
