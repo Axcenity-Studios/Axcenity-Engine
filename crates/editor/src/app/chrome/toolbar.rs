@@ -605,6 +605,34 @@ impl EditorApp {
                 _ => clicks.stop |= clicked,
             }
         }
+        self.pinned_player_switch(ui);
+    }
+
+    /// While two or more players play, one button per player before Play:
+    /// whose game the Scene shows and the keys and mouse control, a click
+    /// away on every tab (the first-game rewalk, 2026-12-31: switching took
+    /// the Test tab's Viewing list, which also has the server).
+    fn pinned_player_switch(&mut self, ui: &mut egui::Ui) {
+        let Some(play) = &mut self.play else {
+            return;
+        };
+        if play.running() || play.clients() < 2 {
+            return;
+        }
+        let shown = play.view();
+        ui.add_space(6.0);
+        // Drawn right to left, so the last player first.
+        for (view, name) in play.views().into_iter().rev() {
+            if view == crate::play::multi::PlayView::Server {
+                continue;
+            }
+            let button = ui
+                .selectable_label(view == shown, &name)
+                .tip(tr_args("See and control {name}'s game", &[("name", &name)]));
+            if button.clicked() {
+                play.set_view(view);
+            }
+        }
     }
 
     /// The caret after the pinned Play: the Play menu (viewport, window,
