@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "A room drawn onto a house joins it"
+details = "Drawing a room against a house's wall no longer lays a second wall over it: the two share the wall and the new space becomes a room of the plan. The editor offers to open a way through the shared wall, and a room added beside a two-storey house gets a roof of its own."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
