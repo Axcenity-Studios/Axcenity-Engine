@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A click on a street shows the street's own settings"
+details = "A click on a road in the Scene View used to select the line it follows, whose settings have nothing of the road's: no width, kind or crosswalks. It now selects the road, with its settings first and its line's below them under Its line."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
