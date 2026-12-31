@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Clear sea water that turns turquoise with depth"
+details = "The sea on a terrain is now clear over a sunny beach: nearly invisible at the edge, with bright ripples of sunlight on the sand under it, light turquoise a metre or two down and blue-green deeper, as water absorbs red light first. A terrain's water no longer darkens everything under it by a third, so lake and river beds near the bank show a little brighter too. The far sea reflects the sky above the horizon instead of a pale mirror of its haze. The Coastal Sea look is the clear, sunny one; the new Northern Sea look is a cloudier grey-green sea."
+features = ["renderer.water", "terrain.studio"]

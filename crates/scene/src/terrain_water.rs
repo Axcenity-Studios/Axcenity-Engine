@@ -666,6 +666,12 @@ fn water_item(water: Water, shape: Shape, transform: Mat4) -> DrawItem {
         transform,
         material: Material {
             water: Some(water),
+            // Untinted: the water shader takes its base colour as a tint on
+            // what's seen through it, and the default part grey (0.64) drew
+            // every terrain's lake bed and sea floor a third darker than
+            // its water's clarity has it, so a beach's first metres were
+            // grey (2026-12-31).
+            base_color: [1.0; 3],
             ..Material::default()
         },
         uv_tile: 0.0,
