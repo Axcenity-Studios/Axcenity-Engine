@@ -50,8 +50,12 @@ impl EditorApp {
         let key = hasher.finish();
         let camera = self.viewport.render_camera();
         let (world, assets) = (&self.world, &self.assets);
+        let folder = self
+            .project
+            .as_ref()
+            .map(|project| project.folder.as_path());
         self.viewport.ghost.update(key, || {
-            let (ghost, scratch) = plan_ghost(world, assets, camera, plan, &pieces)?;
+            let (ghost, scratch) = plan_ghost(world, assets, camera, plan, &pieces, folder)?;
             Some((ghost, Some(scratch)))
         });
         self.viewport.plan.ghost_blocked = self
@@ -103,6 +107,7 @@ fn plan_ghost(
     camera: axcenity_render::Camera,
     plan: InstanceId,
     pieces: &[NewPiece],
+    folder: Option<&std::path::Path>,
 ) -> Option<(Ghost, Scratch)> {
     let (mut scratch, copy, ids) = scratch_with(world, plan, pieces)?;
     let data = Plan::of(&scratch.world, copy)?;
@@ -229,6 +234,16 @@ fn plan_ghost(
     }
     scratch.make(assets, &ids);
     scratch.make(assets, &around);
+    // The built-in materials its pieces name go into the project first, as
+    // a placed piece's do, or drawing them asks for files that aren't
+    // there yet (the beginner house walk, 2026-12-31: a first window's
+    // ghost, with its curtains, put "Could not load the material
+    // `…Curtain cloth.material.json`" in the Console).
+    if let Some(folder) = folder {
+        for &id in ids.iter().chain(&around) {
+            super::project_materials::write_named(folder, &scratch.world, id, assets);
+        }
+    }
     let ghost = Ghost {
         pieces: scratch.draw_items(assets, camera, &ids),
         blocked_pieces: Vec::new(),

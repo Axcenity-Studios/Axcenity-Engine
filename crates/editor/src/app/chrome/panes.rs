@@ -1527,6 +1527,7 @@ impl EditorApp {
         self.viewport.lift_handle = self.road_lift_handle();
         self.viewport.road_join_ends = self.road_join_ends();
         self.drop_stale_route();
+        self.update_leg_shaping();
         if let Some(wait) = self.update_road_ghost() {
             ctx.request_repaint_after(wait);
         }
@@ -1789,6 +1790,10 @@ impl EditorApp {
                                 .or_else(|| self.river_view.shown(&self.terrain))
                                 .or_else(|| self.mouth_view.shown(&self.terrain))
                                 .or_else(|| self.coast_view.shown(&self.terrain)),
+                            ground_ghost: crate::app::road_route::ground_ghost_of(
+                                &self.route_preview,
+                            )
+                            .or_else(|| self.leg_shaping.ghost()),
                             constraint_pick: self
                                 .constraint_tool
                                 .as_ref()
@@ -1810,7 +1815,11 @@ impl EditorApp {
                             road_tool: match self.hedge_tool {
                                 Some(_) => Some(crate::app::hedge::hedge_drawing()),
                                 None => self.road_tool.map(|_| {
-                                    self.road_draw.drawing(&self.road_options, &self.road_lines)
+                                    let mut drawing = self
+                                        .road_draw
+                                        .drawing(&self.road_options, &self.road_lines);
+                                    drawing.shape_leg = self.leg_shaping.offered();
+                                    drawing
                                 }),
                             },
                             utility_line: self

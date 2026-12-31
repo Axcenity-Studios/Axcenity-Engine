@@ -133,7 +133,7 @@ impl Beam {
 }
 
 /// How much wider than the shaft a column's base and cap are.
-const FLARE: f32 = 1.3;
+pub(super) const FLARE: f32 = 1.3;
 /// A column's base and cap, as parts of its width tall.
 const BASE_HEIGHT: f32 = 0.45;
 const CAP_HEIGHT: f32 = 0.35;

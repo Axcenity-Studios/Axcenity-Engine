@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Porch downspouts come down the end posts"
+details = "A shed or flat porch roof's downspouts now come down the outer side of its end posts instead of standing on their own in front of the house, out at the eave's line."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

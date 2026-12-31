@@ -95,6 +95,30 @@ pub(crate) fn divider(ui: &mut egui::Ui) {
 /// at the same width.
 pub(crate) const NAMED_STEPS_FROM: f32 = 1250.0;
 
+/// Points kept clear each side of a pill whose steps say their names, for
+/// its fold button and the Scene View's edges.
+const NAMED_ROOM: f32 = 60.0;
+
+/// Whether a pill named `pill`, showing `step`, may name every step in
+/// `scene`: it is [`NAMED_STEPS_FROM`] wide, and the pill last fitted with
+/// every step named on this step (the beginner house walk, 2026-12-31: at
+/// 1920 pixels the Roof step's seven tools pushed it past both sides).
+/// [`named_width`] tells it how wide that was.
+pub(crate) fn names_fit(ctx: &egui::Context, scene: Rect, pill: &str, step: &str) -> bool {
+    let width: Option<f32> = ctx.data(|d| d.get_temp(named_id(pill, step)));
+    scene.width() >= NAMED_STEPS_FROM && width.is_none_or(|w| w + NAMED_ROOM <= scene.width())
+}
+
+/// Notes that the pill `pill` was `width` points wide on `step` with its
+/// steps named.
+pub(crate) fn named_width(ctx: &egui::Context, pill: &str, step: &str, width: f32) {
+    ctx.data_mut(|d| d.insert_temp(named_id(pill, step), width));
+}
+
+fn named_id(pill: &str, step: &str) -> egui::Id {
+    egui::Id::new(("scene pill named width", pill, step))
+}
+
 /// Points across and up a tool's picture, beside its name: a pill is one
 /// row high.
 const PICTURE: egui::Vec2 = egui::vec2(26.0, 20.0);

@@ -153,6 +153,7 @@ mod road_changes;
 mod road_ground;
 mod road_join_drag;
 mod road_route;
+mod road_route_ground;
 mod road_ghost;
 mod road_laying;
 mod road_reshape;
@@ -202,6 +203,7 @@ mod floor_plan_underlay;
 mod floor_plan_underlay_tests;
 mod floor_plans;
 mod house_floors;
+mod house_porch;
 mod house_resize;
 mod house_rooms;
 mod group_mesh;
@@ -712,6 +714,9 @@ pub struct EditorApp {
     /// A route to another road's end worked out and shown, not yet built
     /// (`app/road_route.rs`).
     route_preview: Option<road_route::RoutePreview>,
+    /// Ground offered and placed for legs too steep to draw on the ground
+    /// as it is (`app/road_route_ground.rs`).
+    leg_shaping: road_route_ground::LegShaping,
     /// Selected Spline points being moved by the arrow keys, until the
     /// keys stop (`app/point_keys.rs`).
     point_nudge: Option<point_keys::PointNudge>,
@@ -1778,6 +1783,7 @@ impl EditorApp {
             measure_tool: None,
             road_drag: None,
             route_preview: None,
+            leg_shaping: Default::default(),
             point_nudge: None,
             road_edit: None,
             spline_segments: Vec::new(),
@@ -3704,6 +3710,8 @@ mod plugin_api3_tests;
 mod plugin_tests;
 #[cfg(test)]
 mod porch_options_tests;
+#[cfg(test)]
+mod house_small_tests;
 #[cfg(test)]
 mod posing_tests;
 #[cfg(test)]

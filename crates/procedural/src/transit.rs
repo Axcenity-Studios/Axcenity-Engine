@@ -19,6 +19,8 @@ pub(crate) mod signs;
 pub(crate) mod stops;
 pub mod timetable;
 
+use std::collections::HashMap;
+
 use axcenity_core::{ClassName, Color3, EnumItem, InstanceId, Value, World};
 use glam::{DVec3, Vec3};
 
@@ -160,6 +162,7 @@ pub fn railways(world: &World) -> Vec<(InstanceId, RailPiece, PathSettings)> {
                 return None;
             }
             let piece = RailPiece {
+                tilts: crate::rail::line_tilts(&path, &line),
                 line,
                 middles: crate::rail::track_middles(&path),
                 rail_top: crate::rail::rail_top(&path),
@@ -167,6 +170,44 @@ pub fn railways(world: &World) -> Vec<(InstanceId, RailPiece, PathSettings)> {
             Some((id, piece, path))
         })
         .collect()
+}
+
+/// Where every line's trains cross over between a railway's tracks, by
+/// railway (its TerrainPath), each once however many lines use it: the
+/// railways lay those crossovers' rails ([`crate::rail::crossovers`]).
+pub fn crossovers(world: &World) -> HashMap<InstanceId, Vec<crate::rail::crossovers::Crossover>> {
+    let mut out: HashMap<InstanceId, Vec<crate::rail::crossovers::Crossover>> = HashMap::new();
+    let lines = world.all_below(world.workspace(), |class| class == ClassName::TransitLine);
+    if lines.is_empty() {
+        return out;
+    }
+    let mut ids: Option<Vec<InstanceId>> = None;
+    for line in lines {
+        if !LineSettings::of(world, line).is_some_and(|s| s.mode.on_rails()) {
+            continue;
+        }
+        let Some(route) = line_route(world, line).route else {
+            continue;
+        };
+        let ids =
+            ids.get_or_insert_with(|| railways(world).into_iter().map(|(id, ..)| id).collect());
+        for (railway, crossover) in route.legs.iter().flat_map(|leg| &leg.rail_crossovers) {
+            let Some(&id) = ids.get(*railway) else {
+                continue;
+            };
+            let on = out.entry(id).or_default();
+            let same = |c: &crate::rail::crossovers::Crossover| {
+                (c.start - crossover.start).abs() < 1e-3
+                    && (c.end - crossover.end).abs() < 1e-3
+                    && (c.from - crossover.from).abs() < 1e-3
+                    && (c.to - crossover.to).abs() < 1e-3
+            };
+            if !on.iter().any(same) {
+                on.push(*crossover);
+            }
+        }
+    }
+    out
 }
 
 /// One stop as a line's route and signs read it.

@@ -555,6 +555,10 @@ pub enum Edge {
 /// The smallest an opening is resized to, across and up.
 const SMALLEST_OPENING: f32 = 0.5;
 
+/// The Porch tool's kind to start with: `PorchKind::Porch`, the last of
+/// `app::porch_options::PorchKind::ALL`.
+pub(crate) const NEW_PORCH_KIND: usize = 3;
+
 /// The Floor Plan tools' state, kept while the editor runs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlanInput {
@@ -664,8 +668,13 @@ pub struct PlanInput {
     pub ghost_blocked: bool,
     // Simple porches:
     /// The kind of porch the Porch tool makes (its place in
-    /// `app::porch_options::PorchKind::ALL`): a patio first.
+    /// `app::porch_options::PorchKind::ALL`): a porch (the last card) to
+    /// start with, as its name says; before 2026-12-31 a patio, so a
+    /// beginner who picked Porch and dragged got brick pavers.
     pub porch_kind: usize,
+    /// The tool that just placed one thing and handed back to Select
+    /// (`app/floor_plans.rs` `hand_back`): the pill offers "Another" of it.
+    pub again: Option<PlanTool>,
     // Wall fixtures:
     /// The kind of fixture the Wall Fixture tool puts on a wall (its
     /// place in `floor_plan::FixtureKind::ALL`): an electric meter first.
@@ -756,7 +765,8 @@ impl Default for PlanInput {
             gutter_eaves: gutters::Cache::default(),
             gutter_hover: gutters::Hover::Nothing,
             ghost_blocked: false,
-            porch_kind: 0,
+            porch_kind: NEW_PORCH_KIND,
+            again: None,
             fixture_kind: 0,
             ceiling_kind: 0,
             bay_kind: 0,

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Floor plan tools a beginner can follow"
+details = "The Porch tool makes a porch to begin with, and one drawn a little way out from the front wall goes on it, on posts. A floor plan tool goes back to Select after placing one piece, with Another beside Select to place more. Stairs offer a Top view and a refused stair says how wide stairs are. A spawn pad under a new house moves out in front of it. A first window no longer reports a missing curtain material, the floor plan pill no longer runs off a 1920 pixel screen, and clothing files no longer show as Furniture."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

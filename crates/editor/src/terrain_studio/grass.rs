@@ -105,7 +105,7 @@ pub const GRASS_PRESETS: [GrassPreset; 8] = [
         numbers: &[
             ("BladeHeight", 1.0),
             ("Density", 14.0),
-            ("Flowers", 0.3),
+            ("Flowers", 0.9),
             ("Weeds", 0.08),
             ("SeedHeads", 0.06),
             ("Dryness", 0.08),
@@ -384,17 +384,23 @@ pub const FOREST_GRASS: GrassPreset = GrassPreset {
     numbers: &[
         // Less clumped (2026-12-29: at Clumping 0.65 a third of the floor
         // was bare, so a new project's Lowland Forest was tufts standing
-        // on dirt).
+        // on dirt). Finer, greener and with more seed heads over it (later
+        // that day: beside photos of a summer meadow it was grey-olive
+        // tufts with a fifth of its blades straw). Taller blades (1.4)
+        // looked better but cost 0.3 to 0.6 ms on the PC's Ultra bench
+        // (2026-12-30), so they stay 1.1.
         ("BladeHeight", 1.1),
+        ("BladeWidth", 0.038),
         ("Density", 7.0),
-        ("Clumping", 0.45),
+        ("Clumping", 0.35),
         ("ClumpSize", 6.0),
-        ("Dryness", 0.25),
+        ("Dryness", 0.15),
+        ("Saturation", 1.0),
         ("ColorVariation", 0.6),
-        ("Weeds", 0.14),
-        ("Flowers", 0.02),
-        ("SeedHeads", 0.03),
-        ("DeadBrush", 0.12),
+        ("Weeds", 0.12),
+        ("Flowers", 0.03),
+        ("SeedHeads", 0.06),
+        ("DeadBrush", 0.06),
     ],
     colors: &[],
 };

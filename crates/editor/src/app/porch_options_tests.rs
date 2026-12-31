@@ -40,12 +40,16 @@ fn flag(app: &EditorApp, id: InstanceId, name: &str) -> bool {
 }
 
 #[test]
-fn the_porch_tool_lays_a_patio_first_and_the_cards_pick_other_kinds() {
+fn the_porch_tool_makes_a_porch_first_and_the_cards_pick_other_kinds() {
     let mut app = EditorApp::new(None);
     let plan = two_rooms(&mut app);
     app.add_plan_roof(plan);
     app.history.seal();
-    assert_eq!(app.viewport.plan.porch_kind, 0);
+    // The Porch tool makes a porch (the beginner house walk, 2026-12-31).
+    assert_eq!(
+        PorchKind::ALL[app.viewport.plan.porch_kind],
+        PorchKind::Porch
+    );
     let patio = draw_porch(&mut app, plan, PorchKind::Patio);
     let parts = made(&app, patio);
     assert!(parts.iter().any(|n| n == "Patio"), "{parts:?}");
@@ -257,4 +261,37 @@ fn the_porch_options_draw_in_the_panel() {
             });
         }
     }
+}
+
+#[test]
+fn a_new_porchs_posts_are_painted_as_the_houses_trim() {
+    let mut app = EditorApp::new(None);
+    let plan = two_rooms(&mut app);
+    app.add_plan_roof(plan);
+    app.history.seal();
+    let property = |app: &EditorApp, id: InstanceId, name: &str| {
+        app.world.get(id).unwrap().property(name).cloned()
+    };
+    // No trim file: its posts in the plan's TrimColor, not the class's
+    // pale wood.
+    let trim = Value::Color3(axcenity_core::Color3::new(0.2, 0.3, 0.4));
+    app.world
+        .set_property(plan, "TrimColor", trim.clone())
+        .unwrap();
+    let porch = draw_porch(&mut app, plan, PorchKind::Porch);
+    assert_eq!(property(&app, porch, "PostColor"), Some(trim));
+    // A new plan's painted trim file: the same file, pictured white.
+    let file = "assets/materials/architecture/Painted wood.material.json";
+    app.world
+        .set_property(plan, "TrimMaterialVariant", Value::String(file.into()))
+        .unwrap();
+    let porch = draw_porch(&mut app, plan, PorchKind::Porch);
+    assert_eq!(
+        property(&app, porch, "PostMaterialVariant"),
+        Some(Value::String(file.into()))
+    );
+    assert_eq!(
+        property(&app, porch, "PostColor"),
+        Some(Value::Color3(axcenity_core::Color3::new(1.0, 1.0, 1.0)))
+    );
 }

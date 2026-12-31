@@ -446,6 +446,9 @@ pub struct RoadDrawing<'a> {
     pub carry_on_words: &'static str,
     /// Railway is being laid: the words at the mouse say track, not road.
     pub track: bool,
+    /// Ground the editor can shape so the leg to the mouse fits, when
+    /// it's too steep ([`RoadToolInput::shapes`]).
+    pub shape_leg: Option<&'a LegShape>,
 }
 
 impl RoadDrawing<'_> {
@@ -500,6 +503,10 @@ pub struct RoadToolInput {
     pub typed: String,
     /// Why the leg to `hover` can't be drawn, if it can't.
     pub blocked: Option<Blocked>,
+    /// The ground shaped so a leg too steep for its kind fits after all
+    /// ([`RoadDrawing::shape_leg`]), when it's for the leg to `hover`: a
+    /// click places the point then, at its height on the shaped ground.
+    pub shapes: Option<LegShape>,
     /// What `hover` snapped to, if anything.
     pub snapped: Option<Snapped>,
     /// How the leg to `hover` meets the road it crosses nearest `hover`
@@ -537,7 +544,34 @@ struct Lifting {
     base: f32,
 }
 
+/// Ground the editor can shape so a leg too steep for its kind fits
+/// (`app/road_route_ground.rs`): the leg it's for, from its last point
+/// `from` to `to`, the height `end_y` the far point goes at on the shaped
+/// ground (down in a cut, up on a bank), and the card's words for it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LegShape {
+    pub from: Vec3,
+    pub to: Vec3,
+    pub end_y: f32,
+    pub words: String,
+}
+
+impl LegShape {
+    /// Whether it's for the leg from `from` to `to` (to half a unit,
+    /// seen from above: the far point goes in the cut, not on the ground).
+    pub fn is_for(&self, from: Vec3, to: Vec3) -> bool {
+        self.from.distance(from) < 0.01
+            && Vec2::new(self.to.x - to.x, self.to.z - to.z).length() < 0.5
+    }
+}
+
 impl RoadToolInput {
+    /// Whether a click at the mouse would be refused: a leg it can't take,
+    /// unless the ground can be shaped to fit it.
+    pub fn refuses(&self) -> bool {
+        self.blocked.is_some() && self.shapes.is_none()
+    }
+
     /// Forgets the road being drawn.
     pub fn stop(&mut self) {
         *self = Self::default();
@@ -714,7 +748,17 @@ impl RoadToolInput {
             close = false;
             again = false;
         }
-        if let Some(why) = self.blocked.filter(|_| !again) {
+        // Too steep, but the ground can be shaped to fit: the point goes
+        // at its height on the shaped ground, which is laid with the leg.
+        let shaped = self
+            .shapes
+            .as_ref()
+            .zip(self.points.last())
+            .filter(|(shape, last)| !again && shape.is_for(**last, at))
+            .map(|(shape, _)| shape.end_y);
+        if let Some(end_y) = shaped {
+            at.y = end_y;
+        } else if let Some(why) = self.blocked.filter(|_| !again) {
             return Some(RoadAction::Refused(why));
         }
         if again || close {
@@ -808,8 +852,16 @@ impl RoadToolInput {
             Some(bend) => line.extend(self.curve_to(world, bend, hover)),
             None => {
                 // On the last point again: nothing more.
-                if line.last().is_some_and(|last| last.distance(hover) >= 0.5) {
-                    line.push(hover);
+                if let Some(&last) = line.last()
+                    && last.distance(hover) >= 0.5
+                {
+                    // On the ground shaped to fit: down in its cut.
+                    let y = self
+                        .shapes
+                        .as_ref()
+                        .filter(|shape| shape.is_for(last, hover))
+                        .map_or(hover.y, |shape| shape.end_y);
+                    line.push(Vec3::new(hover.x, y, hover.z));
                 }
             }
         }
@@ -912,6 +964,16 @@ impl RoadToolInput {
             }
             self.why_not(world, hover, &drawing)
         });
+        // Too steep on a leg (not a curve's bend): shaped ground may fit.
+        let leg = matches!(self.mode, DrawMode::Line)
+            || (self.mode == DrawMode::Curve && self.bend.is_none());
+        self.shapes = drawing
+            .shape_leg
+            .filter(|_| leg && matches!(self.blocked, Some(Blocked::Steep { .. })))
+            .zip(self.hover)
+            .zip(self.points.last())
+            .filter(|((shape, hover), last)| shape.is_for(**last, *hover))
+            .map(|((shape, _), _)| shape.clone());
         // Under the next point: what's there, the ground or a road's deck.
         let base = match placed {
             Some((at, Some(kind))) if kind.joins() => at.y,
@@ -1482,7 +1544,7 @@ pub fn paint(
     let (line, placed) = as_laid(&line, input.points.len().saturating_sub(1));
     for (i, pair) in line.windows(2).enumerate() {
         let (a, b) = (pair[0], pair[1]);
-        let red = input.blocked.is_some() && i >= placed && input.hover.is_some();
+        let red = input.refuses() && i >= placed && input.hover.is_some();
         let (line_color, edge_color) = if red {
             (BLOCKED_COLOR, BLOCKED_EDGE)
         } else {
@@ -1565,7 +1627,7 @@ pub fn paint(
             way: flat(hover) - flat(last),
             sweep: None,
         };
-        let color = if input.blocked.is_some() {
+        let color = if input.refuses() {
             BLOCKED_COLOR
         } else {
             LINE_COLOR
@@ -1583,7 +1645,7 @@ pub fn paint(
         return;
     };
     let text = card_text(input, last, hover);
-    paint_card(painter, at, text, input.blocked.is_some());
+    paint_card(painter, at, text, input.refuses());
 }
 
 /// Whether the leg `way` from the last point runs straight on from the
@@ -2019,6 +2081,10 @@ pub fn card_text(input: &RoadToolInput, last: Vec3, hover: Vec3) -> String {
         text.push('\n');
         text.push_str(&blocked.text());
     }
+    if let Some(shape) = &input.shapes {
+        text.push('\n');
+        text.push_str(&shape.words);
+    }
     if let Some(meeting) = input.meeting {
         text.push('\n');
         text.push_str(&meeting.text());
@@ -2058,6 +2124,7 @@ mod tests {
             carry_on_ends: &[],
             carry_on_words: "",
             track: false,
+            shape_leg: None,
             raise: None,
         };
         let mut input = RoadToolInput::default();
@@ -2076,6 +2143,58 @@ mod tests {
             input.place(&world, at(3.5), true, 15.0, reach, &drawing),
             (at(3.5), None)
         );
+    }
+
+    /// Paul 2026-12-30: drawing roads and tracks "should allow for
+    /// adjusting the terrain in the process".
+    #[test]
+    fn a_leg_too_steep_is_refused_unless_the_ground_is_shaped_then_its_point_goes_in_the_cut() {
+        let world = World::new();
+        let shape = LegShape {
+            from: Vec3::ZERO,
+            to: Vec3::new(50.0, 10.0, 0.0),
+            end_y: 5.0,
+            words: "Click to shape the ground to fit".to_owned(),
+        };
+        let mut drawing = RoadDrawing {
+            limits: RoadLimits {
+                width: 8.0,
+                steepest: 0.1,
+                tightest: 0.0,
+            },
+            mode: DrawMode::Line,
+            snaps: RoadSnaps::default(),
+            block: 100.0,
+            roads: &[],
+            lay_as_you_go: true,
+            carry_on_ends: &[],
+            carry_on_words: "",
+            track: false,
+            shape_leg: None,
+            raise: None,
+        };
+        let mut input = RoadToolInput {
+            points: vec![Vec3::ZERO],
+            ..RoadToolInput::default()
+        };
+        let top = Vec3::new(50.0, 10.0, 0.0);
+        input.hover = Some(top);
+        input.blocked = input.why_not(&world, top, &drawing);
+        assert!(matches!(input.blocked, Some(Blocked::Steep { .. })));
+        assert!(input.refuses());
+        assert!(matches!(
+            input.click_line(&world, top, false, &drawing),
+            Some(RoadAction::Refused(Blocked::Steep { .. }))
+        ));
+        // Shaped: not refused, the card says so, the point goes in the cut.
+        drawing.shape_leg = Some(&shape);
+        input.shapes = drawing.shape_leg.filter(|s| s.is_for(Vec3::ZERO, top)).cloned();
+        assert!(!input.refuses());
+        assert!(card_text(&input, Vec3::ZERO, top).ends_with("Click to shape the ground to fit"));
+        assert_eq!(input.click_line(&world, top, false, &drawing), None);
+        assert_eq!(input.points.last(), Some(&Vec3::new(50.0, 5.0, 0.0)));
+        // A leg elsewhere isn't the one shaped for.
+        assert!(!shape.is_for(Vec3::ZERO, Vec3::new(50.0, 10.0, 3.0)));
     }
 
     /// Paul 2026-12-29 ("I want to extend the train track"), and the
@@ -2135,6 +2254,7 @@ mod tests {
             carry_on_ends: &[],
             carry_on_words: "",
             track: true,
+            shape_leg: None,
             raise: None,
         };
         let mut input = RoadToolInput {
@@ -2178,6 +2298,7 @@ mod tests {
             carry_on_ends: &[],
             carry_on_words: "",
             track: true,
+            shape_leg: None,
             raise: None,
         };
         // Where the mouse at (x, z) puts the next point; Shift held, `free`.
@@ -2256,6 +2377,7 @@ mod tests {
             carry_on_ends: &[],
             carry_on_words: "",
             track: true,
+            shape_leg: None,
             raise: None,
         };
         let end = Vec3::new(100.0, 2.0, 0.0);
@@ -2332,6 +2454,7 @@ mod tests {
             carry_on_ends: &[],
             carry_on_words: "",
             track: false,
+            shape_leg: None,
             raise: Some(2.0),
         };
         let at = Vec3::new(0.5, 0.0, 0.5);
