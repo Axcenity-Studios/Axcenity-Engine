@@ -224,6 +224,7 @@ impl ScenePipeline {
             label: Some("material"),
             entries: &entries,
         });
+        let shadow_clear_pipeline = super::gpu::create_shadow_clear_pipeline(&device);
         // Cut-out casters' shadows, through their texture's holes.
         let shadow_cut_out_pipeline =
             create_shadow_pipeline(&device, &shadow_layout, &skinning, Some(&material_layout));
@@ -363,6 +364,10 @@ impl ScenePipeline {
             casters_planned: 0,
             far_cascades: FarCascadeCost::default(),
             keep_still_cascades: !lamp_shadows::sun_redrawn_every_frame(),
+            sun_kept: [None; SHADOW_CASCADES],
+            sun_matrices: [None; SHADOW_CASCADES],
+            caster_places: Default::default(),
+            shadow_clear_pipeline,
             eye: EyeTurn::Whole,
             eye_lamps: Vec::new(),
             eye_exposure: 1.0,
@@ -1885,7 +1890,8 @@ impl ScenePipeline {
         if self.eye != EyeTurn::Second {
             self.casters_planned = casters.iter().map(Vec::len).sum();
         }
-        // Swaying casters move with the clock while the wind blows.
+        // Swaying casters move with the clock while the wind blows, and
+        // those something pushes through (`Movers::touches`).
         let windy = glam::Vec2::new(list.wind.x, list.wind.z).length() >= 1e-3;
         // The farthest cascade draws casters at the level of detail their
         // size in its map calls for (`GraphicsSettings::shadow_lod`).
@@ -1917,16 +1923,96 @@ impl ScenePipeline {
         let clustered = |mesh: MeshKey| {
             virtual_meshes.resident_mesh(mesh, |key| gpu_mesh_in(meshes, custom_meshes, key))
         };
+        // A caster placed elsewhere than last frame, or whose mesh was
+        // written over (cloth, a rope), moves too, for a while after.
+        let frame = self.frame;
+        let lately_at = |at: Option<u64>| {
+            at.is_some_and(|at| frame.saturating_sub(at) < lamp_shadows::BENT_FOR)
+        };
+        // (The second eye plans none for the sun: the first's are kept.)
+        let first_eye = self.eye != EyeTurn::Second;
+        let last_places = if first_eye {
+            std::mem::take(&mut self.caster_places)
+        } else {
+            Default::default()
+        };
+        let mut places = CasterPlaces::default();
+        places.reserve(last_places.len());
+        for caster in (casters.iter().flatten()).filter(|caster| first_eye && caster.id != 0) {
+            let key = (caster.id, caster.mesh);
+            let moved_at = match last_places.get(&key) {
+                Some((model, _)) if *model != caster.raw.model => Some(frame),
+                Some((_, at)) => *at,
+                None => None,
+            };
+            places.insert(key, (caster.raw.model, moved_at));
+        }
+        let lately = |caster: &lighting::Caster| {
+            let moved = caster.id != 0
+                && lately_at(
+                    places
+                        .get(&(caster.id, caster.mesh))
+                        .and_then(|(_, at)| *at),
+                );
+            moved
+                || lately_at(
+                    gpu_mesh_in(meshes, custom_meshes, caster.mesh).and_then(|gpu| gpu.bent_at),
+                )
+        };
+        let bent = lighting::touched_areas(&casters, &list.plant_touches);
+        let movers = lighting::Movers {
+            windy,
+            touches: &list.plant_touches,
+            bent: &bent,
+            lately: Some(&lately),
+        };
+        let print_movers = first_eye && lamp_shadows::movers_due();
+        if print_movers {
+            let mut why: Vec<(&lighting::Caster, &str)> = (casters.iter().flatten())
+                .filter_map(|caster| movers.why(caster).map(|why| (caster, why)))
+                .collect();
+            let mut counts: Vec<(&str, usize)> = Vec::new();
+            for (_, reason) in &why {
+                match counts.iter_mut().find(|(r, _)| r == reason) {
+                    Some((_, n)) => *n += 1,
+                    None => counts.push((reason, 1)),
+                }
+            }
+            why.sort_by(|a, b| b.0.sphere.1.total_cmp(&a.0.sphere.1));
+            eprintln!(
+                "shadow movers, frame {frame}: {} of {} casters move ({counts:?}), {} touches bend plants {:?}; biggest:",
+                why.len(),
+                casters.iter().map(Vec::len).sum::<usize>(),
+                bent.len(),
+                (bent.iter())
+                    .map(|(c, r)| format!("radius {r:.1} at ({:.1}, {:.1}, {:.1})", c.x, c.y, c.z))
+                    .collect::<Vec<_>>()
+            );
+            for (caster, reason) in why.iter().take(8) {
+                let (center, radius) = caster.sphere;
+                let model = glam::Mat4::from_cols_array_2d(&caster.raw.model);
+                let rest = item_bounds(meshes, custom_meshes, caster.mesh, None)
+                    .sphere(model)
+                    .1;
+                eprintln!(
+                    "  {reason}: radius {radius:.1} (at rest {rest:.1}) at ({:.1}, {:.1}, {:.1}), mesh {:?}, id {:x}, sway {:?}",
+                    center.x, center.y, center.z, caster.mesh, caster.id, caster.raw.sway
+                );
+            }
+        }
         let mut view_casters = casters_in_views(
             &casters,
             &shadow_view_list,
             self.cut_out_cascades,
-            windy,
+            movers,
             (
                 by_map_size,
                 virtual_geometry.then_some(&clustered as lighting::ClusteredMesh<'_>),
             ),
         );
+        if first_eye {
+            self.caster_places = places;
+        }
         cpu.lap(CpuSection::Casters);
         // Water reflecting the screen traces rays too, with the GPU (LE5).
         let water_rays = water_mode.traces_rays(&self.graphics);
@@ -1987,6 +2073,8 @@ impl ScenePipeline {
                     .collect(),
                 still_groups: 0,
                 left_out: 0,
+                spheres: Vec::new(),
+                bent: Vec::new(),
             });
         }
         // Plants with packed data per corner (foliage W3b): each instance
@@ -2050,6 +2138,104 @@ impl ScenePipeline {
         }
         cpu.lap(CpuSection::Clusters);
 
+        // Each sun cascade to be drawn keeps its layer, draws it whole, or
+        // draws again only where its moving casters' shadows are or were
+        // (renderer/lamp_shadows.rs, `plan_sun`): under a still sun a
+        // camera that stays put draws no cascade again, and a character
+        // walking there only the part of each cascade around it.
+        let cascade_size = map_size.map_or(0, |size| size.size);
+        // A map made this frame (below) holds nothing the cascades drew.
+        if self.shadow_map.as_ref().map(|map| map.size) != map_size {
+            self.sun_kept = [None; SHADOW_CASCADES];
+            self.sun_matrices = [None; SHADOW_CASCADES];
+        }
+        let mut sun_draws = [lamp_shadows::SunDraw::All; SHADOW_CASCADES];
+        let mut sun_moving_percent = [0u32; SHADOW_CASCADES];
+        let mut sun_cascades_too_wide = 0;
+        let mut sun_cascades_moved = 0;
+        for index in 0..cascades {
+            if !cascade_drawn[index] {
+                // Waiting its turn, or left to ray traced shadows: its
+                // layer holds what it last drew.
+                continue;
+            }
+            let matrix = glam::Mat4::from_cols_array_2d(&frame_uniform.cascades[index]);
+            let view = &view_casters[index];
+            let print = self.keep_still_cascades.then(|| {
+                lamp_shadows::fingerprint(
+                    matrix,
+                    view,
+                    |mesh| self.gpu_mesh(mesh).map(|mesh| mesh.version),
+                    |material| self.cut_out_material(&uses, material).serial,
+                )
+            });
+            let moving = lamp_shadows::moving_texels(matrix, view, cascade_size);
+            // For the stats: its view moved since it was last drawn (the
+            // camera, or the sun), whatever its casters did.
+            if self.sun_matrices[index].is_some_and(|last| last != matrix) {
+                sun_cascades_moved += 1;
+            }
+            self.sun_matrices[index] = Some(matrix);
+            let before = self.sun_kept[index];
+            sun_draws[index] =
+                lamp_shadows::plan_sun(&mut self.sun_kept[index], print, moving, cascade_size);
+            // How much of the layer its moving casters need, for the stats:
+            // past `IN_PART_MOST` it's drawn whole.
+            if let Some(before) = before
+                && print == Some(before.print)
+                && let Some(part) = lamp_shadows::union(before.moving, moving)
+            {
+                let layer = u64::from(cascade_size).pow(2).max(1);
+                sun_moving_percent[index] = (lamp_shadows::area(part) * 100).div_ceil(layer) as u32;
+                if sun_draws[index] == lamp_shadows::SunDraw::All {
+                    sun_cascades_too_wide += 1;
+                }
+            }
+            match sun_draws[index] {
+                lamp_shadows::SunDraw::Kept => {
+                    cascade_drawn[index] = false;
+                    view_casters[index] = lighting::ViewCasters::default();
+                }
+                lamp_shadows::SunDraw::InPart(part) => {
+                    view_casters[index] =
+                        lamp_shadows::casters_reaching(view, matrix, part, cascade_size);
+                }
+                lamp_shadows::SunDraw::All => {}
+            }
+        }
+        let sun_cascades_kept = (sun_draws[..cascades].iter())
+            .filter(|draw| **draw == lamp_shadows::SunDraw::Kept)
+            .count() as u32;
+        if print_movers {
+            for index in 0..cascades {
+                let what = match sun_draws[index] {
+                    _ if !cascade_drawn[index]
+                        && sun_draws[index] == lamp_shadows::SunDraw::All =>
+                    {
+                        "not drawn this frame (its turn, or ray traced)".to_owned()
+                    }
+                    lamp_shadows::SunDraw::Kept => "kept".to_owned(),
+                    lamp_shadows::SunDraw::InPart(part) => format!("drawn in part {part:?}"),
+                    lamp_shadows::SunDraw::All => "drawn whole".to_owned(),
+                };
+                eprintln!(
+                    "  cascade {}: {what}, {} casters ({} moving, {} bent areas), moving {}% of the layer",
+                    index + 1,
+                    view_casters[index].spheres.len(),
+                    view_casters[index].spheres.len()
+                        - view_casters[index]
+                            .groups
+                            .get(view_casters[index].still_groups)
+                            .map_or(view_casters[index].spheres.len(), |(_, range)| range.start
+                                as usize),
+                    view_casters[index].bent.len(),
+                    sun_moving_percent[index]
+                );
+            }
+        }
+        let sun_cascades_in_part = (sun_draws[..cascades].iter())
+            .filter(|draw| matches!(draw, lamp_shadows::SunDraw::InPart(_)))
+            .count() as u32;
         let mut instance_count = instances.iter().map(Vec::len).sum::<usize>() as u32;
         let mut pieces: Vec<&[InstanceRaw]> = instances.iter().map(Vec::as_slice).collect();
         let mut casters_by_view = Vec::with_capacity(view_casters.len());
@@ -2537,43 +2723,6 @@ impl ScenePipeline {
         let (cascade_casters, lamp_casters) = casters_by_view.split_at(cascades);
         let (spot_casters, point_casters) =
             lamp_casters.split_at(planned_lights.spot_shadows.len());
-        // A cascade to be drawn whose view and casters are as they were
-        // when its layer was drawn, with none of them moving, keeps that
-        // layer (renderer/lamp_shadows.rs): under a still sun, a camera
-        // that stays put draws no cascade again.
-        let touched = !list.plant_touches.is_empty();
-        let sun_prints: Vec<Option<u64>> = (view_casters[..cascades].iter().enumerate())
-            .map(|(index, view)| {
-                let asked = cascade_drawn[index] && self.keep_still_cascades;
-                asked
-                    .then(|| {
-                        lamp_shadows::sun_cascade_print(
-                            glam::Mat4::from_cols_array_2d(&frame_uniform.cascades[index]),
-                            view,
-                            (windy, touched),
-                            |mesh| self.gpu_mesh(mesh).map(|mesh| mesh.version),
-                            |material| self.cut_out_material(&uses, material).serial,
-                        )
-                    })
-                    .flatten()
-            })
-            .collect();
-        let mut sun_cascades_kept = 0;
-        if let Some(map) = self.shadow_map.as_mut() {
-            for (index, print) in sun_prints.into_iter().enumerate() {
-                if !cascade_drawn[index] {
-                    // Waiting its turn, or left to ray traced shadows: its
-                    // layer holds what it last drew.
-                    continue;
-                }
-                if print.is_some() && map.drawn_from[index] == print {
-                    cascade_drawn[index] = false;
-                    sun_cascades_kept += 1;
-                } else {
-                    map.drawn_from[index] = print;
-                }
-            }
-        }
         // Each lamp view keeps its layer, draws it, or draws its moving
         // casters over its kept still ones (renderer/lamp_shadows.rs).
         let lamp_views = &view_casters[cascades..];
@@ -2696,9 +2845,16 @@ impl ScenePipeline {
                 }
             }
             let (still_casters, moving_casters) = casters.split_at(*still);
+            // A sun cascade drawn again in part: only where its moving
+            // casters' shadows are or were, the rest of its layer kept.
+            let part = match sun_draws.get(index) {
+                Some(lamp_shadows::SunDraw::InPart(part)) => Some(*part),
+                _ => None,
+            };
             // What's drawn into which layer, cleared first or not, with a
             // copy of the kept still casters into the layer between.
             let steps: Vec<ShadowStep> = match (plan, kept) {
+                _ if part.is_some() => vec![ShadowStep::Draw(layer, false, casters)],
                 // A lamp's view with nothing changed keeps its layer too.
                 (LampDraw::Kept, _) => continue,
                 (LampDraw::Still, _) => vec![ShadowStep::Draw(layer, true, still_casters)],
@@ -2763,6 +2919,13 @@ impl ScenePipeline {
                     }),
                     ..Default::default()
                 });
+                if let Some([left, top, right, bottom]) = part {
+                    // That part back to the far depth, as a clear would
+                    // leave it, and everything after drawn there only.
+                    pass.set_scissor_rect(left, top, right - left, bottom - top);
+                    pass.set_pipeline(&self.shadow_clear_pipeline);
+                    pass.draw(0..3, 0..1);
+                }
                 pass.set_pipeline(&self.shadow_pipeline);
                 let offset = (index as u64 * CASCADE_UNIFORM_STRIDE) as u32;
                 pass.set_bind_group(0, &self.shadow_bind_group, &[offset]);
@@ -3516,6 +3679,10 @@ impl ScenePipeline {
         counts.lamp_shadow_draws = lamp_shadow_draws;
         counts.lamp_views_kept = lamp_views_kept as u32;
         counts.sun_cascades_kept = sun_cascades_kept;
+        counts.sun_cascades_in_part = sun_cascades_in_part;
+        counts.sun_cascades_too_wide = sun_cascades_too_wide;
+        counts.sun_cascades_moved = sun_cascades_moved;
+        counts.sun_moving_percent = sun_moving_percent;
         self.counts = counts;
         match &self.frame_targets.temporal {
             Some(temporal) => {
@@ -4217,6 +4384,10 @@ impl ScenePipeline {
             lamp_shadow_draws: counts.lamp_shadow_draws,
             lamp_views_kept: counts.lamp_views_kept,
             sun_cascades_kept: counts.sun_cascades_kept,
+            sun_cascades_in_part: counts.sun_cascades_in_part,
+            sun_cascades_too_wide: counts.sun_cascades_too_wide,
+            sun_cascades_moved: counts.sun_cascades_moved,
+            sun_moving_percent: counts.sun_moving_percent,
             pass_times: self
                 .gpu_timer
                 .as_ref()
@@ -4611,6 +4782,7 @@ impl ScenePipeline {
                             gpu,
                             source.as_ref(),
                         );
+                        gpu.bent_at = Some(frame);
                     }
                 }
                 Entry::Vacant(slot) => {
