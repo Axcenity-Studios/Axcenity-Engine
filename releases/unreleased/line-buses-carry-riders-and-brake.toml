@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Line buses keep their riders aboard and stop for people in the road"
+details = "A line bus runs by the clock, so after a slow frame it could move further in one step than a character follows, and a rider was left standing in the road. Its floor now carries whoever stands on it however far it went, round corners too. A bus also brakes for a person in the road ahead of it and waits until they move, instead of pushing them along."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

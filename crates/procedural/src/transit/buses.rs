@@ -24,6 +24,7 @@ use super::announce::{self, Announcement, Announcer, Chime, Stops, Wording};
 use super::route::{Route, point_at};
 use super::signs::{Line, all_lines};
 use super::timetable::{LineTimetable, Place};
+use crate::rail::train::CARRIES_RIDERS;
 use crate::signs::faces::{self, Face};
 use crate::signs::{INCH, Mesh};
 use crate::vehicles::{self, Vehicle};
@@ -44,6 +45,17 @@ pub const DOORS_OPEN_AFTER: f64 = 1.0;
 /// up from kneeling (its doors take 1.8 s, its kneel 2 s).
 pub const DOORS_CLOSE_BEFORE: f64 = 4.5;
 pub const KNEEL_UP_BEFORE: f64 = 2.5;
+
+/// How a bus brakes for a person in the road ahead of it: it stops this
+/// far short of them (units), slowing at no more than [`BRAKING`] (units
+/// per second, per second); and how far either side of its middle line,
+/// and above the road, a person is in its way (units: its half width and
+/// a character's half, so someone waiting on the kerb as it pulls in
+/// isn't).
+const STOPS_SHORT: f64 = u(2.0);
+const BRAKING: f64 = u(3.0);
+const IN_ITS_WAY: f64 = u(1.29 + 0.3);
+const HIGH: f64 = u(3.2);
 
 /// Metres inside a bus its speakers carry, and outside from its front door.
 const INSIDE_HEARD: f64 = 9.0;
@@ -116,6 +128,9 @@ struct Bus {
     /// of it shows now (1 all, 0 none: it's turning round out of sight).
     looks: Vec<(InstanceId, f64)>,
     shown: f64,
+    /// Seconds it's been held up behind the timetable (braking for people
+    /// in the road): it runs the timetable this much late.
+    held: f64,
 }
 
 /// A line's buses and what they share.
@@ -168,9 +183,16 @@ impl Buses {
         let (Some(last), Some(assets)) = (step, self.assets.clone()) else {
             return;
         };
+        let people = people(world);
         for line in &mut self.lines {
             for bus in &mut line.buses {
-                let phase = line.table.phase(bus.train, now);
+                // Where the timetable has it, as late as it's been held up,
+                // unless that runs it into a person in the road.
+                let was = line.table.phase(bus.train, last - bus.held);
+                let wanted = line.table.phase(bus.train, now - bus.held);
+                let phase = braked(&line.table, &line.route, was, wanted, now - last, &people);
+                let late = bus.held;
+                bus.held += wanted - phase;
                 pose(world, bus, &line.table, &line.route, phase, now);
                 fade(world, bus, &line.route, line.table.place(phase));
                 show_leg(world, bus, line.table.place(phase).leg);
@@ -214,7 +236,14 @@ impl Buses {
                 }
                 bus.inside.follow(world, now);
                 bus.outside.follow(world, now);
-                let due = announce::due(&line.said, &line.table, bus.train, last, now).last();
+                let due = announce::due(
+                    &line.said,
+                    &line.table,
+                    bus.train,
+                    last - late,
+                    now - bus.held,
+                )
+                .last();
                 if let Some(said) = due {
                     let (chime, text) = (said.chime, said.text.clone());
                     bus.inside.say(world, &assets, chime, &text, now);
@@ -239,6 +268,73 @@ impl Bus {
         let eased = t * t * (3.0 - 2.0 * t);
         from + (to - from) * eased
     }
+}
+
+/// Where every character is: each part straight under a Model with a
+/// character controller or a Humanoid.
+fn people(world: &World) -> Vec<DVec3> {
+    let mut holders: Vec<InstanceId> = world
+        .all_where(|class| class.is_character_controller() || class == ClassName::Humanoid)
+        .filter_map(|id| world.get(id)?.parent())
+        .collect();
+    holders.sort_unstable();
+    holders.dedup();
+    holders
+        .into_iter()
+        .flat_map(|holder| {
+            world
+                .get(holder)
+                .map(|h| h.children().to_vec())
+                .unwrap_or_default()
+        })
+        .filter_map(|part| {
+            let at = world.get(part)?.property("Position")?.as_vector3()?;
+            Some(DVec3::new(at.x.into(), at.y.into(), at.z.into()))
+        })
+        .collect()
+}
+
+/// How far into its round (seconds) a bus that was at `was` goes this
+/// step of `dt` seconds, when the timetable has it at `wanted`: there,
+/// unless a person stands in its way ahead (of `people`), when it goes
+/// no faster than lets it stop [`STOPS_SHORT`] of them.
+fn braked(
+    table: &LineTimetable,
+    route: &Route,
+    was: f64,
+    wanted: f64,
+    dt: f64,
+    people: &[DVec3],
+) -> f64 {
+    // Standing at a stop, or round to the start of its round again.
+    if wanted <= was || people.is_empty() {
+        return wanted;
+    }
+    let (Some((at, turn)), Some((to, _))) = (frame(table, route, was), frame(table, route, wanted))
+    else {
+        return wanted;
+    };
+    let step = (to - at).length();
+    let front = u(-vehicles::bus::FRONT);
+    let back = turn.inverse();
+    let Some(gap) = people
+        .iter()
+        .filter_map(|&p| {
+            let p = back * (p - at);
+            let ahead = -p.z - front;
+            (p.x.abs() < IN_ITS_WAY && p.y > -u(1.0) && p.y < HIGH && ahead > -u(0.3))
+                .then_some(ahead)
+        })
+        .reduce(f64::min)
+    else {
+        return wanted;
+    };
+    let room = (gap - STOPS_SHORT).max(0.0);
+    let may = ((2.0 * BRAKING * room).sqrt() * dt).min(room);
+    if step <= may {
+        return wanted;
+    }
+    was + (wanted - was) * may / step
 }
 
 /// Fades `bus` out as it comes to where its route turns round on the
@@ -519,6 +615,12 @@ pub(crate) fn make_line_buses(
         );
         let parts = posed_parts(world, model);
         let body = world.find_first_child(model, "Body");
+        // It runs by the clock, so after a slow frame it's further on than
+        // a character is carried by what's under it: whoever stands on its
+        // floor goes with it however far (`axcenity_character::CARRIES_RIDERS`).
+        if let Some(body) = body {
+            let _ = world.set_attribute(body, CARRIES_RIDERS, Some(Value::Bool(true)));
+        }
         let side = world.find_first_child(model, "HeadsignSide");
         let inside = Announcer::new(
             world,
@@ -564,6 +666,7 @@ pub(crate) fn make_line_buses(
                 })
                 .collect(),
             shown: 1.0,
+            held: 0.0,
         };
         let phase = table.phase(train, now);
         pose(world, &bus, &table, &route, phase, now);

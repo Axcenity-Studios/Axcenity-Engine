@@ -306,6 +306,12 @@ fn a_car_driven_off_the_slip_rests_on_the_car_deck() {
 /// docked at the first with the other as its Destination; and what made
 /// them.
 fn crossing() -> (World, Assets, Generators, InstanceId) {
+    crossing_to(0.0)
+}
+
+/// [`crossing`] with the far slip `far_x` units across (so the way over
+/// bends when it isn't 0).
+fn crossing_to(far_x: f32) -> (World, Assets, Generators, InstanceId) {
     let mut world = World::new();
     let assets = Assets::new(std::env::temp_dir());
     let sea = world.create(ClassName::WaterVolume).unwrap();
@@ -323,14 +329,14 @@ fn crossing() -> (World, Assets, Generators, InstanceId) {
         Value::Vector3(Vector3::new(800.0, 40.0, 2400.0)),
     );
     let half = m(200.0);
-    let mut slip = |z: f32, yaw: f32| {
+    let mut slip = |x: f32, z: f32, yaw: f32| {
         let id = world.create(ClassName::FerrySlip).unwrap();
         world.set_parent(id, Some(world.workspace())).unwrap();
         set(
             &mut world,
             id,
             "Position",
-            Value::Vector3(Vector3::new(0.0, 4.0, z)),
+            Value::Vector3(Vector3::new(x, 4.0, z)),
         );
         set(
             &mut world,
@@ -340,7 +346,7 @@ fn crossing() -> (World, Assets, Generators, InstanceId) {
         );
         id
     };
-    let (_, other) = (slip(half, 0.0), slip(-half, 180.0));
+    let (_, other) = (slip(0.0, half, 0.0), slip(far_x, -half, 180.0));
     let ferry = world.create(ClassName::Ferry).unwrap();
     world.set_parent(ferry, Some(world.workspace())).unwrap();
     set(
@@ -493,7 +499,18 @@ fn a_person_and_a_parked_car_ride_across_on_the_car_deck_and_the_person_walks_of
 /// was left in the sea as it sailed).
 #[test]
 fn a_person_on_the_car_deck_stays_aboard_through_late_frames_as_it_sails() {
-    let (mut world, assets, mut generators, ferry) = crossing();
+    stays_aboard_through_late_frames(0.0);
+}
+
+/// The same with the far slip well across, so it turns one way and back
+/// on its way over, and on until it has docked and stood there.
+#[test]
+fn a_person_on_the_car_deck_stays_aboard_through_late_frames_round_a_bend_to_the_far_slip() {
+    stays_aboard_through_late_frames(m(80.0));
+}
+
+fn stays_aboard_through_late_frames(far_x: f32) {
+    let (mut world, assets, mut generators, ferry) = crossing_to(far_x);
     let hull = world.find_first_child(ferry, "Ferry").unwrap();
     let at = position(&world, hull);
     let size = world
@@ -530,9 +547,21 @@ fn a_person_on_the_car_deck_stays_aboard_through_late_frames_as_it_sails() {
         Vector3::new(p.x - h.x, p.y - h.y, p.z - h.z)
     };
     let was = relative(&world);
+    let yaw = |world: &World| {
+        world
+            .get(hull)
+            .unwrap()
+            .property("Orientation")
+            .and_then(Value::as_vector3)
+            .unwrap()
+            .y
+    };
+    let first_yaw = yaw(&world);
+    let (mut turned, mut stood, mut last): (f32, f64, Vector3) = (0.0, 0.0, at);
     let mut late_at = 5.0;
     // Across to the other slip: it sets off 112 s in.
-    while t < 260.0 {
+    let until = if far_x == 0.0 { 260.0 } else { 420.0 };
+    while t < until {
         let late = if t >= late_at {
             late_at = t + 5.0;
             2.5
@@ -544,10 +573,32 @@ fn a_person_on_the_car_deck_stays_aboard_through_late_frames_as_it_sails() {
             // It goes with the hull at the start of the next step.
             continue;
         }
+        // Where it is in the hull's own frame (it turns as it bends).
         let now = relative(&world);
+        let turn = (yaw(&world) - first_yaw).to_radians();
+        let (sin, cos) = turn.sin_cos();
+        let (ax, az) = (was.x * cos + was.z * sin, -was.x * sin + was.z * cos);
         assert!(
-            (now.x - was.x).hypot(now.z - was.z) < 3.0 && (now.y - was.y).abs() < 2.0,
-            "{t:.1} s in the person is at {now:?} from the hull's middle, not {was:?}"
+            (now.x - ax).hypot(now.z - az) < 3.0 && (now.y - was.y).abs() < 2.0,
+            "{t:.1} s in the person is at {now:?} from the hull's middle, not {:?}",
+            (ax, was.y, az)
+        );
+        turned = turned.max(turn.to_degrees().abs());
+        let h = position(&world, hull);
+        let still = (h.x - last.x).hypot(h.z - last.z) < 0.02 && h.z < at.z - m(250.0);
+        stood = if still { stood + f64::from(FRAME) } else { 0.0 };
+        last = h;
+        // Two seconds of frames between late ones: it's docked.
+        if far_x != 0.0 && stood > 2.0 {
+            break;
+        }
+    }
+    if far_x != 0.0 {
+        assert!(turned > 10.0, "it turned only {turned}° on its way over");
+        assert!(
+            stood > 2.0,
+            "it never stood at the far slip: at {:?} {t:.0} s in, from {at:?}",
+            position(&world, hull)
         );
     }
     assert!(

@@ -40,7 +40,7 @@ const MOST_CARS: usize = 8;
 /// The attribute every car's body carries, so a character standing in it
 /// goes with it however far it ran in one frame: the character crate's
 /// `CARRIES_RIDERS` (this crate doesn't depend on that one).
-const CARRIES_RIDERS: &str = "CarriesRiders";
+pub(crate) const CARRIES_RIDERS: &str = "CarriesRiders";
 /// Metres out from a station's stop a train is pulling in from, while
 /// the station's edge lights flash.
 const ARRIVING: f64 = 150.0;

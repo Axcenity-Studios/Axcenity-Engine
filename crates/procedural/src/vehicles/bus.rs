@@ -22,7 +22,7 @@ use super::{
 };
 
 /// Front and back of the body, metres (front is -Z).
-const FRONT: f64 = -6.1;
+pub(crate) const FRONT: f64 = -6.1;
 const BACK: f64 = 6.1;
 /// Where the rounded corners in plan meet the straight sides.
 const FRONT_CORNER_END: f64 = -5.76;
