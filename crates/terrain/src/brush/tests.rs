@@ -717,6 +717,98 @@ fn taking_water_from_a_dug_pond_fills_its_ground_back_in() {
     }
 }
 
+/// Shift fills back only what the Lake brush dug: a hollow shaped by hand
+/// first, a lake then painted in it, comes back as the hand left it when
+/// the water is taken away, dry.
+#[test]
+fn taking_water_from_a_lake_in_a_hollow_made_by_hand_gives_the_hollow_back() {
+    let (mut data, placement) = flat(0.2);
+    // A hollow 4 deep, 12 round, lowered by hand.
+    let lower = Brush {
+        radius: 12.0,
+        falloff: 0.5,
+        ..Brush::default()
+    };
+    for _ in 0..40 {
+        apply(
+            &mut data,
+            &placement,
+            &lower,
+            &Operation::Lower,
+            Vec3::new(0.0, 20.0, 0.0),
+        );
+    }
+    let floor = height_at(&data, &placement, 0.0, 0.0);
+    assert!(floor < 17.0, "{floor}");
+    let shaped = data.heights().to_vec();
+    // A lake painted from its rim, dug wherever the bowl is lower.
+    let level = 20.0 - pond_below(2.0);
+    let brush = Brush {
+        radius: 10.0,
+        ..Brush::default()
+    };
+    let dig = Operation::Water {
+        level,
+        erase: false,
+        dig: 1.5,
+    };
+    apply(
+        &mut data,
+        &placement,
+        &brush,
+        &dig,
+        Vec3::new(0.0, 20.0, 0.0),
+    );
+    assert!(data.has_water());
+    // Taken away all over, with a brush as big as the hollow and more.
+    let take = Operation::Water {
+        level,
+        erase: true,
+        dig: 1.0,
+    };
+    let wide = Brush {
+        radius: 16.0,
+        ..Brush::default()
+    };
+    apply(
+        &mut data,
+        &placement,
+        &wide,
+        &take,
+        Vec3::new(0.0, 20.0, 0.0),
+    );
+    assert!(!data.has_water(), "the water is gone");
+    // Every sample is back to the hand's ground or the dug bowl's, never
+    // over the hand's: the hollow's floor is still its floor.
+    for (index, (&now, &hand)) in data.heights().iter().zip(&shaped).enumerate() {
+        assert!(
+            now <= hand + 1e-6,
+            "sample {index} raised over the hand's ground"
+        );
+    }
+    assert!((height_at(&data, &placement, 0.0, 0.0) - floor).abs() < 1e-3);
+    // Where the bowl dug under the hand's ground, well inside the brush
+    // (where its bank reaches the ground the pond was dug from), it's
+    // filled back to just that.
+    let (size_x, _) = data.size();
+    let mut restored = 0;
+    for &index in data.undug().keys() {
+        let index = index as usize;
+        let at = placement.to_world_xz(
+            &data,
+            Vec2::new((index % size_x) as f32, (index / size_x) as f32),
+        );
+        if at.length() < 13.0 {
+            assert!(
+                (data.heights()[index] - shaped[index]).abs() < 1e-6,
+                "sample {index}"
+            );
+            restored += 1;
+        }
+    }
+    assert!(restored > 4, "{restored} dug samples");
+}
+
 #[test]
 fn water_fills_the_cells_under_the_brush_at_its_level_and_undoes() {
     let (mut data, placement) = flat(0.2);

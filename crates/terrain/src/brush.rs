@@ -629,6 +629,16 @@ fn dig_pond(
     else {
         return SampleRect::default();
     };
+    // What the ground was, the first time a pond was dug there, so taking
+    // its water away fills back only this.
+    let before: Vec<(u32, f32)> = changes
+        .iter()
+        .map(|&(x, z, _)| ((z * size_x + x) as u32, data.heights()[z * size_x + x]))
+        .collect();
+    let undug = data.undug_mut();
+    for (index, height) in before {
+        undug.entry(index).or_insert(height);
+    }
     let heights = data.heights_mut_in(changed);
     for (x, z, floor) in changes {
         heights[z * size_x + x] = floor;
@@ -641,8 +651,11 @@ fn dig_pond(
 /// never lowered, to a bank that rises at [`POND_BANK`] from the water on
 /// the brush's circle to the ground a pond is dug from
 /// ([`pond_below`] over the water), and carries on down into the water
-/// outside it as far as the pond's bed. So what's taken away is land, and
-/// the water left meets it in a round waterline, as a dug pond's does
+/// outside it as far as the pond's bed, but only where the Lake brush dug
+/// and never over the ground as it was before
+/// ([`TerrainData::undug`]): a hollow shaped by hand comes back as it was.
+/// So what the brush dug and is taken away is land, and the water left
+/// meets it in a round waterline, as a dug pond's does
 /// (2026-12-31: taking water away left its dug hollow, a dry pit under the
 /// lake's level that a river drawn later filled). Returns the samples it
 /// changed.
@@ -677,9 +690,13 @@ fn fill_pond(
                 Shape::Circle => offset.length(),
                 Shape::Square => offset.x.abs().max(offset.y.abs()),
             };
+            let index = z * size_x + x;
+            let Some(&undug) = data.undug().get(&(index as u32)) else {
+                continue;
+            };
             let bank = (level + POND_BANK * (radius - distance)).min(top);
-            let raised = placement.height_of(bank).clamp(0.0, 1.0);
-            if raised > data.heights()[z * size_x + x] {
+            let raised = placement.height_of(bank).clamp(0.0, 1.0).min(undug);
+            if raised > data.heights()[index] {
                 changes.push((x, z, raised));
             }
         }
@@ -693,6 +710,8 @@ fn fill_pond(
     else {
         return SampleRect::default();
     };
+    // What it was stays kept: an undo of this puts the hollow back, and
+    // taking the water again must fill it again.
     let heights = data.heights_mut_in(changed);
     for (x, z, raised) in changes {
         heights[z * size_x + x] = raised;
@@ -799,8 +818,16 @@ fn apply_one(
                     weight.max(f32::MIN_POSITIVE)
                 } else if filled.is_some() {
                     // Filled in: the cells whose ground is all over the
-                    // water now lose it, and only those.
-                    if dips_under(data, x, z, pond) {
+                    // water now lose it, and the brush takes it from those
+                    // with every corner well inside it, as ever (a hollow
+                    // shaped by hand isn't filled, but its water goes).
+                    let well_inside = [(0, 0), (1, 0), (0, 1), (1, 1)].iter().all(|&(dx, dz)| {
+                        let (cx, cz) = (x + dx, z + dz);
+                        cx < rect.x1
+                            && cz < rect.z1
+                            && weights[(cz - rect.z0) * rect.width() + cx - rect.x0] >= 0.25
+                    });
+                    if !well_inside && dips_under(data, x, z, pond) {
                         continue;
                     }
                     1.0
