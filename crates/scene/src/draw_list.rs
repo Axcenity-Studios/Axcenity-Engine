@@ -140,11 +140,16 @@ pub fn build_draw_list_posed(
         terrain.meshes.end_frame();
     }
     let OtherDrawn {
-        lights,
+        mut lights,
         reflection_probes,
         light_probe_volumes,
         decals,
     } = other;
+
+    // Each lamp that casts shadows in a floor plan's room keeps its light
+    // in the room but for its openings (`lamp_rooms.rs`).
+    terrain.lamp_rooms.refresh(world);
+    let lamp_rooms = terrain.lamp_rooms.place(&mut lights);
 
     // The camera in the player's own head sees the body without it.
     let shadow_only = terrain.own_head.draw(world, assets, &mut items);
@@ -168,6 +173,7 @@ pub fn build_draw_list_posed(
         // And what pushes plants aside (`Particles::draw`).
         plant_touches: Vec::new(),
         room_light: None,
+        lamp_rooms,
         season: crate::season::season_of(world),
         wind: crate::particles::global_wind(world),
         camera,

@@ -134,6 +134,58 @@ pub struct DrawList {
     /// The light bounced round the rooms round the camera, where the host
     /// works it out (`Lighting.RoomBounce`). `None` adds none.
     pub room_light: Option<RoomLight>,
+    /// The rooms lamps' light stays in ([`Light::room`]), where the host
+    /// finds them (a floor plan's rooms). Empty keeps every lamp's light
+    /// going as far as its range, through walls, as it always did.
+    pub lamp_rooms: Vec<LampRoom>,
+}
+
+/// The most corners a [`LampRoom`]'s outline has: a room with more keeps
+/// its lamps' light unbounded, as before rooms.
+pub const MAX_ROOM_CORNERS: usize = 32;
+/// The most ways out of a [`LampRoom`] ([`LampRoom::openings`]): the rest
+/// are left shut.
+pub const MAX_ROOM_OPENINGS: usize = 24;
+
+/// A room a lamp's light stays in: it lights what's inside the room's
+/// walls and between its floor and ceiling, and past them only what it
+/// can reach through one of the room's openings (a door as far as it
+/// stands open, a window, a stairwell, the gap over a low wall), in a
+/// wedge from the lamp through the opening with a soft edge. So a lamp
+/// with no shadow map doesn't light the room next door or upstairs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LampRoom {
+    /// Its walls' middle lines seen from above, world X and Z, as many
+    /// corners as [`MAX_ROOM_CORNERS`].
+    pub outline: Vec<[f32; 2]>,
+    /// Its floor's top and its ceiling's underside (world Y); a room
+    /// open to the roof has an infinite ceiling.
+    pub floor: f32,
+    pub ceiling: f32,
+    /// Its ways out, as many as [`MAX_ROOM_OPENINGS`].
+    pub openings: Vec<LampOpening>,
+    /// For a lamp outdoors (a porch or garden lamp by a house) instead:
+    /// the rooms of [`DrawList::lamp_rooms`] it keeps out of, as many as
+    /// [`MAX_ROOMS_KEPT_OUT`]. Inside one it lights only what comes in
+    /// through that room's openings; everywhere else, everything in its
+    /// range. When it lists any, the outline, floor, ceiling and openings
+    /// are unused.
+    pub keeps_out_of: Vec<u32>,
+}
+
+/// The most rooms a lamp outdoors keeps out of ([`LampRoom::keeps_out_of`]):
+/// the nearest, the rest are lit through their walls.
+pub const MAX_ROOMS_KEPT_OUT: usize = 8;
+
+/// A way out of a [`LampRoom`]: a flat four-sided hole, `corner` and the
+/// two sides from it (`along` and `up`, square to each other), and how
+/// open it stands, from 0 (shut: a door's leaf) to 1.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct LampOpening {
+    pub corner: Vec3,
+    pub along: Vec3,
+    pub up: Vec3,
+    pub open: f32,
 }
 
 /// The most planes a [`Section`] has: a box's six.
@@ -2414,6 +2466,10 @@ pub struct Light {
     /// the camera do, as the graphics settings allow. A spot light's
     /// shadows are its cone's.
     pub point_shadows: Option<PointShadows>,
+    /// The room in [`DrawList::lamp_rooms`] its light stays in, if it's
+    /// in one: what lets its light out is the room's openings alone.
+    /// `None` lights everything in its range, as lamps always did.
+    pub room: Option<u32>,
     /// Which surfaces show its highlight: [`Highlights::Everywhere`], as a
     /// real lamp, unless a studio splits a face's light from the eyes'
     /// catchlight.

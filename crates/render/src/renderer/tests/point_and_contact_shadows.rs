@@ -549,3 +549,178 @@ fn without_taa_soft_shadow_edges_are_smooth_not_dotted() {
     let dots = lone_dots(&pixels, 0..size * 3 / 4, 0..size / 2, 4);
     assert!(dots <= 2, "{dots} lone dots in the slab's soft shadow");
 }
+
+/// A lamp 4 up over a wide floor, in a room 6 across (x and z from -3 to
+/// 3) with one doorway 2 wide and 3 tall in its +X wall, drawn as data
+/// alone (no walls), seen from high above; or in no room.
+fn lamp_in_a_room(renderer: &mut TextureRenderer, room: bool) -> (Vec<u8>, DrawList) {
+    let floor = block(Vec3::new(0.0, -0.5, 0.0), Vec3::new(40.0, 1.0, 40.0));
+    let mut list = list_of(vec![floor]);
+    list.sun.intensity = 0.0;
+    list.lights.push(Light {
+        brightness: 8.0,
+        // A bulb 0.3 across: the doorway's wedge has a soft edge.
+        radius: 0.15,
+        room: room.then_some(0),
+        ..shadowing_point_light(Vec3::new(0.0, 4.0, 0.0), 30.0)
+    });
+    list.lamp_rooms.push(crate::LampRoom {
+        outline: vec![[-3.0, -3.0], [3.0, -3.0], [3.0, 3.0], [-3.0, 3.0]],
+        floor: 0.0,
+        ceiling: 6.0,
+        openings: vec![crate::LampOpening {
+            corner: Vec3::new(3.0, 0.0, -1.0),
+            along: Vec3::new(0.0, 0.0, 2.0),
+            up: Vec3::new(0.0, 3.0, 0.0),
+            open: 1.0,
+        }],
+        keeps_out_of: Vec::new(),
+    });
+    list.camera = Camera {
+        position: Vec3::new(0.0, 26.0, 0.01),
+        look_at: Vec3::ZERO,
+        fov_y_degrees: 60.0,
+    };
+    (frame(renderer, &list), list)
+}
+
+#[test]
+fn a_lamp_in_a_room_lights_past_its_walls_only_through_its_doorway() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    // Low has no lamp shadow maps: the room alone keeps the light in.
+    renderer.set_graphics(&with_shadows(ShadowQuality::Low));
+    let (free, list) = lamp_in_a_room(&mut renderer, false);
+    let (kept, _) = lamp_in_a_room(&mut renderer, true);
+    let at = |pixels: &[u8], x: f32, z: f32| red_at(pixels, screen_of(&list, Vec3::new(x, 0.0, z)));
+    let places = [
+        ("inside", 1.0, 1.5),
+        ("through the doorway", 6.0, 0.0),
+        ("past the doorway's side", 6.0, 4.0),
+        ("behind the far wall", -6.0, 0.0),
+        ("past the side wall", 0.0, 6.0),
+    ];
+    let seen: Vec<(&str, u8, u8)> = (places.iter())
+        .map(|&(name, x, z)| (name, at(&free, x, z), at(&kept, x, z)))
+        .collect();
+    eprintln!("{seen:?}");
+    for &(name, free, kept) in &seen {
+        assert!(free > 20, "{name} is lit by the lamp in no room: {seen:?}");
+        let lit = name == "inside" || name == "through the doorway";
+        if lit {
+            assert!(
+                u16::from(kept) + 2 >= u16::from(free),
+                "{name} is lit as before: {seen:?}"
+            );
+        } else {
+            assert!(
+                u32::from(kept) * 4 < u32::from(free),
+                "{name} is dark: {seen:?}"
+            );
+        }
+    }
+    // The wedge's edge is soft: across it, 10 units out, the floor goes
+    // from lit to dark over more than a pixel or two (a bulb this size,
+    // three times as far past the doorway as the lamp is before it, gives
+    // an edge about a unit wide; a pixel here is a third of a unit).
+    let (column, _) = screen_of(&list, Vec3::new(10.0, 0.0, 0.0));
+    let along: Vec<u8> = (0..SIZE as usize)
+        .map(|y| red_at(&kept, (column, y)))
+        .collect();
+    let most = *along.iter().max().unwrap();
+    let between = (along.iter())
+        .filter(|&&red| red > most / 10 && red < most - most / 10)
+        .count();
+    assert!(between >= 4, "a soft edge both sides, not a cut: {along:?}");
+}
+
+/// What stands in a room's opening, on its plane, takes the room's lamps
+/// (2026-12-31, the bedroom's glass garden doors lost the bedside lamp's
+/// highlight: their glass stands on the wall's middle line, the room's
+/// outline, so it was neither in the room nor past the opening). Here the
+/// floor's top is the plane of a 4-unit square opening in the floor of a
+/// room that starts half a unit above it.
+#[test]
+fn a_surface_on_a_rooms_opening_is_lit_by_its_lamp() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&with_shadows(ShadowQuality::Low));
+    let (free, mut list) = lamp_in_a_room(&mut renderer, false);
+    list.lights[0].room = Some(0);
+    list.lamp_rooms[0].floor = 0.5;
+    list.lamp_rooms[0].openings = vec![crate::LampOpening {
+        corner: Vec3::new(-2.0, 0.0, -2.0),
+        along: Vec3::new(4.0, 0.0, 0.0),
+        up: Vec3::new(0.0, 0.0, 4.0),
+        open: 1.0,
+    }];
+    let kept = frame(&mut renderer, &list);
+    let at = |pixels: &[u8], x: f32, z: f32| red_at(pixels, screen_of(&list, Vec3::new(x, 0.0, z)));
+    let on = (at(&free, 0.5, 0.5), at(&kept, 0.5, 0.5));
+    let beside = (at(&free, 2.6, 0.5), at(&kept, 2.6, 0.5));
+    eprintln!("on the opening {on:?}, beside it {beside:?} (no room, room)");
+    assert!(
+        u16::from(on.1) + 2 >= u16::from(on.0),
+        "lit on the opening: {on:?}"
+    );
+    assert!(
+        u32::from(beside.1) * 4 < u32::from(beside.0),
+        "dark beside it: {beside:?}"
+    );
+}
+
+/// A lamp outdoors by a room keeps out of it but for its doorway
+/// (2026-12-31, the furnished house's porch and garden lamps lit its rooms
+/// through their walls once they had no shadow map).
+#[test]
+fn a_lamp_outdoors_lights_a_room_only_through_its_doorway() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&with_shadows(ShadowQuality::Low));
+    let (_, mut list) = lamp_in_a_room(&mut renderer, false);
+    // Out past the doorway (x 3, z -1 to 1), 4 units up.
+    list.lights[0].position = Vec3::new(7.0, 4.0, 0.0);
+    let free = frame(&mut renderer, &list);
+    list.lights[0].room = Some(1);
+    list.lamp_rooms.push(crate::LampRoom {
+        keeps_out_of: vec![0],
+        ..Default::default()
+    });
+    let kept = frame(&mut renderer, &list);
+    let at = |pixels: &[u8], x: f32, z: f32| red_at(pixels, screen_of(&list, Vec3::new(x, 0.0, z)));
+    let places = [
+        ("outside", 7.0, 4.0),
+        ("in through the doorway", 1.5, 0.0),
+        ("inside, out of the doorway's wedge", 1.0, 2.5),
+    ];
+    let seen: Vec<(&str, u8, u8)> = (places.iter())
+        .map(|&(name, x, z)| (name, at(&free, x, z), at(&kept, x, z)))
+        .collect();
+    eprintln!("{seen:?}");
+    for &(name, free, kept) in &seen {
+        assert!(
+            free > 20,
+            "{name} is lit by the lamp kept out of no room: {seen:?}"
+        );
+        if name.starts_with("inside") {
+            assert!(
+                u32::from(kept) * 4 < u32::from(free),
+                "{name} is dark: {seen:?}"
+            );
+        } else {
+            assert!(
+                u16::from(kept) + 2 >= u16::from(free),
+                "{name} is lit as before: {seen:?}"
+            );
+        }
+    }
+}

@@ -12,8 +12,9 @@ use glam::{Mat3, Mat4, Vec2, Vec3, Vec4};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::draw_list::{
-    Camera, ChannelMap, DrawItem, DrawList, Light, Material, PostProcessing, Shading, Shadows,
-    Skin, TextureSource,
+    Camera, ChannelMap, DrawItem, DrawList, LampOpening, LampRoom, Light, MAX_ROOM_CORNERS,
+    MAX_ROOM_OPENINGS, MAX_ROOMS_KEPT_OUT, Material, PostProcessing, Shading, Shadows, Skin,
+    TextureSource,
 };
 use crate::graphics::{AmbientOcclusion, EffectiveGraphics, ShadowMapSize, ShadowQuality};
 use crate::{DecalRole, WeatherSurface};
@@ -289,6 +290,7 @@ pub(super) fn frame_uniform(
         // The sky's look fills this in too.
         ground_bounce: [0.0; 4],
         room_light: [0.0; 4],
+        lamp_rooms: [0.0; 4],
     }
 }
 
@@ -598,6 +600,12 @@ pub(super) struct PlannedLights {
     pub(super) tile_size: u32,
     pub(super) tiles_across: u32,
     pub(super) tiles_down: u32,
+    /// The rooms the lights drawn stay in (`DrawList::lamp_rooms`), as
+    /// lighting.wgsl's `lamp_in_room` reads them: each its floor, ceiling,
+    /// corners and openings, its corners two to an entry, then three
+    /// entries for each opening open at all. `LightRaw::room[0]` is
+    /// where a light's room starts.
+    pub(super) lamp_rooms: Vec<[f32; 4]>,
     /// The spot lights casting shadows, by their layer of the spot shadow map.
     pub(super) spot_shadows: Vec<SpotShadow>,
     /// The point lights casting shadows, by their place in the point shadow
@@ -654,9 +662,12 @@ pub(super) fn plan_lights(
         tile_size,
         tiles_across: across,
         tiles_down: down,
+        lamp_rooms: Vec::new(),
         spot_shadows: Vec::new(),
         point_shadows: Vec::new(),
     };
+    // Where each room is in `lamp_rooms`, once a light drawn is in it.
+    let mut room_at: Vec<Option<f32>> = vec![None; list.lamp_rooms.len()];
     if lights.is_empty() || width == 0 || height == 0 {
         return planned;
     }
@@ -676,6 +687,16 @@ pub(super) fn plan_lights(
         };
         let index = planned.lights.len() as u32;
         let mut raw = light_raw(light);
+        if let Some(room) = light.room.and_then(|room| {
+            placed_lamp_room(
+                &mut planned.lamp_rooms,
+                &mut room_at,
+                &list.lamp_rooms,
+                room as usize,
+            )
+        }) {
+            raw.room[0] = room;
+        }
         // Ray traced shadows (LE1) trace every lamp that casts shadows.
         raw.shadow[2] = super::ray_shadows::traced_start(light);
         if planned.spot_shadows.len() < spot_layers
@@ -890,6 +911,98 @@ fn light_slices(light: &Light, camera: Vec3) -> std::ops::RangeInclusive<usize> 
     light_slice((middle - light.range) * 0.99)..=light_slice((middle + light.range) * 1.01)
 }
 
+/// The most entries the lamps' rooms take in a frame (256 KB): past it,
+/// the lamps of rooms left out light as far as their range.
+pub(super) const MOST_LAMP_ROOM_ENTRIES: usize = 16_384;
+
+/// Adds `room` to `entries` as lighting.wgsl's `lamp_in_room` reads it,
+/// and gives where it starts, or `None` (leaving `entries` as it was) if
+/// it has too few or too many corners, any that isn't a number, or there's
+/// no room left for it ([`MOST_LAMP_ROOM_ENTRIES`]).
+pub(super) fn add_lamp_room(entries: &mut Vec<[f32; 4]>, room: &LampRoom) -> Option<f32> {
+    let corners = &room.outline;
+    let finite = |v: Vec3| v.is_finite();
+    if corners.len() < 3
+        || corners.len() > MAX_ROOM_CORNERS
+        || corners.iter().flatten().any(|c| !c.is_finite())
+        || room.floor.is_nan()
+        || room.ceiling.is_nan()
+    {
+        return None;
+    }
+    let openings: Vec<&LampOpening> = room
+        .openings
+        .iter()
+        .filter(|o| o.open > 0.0 && finite(o.corner) && finite(o.along) && finite(o.up))
+        .take(MAX_ROOM_OPENINGS)
+        .collect();
+    let size = 1 + corners.len().div_ceil(2) + openings.len() * 3;
+    if entries.len() + size > MOST_LAMP_ROOM_ENTRIES {
+        return None;
+    }
+    let first = entries.len();
+    // An open roof's ceiling: high over anything, a number the GPU reads.
+    let height = |y: f32| y.clamp(-1e9, 1e9);
+    entries.push([
+        height(room.floor),
+        height(room.ceiling),
+        corners.len() as f32,
+        openings.len() as f32,
+    ]);
+    for pair in corners.chunks(2) {
+        let second = pair.get(1).copied().unwrap_or(pair[0]);
+        entries.push([pair[0][0], pair[0][1], second[0], second[1]]);
+    }
+    for opening in openings {
+        entries.push(opening.corner.extend(opening.open.min(1.0)).to_array());
+        entries.push(opening.along.extend(0.0).to_array());
+        entries.push(opening.up.extend(0.0).to_array());
+    }
+    Some(first as f32)
+}
+
+/// Where room `index` of `rooms` starts in `entries`, added the first time
+/// a light drawn is in it (`room_at` keeps where each went). A lamp
+/// outdoors' room ([`LampRoom::keeps_out_of`]) adds the rooms it keeps out
+/// of first, then its own entry: 0, 0, minus how many, 0, then their places
+/// four to an entry (lighting.wgsl's `lamp_in_room`).
+fn placed_lamp_room(
+    entries: &mut Vec<[f32; 4]>,
+    room_at: &mut [Option<f32>],
+    rooms: &[LampRoom],
+    index: usize,
+) -> Option<f32> {
+    if let Some(at) = *room_at.get(index)? {
+        return Some(at);
+    }
+    let room = &rooms[index];
+    let at = if room.keeps_out_of.is_empty() {
+        add_lamp_room(entries, room)
+    } else {
+        let places: Vec<f32> = (room.keeps_out_of.iter())
+            .map(|&kept| kept as usize)
+            .filter(|&kept| rooms.get(kept).is_some_and(|r| r.keeps_out_of.is_empty()))
+            .take(MAX_ROOMS_KEPT_OUT)
+            .filter_map(|kept| placed_lamp_room(entries, room_at, rooms, kept))
+            .collect();
+        let size = 1 + places.len().div_ceil(4);
+        if places.is_empty() || entries.len() + size > MOST_LAMP_ROOM_ENTRIES {
+            None
+        } else {
+            let first = entries.len();
+            entries.push([0.0, 0.0, -(places.len() as f32), 0.0]);
+            for four in places.chunks(4) {
+                let mut entry = [-1.0; 4];
+                entry[..four.len()].copy_from_slice(four);
+                entries.push(entry);
+            }
+            Some(first as f32)
+        }
+    };
+    room_at[index] = at;
+    at
+}
+
 /// The first and last tile (column, row) a light's sphere of reach could
 /// touch, or `None` if it's entirely out of view. Works from the sphere's
 /// bounding box, which is slightly generous but never misses.
@@ -987,6 +1100,8 @@ pub(super) fn light_raw(light: &Light) -> LightRaw {
         direction_inner: direction.extend(cone_inner).to_array(),
         shadow: [-1.0, 0.0, 0.0, light.highlights.code()],
         rect,
+        // No room: `plan_lights` gives it its room's place.
+        room: [-1.0, 0.0, 0.0, 0.0],
     }
 }
 
@@ -3955,6 +4070,7 @@ mod light_spans_tests {
             point_shadows: None,
             highlights: Default::default(),
             radius: 0.0,
+            room: None,
         }
     }
 

@@ -1,0 +1,5 @@
+---
+date: 2026-12-31
+by: Claude
+---
+- **Lamps keep to their rooms** (`scene` `lamp_rooms.rs`; `render` `LampRoom`, `Light::room`, lighting.wgsl `lamp_in_room`, `renderer/lighting.rs` `add_lamp_room`): a lamp with no shadow map lit everything in its range, and only the nearest few get one (none on Low), so in a furnished floor-plan house a lamp upstairs or next door took the slot from the lamp in view and lit its room through the wall or ceiling. Each shadow-casting lamp in a floor plan's room now lights outside the room only through its openings (doors as far as they stand open, eased as they swing; windows; stairwells; gaps over low walls), in a soft-edged wedge from the lamp through the opening. Hand-built rooms, lamps in no room and lamps with `Shadows` off are unchanged. `AXCENITY_NO_LAMP_ROOMS=1` compares. Tests: `a_lamp_in_a_floor_plan_room_keeps_to_it_but_for_its_door_and_window`, `a_room_open_to_the_roof_lets_its_lamps_light_out_over_its_walls`, `a_lamp_in_a_room_lights_past_its_walls_only_through_its_doorway`. `docs/rendering/lights.md`.

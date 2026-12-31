@@ -1442,6 +1442,9 @@ impl ScenePipeline {
         // the sky's light off what's under them and to tell ray traced GI
         // what's open (`sky_open` in lighting.wgsl), `SkyOcclusion` on or
         // off.
+        // The rooms lamps' light stays in go after all of the field's.
+        let lamp_entries = planned_lights.lamp_rooms.len();
+        let mut lamp_first = 0;
         if let Some(field) = list.weather_field.as_ref().filter(|field| field.is_valid()) {
             // The snow's print map goes after the field's cells, four of
             // its cells to an entry: only while there's weather, as what's
@@ -1467,7 +1470,8 @@ impl ScenePipeline {
             // And the light bounced round the rooms after that.
             let rooms = list.room_light.as_ref().filter(|rooms| rooms.is_valid());
             let rooms_first = shelter_first + shelter.map_or(0, |shelter| shelter.cells.len());
-            let entries = rooms_first + rooms.map_or(0, |rooms| rooms.cells.len());
+            lamp_first = rooms_first + rooms.map_or(0, |rooms| rooms.cells.len());
+            let entries = lamp_first + lamp_entries;
             if entries > self.weather_field_capacity {
                 self.weather_field_capacity = entries;
                 self.weather_field = self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -1557,6 +1561,28 @@ impl ScenePipeline {
                 }
                 None => self.room_light_uploaded = None,
             }
+        } else if lamp_entries > self.weather_field_capacity {
+            // No field: the rooms are all the buffer holds.
+            self.weather_field_capacity = lamp_entries;
+            self.weather_field = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("weather field"),
+                size: (self.weather_field_capacity * size_of::<[f32; 4]>()) as u64,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            self.weather_prints_uploaded = None;
+            self.weather_far_uploaded = None;
+            self.wind_shelter_uploaded = None;
+            self.room_light_uploaded = None;
+            self.bind_frame();
+        }
+        if lamp_entries > 0 {
+            self.queue.write_buffer(
+                &self.weather_field,
+                (lamp_first * size_of::<[f32; 4]>()) as u64,
+                bytemuck::cast_slice(&planned_lights.lamp_rooms),
+            );
+            frame_uniform.lamp_rooms = [lamp_first as f32, lamp_entries as f32, 0.0, 0.0];
         }
         let mut cascade_drawn = self.schedule_cascades(list, &mut frame_uniform, aspect);
         self.queue
