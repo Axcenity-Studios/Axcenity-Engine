@@ -365,6 +365,8 @@ fn shirt_on_body(assets: &Assets, pose: &[(&str, glam::Quat)]) -> crate::garment
 
 const SHIRT: &str =
     "assets/characters/human/wardrobe/male-casualsuit01-shirt/MaleCasualsuit01Shirt.glb";
+const POLO: &str = "assets/characters/human/wardrobe/polo-t-shirt/PoloTShirt.glb";
+const TUCKED: &str = "assets/characters/human/wardrobe/t-shirt_basic_tucked/TShirtBasicTucked.glb";
 const JEANS: &str =
     "assets/characters/human/wardrobe/male-casualsuit01-jeans/MaleCasualsuit01Jeans.glb";
 
@@ -795,6 +797,93 @@ fn ties_cost() {
             times.push((tied, start.elapsed().as_secs_f64() * 1000.0 / 300.0));
         }
         eprintln!("{path}: {times:?} ms an update (tied, ms)");
+    }
+}
+
+/// With the arms raised, a sleeve is kept off the side of the chest under
+/// it (the cloth's guards): tied to the arm alone, the polo's sleeve lay on
+/// or in the drawn skin behind the armpit, which showed through in specks
+/// as every body hung from a ledge (2026-12-30). Five frames of the hang:
+/// 52 corners in or within 2 mm of it unguarded, 37 guarded.
+#[test]
+fn a_raised_sleeve_stays_off_the_side_of_the_chest() {
+    let assets = assets();
+    let gravity = Vec3::new(0.0, -9.81, 0.0);
+    let frames: Vec<_> = (0..40)
+        .map(|f| {
+            on_drawn_body(&assets, POLO, &|rig| {
+                take_pose("Hang", f as f32 / 40.0, rig)
+            })
+        })
+        .collect();
+    let mut near = [0; 2];
+    for (side, guarded) in [true, false].into_iter().enumerate() {
+        let mut sim = crate::garment_cloth::Sim::new(&frames[0]).expect("simulated");
+        if guarded {
+            sim.tie(&frames[0]);
+        } else {
+            sim.tie_unguarded(&frames[0]);
+        }
+        for (f, worn) in frames.iter().enumerate() {
+            sim.update(worn, gravity, 1.0 / 40.0);
+            if f % 8 == 7 {
+                near[side] += on_or_in_the_skin(worn, &sim.x, 0.002);
+            }
+        }
+    }
+    eprintln!("{near:?} corners in or within 2 mm of the drawn skin, guarded and not");
+    assert!(
+        near[0] < near[1],
+        "{} corners in or within 2 mm of the drawn skin guarded, {} without",
+        near[0],
+        near[1]
+    );
+}
+
+/// What the guards ([`crate::garment_cloth`]'s `Guard`) cost a garment an
+/// update, as a game draws the body under it, with arms up (a hang) and
+/// in a sprint: the polo, the navy shirt, the tucked T-shirt and the jeans
+/// (which have none). Guarded and unguarded runs take turns, eight each,
+/// and each side's fastest is kept: the cloud container's timings swing
+/// by a tenth of a millisecond from run to run.
+#[test]
+#[ignore]
+fn guards_cost() {
+    let assets = assets();
+    let gravity = Vec3::new(0.0, -9.81, 0.0);
+    for path in [POLO, SHIRT, TUCKED, JEANS] {
+        for take in ["Hang", "Sprint"] {
+            let frames: Vec<_> = (0..60)
+                .map(|f| on_drawn_body(&assets, path, &|rig| take_pose(take, f as f32 / 60.0, rig)))
+                .collect();
+            let mut fastest = [f64::INFINITY; 2];
+            let mut guards = [0; 3];
+            for round in 0..16 {
+                let guarded = round % 2 == 0;
+                let mut sim = crate::garment_cloth::Sim::new(&frames[0]).expect("simulated");
+                if guarded {
+                    sim.tie(&frames[0]);
+                    guards = sim.guarded();
+                } else {
+                    sim.tie_unguarded(&frames[0]);
+                }
+                let start = std::time::Instant::now();
+                for _ in 0..3 {
+                    for worn in &frames {
+                        sim.update(worn, gravity, 1.0 / 60.0);
+                    }
+                }
+                let ms = start.elapsed().as_secs_f64() * 1000.0 / 180.0;
+                let side = usize::from(!guarded);
+                fastest[side] = fastest[side].min(ms);
+            }
+            eprintln!(
+                "{path} {take}: guards, watched and posed corners {guards:?}; {:.3} ms an update guarded, {:.3} without, {:+.3}",
+                fastest[0],
+                fastest[1],
+                fastest[0] - fastest[1]
+            );
+        }
     }
 }
 

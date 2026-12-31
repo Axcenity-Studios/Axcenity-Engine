@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Raised sleeves no longer show the skin behind the armpit"
+details = "With the arms overhead, hanging from a ledge or climbing up, a short sleeve slid over the side of the chest and the skin behind the armpit showed through it in specks, most on the polo. The cloth now keeps a sleeve a few millimetres off the skin on the other side of the body under it."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
