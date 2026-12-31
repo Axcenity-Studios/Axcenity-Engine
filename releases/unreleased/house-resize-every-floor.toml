@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Dragging a house's outside wall resizes every floor, and doors and windows stay put"
+details = "Dragging an outside wall of a floor plan now moves it on every floor it lines up with, so a two-storey house stays one shape. Doors and windows on the walls it stretches keep their place instead of sliding with the corner. The floor plan panel's Walls on every floor box turns this off to change one floor alone."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
