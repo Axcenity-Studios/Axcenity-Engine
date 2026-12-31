@@ -1078,8 +1078,15 @@ fn terrain_shore(
     let above = SHORE_SCALE * 0.5 * log((1.0 + squeezed) / (1.0 - squeezed));
     let away = field.g;
     let p = world.xz;
-    let ragged = 0.65 * value_noise(p / 3.7 + vec2<f32>(17.0, 3.0))
-        + 0.35 * value_noise(p * 0.9 + vec2<f32>(5.0, 41.0)) - 0.5;
+    // Its lattices turned off the rows of samples, and the slow one two
+    // lattices turned apart, averaged: value noise's square lattice showed
+    // through in the band's edge, which seen from the editor's height ran
+    // in steps along the rows (2026-12-31).
+    let turned = mat2x2<f32>(0.8, 0.6, -0.6, 0.8) * p;
+    let crossed = mat2x2<f32>(0.28, -0.96, 0.96, 0.28) * p;
+    let slow = 0.5 + 1.4 * (0.5 * (value_noise(turned / 3.7 + vec2<f32>(17.0, 3.0))
+        + value_noise(crossed / 3.7 + vec2<f32>(8.0, 29.0))) - 0.5);
+    let ragged = 0.65 * slow + 0.35 * value_noise(crossed * 0.9 + vec2<f32>(5.0, 41.0)) - 0.5;
     // Moving the height by the noise moves the band's edge across the
     // ground by that over the slope: on a gentle beach far more than on a
     // bank, where it broke the band up into blotches like cloud shadows.
@@ -1128,9 +1135,9 @@ fn terrain_shore(
         // white bars with gaps, 2026-12-30).
         // (A pixel, roughly, from how far off it is.)
         let pixel = 0.0012 * distance(frame.camera_position.xyz, world);
-        let threads = foam_lace(p / SWASH_FOAM_LACE + vec2<f32>(9.0, 2.0), pixel / SWASH_FOAM_LACE);
+        let threads = foam_lace(p / SWASH_FOAM_LACE + vec2<f32>(9.0, 2.0), pixel / SWASH_FOAM_LACE, 0.12);
         let fine = foam_lace(p / (0.35 * SWASH_FOAM_LACE) + vec2<f32>(1.0, 31.0),
-            pixel / (0.35 * SWASH_FOAM_LACE));
+            pixel / (0.35 * SWASH_FOAM_LACE), 0.12);
         let gathered = smoothstep(0.25, 0.75, value_noise(p / 4.1 + vec2<f32>(13.0, 5.0)));
         let lace = clamp(0.8 * threads + 0.45 * fine, 0.0, 1.0)
             * smoothstep(0.2, 0.6, gathered + 0.25 * fine);

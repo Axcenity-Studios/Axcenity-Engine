@@ -419,6 +419,52 @@ pub fn shore_samples_surfed(
         return None;
     }
     let diagonal = cell.length();
+    // Dry beside water: from the waterline between them, to a fraction of
+    // a cell, by how far each is over and under that water's level, as
+    // `waterline_distances` measures. Counted a whole cell from the wet
+    // sample, a gentle beach's wet band ran in steps a cell long wherever
+    // its waterline crossed the rows of samples at a slant (2026-12-31,
+    // seen from the editor's height).
+    let around = [
+        (-1isize, 0isize, cell.x),
+        (1, 0, cell.x),
+        (0, -1, cell.y),
+        (0, 1, cell.y),
+        (-1, -1, diagonal),
+        (1, -1, diagonal),
+        (-1, 1, diagonal),
+        (1, 1, diagonal),
+    ];
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let at = z * size_x + x;
+            if distance[at] == 0.0 {
+                continue;
+            }
+            let height = ground(x, z);
+            for &(dx, dz, step) in &around {
+                let (nx, nz) = (x as isize + dx, z as isize + dz);
+                if nx < 0 || nz < 0 || nx >= size_x as isize || nz >= size_z as isize {
+                    continue;
+                }
+                let (nx, nz) = (nx as usize, nz as usize);
+                let from = nz * size_x + nx;
+                if distance[from] != 0.0 {
+                    continue;
+                }
+                let rise = height - level[from];
+                let under = level[from] - ground(nx, nz);
+                if rise > 0.0 && under > 0.0 {
+                    let from_line = step * rise / (rise + under);
+                    if from_line < distance[at] {
+                        distance[at] = from_line;
+                        level[at] = level[from];
+                        waves[at] = waves[from];
+                    }
+                }
+            }
+        }
+    }
     // Forward over the neighbours already passed, then back over the rest.
     let forward = [
         (-1isize, 0isize, cell.x),
@@ -745,6 +791,22 @@ mod tests {
         let beside = shore_samples_beside(&data, &placement, Some(1.0), &[pond], 10.0).unwrap();
         let both: Vec<[f32; 2]> = samples.iter().map(|&[a, o, _]| [a, o]).collect();
         assert_eq!(beside, both);
+    }
+
+    #[test]
+    fn the_bank_is_measured_from_where_the_waterline_falls_between_samples() {
+        let (data, placement) = ramp();
+        // The ramp rises 0.25 a unit, so a flood at 1.9 meets it at x = 7.6:
+        // x = 8 is 0.4 across the ground from the waterline and x = 12 is
+        // 4.4, not 1 and 5 from the last sample under it (x = 7). Counted
+        // from that sample, a band edge ran in steps a cell long where the
+        // waterline crossed the rows of samples at a slant.
+        let samples =
+            shore_samples_surfed(&data, &placement, Some(1.9), &[], 20.0, |_| 1.0).unwrap();
+        let off = |x: usize| samples[16 * 33 + x][1];
+        assert!((off(8) - 0.4).abs() < 1e-4, "{}", off(8));
+        assert!((off(12) - 4.4).abs() < 1e-4, "{}", off(12));
+        assert_eq!(off(7), 0.0);
     }
 
     #[test]

@@ -4420,8 +4420,11 @@ fn shore_surge_angle(rest: vec2<f32>, time: f32) -> f32 {
 }
 
 // Foam's lace at `p` (in its cells, about one a unit of `p`), 0 to 1: 1 on
-// the thin walls between bubbles and holes, 0 in the holes (the edges of
-// a cell noise, the second-nearest point's distance less the nearest's).
+// the walls between bubbles and holes, 0 in the holes (the edges of a
+// cell noise, the second-nearest point's distance less the nearest's).
+// `thick` is how thick the walls are on average, in cells: 0.12 a thin
+// web, 0.4 broad foam with round holes in it (fresh foam, before its
+// bubbles burst and it thins to a web).
 // `spread` is how far a pixel reaches in `p`: cells under about ten
 // pixels across fade to their average, gone by three, as finer detail
 // only speckles (a pixel-wide wall round cells a few pixels across
@@ -4429,7 +4432,7 @@ fn shore_surge_angle(rest: vec2<f32>, time: f32) -> f32 {
 // water's surf (water.wgsl) and the swash's foam on the sand
 // (terrain.wgsl): rings of a smooth noise's ridges, used before, drew
 // whorls like fingerprints in the foam (2026-12-30).
-fn foam_lace(p: vec2<f32>, spread: f32) -> f32 {
+fn foam_lace(p: vec2<f32>, spread: f32, thick: f32) -> f32 {
     // Bent by a smooth noise a cell or two across, so the walls wander
     // and the holes round off (straight, the cells read as a net or a
     // cracked glaze), and thicker in some places than others.
@@ -4458,9 +4461,14 @@ fn foam_lace(p: vec2<f32>, spread: f32) -> f32 {
             }
         }
     }
-    let width = 0.05 + 0.14 * (bend.x + 0.5) + spread;
-    let wall = 1.0 - smoothstep(0.0, width, second - nearest);
-    return mix(0.3, wall, 1.0 - smoothstep(0.1, 0.35, spread));
+    let width = thick * (0.5 + (bend.x + 0.5));
+    // Edges a little soft, no more for thick walls than thin ones: soft by
+    // a share of the width, broad foam's walls blurred into grey smears.
+    // (Softer by a pixel's spread both ways, so they don't flicker far off.)
+    let soft = min(0.4 * width, 0.05) + 0.5 * spread;
+    let wall = 1.0 - smoothstep(width - soft, width + soft + 0.03 + spread, second - nearest);
+    let average = clamp(1.7 * (thick + 0.05), 0.0, 1.0);
+    return mix(average, wall, 1.0 - smoothstep(0.1, 0.35, spread));
 }
 fn gathered_roughness(roughness: f32, film: f32, gathered: f32) -> f32 {
     let standing = mix(WET_GATHERED_ROUGHNESS.y, WET_GATHERED_ROUGHNESS.x, gathered);
