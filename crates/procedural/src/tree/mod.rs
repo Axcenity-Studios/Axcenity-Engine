@@ -40,7 +40,7 @@ pub use skeleton::{Skeleton, Stem};
 
 /// Bump when the same recipe and variant would give a different mesh, so
 /// anything kept from an older one (a cooked model) is made again.
-pub const TREE_GENERATOR_VERSION: u32 = 50;
+pub const TREE_GENERATOR_VERSION: u32 = 51;
 
 /// The sway a generated tree's bark is given ([`ModelMaterial::sway`]): a
 /// built-in tree's (`scene/src/foliage.rs`).
@@ -123,11 +123,8 @@ pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
     let mut levels = mesher::bark_levels(recipe, &skeleton, bark_share);
     // The stand-in: its bark, and a few big cards on the crown's shell.
     let mut proxy = mesher::proxy_level(recipe, &skeleton);
-    if let (Some(level), Some(detail)) = (&mut proxy, &recipe.mesh.proxy) {
+    if let Some(level) = &mut proxy {
         level.fronds = fronds::mesh(recipe, variant, &skeleton, &sway, 0.15);
-        let room = (detail.triangles as usize).saturating_sub(level.triangles());
-        let copy = leaves::CopyLeaves::proxy(detail.leaves, detail.shell, room);
-        level.leaves = leaves::mesh(recipe, &clusters, &crown, copy);
     }
     // Wood inside a leafy crown is shaded by it.
     let shading = (!clusters.is_empty()).then_some(&crown);
@@ -145,6 +142,9 @@ pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
     for level in &mut levels {
         mesher::split_upper(recipe, height, level);
     }
+    // How low the most detailed copy's leaves hang, which the stand-in's
+    // grown cards keep above.
+    let mut floor = None;
     for (index, level) in levels.iter_mut().enumerate() {
         let (budget, keep, shell, growth) = match index {
             0 => (recipe.mesh.triangles, 1.0, 0.0, 0.0),
@@ -171,6 +171,15 @@ pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
             leaves::CopyLeaves::copy(keep, shell, false, room).growing(growth)
         };
         level.leaves = leaves::mesh(recipe, &clusters, &crown, copy);
+        if index == 0 {
+            floor = lowest(&level.leaves);
+        }
+    }
+    // The stand-in's few big cards, on the crown's shell.
+    if let (Some(level), Some(detail)) = (&mut proxy, &recipe.mesh.proxy) {
+        let room = (detail.triangles as usize).saturating_sub(level.triangles());
+        let copy = leaves::CopyLeaves::proxy(detail.leaves, detail.shell, room).above(floor);
+        level.leaves = leaves::mesh(recipe, &clusters, &crown, copy);
     }
     let leaf_clusters = levels[0].leaves.triangles()
         / (recipe.leaves.per_cluster.max(1) as usize
@@ -193,6 +202,11 @@ const TRUNK_TIP_LEAVES: f32 = 0.9;
 /// limbs' leaves start ever nearer their base, from where they start
 /// lower down to right at it.
 const TOP_FULL: (f32, f32) = (0.7, 0.92);
+
+/// The lowest any of `leaves` reaches, if there are any.
+fn lowest(leaves: &TreeMesh) -> Option<f32> {
+    leaves.positions.iter().map(|p| p[1]).reduce(f32::min)
+}
 
 fn leaf_anchors(skeleton: &Skeleton, leaves: &Leaves, sway: &paint::Sway) -> Vec<LeafAnchor> {
     let deepest = skeleton.stems.iter().map(|s| s.level).max().unwrap_or(0);

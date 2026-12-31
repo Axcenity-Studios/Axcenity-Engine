@@ -1184,11 +1184,24 @@ impl TreeRecipe {
         Self::built(preset, false)
     }
 
-    /// `preset`'s recipe; with `old_oak`, the Oak as it passed before it
-    /// grew to its real height (2026-12-29), which the default recipe and
-    /// the trees grown from it (the Monterey Cypress, Sea Grape and
-    /// Banksia) keep.
-    fn built(preset: Preset, old_oak: bool) -> Self {
+    /// `preset`'s recipe; with `as_passed`, the species as it passed its
+    /// reviews before it grew to its real height (the Oak 2026-12-29, the
+    /// Poplar, Willow, pines and spruces 2026-12-31), which the default
+    /// recipe and the trees grown from them keep (the Monterey Cypress, Sea
+    /// Grape and Banksia from the Oak, the Bald Cypress from the Spruce, the
+    /// Pine Sapling from the White Pine).
+    fn built(preset: Preset, as_passed: bool) -> Self {
+        let recipe = Self::built_as_passed(preset, as_passed);
+        if as_passed {
+            recipe
+        } else {
+            recipe.at_real_height(preset)
+        }
+    }
+
+    /// [`Self::built`], before the species that grew to their real heights
+    /// on 2026-12-31 do ([`Self::at_real_height`]).
+    fn built_as_passed(preset: Preset, old_oak: bool) -> Self {
         let level = BranchLevel::default();
         let twigs = BranchLevel {
             name: "Twigs".to_owned(),
@@ -2152,7 +2165,7 @@ impl TreeRecipe {
             // pine, with a straight leader, dark grey bark all the way up
             // and soft, drooping blue-green needles.
             Preset::WhitePine => {
-                let mut recipe = TreeRecipe::preset(Preset::Pine);
+                let mut recipe = TreeRecipe::built(Preset::Pine, true);
                 recipe.name = preset.name().to_owned();
                 let trunk = &mut recipe.trunk;
                 (trunk.lean, trunk.wobble) = (1.5, 0.2);
@@ -2213,7 +2226,7 @@ impl TreeRecipe {
             // A Colorado blue spruce: the Norway spruce's cone, broader and
             // stiffer (its boughs and sprays hardly hang), silver-blue.
             Preset::BlueSpruce => {
-                let mut recipe = TreeRecipe::preset(Preset::Spruce);
+                let mut recipe = TreeRecipe::built(Preset::Spruce, true);
                 recipe.name = preset.name().to_owned();
                 recipe.trunk.length = 28.0;
                 // Slender at the ground, as the reference's; its roots
@@ -2291,7 +2304,7 @@ impl TreeRecipe {
             // A young pine in whorls (the sheet's saplings): the white
             // pine, five units tall, with fewer tiers and no dead stubs.
             Preset::PineSapling => {
-                let mut recipe = TreeRecipe::preset(Preset::WhitePine);
+                let mut recipe = TreeRecipe::built(Preset::WhitePine, true);
                 recipe.name = preset.name().to_owned();
                 recipe.set_height(5.0);
                 (recipe.trunk.radius, recipe.trunk.sink) = (0.07, 0.35);
@@ -2391,7 +2404,7 @@ impl TreeRecipe {
             // in a few ragged tiers, on a flared, fluted foot, its soft
             // needles light green and hanging.
             Preset::BaldCypress => {
-                let mut recipe = TreeRecipe::preset(Preset::Spruce);
+                let mut recipe = TreeRecipe::built(Preset::Spruce, true);
                 recipe.name = preset.name().to_owned();
                 let trunk = &mut recipe.trunk;
                 (trunk.length, trunk.radius, trunk.flare, trunk.buttress) = (30.0, 0.7, 2.0, 0.9);
@@ -2732,6 +2745,49 @@ impl TreeRecipe {
         }
     }
 
+    /// The tree grown to its species' real height, keeping its shape
+    /// ([`TreeRecipe::set_height`]), for the species that were 40 to 60% of
+    /// it until 2026-12-31: a Lombardy poplar about 22 m, a weeping willow
+    /// 14 m, a Scots pine 22 m, an eastern white pine 25 m, a Norway spruce
+    /// 25 m and a Colorado blue spruce 17 m, each in the middle of the
+    /// heights a grown one reaches in a park or a forest. Its foot is sunk
+    /// as deep as before: a big tree's goes no deeper than a small one's.
+    /// Any other tree as it is.
+    fn at_real_height(mut self, preset: Preset) -> Self {
+        // Each trunk's radius too, so it is as thick at chest height as a
+        // real one that tall (0.9 m across for the willow, 0.65 the
+        // poplar, 0.5 the Scots pine, 0.75 the white pine, 0.5 the
+        // spruce, 0.4 the blue spruce): scaled with the rest, most came
+        // out half again as thick.
+        let (height, radius) = match preset {
+            Preset::Poplar => (POPLAR_HEIGHT, 0.82),
+            Preset::Willow => (WILLOW_HEIGHT, 1.12),
+            Preset::Pine => (PINE_HEIGHT, 0.59),
+            Preset::WhitePine => (WHITE_PINE_HEIGHT, 0.81),
+            Preset::Spruce => (SPRUCE_HEIGHT, 0.55),
+            Preset::BlueSpruce => (BLUE_SPRUCE_HEIGHT, 0.47),
+            _ => return self,
+        };
+        let sink = self.trunk.sink;
+        self.set_height(height);
+        // Its limbs are shares of the trunk, so they slim with it: which
+        // are too thin to make slims as well, or the finest twigs and
+        // their needles went (the Pine's nearest copy lost a third).
+        let slim = radius / self.trunk.radius;
+        (self.trunk.sink, self.trunk.radius) = (sink, radius);
+        self.mesh.min_radius *= slim;
+        for lod in self.mesh.lods.iter_mut().chain(&mut self.mesh.proxy) {
+            lod.min_radius *= slim;
+        }
+        // The spruce's roots spread a little more under its foot: on the
+        // longer flare they came to just under 1.3 times its radius at
+        // the ground.
+        if matches!(preset, Preset::Spruce) {
+            self.trunk.root_spread = 0.45;
+        }
+        self
+    }
+
     /// The Oak as it passed its 2026-12-24 reviews, 26 units tall: the
     /// default recipe's, the Monterey Cypress's, Sea Grape's and Banksia's
     /// starting point, and the Oak's before it grows to its real height.
@@ -2897,7 +2953,14 @@ impl TreeRecipe {
         LeafLook::named("Oak (any color)").apply(leaves);
         leaves.color = sunlit([0.17, 0.23, 0.08]);
         leaves.translucency = SUNLIT_TRANSLUCENCY;
-        self.mesh.triangles = 100_000;
+        // Its six roots each spanned only two or three of the foot's 64
+        // corners, so where they met the ground the outline was straight
+        // runs with sharp corners and their tips looked cut off (the foot
+        // review, 2026-12-31): half as many again round the nearest copy's
+        // foot round them off, for 3,400 more triangles there, which its
+        // budget gets on top so its leaves keep theirs.
+        self.mesh.base_radial = 6;
+        self.mesh.triangles = 103_400;
         // (its big shoot cards grown more on the farther copies, which
         // keep fewer of them, so their outline stays full)
         for (lod, (triangles, growth)) in
@@ -3102,6 +3165,16 @@ const MAPLE_SHOOT: f32 = 2.6;
 /// The Oak's height (22 m) and its cards' size: a 60 cm shoot.
 const OAK_HEIGHT: f32 = 62.0;
 const OAK_SHOOT: f32 = 1.8;
+
+/// The heights, in units, of the species [`TreeRecipe::at_real_height`]
+/// grows: their trunks, which their tops reach a little past (the
+/// Poplar's leans a little under it).
+const POPLAR_HEIGHT: f32 = 67.0;
+const WILLOW_HEIGHT: f32 = 39.0;
+const PINE_HEIGHT: f32 = 60.0;
+const WHITE_PINE_HEIGHT: f32 = 68.0;
+const SPRUCE_HEIGHT: f32 = 68.0;
+const BLUE_SPRUCE_HEIGHT: f32 = 46.0;
 
 /// The Birch's height (17 m) and its cards' size: a 50 cm shoot.
 const BIRCH_HEIGHT: f32 = 53.0;
