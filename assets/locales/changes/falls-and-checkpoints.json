@@ -2,56 +2,89 @@
   "de": {
     "Color When Reached": "Farbe wenn erreicht",
     "You fall": "Du fällst",
-    "You run out of lives": "Du hast keine Leben mehr"
+    "You run out of lives": "Du hast keine Leben mehr",
+    "A checkpoint: once a player walks onto it during Play, they start here, and a fall brings them back here.": "Ein Checkpoint: Sobald ein Spieler während des Spiels darauf läuft, startet er hier, und ein Sturz bringt ihn hierher zurück.",
+    "Checkpoint settings": "Checkpoint-Einstellungen",
+    "Select its Checkpoint: the color it turns when a player reaches it.": "Wählt seinen Checkpoint aus: die Farbe, die er annimmt, wenn ein Spieler ihn erreicht."
   },
   "es": {
     "Color When Reached": "Color al alcanzarlo",
     "You fall": "Te caes",
-    "You run out of lives": "Te quedas sin vidas"
+    "You run out of lives": "Te quedas sin vidas",
+    "A checkpoint: once a player walks onto it during Play, they start here, and a fall brings them back here.": "Un punto de control: cuando un jugador lo pisa durante el juego, empieza aquí, y una caída lo devuelve aquí.",
+    "Checkpoint settings": "Ajustes del punto de control",
+    "Select its Checkpoint: the color it turns when a player reaches it.": "Selecciona su Checkpoint: el color que toma cuando un jugador lo alcanza."
   },
   "fr": {
     "Color When Reached": "Couleur une fois atteint",
     "You fall": "Vous tombez",
-    "You run out of lives": "Vous n'avez plus de vies"
+    "You run out of lives": "Vous n'avez plus de vies",
+    "A checkpoint: once a player walks onto it during Play, they start here, and a fall brings them back here.": "Un point de contrôle : dès qu'un joueur marche dessus pendant le jeu, il repart d'ici, et une chute le ramène ici.",
+    "Checkpoint settings": "Réglages du point de contrôle",
+    "Select its Checkpoint: the color it turns when a player reaches it.": "Sélectionne son Checkpoint : la couleur qu'il prend quand un joueur l'atteint."
   },
   "it": {
     "Color When Reached": "Colore quando raggiunto",
     "You fall": "Cadi",
-    "You run out of lives": "Finisci le vite"
+    "You run out of lives": "Finisci le vite",
+    "A checkpoint: once a player walks onto it during Play, they start here, and a fall brings them back here.": "Un checkpoint: quando un giocatore ci cammina sopra durante il gioco, riparte da qui, e una caduta lo riporta qui.",
+    "Checkpoint settings": "Impostazioni del checkpoint",
+    "Select its Checkpoint: the color it turns when a player reaches it.": "Seleziona il suo Checkpoint: il colore che prende quando un giocatore lo raggiunge."
   },
   "ja": {
     "Color When Reached": "到達時の色",
     "You fall": "落ちたとき",
-    "You run out of lives": "残機がなくなったとき"
+    "You run out of lives": "残機がなくなったとき",
+    "A checkpoint: once a player walks onto it during Play, they start here, and a fall brings them back here.": "チェックポイント:プレイ中にプレイヤーが上を歩くと、以後ここからスタートし、落ちてもここに戻ります。",
+    "Checkpoint settings": "チェックポイントの設定",
+    "Select its Checkpoint: the color it turns when a player reaches it.": "このCheckpointを選択します:プレイヤーが到達したときに変わる色。"
   },
   "ko": {
     "Color When Reached": "도달했을 때 색",
     "You fall": "떨어지면",
-    "You run out of lives": "목숨을 모두 잃으면"
+    "You run out of lives": "목숨을 모두 잃으면",
+    "A checkpoint: once a player walks onto it during Play, they start here, and a fall brings them back here.": "체크포인트: 플레이 중 플레이어가 위를 걸으면 그때부터 여기서 시작하고, 떨어지면 여기로 돌아옵니다.",
+    "Checkpoint settings": "체크포인트 설정",
+    "Select its Checkpoint: the color it turns when a player reaches it.": "이 Checkpoint를 선택합니다: 플레이어가 도달했을 때 바뀌는 색."
   },
   "pl": {
     "Color When Reached": "Kolor po osiągnięciu",
     "You fall": "Spadasz",
-    "You run out of lives": "Kończą ci się życia"
+    "You run out of lives": "Kończą ci się życia",
+    "A checkpoint: once a player walks onto it during Play, they start here, and a fall brings them back here.": "Punkt kontrolny: gdy gracz wejdzie na niego podczas gry, zaczyna odtąd tutaj, a upadek przenosi go tu z powrotem.",
+    "Checkpoint settings": "Ustawienia punktu kontrolnego",
+    "Select its Checkpoint: the color it turns when a player reaches it.": "Zaznacza jego Checkpoint: kolor, na który zmienia się, gdy gracz go osiągnie."
   },
   "pt-BR": {
     "Color When Reached": "Cor ao alcançar",
     "You fall": "Você cai",
-    "You run out of lives": "Suas vidas acabam"
+    "You run out of lives": "Suas vidas acabam",
+    "A checkpoint: once a player walks onto it during Play, they start here, and a fall brings them back here.": "Um checkpoint: quando um jogador pisa nele durante o jogo, passa a começar aqui, e uma queda o traz de volta aqui.",
+    "Checkpoint settings": "Configurações do checkpoint",
+    "Select its Checkpoint: the color it turns when a player reaches it.": "Seleciona o Checkpoint dele: a cor que ele assume quando um jogador o alcança."
   },
   "ru": {
     "Color When Reached": "Цвет после достижения",
     "You fall": "Вы падаете",
-    "You run out of lives": "У вас кончаются жизни"
+    "You run out of lives": "У вас кончаются жизни",
+    "A checkpoint: once a player walks onto it during Play, they start here, and a fall brings them back here.": "Контрольная точка: когда игрок проходит по ней во время игры, он начинает отсюда, а после падения возвращается сюда.",
+    "Checkpoint settings": "Настройки контрольной точки",
+    "Select its Checkpoint: the color it turns when a player reaches it.": "Выбирает её Checkpoint: цвет, которым она становится, когда игрок до неё доходит."
   },
   "tr": {
     "Color When Reached": "Ulaşınca renk",
     "You fall": "Düşersin",
-    "You run out of lives": "Canların biter"
+    "You run out of lives": "Canların biter",
+    "A checkpoint: once a player walks onto it during Play, they start here, and a fall brings them back here.": "Bir kontrol noktası: oyun sırasında bir oyuncu üzerine yürüdüğünde artık buradan başlar ve düşerse buraya döner.",
+    "Checkpoint settings": "Kontrol noktası ayarları",
+    "Select its Checkpoint: the color it turns when a player reaches it.": "Checkpoint'ini seçer: bir oyuncu ulaştığında aldığı renk."
   },
   "zh-Hans": {
     "Color When Reached": "到达后的颜色",
     "You fall": "你掉落",
-    "You run out of lives": "你用完了生命"
+    "You run out of lives": "你用完了生命",
+    "A checkpoint: once a player walks onto it during Play, they start here, and a fall brings them back here.": "检查点:玩家在游戏中走上它后,就会从这里开始,掉落后也会回到这里。",
+    "Checkpoint settings": "检查点设置",
+    "Select its Checkpoint: the color it turns when a player reaches it.": "选择它的 Checkpoint:玩家到达时它变成的颜色。"
   }
 }

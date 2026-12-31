@@ -2195,8 +2195,8 @@ fn value_control(
 #[cfg(test)]
 mod tests;
 
-/// A coin (a part with a Pickup) says what it is, with a button to its
-/// settings; a Counter whose goal can never be reached says why
+/// A coin (a part with a Pickup) or a checkpoint pad (with a Checkpoint)
+/// says what it is, with a button to its settings; a Counter whose goal can never be reached says why
 /// (`pickups::needs_a_number`: every coin at once, while coins come back).
 fn collect_rows(ui: &mut egui::Ui, world: &World, id: InstanceId, edit: &mut Option<Edit>) {
     let Some(instance) = world.get(id) else {
@@ -2217,6 +2217,25 @@ fn collect_rows(ui: &mut egui::Ui, world: &World, id: InstanceId, edit: &mut Opt
             .clicked()
         {
             *edit = Some(Edit::Select(pickup));
+        }
+    }
+    if instance.class().is_base_part()
+        && let Some(&checkpoint) = instance
+            .children()
+            .iter()
+            .find(|&&c| world.get(c).map(|c| c.class()) == Some(ClassName::Checkpoint))
+    {
+        ui.label(tr(
+            "A checkpoint: once a player walks onto it during Play, they start here, and a fall brings them back here.",
+        ));
+        if ui
+            .button(theme::with_icon(icons::FLAG, tr("Checkpoint settings")))
+            .tip(tr(
+                "Select its Checkpoint: the color it turns when a player reaches it.",
+            ))
+            .clicked()
+        {
+            *edit = Some(Edit::Select(checkpoint));
         }
     }
     if instance.class() == ClassName::Counter

@@ -1137,8 +1137,9 @@ pub const COIN_COLOR: Color3 = Color3::new(1.0, 0.78, 0.2);
 /// players walk through (CanCollide off), with a `Pickup` adding 1 to
 /// their Coins and a `Sparkle` emitter that only sparkles when it's
 /// collected (Rate 0).
-/// A checkpoint pad's color before a player reaches it.
-pub const CHECKPOINT_COLOR: Color3 = Color3::new(0.55, 0.6, 0.7);
+/// A checkpoint pad's color before a player reaches it: a light blue that
+/// stands out from grey blocks (reached, it turns green).
+pub const CHECKPOINT_COLOR: Color3 = Color3::new(0.35, 0.6, 0.95);
 
 /// A checkpoint pad at `position`: an anchored flat Part named
 /// "Checkpoint" with a Checkpoint inside, which a player reaches by
@@ -1151,7 +1152,7 @@ pub fn checkpoint_pad(world: &mut World, position: Vector3) -> InstanceId {
         ("Position", Value::Vector3(position)),
         ("Anchored", Value::Bool(true)),
         ("Color", Value::Color3(CHECKPOINT_COLOR)),
-        ("Material", Value::Material(Material::Neon)),
+        ("Material", Value::Material(Material::SmoothPlastic)),
     ] {
         world
             .set_property(pad, property, value)
