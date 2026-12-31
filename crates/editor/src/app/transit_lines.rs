@@ -59,8 +59,9 @@ pub(in crate::app) struct TransitLines {
     /// the shared clock so a train comes in soon (`play_to_watch`).
     pub watching: bool,
     /// Ride it was pressed on a train's card: where the game's character
-    /// is put once it stands (`transit_train_card.rs` `follow_ride`).
-    pub ride_at: Option<Vec3>,
+    /// is put once it stands, and the way it then looks (across to the
+    /// train's track; `transit_train_card.rs` `follow_ride`).
+    pub ride_at: Option<(Vec3, Vec3)>,
     /// The train whose card is showing: (its line, which train, the
     /// Model). The line makes its trains afresh when its cars or speed
     /// change, so `keep_train_picked` picks the new one.
