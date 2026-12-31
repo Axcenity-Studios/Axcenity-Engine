@@ -1919,8 +1919,8 @@ mod tests {
             serde_json::from_str(&grow_one(&folder, "MapleStreet").unwrap()).unwrap();
         assert_eq!(line["name"], "MapleStreet");
         // A species without a street size inserts its full size.
-        app.insert_street_tree(Preset::Oak, None);
-        assert_eq!(trees_of(&app, "assets/trees/Oak.glb").len(), 1);
+        app.insert_street_tree(Preset::Poplar, None);
+        assert_eq!(trees_of(&app, "assets/trees/Poplar.glb").len(), 1);
     }
 
     #[test]

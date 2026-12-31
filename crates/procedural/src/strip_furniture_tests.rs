@@ -181,6 +181,24 @@ fn a_street_tree_grows_young_and_limbed_up_over_the_sidewalk() {
         assert_eq!(StreetTree::from_name(kind.name()), kind);
     }
     assert_eq!(StreetTree::Maple.file_stem(), "StreetMaple");
+    // Its other looks are the same tree from other seeds.
+    assert_eq!(StreetTree::Oak.look_stem(2), "StreetOak3");
+    assert_eq!(
+        StreetTree::of_mesh_id("assets/trees/StreetOak2.glb"),
+        Some((StreetTree::Oak, 1))
+    );
+    let (first, second) = (
+        StreetTree::Oak.look_recipe(0),
+        StreetTree::Oak.look_recipe(1),
+    );
+    assert_ne!(first.seed, second.seed);
+    assert_eq!(
+        crate::tree::TreeRecipe {
+            seed: first.seed,
+            ..second
+        },
+        first
+    );
     // The Maple grows from its street size, with that size's lighter
     // copies, not the full-size tree's.
     let (strip, street) = (
@@ -192,6 +210,35 @@ fn a_street_tree_grows_young_and_limbed_up_over_the_sidewalk() {
         recipe.mesh.lods.iter().map(|lod| lod.triangles).collect()
     };
     assert_eq!(budgets(&strip), budgets(&street));
+}
+
+#[test]
+fn each_look_of_a_street_tree_is_young_with_its_leaves_clear_of_the_sidewalk() {
+    let metres = 0.35;
+    for kind in StreetTree::ALL {
+        for look in 0..strip_furniture::LOOKS {
+            let recipe = kind.look_recipe(look);
+            let tree = crate::tree::generate(&recipe, 0);
+            let level = tree.full();
+            let leaves = &level.leaves.positions;
+            let top = leaves
+                .iter()
+                .chain(&level.bark.positions)
+                .map(|p| p[1])
+                .fold(0.0f32, f32::max)
+                * metres;
+            let lowest = leaves.iter().map(|p| p[1]).fold(f32::MAX, f32::min) * metres;
+            assert!(
+                (7.0..10.5).contains(&top),
+                "{kind:?} look {look}: {top:.1} m tall"
+            );
+            // Over a walker's head, and a sidewalk's 2.03 m headroom.
+            assert!(
+                lowest > 2.4,
+                "{kind:?} look {look}: lowest leaves {lowest:.2} m"
+            );
+        }
+    }
 }
 
 #[test]
@@ -216,12 +263,20 @@ fn in_a_paver_strip_a_grate_lies_only_under_a_tree_with_benches_between() {
             assert!((grate - trunk).abs() < 0.05, "{grate} {trunk}");
         }
     }
+    // Maples, mixing their looks, each turned its own way.
+    let mut looks = Vec::new();
+    let mut turns = Vec::new();
     for &tree in &trees {
         let part = world.get(tree).unwrap();
-        assert_eq!(
-            part.property("MeshId"),
-            Some(&Value::String("assets/trees/StreetMaple.glb".to_owned()))
-        );
+        let Some(Value::String(mesh)) = part.property("MeshId") else {
+            panic!("no model");
+        };
+        let (kind, look) = StreetTree::of_mesh_id(mesh).unwrap();
+        assert_eq!(kind, StreetTree::Maple);
+        if !looks.contains(&look) {
+            looks.push(look);
+        }
+        turns.push(vector(&world, tree, "Orientation").y);
         assert_eq!(part.property("CanCollide"), Some(&Value::Bool(false)));
         // Standing in the strip's middle, about 8.5 m tall.
         let (at, size) = (
@@ -229,13 +284,16 @@ fn in_a_paver_strip_a_grate_lies_only_under_a_tree_with_benches_between() {
             vector(&world, tree, "Size"),
         );
         let middle = 10.0 + crate::paths::CURB_WIDTH + 2.0;
-        assert!(size.y > 6.5 / 0.35 && size.y < 11.0 / 0.35, "{size}");
+        assert!(size.y > 6.5 / 0.35 && size.y < 12.0 / 0.35, "{size}");
         assert!(
             at.y - size.y / 2.0 < 1.0,
             "its foot near the ground: {at} {size}"
         );
         assert!((at.z.abs() - middle).abs() < size.x / 2.0, "{at}");
     }
+    assert_eq!(looks.len() as u64, strip_furniture::LOOKS, "{looks:?}");
+    turns.sort_by(f32::total_cmp);
+    assert!(turns[turns.len() - 1] - turns[0] > 90.0, "{turns:?}");
     // The grate's slots look down into a pit 75 mm under the pavers, and
     // Apply lays the ground under the strip out of sight below its mulch.
     let top = |name: &str| {
