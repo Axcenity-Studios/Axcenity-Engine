@@ -105,6 +105,56 @@ impl Stock {
         }
     }
 
+    /// The tightest curve (its radius, metres) this stock's trains look
+    /// right on: as tight as real cars this long are laid out for (about
+    /// 90 m for a regional unit's 22 m cars, 70 m for a metro's in its
+    /// yards). Tighter still they run, but their bodies cut far across
+    /// the track, and below about 34 m (regional) or 50 m (metro) two
+    /// coupled cars' inner corners meet ([`Stock::ends_gap_on_curve`]).
+    pub fn tightest_curve(self) -> f64 {
+        match self {
+            Stock::Regional => 90.0,
+            Stock::Metro => 70.0,
+        }
+    }
+
+    /// How far apart (metres) two coupled cars' ends are at their inner
+    /// corners on a curve `radius` metres round, each car's body on the
+    /// line between its bogies as a running train's is (less than none:
+    /// they cut into each other). On the straight it's the gap between
+    /// coupled cars' bodies.
+    pub fn ends_gap_on_curve(self, radius: f64) -> f64 {
+        let sizes = self.sizes();
+        let (half, width) = (sizes.length / 2.0, sizes.half_width);
+        let on = |s: f64| {
+            let a = s / radius;
+            glam::DVec2::new(radius * a.sin(), radius - radius * a.cos())
+        };
+        // Each car's middle and the way along it: the line between its
+        // bogies, the cars' middles a spacing apart along the track.
+        let car = |middle: f64| {
+            let (front, back) = (
+                on(middle + sizes.bogie_centres),
+                on(middle - sizes.bogie_centres),
+            );
+            ((front + back) / 2.0, (front - back).normalize())
+        };
+        let cars = [car(-sizes.spacing / 2.0), car(sizes.spacing / 2.0)];
+        let corners = |(middle, way): (glam::DVec2, glam::DVec2), end: f64| {
+            let across = way.perp();
+            [-1.0, 1.0].map(|s| middle + way * (end * half) + across * (s * width))
+        };
+        // How far past its own end each car's axis reaches the other's
+        // nearest corner.
+        let gap = |(middle, way): (glam::DVec2, glam::DVec2), end: f64, other: [glam::DVec2; 2]| {
+            other
+                .iter()
+                .map(|&p| end * (p - middle).dot(way) - half)
+                .fold(f64::MAX, f64::min)
+        };
+        gap(cars[0], 1.0, corners(cars[1], -1.0)).min(gap(cars[1], -1.0, corners(cars[0], 1.0)))
+    }
+
     /// A car, with its cab at its front when `cab`.
     pub fn car(self, cab: bool) -> Fixture {
         match self {
@@ -808,6 +858,30 @@ mod tests {
                 .sum::<usize>();
         }
         (triangles, fine)
+    }
+
+    #[test]
+    fn coupled_cars_clear_each_other_on_the_tightest_curve_they_look_right_on() {
+        for stock in [Stock::Regional, Stock::Metro] {
+            let straight = stock.ends_gap_on_curve(1e9);
+            let sizes = stock.sizes();
+            assert!(
+                (straight - (sizes.spacing - sizes.length)).abs() < 1e-3,
+                "{stock:?}"
+            );
+            // On the tightest curve a railway takes, the corners meet.
+            assert!(stock.ends_gap_on_curve(25.0) < 0.0, "{stock:?}");
+            // Where they look right, they're well clear.
+            assert!(
+                stock.ends_gap_on_curve(stock.tightest_curve()) > 0.1,
+                "{stock:?}"
+            );
+        }
+        // Where they first clear (metres), as the docs say.
+        for (stock, clear) in [(Stock::Regional, 34.0), (Stock::Metro, 50.0)] {
+            assert!(stock.ends_gap_on_curve(clear - 1.5) < 0.0, "{stock:?}");
+            assert!(stock.ends_gap_on_curve(clear + 1.5) > 0.0, "{stock:?}");
+        }
     }
 
     #[test]
