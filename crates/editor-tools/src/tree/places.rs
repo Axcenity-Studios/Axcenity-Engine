@@ -73,6 +73,17 @@ const LIGHTS: &[Insertable] = &Insertable::LIGHTS;
 /// Probes, which work in their part's box (or make one).
 const PROBES: &[Insertable] = &Insertable::PROBES;
 
+/// Pieces of play, which stand in the world by themselves: the Workspace
+/// and a Folder take them, a Model doesn't ([`Insertable::stands_alone`]).
+const PLAY: &[Insertable] = &[
+    Insertable::Character,
+    Insertable::EnemyFighter,
+    Insertable::SpawnLocation,
+    Insertable::DamageZone,
+    Insertable::Coin,
+    Insertable::Checkpoint,
+];
+
 /// What fills a world: the Workspace's and a Folder's or Model's content.
 const WORLD: &[Insertable] = &[
     Insertable::Part(PartType::Block),
@@ -89,17 +100,11 @@ const WORLD: &[Insertable] = &[
     Insertable::ProjectedDecal,
     Insertable::Sound,
     Insertable::ReverbZone,
-    Insertable::Character,
-    Insertable::EnemyFighter,
-    Insertable::SpawnLocation,
-    Insertable::DamageZone,
-    Insertable::Coin,
     Insertable::Seat,
     Insertable::Tool,
     Insertable::Vehicle,
     Insertable::VehicleSeat,
     Insertable::Tree,
-    Insertable::Checkpoint,
     Insertable::Camera,
     Insertable::Gear,
     Insertable::ScreenGui,
@@ -268,12 +273,12 @@ const OBJECT_SCRIPTS: &[ClassName] = &[ClassName::Script, ClassName::LocalScript
 pub const FITS: &[Fits] = &[
     Fits {
         place: Place::Workspace,
-        objects: &[WORLD, WORKSPACE_ONLY, LIGHTS, PROBES, VALUES],
+        objects: &[WORLD, PLAY, WORKSPACE_ONLY, LIGHTS, PROBES, VALUES],
         scripts: &[],
     },
     Fits {
         place: Place::Folder,
-        objects: &[WORLD, LIGHTS, PROBES, AGING, VALUES],
+        objects: &[WORLD, PLAY, LIGHTS, PROBES, AGING, VALUES],
         scripts: OBJECT_SCRIPTS,
     },
     Fits {
@@ -474,6 +479,15 @@ mod tests {
             &[Insertable::RemoteEvent],
         ]
         .concat()
+    }
+
+    #[test]
+    fn the_pieces_of_play_are_what_stands_alone() {
+        for what in every_insertable().into_iter().chain(PLAY.iter().copied()) {
+            assert_eq!(PLAY.contains(&what), what.stands_alone(), "{what:?}");
+        }
+        assert!(!Place::Model.takes(Insertable::Coin));
+        assert!(Place::Folder.takes(Insertable::Coin));
     }
 
     #[test]

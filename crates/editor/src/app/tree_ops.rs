@@ -831,18 +831,27 @@ impl EditorApp {
         let tidy = |value: f32| (self.snap.units(value) * 1000.0).round() / 1000.0 + 0.0;
         let size = axcenity_render::glam::Vec3::new(size.x, size.y, size.z);
         let at = crate::spawning::center(spot, size, tidy);
-        // A piece of play (a SpawnPoint, a Damage Zone) goes on open
-        // ground, and nothing lands on a spawn pad, where players start:
-        // each steps aside onto the nearest open ground (the game jobs
-        // walk, 2026-12-30: all three landed on the new project's pad).
+        // A piece of play (a SpawnPoint, a Damage Zone, a coin) goes on
+        // open ground, and nothing lands on a spawn pad, where players
+        // start: each steps aside onto the nearest open ground (the game
+        // jobs walk, 2026-12-30: all three landed on the new project's
+        // pad; the first-game walk: a coin half in the template's block).
         let class = instance.class();
-        let on_its_own = matches!(class, ClassName::SpawnLocation | ClassName::DamageZone);
+        let coin = instance.children().iter().any(|&child| {
+            self.world
+                .get(child)
+                .is_some_and(|child| child.class() == ClassName::Pickup)
+        });
+        let on_its_own = coin || matches!(class, ClassName::SpawnLocation | ClassName::DamageZone);
         let beside = (!spot.floating
             && (on_its_own || crate::spawning::on_a_spawn_pad(&self.world, at, size)))
         .then(|| {
-            // Room to step off the pad before a Damage Zone hurts.
+            // Room to step off the pad before a Damage Zone hurts, and
+            // a little round a coin so it doesn't hug a block.
             let room = if class == ClassName::DamageZone {
                 crate::spawning::BESIDE_ROOM
+            } else if coin {
+                crate::spawning::COIN_ROOM
             } else {
                 0.0
             };
