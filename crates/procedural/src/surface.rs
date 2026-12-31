@@ -1,8 +1,12 @@
 //! The surface below a point, for SplineScatter: the nearest of the
 //! Workspace's terrains and colliding parts a ray straight down meets.
 //! Parts are hit as their boxes, MeshParts and unions as their models'
-//! triangles. What scatters made is left out, so a layout doesn't stand on
+//! triangles, but for their leaves (a tree's crown, a shrub's, the sprigs
+//! of a plant: [`ModelMaterial::is_leaf`]), which hold nothing up. What
+//! scatters and hedges made is left out, so a layout doesn't stand on
 //! itself; SplineMesh pieces count, so a scatter can line a road.
+//!
+//! [`ModelMaterial::is_leaf`]: axcenity_assets::ModelMaterial::is_leaf
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -85,8 +89,15 @@ impl Surfaces {
     /// Where a ray straight down from [`ABOVE`] `point` first meets a
     /// surface, and which way that surface faces (one unit long).
     pub fn below(&self, point: Vec3) -> Option<(Vec3, Vec3)> {
-        let origin = point + Vec3::Y * ABOVE;
-        let reach = ABOVE + BELOW;
+        self.below_within(point, ABOVE)
+    }
+
+    /// As [`below`](Self::below), the ray starting only `above` over
+    /// `point`: what's higher than that over it (a branch, a porch roof) is
+    /// passed over.
+    pub fn below_within(&self, point: Vec3, above: f32) -> Option<(Vec3, Vec3)> {
+        let origin = point + Vec3::Y * above;
+        let reach = above + BELOW;
         let mut nearest: Option<(f32, Vec3)> = None;
         let mut keep = |distance: f32, normal: Vec3| {
             if distance <= reach && nearest.is_none_or(|(best, _)| distance < best) {
@@ -142,7 +153,7 @@ impl Solid {
         // The model fills the 1×1×1 cube stretched to the part's size.
         let size = self.half * 2.0;
         let mut nearest: Option<(f32, Vec3)> = None;
-        for primitive in &model.primitives {
+        for primitive in model.primitives.iter().filter(|p| !p.material.is_leaf()) {
             for triangle in primitive.indices.as_chunks::<3>().0 {
                 let corner = |k: u32| {
                     primitive
@@ -217,3 +228,7 @@ fn triangle_hit(origin: Vec3, direction: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Opt
     let t = ac.dot(q) * inverse;
     (t >= 0.0).then_some(t)
 }
+
+#[cfg(test)]
+#[path = "surface_tests.rs"]
+mod tests;
