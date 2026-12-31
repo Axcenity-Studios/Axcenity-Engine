@@ -129,6 +129,12 @@ pub struct Leg {
     /// The same crossovers on the railways (each one's place in the
     /// pieces), whose rails those railways lay ([`rail::crossovers`](crate::rail::crossovers)).
     pub rail_crossovers: Vec<(usize, Crossover)>,
+    /// Where roads cross its line at level crossings: units along `line`
+    /// to the road's middle, and how far either way of there a train is
+    /// on the road ([`level_crossings_along`](crate::rail_crossings::level_crossings_along)).
+    /// A train standing at a stop just before one waits there until the
+    /// crossing's gates are down (its [`timetable`](super::timetable)).
+    pub level_crossings: Vec<(f64, f64)>,
 }
 
 /// The way a train runs a whole line: its legs one after another, then
@@ -402,6 +408,16 @@ fn doors(stop: &StopOn, offset: f64, forward: bool) -> (bool, bool) {
         } else if offset < -1e-6 {
             right = true;
         }
+    } else if left && right {
+        // Side platforms both sides of a double track: a train reaches
+        // only the one beside its own track; the other is across the
+        // other track. The rider walk (2026-12-30) heard "Doors open on
+        // both sides" on side platforms.
+        if offset > 1e-6 {
+            left = false;
+        } else if offset < -1e-6 {
+            right = false;
+        }
     }
     if forward {
         (left, right)
@@ -508,7 +524,12 @@ fn leg(
             track = keep_right(piece, forward);
             let first = r == 0 && k == 0;
             if first {
-                let (left, right) = doors(&stops[order[0]], track, forward);
+                // The doors of the track it stands on there: a train that
+                // turned back stands on the one it came in on, and
+                // crosses over after (2026-12-30 walk: it opened them on
+                // the other track's side, away from its platform).
+                let stood = start_track.unwrap_or(track);
+                let (left, right) = doors(&stops[order[0]], stood, forward);
                 at_stops.push((order[0], 0, left, right));
             }
             let from_track = if first {
@@ -581,6 +602,7 @@ fn leg(
             turns: Vec::new(),
             crossovers,
             rail_crossovers,
+            level_crossings: Vec::new(),
         },
         forward,
         track,

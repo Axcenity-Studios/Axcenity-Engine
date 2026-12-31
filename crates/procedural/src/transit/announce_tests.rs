@@ -44,6 +44,7 @@ fn leg(length: f64, stops: &[(f64, usize, bool, bool)]) -> Leg {
         turns: Vec::new(),
         crossovers: Vec::new(),
         rail_crossovers: Vec::new(),
+        level_crossings: Vec::new(),
     }
 }
 
@@ -152,6 +153,34 @@ fn each_announcement_comes_while_the_train_is_where_it_says() {
     assert_eq!(table.place(mill.at + ARRIVING_BEFORE - 0.5).standing, None);
 }
 
+/// The rider walk (2026-12-30): on a short hop the stop's name came a
+/// second after the doors closed, the train still at the last platform.
+#[test]
+fn on_a_short_hop_the_stop_is_named_no_sooner_than_half_way_there() {
+    let route = Route {
+        legs: vec![
+            leg(300.0, &[(0.0, 0, true, false), (300.0, 1, true, false)]),
+            leg(300.0, &[(0.0, 1, true, false), (300.0, 0, true, false)]),
+        ],
+        looped: false,
+        single_track: false,
+    };
+    let (table, said) = said(&route, false);
+    let times: Vec<(usize, usize, f64, f64)> = table.stop_times().collect();
+    let left = times.iter().find(|t| (t.0, t.1) == (0, 0)).unwrap().3;
+    let arrive = times.iter().find(|t| (t.0, t.1) == (0, 1)).unwrap().2;
+    assert!(arrive - left < 2.0 * ARRIVING_BEFORE, "{left} {arrive}");
+    let name = said
+        .iter()
+        .find(|s| s.said == Said::Arriving && s.leg == 0)
+        .unwrap();
+    assert!(
+        name.at >= (left + arrive) / 2.0 - 1e-9,
+        "{name:?} {left} {arrive}"
+    );
+    assert!(name.at < arrive);
+}
+
 #[test]
 fn a_train_says_each_announcement_once_as_the_clock_passes_it() {
     let (table, said) = said(&there_and_back(), false);
@@ -210,4 +239,16 @@ fn the_chimes_are_short_wav_files_that_never_clip() {
         let peak = samples.iter().fold(0.0f32, |m, s| m.max(s.abs()));
         assert!((0.2..0.95).contains(&peak), "{chime:?} peak {peak}");
     }
+}
+
+#[test]
+fn a_platform_says_a_train_across_the_way_is_on_the_other_platform() {
+    assert_eq!(
+        platform_words("Copper Line", "Station 2"),
+        "A Copper Line train to Station 2 is arriving."
+    );
+    assert_eq!(
+        platform_words("Copper Line", "Station 2, other platform"),
+        "On the other platform, a Copper Line train to Station 2 is arriving."
+    );
 }

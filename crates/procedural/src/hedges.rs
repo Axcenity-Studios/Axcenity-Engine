@@ -10,7 +10,7 @@ use axcenity_core::{EnumItem, InstanceId, Value, World};
 use glam::Vec3;
 
 use crate::hedge::{self, HedgeLook, HedgeRecipe};
-use crate::surface::Surfaces;
+use crate::surface::{self, Surfaces};
 use crate::{NEXT_MODEL, Outcome, add_result, curve_of, vector3};
 
 /// The Hedge `generator`'s pieces.
@@ -47,7 +47,13 @@ pub(crate) fn make_hedge(world: &mut World, assets: &Assets, generator: Instance
         return (Vec::new(), Vec::new(), None);
     };
     let surfaces = Surfaces::of(world, assets);
-    let ground = |point: Vec3| surfaces.below(point).map(|(hit, _)| hit.y);
+    // From only its own height over the curve (which is drawn on the
+    // ground), 4 units at the least for a rise between its points: a
+    // tree's branches or a porch roof over a hedge aren't its ground, and
+    // the hedge doesn't climb onto them. The surfaces pass through leaves,
+    // so a crown lower than that isn't either.
+    let reach = height.clamp(4.0, surface::ABOVE);
+    let ground = |point: Vec3| surfaces.below_within(point, reach).map(|(hit, _)| hit.y);
     let materials = hedge::textured(look);
     let mut results = Vec::new();
     let mut models = Vec::new();

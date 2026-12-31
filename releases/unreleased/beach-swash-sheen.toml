@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Waves leave a thin sheet of water on the beach"
+details = "Beside water with waves, each wave's swash now runs a thin, mirror-smooth sheet of water up the wet sand and draws back every few seconds, in time with the surf line, leaving a shine that drains into the sand. The sand is wettest right at the water, with no dry strip, and the sheet's edge is soft and runs up in tongues. Calm ponds and still lakes get none: the sheen follows the waves of the water beside each stretch of shore."
+features = ["terrain.studio", "renderer.water"]

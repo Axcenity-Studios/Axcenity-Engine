@@ -875,78 +875,94 @@ impl EditorApp {
     /// false with no project open, or during Play.
     fn build_game_menu(&mut self, ui: &mut egui::Ui, enabled: bool) {
         crate::widgets::menu_button(ui, Some(icons::FILE_ARROW_UP), tr("Build Game"), |ui| {
-            if ui
-                .add_enabled(enabled, egui::Button::new(plain(ui, tr("For this OS"))))
-                .clicked()
-            {
-                self.export_game_with_dialog();
+            self.build_game_list(ui, enabled);
+        });
+    }
+
+    /// What File > Build Game ▸ lists: where to build for, then Build
+    /// Settings ▸.
+    pub(in crate::app) fn build_game_list(&mut self, ui: &mut egui::Ui, enabled: bool) {
+        if ui
+            .add_enabled(enabled, egui::Button::new(plain(ui, tr("For this OS"))))
+            .clicked()
+        {
+            self.export_game_with_dialog();
+            ui.close();
+        }
+        ui.separator();
+        for (target, label) in [
+            (files::ExportTarget::Windows, "For Windows"),
+            (files::ExportTarget::MacOS, "For macOS"),
+            (files::ExportTarget::Linux, "For Linux"),
+        ] {
+            if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                self.export_game_for_with_dialog(target);
                 ui.close();
             }
-            ui.separator();
-            for (target, label) in [
-                (files::ExportTarget::Windows, "For Windows"),
-                (files::ExportTarget::MacOS, "For macOS"),
-                (files::ExportTarget::Linux, "For Linux"),
-            ] {
-                if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
-                    self.export_game_for_with_dialog(target);
-                    ui.close();
-                }
-            }
-            if !enabled {
-                ui.weak(if self.playing() {
-                    "Press Stop before building."
-                } else {
-                    "Open a project first."
-                });
-            }
-            ui.separator();
-            self.build_profile_menu(ui);
-            ui.separator();
-            self.loading_screen_menu(ui);
-            ui.separator();
-            let switches = self
-                .project
-                .as_ref()
-                .map(|project| (project.developer_console, project.ray_traced_by_default));
-            if let Some((mut on, mut ray_traced)) = switches {
-                if ui
-                    .checkbox(&mut on, tr("Game Console (F9)"))
-                    .tip(tr(
-                        "Built games open the Game Console with F9: the log, stats and \
-                         commands. Play in the editor and --dev have it anyway.",
-                    ))
-                    .changed()
-                {
-                    self.set_developer_console(on);
-                }
-                if ui
-                    .checkbox(&mut ray_traced, tr("Ray Traced Look by Default"))
-                    .tip(tr(
-                        "A built game's first start on a GPU that can ray trace turns on \
-                         hardware ray tracing with ray traced shadows and ambient occlusion. \
-                         Players can change it after (UserGameSettings.HardwareRayTracing).",
-                    ))
-                    .changed()
-                {
-                    self.set_ray_traced_by_default(ray_traced);
-                }
-            }
-            // Whether built games are played in a VR headset (VR8).
-            if let Some(now) = self.project.as_ref().map(|project| project.vr) {
-                ui.separator();
-                for vr in axcenity_project::VrSupport::ALL {
-                    if ui
-                        .radio(now == vr, command_palette::vr_label(vr))
-                        .tip(vr.meaning())
-                        .clicked()
-                        && now != vr
-                    {
-                        self.set_vr_support(vr);
-                    }
-                }
-            }
+        }
+        if !enabled {
+            ui.weak(if self.playing() {
+                "Press Stop before building."
+            } else {
+                "Open a project first."
+            });
+        }
+        ui.separator();
+        // What a first game never needs, one step further in, so the
+        // list is short and opens beside its row.
+        crate::widgets::menu_button(ui, Some(icons::SLIDERS), tr("Build Settings"), |ui| {
+            self.build_settings_menu(ui);
         });
+    }
+
+    /// Build Game ▸ Build Settings ▸: the build profile, the loading
+    /// screen, the Game Console, the ray traced look and VR.
+    pub(in crate::app) fn build_settings_menu(&mut self, ui: &mut egui::Ui) {
+        self.build_profile_menu(ui);
+        ui.separator();
+        self.loading_screen_menu(ui);
+        ui.separator();
+        let switches = self
+            .project
+            .as_ref()
+            .map(|project| (project.developer_console, project.ray_traced_by_default));
+        if let Some((mut on, mut ray_traced)) = switches {
+            if ui
+                .checkbox(&mut on, tr("Game Console (F9)"))
+                .tip(tr(
+                    "Built games open the Game Console with F9: the log, stats and \
+                     commands. Play in the editor and --dev have it anyway.",
+                ))
+                .changed()
+            {
+                self.set_developer_console(on);
+            }
+            if ui
+                .checkbox(&mut ray_traced, tr("Ray Traced Look by Default"))
+                .tip(tr(
+                    "A built game's first start on a GPU that can ray trace turns on \
+                     hardware ray tracing with ray traced shadows and ambient occlusion. \
+                     Players can change it after (UserGameSettings.HardwareRayTracing).",
+                ))
+                .changed()
+            {
+                self.set_ray_traced_by_default(ray_traced);
+            }
+        }
+        // Whether built games are played in a VR headset (VR8).
+        if let Some(now) = self.project.as_ref().map(|project| project.vr) {
+            ui.separator();
+            for vr in axcenity_project::VrSupport::ALL {
+                if ui
+                    .radio(now == vr, command_palette::vr_label(vr))
+                    .tip(vr.meaning())
+                    .clicked()
+                    && now != vr
+                {
+                    self.set_vr_support(vr);
+                }
+            }
+        }
     }
 
     /// The Build Game menu's build profiles (R13): Release, Development and

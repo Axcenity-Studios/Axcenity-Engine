@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Build Game's window stays one size"
+details = "File > Build Game's window no longer grows wider every moment until it covers the editor, so the Build button stays where you aim and a click no longer lands on the scene behind it."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

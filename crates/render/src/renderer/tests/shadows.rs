@@ -340,7 +340,7 @@ fn spot_shadows_skip_casters_outside_the_beams_bounds() {
         &casters,
         &[ShadowView::Lamp(beam, everywhere)],
         0,
-        false,
+        lighting::Movers::default(),
         (None, None),
     );
     // Only the near solid block: the far one is out of reach, the glass is
@@ -381,7 +381,13 @@ fn a_shadow_view_draws_each_mesh_once_whatever_distance_its_casters_are_at() {
     );
     let everywhere = Frustum::of(Mat4::ZERO);
     let sun = ShadowView::Sun(everywhere);
-    let views = lighting::casters_in_views(&casters, &[sun, sun], 1, false, (None, None));
+    let views = lighting::casters_in_views(
+        &casters,
+        &[sun, sun],
+        1,
+        lighting::Movers::default(),
+        (None, None),
+    );
     let material = casters
         .iter()
         .flatten()
@@ -444,7 +450,13 @@ fn the_farthest_cascade_draws_casters_at_the_level_their_size_in_its_map_calls_f
             cascades: &[extent, extent],
             uploaded,
         };
-        let views = lighting::casters_in_views(&casters, &[sun, sun], 0, false, (Some(lods), None));
+        let views = lighting::casters_in_views(
+            &casters,
+            &[sun, sun],
+            0,
+            lighting::Movers::default(),
+            (Some(lods), None),
+        );
         let near: Vec<MeshKey> = views[0].groups.iter().map(|((mesh, _), _)| *mesh).collect();
         let far: Vec<MeshKey> = views[1].groups.iter().map(|((mesh, _), _)| *mesh).collect();
         (near, far)
@@ -535,8 +547,13 @@ fn a_plant_casts_its_first_copy_near_and_its_second_farther() {
             cascades: &[extent; 3],
             uploaded: everything,
         };
-        let views =
-            lighting::casters_in_views(casters, &[sun, sun, sun], 3, false, (Some(lods), None));
+        let views = lighting::casters_in_views(
+            casters,
+            &[sun, sun, sun],
+            3,
+            lighting::Movers::default(),
+            (Some(lods), None),
+        );
         views
             .iter()
             .map(|view| {
@@ -659,7 +676,13 @@ fn the_farthest_cascade_casts_a_far_items_stand_in_and_leaves_out_what_it_covers
             cascades: &[extent, extent],
             uploaded,
         };
-        let views = lighting::casters_in_views(&casters, &[sun, sun], 1, false, (Some(lods), None));
+        let views = lighting::casters_in_views(
+            &casters,
+            &[sun, sun],
+            1,
+            lighting::Movers::default(),
+            (Some(lods), None),
+        );
         let groups = |at: usize| -> Vec<(MeshKey, bool)> {
             views[at]
                 .groups
@@ -691,7 +714,7 @@ fn the_farthest_cascade_casts_a_far_items_stand_in_and_leaves_out_what_it_covers
 }
 
 #[test]
-fn a_still_sun_keeps_its_cascades_until_the_camera_a_caster_or_the_wind_moves() {
+fn a_still_sun_keeps_its_cascades_and_draws_again_only_around_what_moves() {
     let Some((device, queue)) = test_device() else {
         eprintln!("skipped: no graphics adapter on this machine");
         return;
@@ -712,6 +735,7 @@ fn a_still_sun_keeps_its_cascades_until_the_camera_a_caster_or_the_wind_moves() 
         renderer.render(list).unwrap();
         (renderer.stats().sun_cascades_kept, renderer.read_pixels())
     };
+    let in_part = |renderer: &TextureRenderer| renderer.stats().sun_cascades_in_part;
     let afresh = |list: &DrawList| frame(&mut new_renderer(), list).1;
     let mut renderer = new_renderer();
     let (kept, drawn) = frame(&mut renderer, &list);
@@ -739,9 +763,23 @@ fn a_still_sun_keeps_its_cascades_until_the_camera_a_caster_or_the_wind_moves() 
     let (kept, turned) = frame(&mut renderer, &list);
     assert!(kept < 3, "{kept} kept");
     assert!(turned == afresh(&list), "as a renderer drawing it afresh");
+    assert_eq!(frame(&mut renderer, &list).0, 3, "then kept again");
+    // A camera moving a hair (a character's idle sway under a following
+    // one) keeps its views: their places are snapped, along the sun too.
+    let nudge = Vec3::new(0.0004, 0.0003, -0.0005);
+    list.camera.position += nudge;
+    list.camera.look_at += nudge;
+    let (kept, nudged) = frame(&mut renderer, &list);
+    assert_eq!(
+        (kept, renderer.stats().sun_cascades_moved),
+        (3, 0),
+        "a hair's move keeps them"
+    );
+    assert!(nudged == afresh(&list), "as a renderer drawing it afresh");
 
     // A plant swaying in the wind moves every frame, so the cascades it's
-    // in are drawn every frame.
+    // in are drawn again every frame, but only around it: where its
+    // shadow is and was. The picture is the same as drawing them whole.
     list.wind = Vec3::new(8.0, 0.0, 0.0);
     list.items[1].transform.w_axis.x -= 6.0;
     list.items[1].sway = Some(crate::Sway {
@@ -755,12 +793,309 @@ fn a_still_sun_keeps_its_cascades_until_the_camera_a_caster_or_the_wind_moves() 
         list.time += 0.4;
         let (kept, swaying) = frame(&mut renderer, &list);
         assert!(kept < 3, "{kept} kept while it sways");
+        assert!(in_part(&renderer) > 0, "drawn again around the plant only");
+        let stats = renderer.stats();
+        assert_eq!(stats.sun_cascades_too_wide, 0);
+        assert!(
+            stats.sun_moving_percent.iter().any(|&p| p > 0 && p <= 40),
+            "{:?} of each layer",
+            stats.sun_moving_percent
+        );
         assert!(swaying == afresh(&list), "as drawing them all");
     }
-    // Without wind it stays still: drawn once more, then kept.
+    // It jumps away: its old shadow goes and its new one shows, drawn in
+    // the part holding both.
+    list.items[1].transform.w_axis.x += 6.0;
+    let (_, jumped) = frame(&mut renderer, &list);
+    assert!(in_part(&renderer) > 0);
+    assert!(jumped == afresh(&list), "its old shadow is gone");
+    // Without wind it stays still: it counts among the still casters
+    // again, so the cascades it's in are drawn once more, then kept.
     list.wind = Vec3::ZERO;
     let (kept, calm) = frame(&mut renderer, &list);
     assert!(kept < 3, "{kept} kept");
     assert_eq!(frame(&mut renderer, &list).0, 3);
     assert!(calm == afresh(&list), "as a renderer drawing it afresh");
+}
+
+/// A box of cloth `size` across around `center`, its top corners blown
+/// `blow` along x: a garment simulated as cloth is drawn as such a mesh,
+/// in the world, with a new version each frame (scene `garment_cloth`).
+struct Flapping {
+    version: u64,
+    positions: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+    indices: Vec<u32>,
+}
+
+impl Flapping {
+    fn new(version: u64, center: Vec3, size: f32, blow: f32) -> Self {
+        let corner = |at: u32| {
+            let side = |bit: u32| if at & bit == 0 { -0.5 } else { 0.5 };
+            let local = Vec3::new(side(1), side(2), side(4));
+            let top = if at & 2 == 0 { 0.0 } else { blow };
+            center + local * size + Vec3::new(top, 0.0, 0.0)
+        };
+        let corners: Vec<Vec3> = (0..8).map(corner).collect();
+        let middle = corners.iter().copied().sum::<Vec3>() / 8.0;
+        // Each face's two triangles, turned to face outward.
+        let faces = [
+            [0, 1, 3, 2],
+            [4, 6, 7, 5],
+            [0, 4, 5, 1],
+            [2, 3, 7, 6],
+            [0, 2, 6, 4],
+            [1, 5, 7, 3],
+        ];
+        let mut indices = Vec::new();
+        for face in faces {
+            for [a, b, c] in [[face[0], face[1], face[2]], [face[0], face[2], face[3]]] {
+                let normal = (corners[b] - corners[a]).cross(corners[c] - corners[a]);
+                let out = normal.dot(corners[a] - middle) > 0.0;
+                indices.extend(if out { [a, b, c] } else { [a, c, b] }.map(|i| i as u32));
+            }
+        }
+        Flapping {
+            version,
+            normals: corners
+                .iter()
+                .map(|&c| (c - middle).normalize().to_array())
+                .collect(),
+            positions: corners.iter().map(|c| c.to_array()).collect(),
+            indices,
+        }
+    }
+}
+
+impl MeshSource for Flapping {
+    fn key(&self) -> u64 {
+        990
+    }
+    fn positions(&self) -> &[[f32; 3]] {
+        &self.positions
+    }
+    fn normals(&self) -> &[[f32; 3]] {
+        &self.normals
+    }
+    fn uvs(&self) -> &[[f32; 2]] {
+        &[]
+    }
+    fn indices(&self) -> &[u32] {
+        &self.indices
+    }
+    fn version(&self) -> u64 {
+        self.version
+    }
+}
+
+#[test]
+fn in_play_cloth_a_driving_car_and_plants_in_the_wind_are_drawn_again_in_part() {
+    // In Play no sun cascade was ever kept or drawn in part: a garment
+    // simulated as cloth, a new mesh every frame, and anything placed
+    // elsewhere every frame (a car), counted as still casters, so every
+    // cascade's still casters changed every frame (PR 2068). Now they
+    // count as moving, so the cascades are drawn again only around them,
+    // and the picture is the same as drawing them whole: no shadow left
+    // behind.
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut list = shadowed_wall();
+    let settings = GraphicsSettings {
+        screen_space_gi: Some(false),
+        ..msaa_default()
+    };
+    let new_renderer = || {
+        let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+        renderer.set_graphics(&settings);
+        renderer
+    };
+    let afresh = |list: &DrawList| {
+        let mut renderer = new_renderer();
+        renderer.render(list).unwrap();
+        renderer.read_pixels()
+    };
+    // The car (the blocker, with an ID as every part has in a game), the
+    // cloth, and a plant.
+    list.items[1].id = 4242;
+    let cloth_at = Vec3::new(-3.0, 0.0, -6.0);
+    let cloth = |version: u64, blow: f32| DrawItem {
+        shape: Shape::Mesh(Arc::new(Flapping::new(version, cloth_at, 1.5, blow))),
+        id: 4343,
+        ..item(Shape::Block, Vec3::ZERO, 1.0)
+    };
+    list.items.push(cloth(1, 0.0));
+    let mut plant = item(Shape::Block, Vec3::new(0.0, 3.0, -6.0), 1.0);
+    plant.id = 4444;
+    plant.sway = Some(crate::Sway {
+        base: 2.5,
+        height: 1.0,
+        strength: 1.0,
+        flutter: 0.0,
+    });
+    list.items.push(plant);
+    let mut renderer = new_renderer();
+    let mut frame = |list: &DrawList| {
+        renderer.render(list).unwrap();
+        (renderer.stats(), renderer.read_pixels())
+    };
+    frame(&list);
+    let (stats, still) = frame(&list);
+    assert_eq!(stats.sun_cascades_kept, 3, "nothing moves: all kept");
+
+    // All three move, frame after frame, with the wind blowing.
+    list.wind = Vec3::new(8.0, 0.0, 0.0);
+    let mut last = still;
+    for step in 1..=6u64 {
+        list.time += 0.4;
+        list.items[1].transform.w_axis.x += 0.3;
+        list.items[2] = cloth(1 + step, 0.3 * (step as f32).sin());
+        let (stats, now) = frame(&list);
+        assert!(now != last, "step {step}: the car's shadow moved");
+        assert!(now == afresh(&list), "step {step}: no shadow left behind");
+        // The first steps draw them whole while they turn from still to
+        // moving; after that, only around them.
+        if step >= 3 {
+            assert!(stats.sun_cascades_kept < 3, "step {step}");
+            assert!(
+                stats.sun_cascades_in_part > 0,
+                "step {step}: drawn again in part ({} kept, {} too wide, {:?} moving)",
+                stats.sun_cascades_kept,
+                stats.sun_cascades_too_wide,
+                stats.sun_moving_percent
+            );
+        }
+        last = now;
+    }
+
+    // They stop: for a while they still count as moving (a cloth that
+    // settles, a car that waits at a light), then the cascades are kept.
+    list.wind = Vec3::ZERO;
+    let (_, stopped) = frame(&list);
+    assert!(stopped == afresh(&list), "stopped: as drawing it afresh");
+    let kept_after = (0..lamp_shadows::BENT_FOR + 4)
+        .find(|_| frame(&list).0.sun_cascades_kept == 3)
+        .expect("kept again once they're still");
+    assert!(kept_after + 1 >= lamp_shadows::BENT_FOR - 2, "{kept_after}");
+    assert!(
+        frame(&list).1 == afresh(&list),
+        "kept: as drawing it afresh"
+    );
+}
+
+#[test]
+fn something_pushing_through_a_tall_plant_draws_the_sun_again_only_round_it() {
+    // A character standing among trees made every tree it reached count as
+    // a moving caster, its whole bounding sphere (as far as a push or the
+    // wind could bend it): in Play that was most of the two nearest
+    // cascades, drawn whole every frame (PR 2068). A push bends only what's
+    // within a few units of it, so the plant stays still and the cascade
+    // is drawn again round the push, and the picture is the same as
+    // drawing it afresh, the plant's shadow bending and springing back.
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut list = shadowed_wall();
+    let settings = GraphicsSettings {
+        screen_space_gi: Some(false),
+        ..msaa_default()
+    };
+    let new_renderer = || {
+        let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+        renderer.set_graphics(&settings);
+        renderer
+    };
+    let afresh = |list: &DrawList| {
+        let mut renderer = new_renderer();
+        renderer.render(list).unwrap();
+        renderer.read_pixels()
+    };
+    let mut plant = item(Shape::Block, Vec3::ZERO, 1.0);
+    plant.transform = Mat4::from_scale_rotation_translation(
+        Vec3::new(1.0, 6.0, 1.0),
+        glam::Quat::IDENTITY,
+        Vec3::new(-4.0, 3.0, -6.0),
+    );
+    plant.sway = Some(crate::Sway {
+        base: 0.0,
+        height: 6.0,
+        strength: 1.0,
+        flutter: 0.0,
+    });
+    list.items.push(plant);
+    let push = |x: f32| crate::PlantTouch {
+        from: glam::Vec2::new(x, -6.0),
+        to: glam::Vec2::new(x, -6.0),
+        bottom: 0.0,
+        top: 8.0,
+        radius: 0.5,
+        strength: 1.0,
+        trodden: false,
+    };
+    let mut renderer = new_renderer();
+    let mut frame = |list: &DrawList| {
+        renderer.render(list).unwrap();
+        (renderer.stats(), renderer.read_pixels())
+    };
+    frame(&list);
+    let (stats, untouched) = frame(&list);
+    assert_eq!(stats.sun_cascades_kept, 3, "nothing moves: all kept");
+
+    let mut bent_any = false;
+    for step in 0..5 {
+        list.plant_touches = vec![push(-5.2 + 0.15 * step as f32)];
+        let (stats, now) = frame(&list);
+        bent_any |= now != untouched;
+        assert!(now == afresh(&list), "step {step}: as drawing it afresh");
+        assert!(
+            stats.sun_cascades_in_part > 0 && stats.sun_cascades_too_wide == 0,
+            "step {step}: drawn again round the push ({} kept, {} in part, {} too wide, {:?} moving)",
+            stats.sun_cascades_kept,
+            stats.sun_cascades_in_part,
+            stats.sun_cascades_too_wide,
+            stats.sun_moving_percent
+        );
+    }
+    assert!(bent_any, "the push bent the plant's shadow");
+
+    // It goes: the plant springs back, where it was drawn last.
+    list.plant_touches.clear();
+    let (_, gone) = frame(&list);
+    assert!(gone == afresh(&list), "gone: as drawing it afresh");
+    assert!(gone == untouched, "gone: the plant stands as before");
+    assert_eq!(frame(&list).0.sun_cascades_kept, 3, "kept again");
+
+    // Two players: one stands in the plant, the other walks through it.
+    for step in 0..5 {
+        list.plant_touches = vec![push(-4.7), push(-2.6 - 0.35 * step as f32)];
+        let (stats, now) = frame(&list);
+        assert!(
+            now == afresh(&list),
+            "two, step {step}: as drawing it afresh"
+        );
+        assert!(stats.sun_cascades_too_wide == 0, "two, step {step}");
+    }
+    // A gale while they're in it: the plant sways, so it moves whole.
+    list.wind = Vec3::new(40.0, 0.0, 10.0);
+    for step in 0..4 {
+        list.time += 0.3;
+        list.plant_touches = vec![push(-4.7), push(-4.2 + 0.2 * step as f32)];
+        let (_, now) = frame(&list);
+        assert!(
+            now == afresh(&list),
+            "gale, step {step}: as drawing it afresh"
+        );
+    }
+    // The wind drops and they leave.
+    list.wind = Vec3::ZERO;
+    list.plant_touches.clear();
+    for step in 0..3 {
+        let (_, now) = frame(&list);
+        assert!(
+            now == afresh(&list),
+            "calm, step {step}: as drawing it afresh"
+        );
+    }
 }

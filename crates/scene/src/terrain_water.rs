@@ -82,6 +82,63 @@ impl TerrainWater {
     }
 }
 
+/// How big `water`'s waves are against its shore, 0 (still water: a calm
+/// pond) to 1 (a terrain's default waves and up): its shore foam over the
+/// default's ([`shore_foam`]), for the sheen its swash leaves on the sand
+/// (`render::ShoreField`).
+pub(crate) fn shore_surf(water: &Water) -> f32 {
+    (water.foam / Water::default().foam.max(f32::EPSILON)).clamp(0.0, 1.0)
+}
+
+impl TerrainWater {
+    /// [`shore_surf`] of its water over each chunk, row by row: its flood's
+    /// (`flood`) and its painted water's (`painted`), each fitted to the
+    /// widest body of it there (from `shapes`, while its waves follow
+    /// their sizes).
+    pub(crate) fn chunk_surfs(
+        &self,
+        shapes: Option<&WaterShapes>,
+        (chunks_x, chunks_z): (usize, usize),
+    ) -> ChunkSurfs {
+        let mut flood = Vec::with_capacity(chunks_x * chunks_z);
+        let mut painted = Vec::with_capacity(chunks_x * chunks_z);
+        for cz in 0..chunks_z {
+            for cx in 0..chunks_x {
+                let body = |of: fn(&WaterShapes, (usize, usize)) -> Option<BodyShape>| {
+                    shapes.and_then(|shapes| of(shapes, (cx, cz)))
+                };
+                flood.push(shore_surf(&self.sized(body(WaterShapes::flood))));
+                painted.push(shore_surf(&self.sized(body(WaterShapes::painted))));
+            }
+        }
+        ChunkSurfs {
+            chunks_x,
+            flood,
+            painted,
+        }
+    }
+}
+
+/// A terrain's [`shore_surf`] chunk by chunk ([`TerrainWater::chunk_surfs`]).
+pub(crate) struct ChunkSurfs {
+    chunks_x: usize,
+    pub(crate) flood: Vec<f32>,
+    pub(crate) painted: Vec<f32>,
+}
+
+impl ChunkSurfs {
+    /// Where sample (`x`, `z`)'s chunk is in [`Self::flood`] and
+    /// [`Self::painted`] (a sample on an edge, the chunk after it; the
+    /// last row and column, the last chunk's).
+    pub(crate) fn chunk_of(&self, x: usize, z: usize) -> usize {
+        let cells = axcenity_core::CHUNK_CELLS;
+        let chunks_z = self.flood.len() / self.chunks_x.max(1);
+        let cx = (x / cells).min(self.chunks_x.saturating_sub(1));
+        let cz = (z / cells).min(chunks_z.saturating_sub(1));
+        cz * self.chunks_x + cx
+    }
+}
+
 fn finite_number(instance: &Instance, name: &str, otherwise: f32) -> f32 {
     instance
         .property(name)
@@ -314,7 +371,7 @@ impl WaterCache {
 
     /// The bodies of the terrain's water, found again only when its
     /// heights, water, flood or place changed.
-    fn shapes(
+    pub(crate) fn shapes(
         &mut self,
         data: &TerrainData,
         placement: &Placement,

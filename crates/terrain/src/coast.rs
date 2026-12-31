@@ -95,6 +95,21 @@ const BED_RUN: f32 = 0.35;
 /// high over the water the biggest stand.
 pub const BLOCK_REACH: f32 = 9.0;
 pub const BLOCK_TOP: f32 = 3.2;
+/// How far from its line's ends a beach narrows, at most (and at most
+/// [`BEACH_TAPER_SHARE`] of its line), to [`BEACH_END`] of its width.
+const BEACH_TAPER: f32 = 30.0;
+const BEACH_TAPER_SHARE: f32 = 0.3;
+const BEACH_END: f32 = 0.3;
+
+/// How much narrower a beach is `ends` units from its line's nearer end,
+/// on a line `length` long: it tapers into the shore beside it rather than
+/// stopping square across its full width (2026-12-30 review of a sea made
+/// on dry land).
+fn beach_narrow(ends: f32, length: f32) -> f32 {
+    let taper = BEACH_TAPER.min(length * BEACH_TAPER_SHARE).max(1e-3);
+    (1.0 - BEACH_END) * (1.0 - smoothstep(ends / taper))
+}
+
 /// How far from its ends a cliff comes down to the land beside it.
 pub const CLIFF_TAPER: f32 = 14.0;
 /// How far a cliff's edge wanders in and out of its line, in units.
@@ -234,6 +249,7 @@ impl Coast {
             phase: (along * 0.012 + 0.3).rem_euclid(1.0),
             small: (height / 12.0).min(1.0),
             along,
+            narrow: 0.0,
         }
     }
 
@@ -253,6 +269,8 @@ impl Coast {
                 CLIFF_TOP,
                 cliff.face + cliff.scree_run + SEA_OUT.max(BLOCK_REACH),
             ),
+            // A beach narrows toward its ends.
+            Shore::Beach => (inward * (1.0 - cliff.narrow), out * (1.0 - cliff.narrow)),
             _ => (inward, out),
         };
         let clamped = inland.clamp(-out, inward);
@@ -409,6 +427,9 @@ struct CliffAt {
     small: f32,
     /// Units along its line.
     along: f32,
+    /// How much narrower a beach is here, near its line's ends (0 for its
+    /// full width; [`beach_narrow`]).
+    narrow: f32,
 }
 
 impl CliffAt {
@@ -595,6 +616,12 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
         })
         .collect();
     let cliff_at = |along: f32| {
+        if coast.shore == Shore::Beach {
+            return CliffAt {
+                narrow: beach_narrow(along.min(length - along), length),
+                ..CliffAt::default()
+            };
+        }
         if coast.shore != Shore::Cliff {
             return CliffAt::default();
         }
@@ -628,7 +655,11 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
     let reach = [inward + 1.0, -outward - 1.0, 0.0]
         .into_iter()
         .map(|inland| {
-            let cliff = cliff_at(0.0);
+            // At its full width, as the band's widest reach.
+            let cliff = CliffAt {
+                narrow: 0.0,
+                ..cliff_at(0.0)
+            };
             coast
                 .design(inland, 0.0, Vec2::ZERO, &cliff)
                 .2
@@ -698,12 +729,18 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
                         // it thins is moved about by noise at a few sizes,
                         // so the grass comes in a tuft and a patch at a
                         // time, never along a line or in squares.
-                        let noise = 0.5 * speckle(at, 7.0)
-                            + 0.3 * speckle(at + Vec2::new(31.0, 11.0), 2.6)
-                            + 0.2 * speckle(at + Vec2::new(5.0, 47.0), 1.3);
-                        let up = inland / inward + 0.35 * (noise - 0.5);
+                        // No noise finer than `FINEST_PAINT_CELLS` cells:
+                        // finer, each sample took its own value and the
+                        // edge drew as saw teeth along the grid
+                        // (2026-12-31 review).
+                        let fine = |size: f32| size.max(FINEST_PAINT_CELLS * step);
+                        let noise = 0.5 * speckle(at, fine(7.0))
+                            + 0.3 * speckle(at + Vec2::new(31.0, 11.0), fine(2.6))
+                            + 0.2 * speckle(at + Vec2::new(5.0, 47.0), fine(1.3));
+                        let keep = 1.0 - cliff_at(along).narrow;
+                        let up = inland / (inward * keep) + 0.35 * (noise - 0.5);
                         let top = 1.0 - smoothstep((up - DUNE_FROM + 0.1) / 0.35);
-                        let inside = (inland >= -outward) as u8 as f32;
+                        let inside = (inland >= -outward * keep) as u8 as f32;
                         top * inside
                     }
                     Shore::Cliff => {
@@ -749,6 +786,9 @@ fn end_fade(past: f32, at: Vec2) -> f32 {
     let ragged = past - END_FADE * 0.6 * (2.0 - 2.0 * noise);
     1.0 - smoothstep(ragged / END_FADE)
 }
+
+/// The finest a beach's paint noise is, in cells.
+const FINEST_PAINT_CELLS: f32 = 2.5;
 
 /// How far past a coast's ends its paint fades out, in units.
 const END_FADE: f32 = 8.0;

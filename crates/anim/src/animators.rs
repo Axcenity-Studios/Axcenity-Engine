@@ -615,6 +615,14 @@ impl Animators {
             .filter(|look| *look != Vec3::ZERO);
     }
 
+    /// Makes garments' cloth off the frame, each drawn skinned until it's
+    /// made (a frame or three), rather than in the update that first
+    /// wants it: hosts drawing frames turn it on, so a character's
+    /// clothes coming in reach don't stall one ([`crate::garment_cloth`]).
+    pub fn set_cloth_made_in_background(&mut self, background: bool) {
+        self.garments.set_background(background);
+    }
+
     /// The character (Model or part) the device's player moves, if any:
     /// with its controller's LookAround on it looks where the camera looks
     /// (`look_around.rs`). Hosts set it before each update.
@@ -895,6 +903,7 @@ impl Animators {
         let mut events = Vec::new();
         let mut posed = HashSet::new();
         let mut jobs = Vec::new();
+        let mut parts_timed = SlowParts::new();
         for (owner, parts) in owners {
             let fired = events.len();
             let posed_one = self.update_one(
@@ -914,6 +923,7 @@ impl Animators {
                 inspect::remember(world, running, &events[fired..], self.clock);
             }
         }
+        parts_timed.lap("each animator (states, faces, IK)");
         // The poses that need nothing more from the World, across threads.
         let running = &self.running;
         let (made, times) = self.threads.map(&jobs, |job| {
@@ -958,6 +968,7 @@ impl Animators {
             (pose, shape, posed, turned)
         });
         self.thread_times = times;
+        parts_timed.lap("poses across threads");
         for (job, (local, shape, pose, turned)) in jobs.iter().zip(made) {
             if let Some(running) = self.running.get_mut(&job.owner) {
                 running.arms_turned = turned;
@@ -978,7 +989,9 @@ impl Animators {
         sockets::place_sockets(world, &self.local);
         // A MeshPart nothing poses any more goes back to its still model.
         self.poses.retain(|part, _| posed.contains(part));
+        parts_timed.lap("followers and sockets");
         self.simulate_garments(world, assets, dt);
+        parts_timed.lap("garment cloth");
         events
     }
 
@@ -3138,6 +3151,26 @@ fn held_stride(was: f64, now: f64, held: bool) -> (f64, bool) {
         (next, true)
     } else {
         (now, false)
+    }
+}
+
+/// `AXCENITY_SLOW_STEPS`' timing of an update's parts: each part slower
+/// than the limit is printed.
+struct SlowParts(Option<(f64, std::time::Instant)>);
+
+impl SlowParts {
+    fn new() -> Self {
+        Self(crate::slow_steps_ms().map(|limit| (limit, std::time::Instant::now())))
+    }
+
+    fn lap(&mut self, name: &str) {
+        if let Some((limit, since)) = &mut self.0 {
+            let ms = since.elapsed().as_secs_f64() * 1000.0;
+            if ms > *limit {
+                eprintln!("slow animators part {name}: {ms:.1} ms");
+            }
+            *since = std::time::Instant::now();
+        }
     }
 }
 

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "No dark pinpricks in the built-in cars' paint"
+details = "A dotted line of tiny dark specks showed in the paint of the built-in Sedan and Hatchback below the side windows and on the rear quarter, where the cabin's inside trim ended just behind the body; it no longer reaches the outer skin. The Hatchback's black lower band at the back now ends in a clean point at the rear wheel instead of a small ragged piece."
+features = ["physics.vehicles"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

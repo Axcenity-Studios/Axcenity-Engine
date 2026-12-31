@@ -594,6 +594,10 @@ pub fn smoothstep(from: f64, to: f64, x: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// How far under the shell a lining's return starts, as a share of the
+/// lining's depth.
+const RETURN_LIP: f64 = 0.2;
+
 /// A lining inside the skin, `depth` in from it and facing in: a cabin's
 /// door cards, pillar trims and headliner, so the inside of every panel
 /// is trimmed rather than open. `look(i, j)` says what lines the cell,
@@ -640,8 +644,12 @@ pub fn lining(grid: &Grid, depth: f64, look: impl Fn(usize, usize) -> Option<Loo
         }
     }
     // Returns: where a lined cell meets an open one (a window), a strip
-    // from the shell back to the lining, facing into the opening, so the
-    // panel's edge reads as thick.
+    // from just under the shell back to the lining, facing into the
+    // opening, so the panel's edge reads as thick. It stops short of the
+    // shell: where the lining simply ends behind a panel, a strip
+    // reaching the shell's own surface met it edge on and showed through
+    // the paint as a dotted line of single dark pixels.
+    let lip = depth * RETURN_LIP;
     let lined = |i: usize, j: usize| i < s - 1 && j < r - 1 && look(i, j).is_some();
     for i in 0..s - 1 {
         for j in 0..r - 1 {
@@ -670,7 +678,12 @@ pub fn lining(grid: &Grid, depth: f64, look: impl Fn(usize, usize) -> Option<Loo
                 let body = bodies.entry(look).or_default();
                 let (na, nb) = (normals[ai * r + aj], normals[bi * r + bj]);
                 let (pa, pb) = (grid.at(ai, aj), grid.at(bi, bj));
-                let quad = [pa, pb, pb - nb * depth, pa - na * depth];
+                let quad = [
+                    pa - na * lip,
+                    pb - nb * lip,
+                    pb - nb * depth,
+                    pa - na * depth,
+                ];
                 let out = ((pa + pb) / 2.0 - middle).normalize_or_zero();
                 let base = body.positions.len() as u32;
                 for (k, p) in quad.iter().enumerate() {

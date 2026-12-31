@@ -51,6 +51,7 @@ mod character_studio;
 mod character_workspace;
 mod chrome;
 mod coins;
+mod enemy_card;
 mod title_screen;
 mod game_result;
 mod clearances;
@@ -202,6 +203,7 @@ mod floor_plan_underlay;
 #[cfg(test)]
 mod floor_plan_underlay_tests;
 mod floor_plans;
+mod house_floors;
 mod group_mesh;
 mod inventory;
 pub(crate) mod edge_weeds;
@@ -3603,6 +3605,8 @@ mod floor_plan_panel_tests;
 #[cfg(test)]
 mod floor_plan_tests;
 #[cfg(test)]
+mod house_floors_tests;
+#[cfg(test)]
 mod plan_pick_tests;
 #[cfg(test)]
 mod fracture_tests;
@@ -3778,6 +3782,10 @@ mod transit_pill_tests;
 mod transit_land_tests;
 #[cfg(test)]
 mod transit_extend_tests;
+#[cfg(test)]
+mod enemy_card_tests;
+#[cfg(test)]
+mod build_game_menu_tests;
 #[cfg(test)]
 mod transit_station_card_tests;
 #[cfg(test)]

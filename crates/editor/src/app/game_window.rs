@@ -8,11 +8,17 @@ use std::time::Instant;
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
 
+use axcenity_locale::{tr, tr_args};
+
 use super::EditorApp;
 use crate::play::window::{self, GameWindow, PlayWindow, WindowKeys};
 use crate::theme::{self, filled_icons, icons};
 use crate::viewport::ViewportOutput;
 use crate::widgets::{self, Role, Tip};
+
+/// How many players the Play menu offers a button for (the Test tab's box
+/// goes up to `play::multi::MAX_CLIENTS`).
+const PLAYERS_IN_MENU: usize = 4;
 
 impl EditorApp {
     /// Whether the game is showing in its own window now.
@@ -98,6 +104,8 @@ impl EditorApp {
             }
         }
         ui.separator();
+        self.play_players_row(ui);
+        ui.separator();
         ui.add_enabled(
             !self.playing(),
             egui::Checkbox::new(&mut self.play_game_graphics, "Game's graphics settings"),
@@ -134,6 +142,48 @@ impl EditorApp {
             ui.close();
         }
         picked
+    }
+
+    /// How many players Play runs, in the Play menu as in the Test tab:
+    /// one button a count, so a game for two is found where Play is.
+    pub(super) fn play_players_row(&mut self, ui: &mut egui::Ui) {
+        let palette = theme::palette(ui.ctx());
+        ui.label(
+            egui::RichText::new(tr("Players"))
+                .size(theme::type_scale::CAPTION)
+                .color(palette.text_weak),
+        );
+        let playing = self.playing();
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for count in 1..=PLAYERS_IN_MENU {
+                let on = self.play_settings.clients == count;
+                if ui
+                    .add_enabled(!playing, egui::Button::selectable(on, count.to_string()))
+                    .tip(if count == 1 {
+                        tr("Play as one player.").to_owned()
+                    } else {
+                        tr_args(
+                            "Play as {count} players at once, each in its own view, as players on other computers join.",
+                            &[("count", &count)],
+                        )
+                    })
+                    .on_disabled_hover_text(tr("Stop the game to change how many play."))
+                    .clicked()
+                {
+                    self.play_settings.clients = count;
+                }
+            }
+        });
+        if self.play_settings.clients > 1 {
+            ui.label(
+                egui::RichText::new(tr(
+                    "In Play, Viewing in the Test tab switches whose view you see and control.",
+                ))
+                .small()
+                .color(palette.text_weak),
+            );
+        }
     }
 
     /// What the Scene View shows while the game plays in its own window.
