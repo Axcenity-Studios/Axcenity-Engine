@@ -19,10 +19,6 @@ const DOORS: Color3 = Color3::new(0.84, 0.85, 0.86);
 const DOOR_INSIDES: Color3 = Color3::new(0.76, 0.76, 0.74);
 const LINE: Color3 = Color3::new(0.9, 0.45, 0.08);
 const RUBBER: Color3 = Color3::new(0.06, 0.06, 0.06);
-const HEADLIGHT: Color3 = Color3::new(0.92, 0.92, 0.88);
-const TAIL_LIGHT: Color3 = Color3::new(0.55, 0.04, 0.03);
-const HEADLIGHT_LIT: Color3 = Color3::new(1.0, 0.97, 0.88);
-const TAIL_LIGHT_LIT: Color3 = Color3::new(1.0, 0.06, 0.03);
 const STEP: Color3 = Color3::new(0.45, 0.46, 0.47);
 const NOSING: Color3 = Color3::new(0.95, 0.78, 0.1);
 
@@ -105,7 +101,7 @@ fn up_length(ya: f64, yb: f64, za: f64, zb: f64) -> f64 {
 
 /// A panel standing `proud` metres off the cab's face, from `z0` to `z1`
 /// across it and `y0` to `y1` up it.
-fn face_panel(body: &mut Body, z: (f64, f64), y: (f64, f64), proud: f64) {
+pub(super) fn face_panel(body: &mut Body, z: (f64, f64), y: (f64, f64), proud: f64) {
     let thick = proud + 0.02;
     for (ya, yb) in spans(y.0, y.1, &[WAIST]) {
         let (xa, xb) = (face_at(ya), face_at(yb));
@@ -331,16 +327,39 @@ pub fn dress(cab: bool) -> Vec<Part> {
     let mut parts = Vec::new();
     if cab {
         // The gangway door's surround: thick ribbed rubber standing
-        // off the face round the door, its top corners rounded.
+        // off the face up each side of the door and over it, its top
+        // corners rounded, its ribs ending together on the plow's top
+        // in a flat rubber foot either side (run on down, they met the
+        // plow's slope each at its own height in a saw-tooth).
         let mut rubber = Body::default();
+        let foot = SOLE + 0.27;
         for rib in 0..4 {
             let o = 0.045 + 0.07 * rib as f64;
-            let outline = surround(0.38 + o, 1.12 - o, 3.1 + o, 0.16 + o, 0.05 + o);
+            let w = 0.38 + o;
+            let mut outline = vec![(w, foot)];
+            outline.extend(
+                surround(w, foot - 0.2, 3.1 + o, 0.16 + o, 0.0)
+                    .into_iter()
+                    .filter(|&(_, y)| y > foot + 0.01),
+            );
+            outline.push((-w, foot));
             let points: Vec<DVec3> = outline
                 .iter()
                 .map(|&(z, y)| (DVec3::new(face_at(y), y, z) + face_normal(y) * 0.05) / 0.35)
                 .collect();
             shapes::add(&mut rubber, shapes::tube(&points, m(0.045), 6));
+        }
+        for s in [-1.0, 1.0f64] {
+            let (a, b) = (s * 0.375, s * 0.685);
+            shapes::add(
+                &mut rubber,
+                shapes::mbox(
+                    [face_at(foot) - 0.01, foot - 0.03, a.min(b)],
+                    [face_at(foot) + 0.1, foot + 0.02, a.max(b)],
+                    0.006,
+                    false,
+                ),
+            );
         }
         parts.push(Part::new(
             "CarGangwayRubber",
@@ -353,24 +372,11 @@ pub fn dress(cab: bool) -> Vec<Part> {
         let mut wipers = Body::default();
         for s in [-1.0, 1.0f64] {
             let z = |a: f64, b: f64| if s > 0.0 { (a, b) } else { (-b, -a) };
-            face_panel(&mut trim, z(0.71, 1.16), (1.7, 2.9), 0.006);
-            face_panel(&mut dark, z(0.74, 1.12), (1.74, 2.86), 0.012);
+            // The lamps' black bezel.
             face_panel(&mut trim, z(0.72, 1.12), (1.38, 1.62), 0.01);
-            let on_face =
-                |z: f64, y: f64| (DVec3::new(face_at(y), y, s * z) + face_normal(y) * 0.03) / 0.35;
-            shapes::add(
-                &mut wipers,
-                shapes::bar(
-                    on_face(0.8, 1.8),
-                    on_face(1.0, 2.55),
-                    m(0.025),
-                    m(0.02),
-                    face_normal(2.0),
-                    m(0.005),
-                ),
-            );
         }
-        face_panel(&mut trim, (-1.08, -0.76), (2.93, 3.07), 0.014);
+        super::cab::rubbers(&mut trim);
+        shapes::add(&mut wipers, super::cab::wipers());
         parts.push(Part::new("CarWipers", wipers, Material::Plastic, TRIM));
         // The plow under the cab in its warning yellow: two halves raking
         // forward to a shallow point either side of a gap the coupler
@@ -560,39 +566,6 @@ pub fn door_leaf() -> Vec<Part> {
             DOOR_INSIDES,
         ),
         Part::new("CarDoorLeaf", solid, Material::SmoothPlastic, DOORS).colliding(),
-    ]
-}
-
-/// A cab's lamps, in the car's own space: its two white headlights, lit
-/// when `head` (its end leads), and its two red tail lights, lit when
-/// `tail` (its end is last).
-pub fn lamps(head: bool, tail: bool) -> Vec<Part> {
-    let (mut white, mut red) = (Body::default(), Body::default());
-    for s in [-1.0, 1.0] {
-        for (z, lens) in [(0.83, &mut white), (1.02, &mut red)] {
-            let base = DVec3::new(m(face_at(1.5) + 0.005), m(1.5), m(s * z));
-            shapes::add(
-                lens,
-                shapes::lathe(
-                    base,
-                    DVec3::X,
-                    &[(0.0, m(0.075)), (m(0.025), m(0.075)), (m(0.03), 0.0)],
-                    20,
-                    false,
-                ),
-            );
-        }
-    }
-    let lens = |name, body, lit: bool, dark: Color3, glow: Color3| {
-        if lit {
-            Part::new(name, body, Material::Neon, glow)
-        } else {
-            Part::new(name, body, Material::SmoothPlastic, dark)
-        }
-    };
-    vec![
-        lens("CarHeadlights", white, head, HEADLIGHT, HEADLIGHT_LIT),
-        lens("CarTailLights", red, tail, TAIL_LIGHT, TAIL_LIGHT_LIT),
     ]
 }
 

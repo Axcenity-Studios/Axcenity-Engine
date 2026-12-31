@@ -379,7 +379,8 @@ fn the_leading_cab_shows_headlights_and_the_last_its_tail_lights_turning_back() 
     assert!(beams[1].0, "{beams:?}");
     // Ahead in its own car's space, a little down.
     assert!(beams[1].1.x > 0.95 && beams[1].1.y < 0.0, "{beams:?}");
-    // Lit ones are emissive; the others aren't.
+    // Lit bulbs are emissive; the others aren't (the reflector cups come
+    // first, then the headlights' bulbs, then the tail lights').
     let model = |mesh: &str| assets.model_ready(mesh).unwrap();
     let glows = |mesh: &str| {
         model(mesh)
@@ -389,8 +390,8 @@ fn the_leading_cab_shows_headlights_and_the_last_its_tail_lights_turning_back() 
             .collect::<Vec<f32>>()
     };
     let (a, b) = (glows(&first[0]), glows(&first[1]));
-    assert!(a[0] > 0.1 && a[1] < 0.1, "leading {a:?}");
-    assert!(b[0] < 0.1 && b[1] > 0.1, "trailing {b:?}");
+    assert!(a[1] > 0.1 && a[2] < 0.1, "leading {a:?}");
+    assert!(b[1] < 0.1 && b[2] > 0.1, "trailing {b:?}");
 }
 
 fn sub(a: Vector3, b: Vector3) -> Vector3 {

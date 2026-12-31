@@ -103,7 +103,7 @@ pub fn radius_of(name: &str) -> f32 {
         "FerryWhips" => m(crate::ferry::WHIP),
         // A train's thin lines: fan guards, sheet seams, pipes and cables.
         "CarFanGuards" => m(0.008),
-        "CarRoofSeams" | "CarKitSeams" => m(0.006),
+        "CarRoofSeams" | "CarKitSeams" | "CarCabSeams" => m(0.006),
         "CarPipes" => m(0.012),
         "CarUnderPipes" => m(0.02),
         "CarHandles" => m(0.01),

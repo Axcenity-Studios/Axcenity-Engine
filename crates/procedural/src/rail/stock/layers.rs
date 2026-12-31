@@ -65,9 +65,8 @@ impl Layer {
             | "CarKickStrips"
             | "CarKickPlates"
             | "CarCeilingVents" => Layer::Inside,
-            "CarFanGuards" | "CarRoofSeams" | "CarKitSeams" | "CarHandles" | "CarUnderPipes" => {
-                Layer::Near
-            }
+            "CarFanGuards" | "CarRoofSeams" | "CarKitSeams" | "CarCabSeams" | "CarHandles"
+            | "CarUnderPipes" => Layer::Near,
             _ => Layer::Body,
         }
     }
@@ -102,7 +101,8 @@ pub fn left_out_from(name: &str) -> Option<usize> {
         | "CarFaceRubbers" | "CarWallJoints" | "CarFlutes" | "CarBulkheads"
         | "CarEndDoorFrames" | "CarAisles" | "CarEndSigns" | "CarBogieGear" | "CarDoorRubber"
         | "CarDoorRubbers" | "CarDarkGlass" | "CarDoorways" | "CarCouplers" | "CarBrakeDiscs"
-        | "CarSprings" | "CarPipes" => Some(1),
+        | "CarSprings" | "CarPipes" | "CarCabDesks" | "CarCabDeskTops" | "CarCabScreens"
+        | "CarCabSeats" | "CarCabBlinds" | "CarFaceRecesses" => Some(1),
         // Gone from the second: what still shapes the car a little further.
         "CarGangwayRubber" | "CarBellows" | "CarEquipment" | "CarEquipmentPale"
         | "CarRoofUnits" => Some(2),

@@ -342,14 +342,15 @@ impl Timetable {
 }
 
 /// What there's a model of, of a stock: a car (with a cab or not), a
-/// door's leaf, a cab's lamps lit for leading or trailing, a seat
+/// door's leaf, a cab's lamps lit for leading or trailing (with its
+/// unit's number), a seat
 /// (which of its pair, and whether on the car's +Z side), or a bogie
 /// (with lifeguards or not).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Kind {
     Car(Stock, bool, Layer),
     Leaf(Stock),
-    Lamps(Stock, bool),
+    Lamps(Stock, bool, u8, u16),
     Seat(Stock, SeatWhich, bool),
     Bogie(Stock, bool),
 }
@@ -388,12 +389,16 @@ struct Seat {
     turn: Quat,
 }
 
-/// A cab's lamps: their MeshPart, its model's middle, and the headlights'
-/// beam (a SpotLight in it).
+/// A cab's lamps: their MeshPart, its model's middle, the headlights'
+/// beam (a SpotLight in it) and the unit's number painted with them.
 struct Lamps {
     part: InstanceId,
     center: Vec3,
     beam: Option<InstanceId>,
+    unit: u8,
+    /// What its destination display says, leading: on each leg of a line,
+    /// or (a train's own) running on along its railway and back.
+    signs: Vec<u16>,
 }
 
 /// One leaf of a car's doors: its MeshPart, which doorway (its middle
@@ -503,6 +508,9 @@ pub(crate) struct Trains {
     assets: Option<Assets>,
     /// The models its cars, doors and lamps share.
     models: HashMap<Kind, Made>,
+    /// What cabs' destination displays say, by the number a lamps'
+    /// model is made for (`Kind::Lamps`); 0 says nothing.
+    signs: Vec<String>,
 }
 
 impl Trains {
@@ -521,6 +529,19 @@ impl Trains {
         self.models.values().map(|made| &made.id)
     }
 
+    /// The number of the destination display that says `text`.
+    fn sign(&mut self, text: &str) -> u16 {
+        if self.signs.is_empty() {
+            self.signs.push(String::new());
+        }
+        let text = text.trim();
+        if let Some(k) = self.signs.iter().position(|s| s == text) {
+            return k as u16;
+        }
+        self.signs.push(text.to_owned());
+        (self.signs.len() - 1) as u16
+    }
+
     /// The model of `kind`, made the first time.
     fn model(&mut self, kind: Kind) -> Option<Made> {
         if let Some(made) = self.models.get(&kind) {
@@ -530,7 +551,10 @@ impl Trains {
         let fixture = match kind {
             Kind::Car(stock, cab, layer) => stock.car_layer(cab, layer),
             Kind::Leaf(stock) => stock.door_leaf(),
-            Kind::Lamps(stock, leads) => stock.cab_lamps(leads),
+            Kind::Lamps(stock, leads, unit, sign) => {
+                let shows = self.signs.get(usize::from(sign)).map_or("", String::as_str);
+                stock.cab_front(leads, unit, shows)
+            }
             Kind::Bogie(stock, guarded) => stock.bogie(guarded),
             Kind::Seat(..) => Default::default(),
         };
@@ -772,7 +796,7 @@ impl Trains {
             }
             let lamps_changed = rig
                 .shown
-                .is_none_or(|(_, forward, _, _)| forward != shown.1);
+                .is_none_or(|(_, forward, _, was_leg)| forward != shown.1 || was_leg != leg);
             let moving = |open: f64| open > 1e-4 && open < 0.999;
             let leaves_changed = rig
                 .shown
@@ -784,6 +808,12 @@ impl Trains {
                 Vec::new()
             };
             rig.shown = Some(shown);
+            // Which of its lamps' displays its leading cab shows: a line's
+            // train's, its leg's; a train's own, which way it runs.
+            let shows = match rig.drive {
+                Drive::Line { .. } => leg,
+                Drive::Own(_) => usize::from(!state.forward),
+            };
             let n = rig.cars.len();
             let sizes = rig.stock.sizes();
             for (k, car) in rig.cars.iter().enumerate() {
@@ -878,7 +908,15 @@ impl Trains {
                     put(world, lamps.part, DVec3::ZERO, turn, lamps.center);
                     if lamps_changed {
                         let leads = state.forward != car.turned;
-                        if let Some(made) = self.models.get(&Kind::Lamps(rig.stock, leads)) {
+                        let sign = if leads {
+                            lamps.signs.get(shows).copied().unwrap_or(0)
+                        } else {
+                            0
+                        };
+                        if let Some(made) = self
+                            .models
+                            .get(&Kind::Lamps(rig.stock, leads, lamps.unit, sign))
+                        {
                             let _ = world.set_property(
                                 lamps.part,
                                 "MeshId",
@@ -1084,7 +1122,7 @@ fn light_properties(at: DVec3, center: Vec3, toward: Option<DVec3>) -> Vec<(&'st
             ("Color", Value::Color3(Color3::new(1.0, 0.97, 0.9))),
         ]),
         None => properties.extend([
-            ("Range", Value::Number(u(6.5))),
+            ("Range", Value::Number(u(stock::SALOON_LIGHT_REACH))),
             ("Brightness", Value::Number(1.5)),
             ("Lumens", Value::Number(2_500.0)),
             ("Color", Value::Color3(Color3::new(1.0, 0.95, 0.86))),
@@ -1322,7 +1360,7 @@ pub(crate) fn inputs(world: &World, train: InstanceId, hasher: &mut impl Hasher)
 fn add_cars(
     world: &mut World,
     id: InstanceId,
-    (stock, cars): (Stock, usize),
+    (stock, cars, unit, signs): (Stock, usize, u8, Vec<u16>),
     forward: bool,
     can_collide: &Value,
     trains: &mut Trains,
@@ -1330,13 +1368,17 @@ fn add_cars(
     let sizes = stock.sizes();
     // The cars: a cab at each end, the first facing the line's end; each
     // with its doors' leaves, and each cab its lamps.
-    let (Some(leaf), Some(_), Some(_)) = (
+    let (Some(leaf), Some(_)) = (
         trains.model(Kind::Leaf(stock)),
-        trains.model(Kind::Lamps(stock, true)),
-        trains.model(Kind::Lamps(stock, false)),
+        trains.model(Kind::Lamps(stock, false, unit, 0)),
     ) else {
         return None;
     };
+    // Its leading cab's lamps saying where each leg goes.
+    let signs = if signs.is_empty() { vec![0] } else { signs };
+    for &sign in &signs {
+        trains.model(Kind::Lamps(stock, true, unit, sign))?;
+    }
     let mut made = Vec::new();
     let mut results = Vec::new();
     for k in 0..cars {
@@ -1453,6 +1495,12 @@ fn add_cars(
         // The lights that light its saloon, carried along with it.
         for at in stock.saloon_lights(cab) {
             let mut properties = light_properties(at, model.center, None);
+            let reach = stock.saloon_light_reach(cab, at);
+            for (name, value) in &mut properties {
+                if *name == "Range" {
+                    *value = Value::Number(u(reach));
+                }
+            }
             let class = if stock.saloon_lights_down() {
                 properties.extend(saloon_down());
                 ClassName::SpotLight
@@ -1480,21 +1528,26 @@ fn add_cars(
         }
         let lamps = if cab {
             let leads = forward != turned;
-            trains.model(Kind::Lamps(stock, leads)).and_then(|lit| {
-                let lamps = part(world, format!("Car{}Lamps", k + 1), &lit)?;
-                results.push(lamps);
-                // Its headlights' beam down the track, on when it leads.
-                let (at, toward) = stock.headlight();
-                let mut properties = light_properties(at, lit.center, Some(toward));
-                properties.push(("Enabled", Value::Bool(leads)));
-                let beam =
-                    add_instance(world, lamps, ClassName::SpotLight, "Headlight", properties);
-                Some(Lamps {
-                    part: lamps,
-                    center: lit.center,
-                    beam,
+            let sign = if leads { signs[0] } else { 0 };
+            trains
+                .model(Kind::Lamps(stock, leads, unit, sign))
+                .and_then(|lit| {
+                    let lamps = part(world, format!("Car{}Lamps", k + 1), &lit)?;
+                    results.push(lamps);
+                    // Its headlights' beam down the track, on when it leads.
+                    let (at, toward) = stock.headlight();
+                    let mut properties = light_properties(at, lit.center, Some(toward));
+                    properties.push(("Enabled", Value::Bool(leads)));
+                    let beam =
+                        add_instance(world, lamps, ClassName::SpotLight, "Headlight", properties);
+                    Some(Lamps {
+                        part: lamps,
+                        center: lit.center,
+                        beam,
+                        unit,
+                        signs: signs.clone(),
+                    })
                 })
-            })
         } else {
             None
         };
@@ -1605,8 +1658,26 @@ pub(crate) fn make_train(
     }
     stops.push(high);
     sides.push((false, false));
-    let Some((made, results)) = add_cars(world, id, (stock, cars), forward, &can_collide, trains)
-    else {
+    // Its own unit number, the same each time it's made.
+    let unit = stock::unit_for(&name, 0);
+    // Its leading cab's display: the last named station each way it
+    // runs (on along its railway first, then back).
+    let named = || stations.iter().filter(|s| !s.name.trim().is_empty());
+    let ends = [
+        named().max_by(|a, b| a.middle().total_cmp(&b.middle())),
+        named().min_by(|a, b| a.middle().total_cmp(&b.middle())),
+    ];
+    let signs = ends
+        .map(|end| trains.sign(end.map_or("", |s| s.name.as_str())))
+        .to_vec();
+    let Some((made, results)) = add_cars(
+        world,
+        id,
+        (stock, cars, unit, signs),
+        forward,
+        &can_collide,
+        trains,
+    ) else {
         return nothing(None);
     };
     trains.rigs.insert(
@@ -1779,10 +1850,42 @@ pub(crate) fn make_on_route(
     if legs.iter().any(|leg| leg.track.line.len() < 2) {
         return nothing(None);
     }
+    // Each of a line's trains its own unit number: counted on from the
+    // line's first.
+    let line = world
+        .get(holder)
+        .and_then(|holder| holder.parent())
+        .and_then(|parent| world.get(parent))
+        .map_or_else(String::new, |line| line.name().to_owned());
+    let unit = stock::unit_for(&line, run.train);
+    // What its leading cab's display says on each leg: the stop it runs
+    // to, by its name as the line's signs show it.
+    let stops = world
+        .get(holder)
+        .and_then(|holder| holder.parent())
+        .map(|line| crate::transit::line_route(world, line).stops)
+        .unwrap_or_default();
+    let signs = route
+        .legs
+        .iter()
+        .enumerate()
+        .map(|(k, leg)| {
+            let reversed = !route.looped && k % 2 == 1;
+            let to = if reversed {
+                leg.stops.iter().min_by(|a, b| a.along.total_cmp(&b.along))
+            } else {
+                leg.stops.iter().max_by(|a, b| a.along.total_cmp(&b.along))
+            };
+            let name = to
+                .and_then(|to| stops.get(to.stop))
+                .map_or("", |stop| stop.name.as_str());
+            trains.sign(name)
+        })
+        .collect();
     let Some((made, results)) = add_cars(
         world,
         holder,
-        (run.stock, cars),
+        (run.stock, cars, unit, signs),
         true,
         &Value::Bool(true),
         trains,

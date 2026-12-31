@@ -20,6 +20,7 @@ use glam::{DVec2, DVec3};
 use crate::street_kit::{Fixture, Part, m, shapes};
 
 mod bogies;
+mod cab;
 mod interior;
 mod layers;
 mod looks;
@@ -214,8 +215,36 @@ impl Stock {
 
     /// A cab's lamps, lit for leading or for the tail.
     pub fn cab_lamps(self, leads: bool) -> Fixture {
+        self.cab_front(leads, 0, "")
+    }
+
+    /// A cab's lamps ([`Stock::cab_lamps`]) with, on a regional unit, its
+    /// number `unit` (1 to [`UNITS`]; none for 0) painted on its face and
+    /// sides, and where it goes, `destination`, lit amber in the display
+    /// over its windscreen when it leads: what each cab has of its own,
+    /// posed with its car.
+    pub fn cab_front(self, leads: bool, unit: u8, destination: &str) -> Fixture {
         match self {
-            Stock::Regional => cab_lamps(leads),
+            Stock::Regional => {
+                let mut fixture = cab_lamps(leads);
+                if unit > 0 {
+                    fixture.parts.push(Part::new(
+                        "CarNumbers",
+                        cab::number(&cab::number_text(unit)),
+                        Material::SmoothPlastic,
+                        Color3::new(0.04, 0.04, 0.045),
+                    ));
+                }
+                if leads && !destination.trim().is_empty() {
+                    fixture.parts.push(Part::new(
+                        "CarDestinations",
+                        cab::destination(destination),
+                        Material::Neon,
+                        cab::DESTINATION_LIT,
+                    ));
+                }
+                fixture
+            }
             Stock::Metro => metro::cab_lamps(leads),
         }
     }
@@ -290,8 +319,29 @@ impl Stock {
     /// Where the lights that light a car's saloon hang.
     pub fn saloon_lights(self, cab: bool) -> Vec<DVec3> {
         match self {
-            Stock::Regional => saloon_lights(),
+            Stock::Regional => saloon_lights()
+                .into_iter()
+                .map(|at| {
+                    // Back from the cab, so it doesn't light the cab.
+                    if cab && at.x > 0.0 {
+                        at - DVec3::X * CAB_LIGHT_BACK
+                    } else {
+                        at
+                    }
+                })
+                .collect(),
             Stock::Metro => metro::saloon_lights(cab),
+        }
+    }
+
+    /// How far (metres) its saloon light at `at` ([`Stock::saloon_lights`])
+    /// reaches: a regional cab car's nearest its cab stops at the cab's
+    /// back wall, so the cab stays dark as it runs at night (lights shine
+    /// through walls).
+    pub fn saloon_light_reach(self, cab: bool, at: DVec3) -> f64 {
+        match self {
+            Stock::Regional if cab && at.x > 0.0 => cab::CAB_BACK - at.x,
+            _ => SALOON_LIGHT_REACH,
         }
     }
 
@@ -429,6 +479,21 @@ fn face_normal(y: f64) -> DVec3 {
     }
 }
 
+/// How many unit numbers there are ([`Stock::cab_front`]); trains share
+/// them round.
+pub const UNITS: u8 = 60;
+
+/// Which unit number (1 to [`UNITS`]) the `k`th train named `name` has
+/// (a line's trains count on from its first): the same each time it's
+/// made.
+pub fn unit_for(name: &str, k: usize) -> u8 {
+    // FNV-1a: a short, steady hash.
+    let hash = name.bytes().fold(0x811c_9dc5u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    });
+    1 + ((hash as usize + k) % usize::from(UNITS)) as u8
+}
+
 /// A car of the unit: its body, the frame under it and its bogies, with
 /// its cab at its front (+X) when `cab`.
 pub fn regional_car(cab: bool) -> Fixture {
@@ -486,23 +551,32 @@ pub fn regional_car(cab: bool) -> Fixture {
     );
     let mut cab_rings = vec![split];
     cab_rings.extend(end(1.0, cab));
+    // A cab's face is its own sheet, open at the windscreens (its rim the
+    // rounding's last ring); a gangway end's closes in rings.
+    if cab {
+        cab_rings.truncate(cab_rings.len() - CAP_RINGS);
+    }
     let last = cab_rings.len() - CAP_RINGS;
     let mut front = Body::default();
     skin(
         &mut front,
         &cab_rings,
         (SOLE + HEIGHT) / 2.0,
-        |r, p| {
-            (r >= last).then(|| {
-                if cab {
-                    face_normal(p.y * 0.35)
-                } else {
-                    DVec3::X
-                }
-            })
-        },
+        |r, _| (!cab && r >= last).then_some(DVec3::X),
         |_, _| false,
     );
+    // The rim, from the bottom middle up the +Z side to the top middle.
+    let top = section
+        .iter()
+        .position(|p| p.x == 0.0 && p.y == HEIGHT)
+        .unwrap_or(n / 2);
+    let rim: Vec<DVec2> = (0..=top)
+        .map(|i| inset(&section, i, rounding(true, section[i])))
+        .collect();
+    if cab {
+        shapes::add(&mut front, cab::face(&rim));
+        shapes::add(&mut front, cab::reveals());
+    }
     let mut parts = vec![Part::new("CarBodies", shell, Material::SmoothPlastic, BODY)];
     if cab {
         parts.push(Part::new("CarCabs", front, Material::SmoothPlastic, CAB));
@@ -512,6 +586,18 @@ pub fn regional_car(cab: bool) -> Fixture {
     parts.extend(roof(&section, cab));
     parts.extend(roof_gear::gear(cab));
     parts.extend(trim::dress(cab));
+    if cab {
+        // The rim's half width at a height on its upright stretch.
+        let rim_at = |y: f64| {
+            let k = rim
+                .windows(2)
+                .position(|p| p[0].y > SOLE + 0.2 && y <= p[1].y)
+                .unwrap_or(rim.len() - 2);
+            let (a, b) = (rim[k], rim[k + 1]);
+            a.x + (b.x - a.x) * ((y - a.y) / (b.y - a.y).max(1e-9)).clamp(0.0, 1.0)
+        };
+        parts.extend(cab::front(&section, rim_at));
+    }
     parts.extend(interior::fit(cab));
     parts.extend(running_gear::under(cab));
     parts.push(collision(cab));
@@ -592,7 +678,7 @@ pub const STEP_OUT: f64 = trim::STEP_OUT;
 /// end `leads`, red tail lights lit when it doesn't.
 pub fn cab_lamps(leads: bool) -> Fixture {
     Fixture {
-        parts: trim::lamps(leads, !leads),
+        parts: cab::lamps(leads, !leads),
         points: Vec::new(),
         lights: Vec::new(),
     }
@@ -630,6 +716,11 @@ fn refit(
         *t = [along.x, along.y, along.z, t[3]];
     }
 }
+
+/// Metres a saloon light reaches, and how far back from its place a cab
+/// car's light nearest the cab moves.
+pub const SALOON_LIGHT_REACH: f64 = 6.5;
+const CAB_LIGHT_BACK: f64 = 1.0;
 
 /// Where the lights that light a car's saloon hang, metres in its space.
 pub fn saloon_lights() -> Vec<DVec3> {
@@ -1024,6 +1115,163 @@ mod tests {
             v > 0.8 * BODY_LENGTH * 2.0 * HALF_WIDTH * (HEIGHT - SOLE) * 0.85,
             "{v}"
         );
+    }
+
+    /// How far (metres) along `way` from `from` (metres) the ray first
+    /// meets `body`'s triangles, if it does.
+    fn ray_hit(body: &Body, from: DVec3, way: DVec3) -> Option<f64> {
+        let p = |k: u32| DVec3::from(body.positions[k as usize].map(f64::from)) * 0.35;
+        body.indices
+            .chunks(3)
+            .filter_map(|t| {
+                // Möller and Trumbore's test.
+                let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
+                let (e1, e2) = (b - a, c - a);
+                let q = way.cross(e2);
+                let det = e1.dot(q);
+                if det.abs() < 1e-12 {
+                    return None;
+                }
+                let o = from - a;
+                let u = o.dot(q) / det;
+                let r = o.cross(e1);
+                let v = way.dot(r) / det;
+                let d = e2.dot(r) / det;
+                (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && d > 0.0).then_some(d)
+            })
+            .min_by(f64::total_cmp)
+    }
+
+    #[test]
+    fn its_windscreens_open_onto_a_lined_cab_and_each_unit_has_its_own_number() {
+        let car = regional_car(true);
+        let body = |name| &car.parts.iter().find(|p| p.name == name).unwrap().body;
+        let (skin, glass, lining) = (
+            body("CarCabs"),
+            body("CarWindscreens"),
+            body("CarCabLining"),
+        );
+        for s in [-1.0, 1.0] {
+            let middle = s * (cab::SCREEN_IN + cab::SCREEN_OUT) / 2.0;
+            for y in [cab::SCREEN_LOW + 0.1, 2.3, cab::SCREEN_HIGH - 0.1] {
+                // Looking in from 5 m ahead, a little above: through the
+                // glass onto the cab's lining, the skin no nearer.
+                let to = DVec3::new(face_at(y), y, middle);
+                let from = to + DVec3::new(5.0, 0.4, s * 0.5);
+                let way = (to - from).normalize();
+                let through = ray_hit(glass, from, way).expect("the glass");
+                let behind = ray_hit(lining, from, way).expect("the cab's lining");
+                assert!(through < behind, "{s} {y}");
+                assert!(
+                    ray_hit(skin, from, way).is_none_or(|d| d > behind),
+                    "{s} {y}: the face is shut over its windscreen"
+                );
+            }
+        }
+        // Beside them, on the gangway door's side, the face is shut.
+        let to = DVec3::new(face_at(2.3), 2.3, 0.6);
+        let from = to + DVec3::new(5.0, 0.0, 0.0);
+        assert!(ray_hit(skin, from, -DVec3::X).is_some_and(|d| (d - 5.0).abs() < 0.01));
+        // Each train's number is its own and steady, and painted on its
+        // cabs' faces.
+        let units: std::collections::HashSet<u8> =
+            (0..6).map(|k| unit_for("Red line", k)).collect();
+        assert_eq!(units.len(), 6);
+        assert!(units.iter().all(|u| (1..=UNITS).contains(u)));
+        assert_eq!(unit_for("Train", 0), unit_for("Train", 0));
+        let front = Stock::Regional.cab_front(true, unit_for("Train", 0), "Harbor Point");
+        let number = &front
+            .parts
+            .iter()
+            .find(|p| p.name == "CarNumbers")
+            .unwrap()
+            .body;
+        let ahead = number
+            .positions
+            .iter()
+            .map(|p| f64::from(p[0]) * 0.35)
+            .fold(f64::MIN, f64::max);
+        assert!((ahead - face_at(1.3)).abs() < 0.01, "{ahead}");
+        // On the face, it ends clear of the gangway's rubber.
+        let inmost = number
+            .positions
+            .iter()
+            .filter(|p| f64::from(p[0]) * 0.35 > face_at(1.3) - 0.05)
+            .map(|p| f64::from(p[2]).abs() * 0.35)
+            .fold(f64::MAX, f64::min);
+        assert!(inmost > 0.68 + 0.05, "{inmost}");
+        assert!(
+            Stock::Regional
+                .cab_lamps(true)
+                .parts
+                .iter()
+                .all(|p| p.name != "CarNumbers")
+        );
+        // Where it goes, lit, inside its display's box; nothing lit on a
+        // cab that doesn't lead, and the same bounds either way.
+        let metres = |fixture: &Fixture, name: &str| -> Vec<DVec3> {
+            fixture
+                .parts
+                .iter()
+                .filter(|p| p.name == name)
+                .flat_map(|p| p.body.positions.iter())
+                .map(|p| DVec3::new(p[0].into(), p[1].into(), p[2].into()) * 0.35)
+                .collect()
+        };
+        let words = metres(&front, "CarDestinations");
+        assert!(!words.is_empty());
+        assert!(
+            front
+                .parts
+                .iter()
+                .any(|p| p.name == "CarDestinations" && p.material == Material::Neon)
+        );
+        let ((z0, z1), (y0, y1)) = cab::DESTINATION;
+        assert!(
+            words
+                .iter()
+                .all(|p| (z0..=z1).contains(&p.z) && (y0..=y1).contains(&p.y)),
+            "the words run off their box"
+        );
+        let trailing = Stock::Regional.cab_front(false, unit_for("Train", 0), "Harbor Point");
+        assert!(metres(&trailing, "CarDestinations").is_empty());
+        let reach = |fixture: &Fixture| {
+            let all: Vec<DVec3> = fixture
+                .parts
+                .iter()
+                .flat_map(|p| p.body.positions.iter())
+                .map(|p| DVec3::new(p[0].into(), p[1].into(), p[2].into()))
+                .collect();
+            let low = all.iter().fold(DVec3::MAX, |a, &b| a.min(b));
+            let high = all.iter().fold(DVec3::MIN, |a, &b| a.max(b));
+            (low, high)
+        };
+        let (a, b) = (reach(&front), reach(&trailing));
+        assert!(
+            (a.0 - b.0).length() < 1e-6 && (a.1 - b.1).length() < 1e-6,
+            "{a:?} {b:?}"
+        );
+    }
+
+    /// The gangway door's rubber surround ends level on the plow's top,
+    /// every rib together, so the plow doesn't cut it into a saw-tooth.
+    #[test]
+    fn the_gangway_rubber_ends_level_over_the_plow() {
+        let car = regional_car(true);
+        let rubber = &car
+            .parts
+            .iter()
+            .find(|p| p.name == "CarGangwayRubber")
+            .unwrap()
+            .body;
+        let low = rubber
+            .positions
+            .iter()
+            .map(|p| f64::from(p[1]) * 0.35)
+            .fold(f64::MAX, f64::min);
+        // The plow's top is a quarter metre over the body's bottom edge.
+        assert!(low > SOLE + 0.2, "{low}");
+        assert!(low < SOLE + 0.27, "{low}");
     }
 
     #[test]
